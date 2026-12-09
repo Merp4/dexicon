@@ -11,7 +11,7 @@ manuals, books. Dexicon is a **remote MCP server**; if its tools are not present
 connected, and nothing in this file applies.
 
 A tool listed by name only, as deferred, is present but its schema is not loaded, and a call
-made before loading it can go out with empty arguments. Load the tools the task needs in one
+made before loading it can fail or go out with missing arguments. Load the tools the task needs in one
 `ToolSearch` call before the first of them, for example
 `select:mcp__dexicon__list_corpora,mcp__dexicon__search_index,mcp__dexicon__get_context`. The
 prefix carries the name the server was registered under: `dexicon` from `install-mcp.ps1` and
@@ -186,15 +186,19 @@ refusal: the call may or may not have run on the server.
   as well, tell the user rather than retrying further.
 - **`propose_removal`** can be repeated: a second proposal returns the request already waiting.
 - **`index_refresh`** returns the earlier job while it is still queued. Once that job has
-  started, or when the repeat asks for `full: true` and the queued job is incremental, it
-  queues another pass, and with `full: true` that is another full re-embed. Check
-  `index_status` before repeating it.
-- **`configure_corpus` and `configure_source`** may have saved the change. Check before sending
-  it again, with `list_corpora` or `index_status` if your key lists them. A key with only the
-  configure tools can send `configure_corpus` again without `create`: a corpus that was saved
-  takes the change or replies that there is nothing to change, and one that was not is
-  refused. A repeated `create` for a corpus or source that was saved is refused as already
-  existing.
+  started, a repeat queues another pass, and with `full: true` that is another full re-embed.
+  Check `index_status` first if your key lists it. A reply with the same job id as before means
+  the repeat was coalesced.
+- **`configure_corpus` and `configure_source`** may have saved the change. Look before sending
+  it again: `list_corpora` shows a corpus and its description, `index_status(corpus)` shows its
+  sources, and a key with only the configure tools has `list_folders`. To check without
+  writing, send `configure_corpus(corpus)` with no other argument, which replies `Nothing to
+  change ...` for a corpus that exists and is refused for one that does not, or
+  `configure_source` with only `corpus`, `folder` and `kind`, which replies `Nothing changed ...`
+  for a source that exists and is refused for one that does not. Neither reply says who made it.
+  Do not resend the original arguments without `create` as the check, because that applies them
+  to a corpus of that name that someone else made. A repeated `create` for a corpus or source
+  that was saved is refused as already existing.
 
 ## Changing what is indexed
 
@@ -230,7 +234,8 @@ folder, and without `create` changes that folder's source: `exclude`, `include`,
 `gitignore`, `maxFileKb`, or for a history source (`kind: "history"`) the `history`
 settings. `configure_corpus(corpus, create: true, description: ...)` makes a corpus, and
 without `create` changes its description or the filters its sources inherit. A `description`
-is one line of at most 500 characters, counted as UTF-16 code units (an emoji counts two), with
+is one line of at most 500 characters, counted as UTF-16 code units (a character outside the Basic Multilingual Plane, such as most
+emoji, counts two), with
 no line break or other control character; a longer one is refused with a message ending
 `description is at most 500 characters; this one is <n>.` Settings you
 leave out keep their value; `reset` returns one to its default. A new or widened source
