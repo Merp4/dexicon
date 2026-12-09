@@ -185,20 +185,25 @@ refusal: the call may or may not have run on the server.
   configuration (a search adds a row to the search history), so retry once. If the retry fails
   as well, tell the user rather than retrying further.
 - **`propose_removal`** can be repeated: a second proposal returns the request already waiting.
-- **`index_refresh`** returns the earlier job while it is still queued. Once that job has
-  started, a repeat queues another pass, and with `full: true` that is another full re-embed.
-  Check `index_status` first if your key lists it. A reply with the same job id as before means
-  the repeat was coalesced.
-- **`configure_corpus` and `configure_source`** may have saved the change. Look before sending
-  it again: `list_corpora` shows a corpus and its description, `index_status(corpus)` shows its
-  sources, and a key with only the configure tools has `list_folders`. To check without
-  writing, send `configure_corpus(corpus)` with no other argument, which replies `Nothing to
-  change ...` for a corpus that exists and is refused for one that does not, or
-  `configure_source` with only `corpus`, `folder` and `kind`, which replies `Nothing changed ...`
-  for a source that exists and is refused for one that does not. Neither reply says who made it.
-  Do not resend the original arguments without `create` as the check, because that applies them
-  to a corpus of that name that someone else made. A repeated `create` for a corpus or source
-  that was saved is refused as already existing.
+- **`index_refresh`**: a repeat of the same call returns the earlier job while it is still
+  queued. Once that job has started, a repeat queues another pass, and with `full: true` that is
+  another full re-embed. If `index_status` is listed for your key and shows a latest job still
+  `queued`, a repeat returns that job's id and queues nothing new.
+- **`configure_corpus` and `configure_source`** may have saved the change.
+  - A failed change to a corpus or source that already existed can be sent again: values that
+    are already applied get a reply that nothing changed.
+  - A failed `create` may have saved. `list_corpora` (a corpus and its description) and
+    `index_status(corpus)` (its sources) need the search scope. A key with only the configure
+    tools has `list_folders`, which shows which corpus reads a folder and as which kind, and
+    nothing else.
+  - To check without writing, send `configure_corpus(corpus)` with no other argument, which
+    replies `Nothing to change ...` for a corpus that exists and is refused for one that does
+    not exist or that the key does not reach. Or send `configure_source` with only `corpus`,
+    `folder` and the source's own `kind`, which replies `Nothing changed ...` for a source
+    that exists and is refused for one that does not. Neither reply says who made it.
+  - Do not resend the original arguments of a `create` without `create` as the check: that
+    applies them to a corpus of that name that someone else made. A repeated `create` for a
+    corpus or source that was saved is refused as already existing.
 
 ## Changing what is indexed
 
