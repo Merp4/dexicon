@@ -1,5 +1,5 @@
 ---
-# dexicon-skill-version: 10
+# dexicon-skill-version: 11
 name: dexicon-search
 description: Search indexed code and documents by meaning using the Dexicon MCP server. Use when looking for where something is implemented, how a concept is handled, or what a document says about a topic — anything where you know the idea but not the term. Also covers reading an indexed file back, diagnosing an empty result, and changing what is indexed, including adding folders and corpora, and asking for a removal, when the key allows it.
 ---
@@ -9,6 +9,13 @@ description: Search indexed code and documents by meaning using the Dexicon MCP 
 Semantic and keyword search over corpora someone has chosen to index: source trees, specs,
 manuals, books. Dexicon is a **remote MCP server**; if its tools are not present, it is not
 connected, and nothing in this file applies.
+
+A tool listed by name only, as deferred, is present but its schema is not loaded, and a call
+made before loading it goes out with empty arguments. Load the tools the task needs in one
+`ToolSearch` call before the first of them, for example
+`select:mcp__dexicon__list_corpora,mcp__dexicon__search_index,mcp__dexicon__get_context`. The
+prefix carries the server's registered name, which is `dexicon` unless `install-mcp.ps1 -Name`
+set another. Which tools are listed depends on the key's scopes.
 
 ## Invoked directly
 
@@ -167,6 +174,21 @@ reindex and returns immediately; it does not block, and results will not improve
 turn. `full: true` re-embeds everything and is slow — only for a corpus you believe is
 corrupt.
 
+## When a call fails with a connection error
+
+A connection error such as `ECONNRESET` means no reply arrived, which is different from a
+refusal: the call may or may not have run on the server.
+
+- **Read tools** (`list_corpora`, `search_index`, `get_context`, `index_status`,
+  `list_folders`, `removal_status`) change nothing, so retry once. If the retry fails as well,
+  tell the user rather than retrying further.
+- **`index_refresh` and `propose_removal`** can be repeated. A second refresh returns the job
+  already queued for that corpus and set, and a second proposal returns the request already
+  waiting.
+- **`configure_corpus` and `configure_source`** may have saved the change. Check with
+  `list_corpora`, `index_status` or `list_folders` before sending it again: a repeated
+  `create` for a corpus or source that was saved is refused as already existing.
+
 ## Changing what is indexed
 
 When results are cluttered by files that should not be there (build output, generated code,
@@ -200,7 +222,9 @@ which of your corpora read each one. `configure_source(corpus, folder, create: t
 folder, and without `create` changes that folder's source: `exclude`, `include`,
 `gitignore`, `maxFileKb`, or for a history source (`kind: "history"`) the `history`
 settings. `configure_corpus(corpus, create: true, description: ...)` makes a corpus, and
-without `create` changes its description or the filters its sources inherit. Settings you
+without `create` changes its description or the filters its sources inherit. A `description`
+is one line of at most 500 characters, with no line break or other control character; a longer
+one is refused with `description is at most 500 characters; this one is <n>.` Settings you
 leave out keep their value; `reset` returns one to its default. A new or widened source
 starts indexing at once, which for a large tree takes a long time, so tell the user what you
 added. These tools cannot remove a corpus or a source, though narrowing a filter removes
