@@ -63,7 +63,7 @@ RUN dotnet publish src/Dexicon/Dexicon.csproj \
     /p:MinVerSkip=true
 
 # ── Runtime ───────────────────────────────────────────────────────────────────
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine@sha256:21c3f9798416cba4c0576a947c286231cb71ea2884896cb968253f5c9668f930 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine@sha256:9dd98219c969bce690111b002347724bbcb903c4604ec3bd09b452ed640b816a AS runtime
 
 # git, for a source that indexes a repository's history. The binary rather than a native
 # library: this image is musl, so LibGit2Sharp would need musl builds to keep working,
