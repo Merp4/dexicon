@@ -256,7 +256,8 @@ Covered operationally in [09](09-deployment.md); the security-relevant points:
 - Central package management (`Directory.Packages.props`); one version per dependency.
 - Dependabot for NuGet, npm, Docker base images, and GitHub Actions. It skips major versions
   of the packages and images that move with the target framework (`Microsoft.Extensions.*`,
-  `Microsoft.EntityFrameworkCore*`, `Microsoft.AspNetCore.*`, `dotnet/sdk`, `dotnet/aspnet`)
+  `Microsoft.EntityFrameworkCore*`, `Microsoft.AspNetCore.*`, `Serilog.AspNetCore`, `dotnet/sdk`,
+  `dotnet/aspnet`)
   and of `node`, minor and major versions of `Microsoft.CodeAnalysis.CSharp`, and TypeScript 7
   and later, each with the reason in `.github/dependabot.yml`; those move by hand.
 - `global.json` holds the build to the newest installed 10.0 SDK, and the CI build job fails
