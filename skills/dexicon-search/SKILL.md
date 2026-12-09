@@ -11,11 +11,12 @@ manuals, books. Dexicon is a **remote MCP server**; if its tools are not present
 connected, and nothing in this file applies.
 
 A tool listed by name only, as deferred, is present but its schema is not loaded, and a call
-made before loading it goes out with empty arguments. Load the tools the task needs in one
+made before loading it can go out with empty arguments. Load the tools the task needs in one
 `ToolSearch` call before the first of them, for example
 `select:mcp__dexicon__list_corpora,mcp__dexicon__search_index,mcp__dexicon__get_context`. The
-prefix carries the server's registered name, which is `dexicon` unless `install-mcp.ps1 -Name`
-set another. Which tools are listed depends on the key's scopes.
+prefix carries the name the server was registered under: `dexicon` from `install-mcp.ps1` and
+the documented `claude mcp add` command, or another given with `-Name` or by hand. Copy the
+names as the deferred list shows them. Which tools are listed depends on the key's scopes.
 
 ## Invoked directly
 
@@ -180,14 +181,20 @@ A connection error such as `ECONNRESET` means no reply arrived, which is differe
 refusal: the call may or may not have run on the server.
 
 - **Read tools** (`list_corpora`, `search_index`, `get_context`, `index_status`,
-  `list_folders`, `removal_status`) change nothing, so retry once. If the retry fails as well,
-  tell the user rather than retrying further.
-- **`index_refresh` and `propose_removal`** can be repeated. A second refresh returns the job
-  already queued for that corpus and set, and a second proposal returns the request already
-  waiting.
-- **`configure_corpus` and `configure_source`** may have saved the change. Check with
-  `list_corpora`, `index_status` or `list_folders` before sending it again: a repeated
-  `create` for a corpus or source that was saved is refused as already existing.
+  `list_folders`, `removal_status`) and the `dexicon://` resources change no index or
+  configuration (a search adds a row to the search history), so retry once. If the retry fails
+  as well, tell the user rather than retrying further.
+- **`propose_removal`** can be repeated: a second proposal returns the request already waiting.
+- **`index_refresh`** returns the earlier job while it is still queued. Once that job has
+  started, or when the repeat asks for `full: true` and the queued job is incremental, it
+  queues another pass, and with `full: true` that is another full re-embed. Check
+  `index_status` before repeating it.
+- **`configure_corpus` and `configure_source`** may have saved the change. Check before sending
+  it again, with `list_corpora` or `index_status` if your key lists them. A key with only the
+  configure tools can send `configure_corpus` again without `create`: a corpus that was saved
+  takes the change or replies that there is nothing to change, and one that was not is
+  refused. A repeated `create` for a corpus or source that was saved is refused as already
+  existing.
 
 ## Changing what is indexed
 
@@ -223,8 +230,9 @@ folder, and without `create` changes that folder's source: `exclude`, `include`,
 `gitignore`, `maxFileKb`, or for a history source (`kind: "history"`) the `history`
 settings. `configure_corpus(corpus, create: true, description: ...)` makes a corpus, and
 without `create` changes its description or the filters its sources inherit. A `description`
-is one line of at most 500 characters, with no line break or other control character; a longer
-one is refused with `description is at most 500 characters; this one is <n>.` Settings you
+is one line of at most 500 characters, counted as UTF-16 code units (an emoji counts two), with
+no line break or other control character; a longer one is refused with a message ending
+`description is at most 500 characters; this one is <n>.` Settings you
 leave out keep their value; `reset` returns one to its default. A new or widened source
 starts indexing at once, which for a large tree takes a long time, so tell the user what you
 added. These tools cannot remove a corpus or a source, though narrowing a filter removes
