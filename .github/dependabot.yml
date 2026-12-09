@@ -43,6 +43,13 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.AspNetCore.*"
         update-types: ["version-update:semver-major"]
+      # Serilog.AspNetCore's major follows the .NET major (10.0.0 for .NET 10, 11.0.0 for .NET 11).
+      # 11.0.1 depends on Serilog.Extensions.Hosting 11 and Serilog.Settings.Configuration 11,
+      # which require Microsoft.Extensions.* 11.0.0, so a restore puts nine 11.0.0 packages into
+      # the net10.0 app in place of the ASP.NET Core shared framework's 10.x assemblies (#394).
+      # They move with the target framework, by hand. Minor and patch updates still arrive.
+      - dependency-name: "Serilog.AspNetCore"
+        update-types: ["version-update:semver-major"]
       # Microsoft.CodeAnalysis.CSharp 5.1 and later conflict with Microsoft.EntityFrameworkCore.Design,
       # which pulls Microsoft.CodeAnalysis.CSharp.Workspaces 5.0.0 and requires exactly 5.0.0
       # (NU1107, #338). Remove this when the EF Core Design release in use accepts a newer Roslyn.
