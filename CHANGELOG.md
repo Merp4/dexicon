@@ -85,7 +85,7 @@ On the image built for `872d3f0`, the code of this release; the release commit c
 - **Qdrant v1.20.3 on the live stack,** moved from v1.20.1 on 2026-12-09 with a backup of both volumes (the Qdrant archive restores to a scratch volume with the same bytes
   and file count): 592,848 points in the two collections before and after, and a live search working afterwards. 18 point queries (dense, dense with a tenant filter, and sparse,
   six of each) returned the same ids in the same order; dense scores were unchanged and sparse scores moved by up to 0.11 percent. Of 25 recorded live searches, 23 returned the
-  same hits in the same order, with scores moved by at most 0.08 percent. The other two are `tpn` queries (one differs in order only, the other swaps the tenth hit between two
+  same hits in the same order, with scores moved by at most 0.08 percent. The other two are queries on one corpus of PDFs (one differs in order only, the other swaps the tenth hit between two
   printings of the same book).
 - **Tests.** CI's build and test job, CodeQL and the main-branch image build passed on `872d3f0`.
 - **Not run:** the embedding probe and the passes over real documents. No embedding, chunker or extractor version changed, and Ollama is unchanged.
