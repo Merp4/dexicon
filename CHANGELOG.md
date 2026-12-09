@@ -16,6 +16,80 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## 0.8.3 — 2026-12-09
+
+### ⚠️ Upgrading
+
+- **Nothing is read or embedded again.** No migration, chunker version or extractor version changed, and no file under `src/` changed: the
+  release is dependency updates, a skill update and repository configuration. The OpenAPI documents and the hooks are unchanged.
+- **The image runs .NET 10.0.16,** where 0.8.2 ran 10.0.15. The base image digests moved (#400, #401), with Microsoft.EntityFrameworkCore.Sqlite and
+  .Design, Microsoft.AspNetCore.OpenApi and Microsoft.Extensions.ApiDescription.Server 10.0.16 (#403). The
+  [.NET 10.0.16 release notes](https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.16/10.0.16.md) (2026-12-08) list 23 vulnerabilities fixed across the runtime, ASP.NET Core, the SDK and QUIC.
+- **The Qdrant default is v1.20.3,** where it was v1.20.1, in `docker-compose.yml` and `.env.example` (#397). A deployment with no `QDRANT_TAG`
+  in `.env` pulls it at the next `docker compose up -d`, and Qdrant restarts once. A deployment with a `QDRANT_TAG` line keeps it until the
+  line is edited, and one whose `.env` was copied from the 0.8.2 `.env.example` has `v1.20.1`; [docs/09](docs/09-deployment.md) describes the upgrade, and
+  archiving both volumes first is the way back. Going back to v1.20.1 after v1.20.3 has written to the volume was not tried.
+- **The skill is version 11** (`dexicon-skill-version: 11`). `scripts/install-mcp.ps1` replaces an installed version 10 with it.
+- **Rolling back the app to 0.8.2** needs nothing undone in the catalogue, and 0.8.2 has run against Qdrant v1.20.3 on the live stack since 2026-12-09.
+
+### Changed
+
+- **The `dexicon-search` skill (#395)** covers three cases it did not: tools listed by name only, as deferred, are loaded in one `ToolSearch` call
+  before the first of them is used; a `configure_corpus` `description` is one line of at most 500 characters, counted as UTF-16 code units;
+  and after a connection error such as `ECONNRESET` it says which calls can be repeated and how to check whether a `configure_corpus` or
+  `configure_source` call saved without writing.
+- **Qdrant v1.20.3 is the default (#397).** It fixes a memory regression in v1.20.1 (filtered search with broad conditions on cold on-disk
+  payload indexes) and has nine items in its security section, among them a stack overflow on deeply nested REST filters, a size limit on
+  unauthenticated gRPC health checks, and no payloads or vectors in its logs. In the default stack Dexicon's Qdrant publishes no port, so only the app reaches it.
+
+### Dependencies
+
+- AngleSharp 1.10.5 to 1.11.1 (#387, #392), which parses HTML documents and EPUB chapters.
+- ModelContextProtocol.AspNetCore 2.4.0 to 2.4.1 (#393).
+- lucide-react 1.76.0 to 1.88.0 in the web UI bundle (#386, #390), and vite 8.3.8 to 8.4.1 with @vitejs/plugin-react 6.3.0 to 6.3.1, which
+  build it (#384, #388).
+- radix-ui 1.8.1 to 1.8.2 in the web UI bundle (#402).
+- Test tooling only: Microsoft.NET.Test.Sdk 18.13.0 (#404), Microsoft.AspNetCore.Mvc.Testing 10.0.16 (#403), xunit.v3.mtp-off 4.0.4 and xunit.runner.visualstudio 4.0.2 (#391), @testing-library/jest-dom 8.0.0 (#373),
+  @testing-library/user-event (#389), @types/react (#383), the vitest group (#385).
+- CI only: actions/create-github-app-token 3.4.0 (#371).
+
+### Repository
+
+- **cross-spawn is overridden to 7.1.x (#396).** `npm audit` reported three advisories on cross-spawn 7.0.6 (GHSA-ghv9-86vm-4v8m, critical;
+  GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f, high), published 2026-12-01 and 2026-12-04, and the required `Dependencies` check failed on
+  every pull request from 2026-12-07. cross-spawn is a development dependency of the OpenAPI generator, which calls it at build time on
+  Windows; the image ships the built bundle. The override comes out when `@hey-api/shared` depends on cross-spawn 7.1.1 or later.
+- **The npm audit exception file is gone (#398).** Its one entry, GHSA-fc5q-39xc-vjpf (picomatch), was withdrawn on 2026-11-18, and the
+  step is `npm audit --audit-level=high` again.
+- **Dependabot skips Serilog.AspNetCore majors (#399).** 11.0.1 requires Microsoft.Extensions.* 11.0.0 for net10.0 as well. #394 is closed
+  for that reason; the entry comes out with the move to net11.0.
+
+### Verified against 0.8.2
+
+On the image built for `872d3f0`, the code of this release; the release commit changes only this file. No file under `src/` or `clients/web-ui/src` differs from v0.8.2.
+
+- **Upgrade rehearsal** on a copy of the live catalogue taken on 2026-12-09, when live ran 0.8.2: 166 checks passed and none failed (the authenticated smoke test, the detach
+  probes, the checks after a restart with seeded stray files, and the evidence checks). The catalogue held 26 migrations before and after, with `PRAGMA integrity_check` ok and 0
+  foreign key violations. 32 probes sent `{}` and `null` to 16 JSON-body operations, and none returned a 5xx. The 0.8.2 image on the same copy gave the same 166 results and
+  logged the same three error-level entries: the probes' unreachable embedder, and one `UNIQUE constraint failed: blobs.Sha256` logged twice by Entity Framework. Its warning counts
+  differ with timing (embedding attempts against the unreachable Ollama, and index passes over a corpus whose folder is not mounted).
+- **MCP over the wire.** 42 requests to fresh instances of this image and of 0.8.2 (`tools/list` for six callers, `tools/call` valid, malformed, unknown and refused,
+  resources, and framing cases such as a batch, a notification and an unsupported protocol version): the answers are identical once the server version string, the ETag and
+  trace ids are normalised. A tampered copy of one answer was detected by the comparison.
+- **HTML and EPUB extraction.** 153 files through the production extractor with AngleSharp 1.10.5 and with 1.11.1: 39 EPUBs, 50 HTML pages, and 64 generated cases (among them
+  5,000 nested formatting elements, 20,000 unclosed `div` elements, `xlink:` attributes in SVG and MathML, and tables with foster-parented content). 36.2 million characters of
+  text, the chapter units, the titles and the statuses are identical, and so are two repeat runs of each version. The file of 20,000 open `div` elements took 2.9 to 6.2 s with
+  1.10.5 and 16 to 123 ms with 1.11.1 in the two runs.
+- **Web UI.** On a throwaway instance of this image, signed in at 1024 and 375 px, the seven views drew their icons, had no horizontal overflow beyond the window, made no request
+  answered with 400 or more, and raised no uncaught error. No UI source changed; the bundle's dependencies did.
+- **Qdrant v1.20.3 on the live stack,** moved from v1.20.1 on 2026-12-09 with a backup of both volumes (the Qdrant archive restores to a scratch volume with the same bytes
+  and file count): 592,848 points in the two collections before and after, and a live search working afterwards. 18 point queries (dense, dense with a tenant filter, and sparse,
+  six of each) returned the same ids in the same order; dense scores were unchanged and sparse scores moved by up to 0.11 percent. Of 25 recorded live searches, 23 returned the
+  same hits in the same order, with scores moved by at most 0.08 percent. The other two are `tpn` queries (one differs in order only, the other swaps the tenth hit between two
+  printings of the same book).
+- **Tests.** CI's build and test job, CodeQL and the main-branch image build passed on `872d3f0`.
+- **Not run:** the embedding probe and the passes over real documents. No embedding, chunker or extractor version changed, and Ollama is unchanged.
+
 ## 0.8.2 — 2026-11-23
 
 ### ⚠️ Upgrading
