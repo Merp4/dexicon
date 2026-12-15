@@ -16,6 +16,41 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## 0.8.4 — 2026-12-15
+
+### ⚠️ Upgrading
+
+- **Nothing is read or embedded again.** No migration, chunker version or extractor version changed, and no file under `src/` changed: the
+  release is dependency updates. The OpenAPI documents, the hooks, the Qdrant default (v1.20.3) and the skill (`dexicon-skill-version: 11`) are unchanged.
+- **The image runs .NET 10.0.16,** as 0.8.3 does.
+- **Rolling back the app to 0.8.3** needs nothing undone in the catalogue: both images held the same 26 migrations in the rehearsal below.
+
+### Dependencies
+
+- Qdrant.Client 1.20.0 to 1.20.1 (#411). The client release adds support for Qdrant Serverless; Dexicon's Qdrant settings are unchanged.
+- lucide-react 1.88.0 to 1.89.0 in the web UI bundle (#408). The release changes the formatting of the camera icons, and the UI imports none of them.
+- radix-ui 1.8.2 to 1.8.4 in the web UI bundle (#409). The upstream changelog lists a faster mount of `Checkbox`, `RadioGroup` and `Switch` outside forms and a
+  focus fix in a trapped `FocusScope` (1.8.3), and two `Toast` fixes (1.8.4). The UI imports `Checkbox`, `Dialog`, `Label`, `Select` and `Slot`, and no `Toast`.
+- vite 8.4.1 to 8.4.2, which builds the bundle (#406).
+- Test tooling only: @testing-library/user-event 14.6.15 (#407), jsdom 31.1.0 (#410).
+
+### Verified against 0.8.3
+
+On the image built for `fd5d9e6`, the code of this release; the release commit changes only this file. No file under `src/` or `clients/web-ui/src` differs from v0.8.3.
+
+- **Tests on a clean checkout of `fd5d9e6`.** `dotnet test --configuration Release`: 3,933 passed, 11 skipped, 0 failed (6 min 41 s). The web UI: 601 tests in 26 files passed,
+  and the type check and the build succeeded. `dotnet format --verify-no-changes` reported nothing, and both committed OpenAPI documents match the build (44 and 7 paths).
+  `npm audit` on the production dependencies and on all of them found 0 vulnerabilities, and `dotnet list package --vulnerable --include-transitive` listed none.
+- **Upgrade rehearsal** on a copy of the catalogue taken on 2026-12-09, when live ran 0.8.2: 166 checks passed and none failed (the authenticated smoke test, the detach
+  probes, the checks after a restart with seeded stray files, and the evidence checks). The catalogue held 26 migrations before and after, with `PRAGMA integrity_check` ok and 0
+  foreign key violations. 32 probes sent `{}` and `null` to 16 JSON-body operations, and none returned a 5xx. The 0.8.3 image on the same copy gave the same 166 results. Both
+  logged the same three error-level entries (the probes' unreachable embedder, and one `UNIQUE constraint failed: blobs.Sha256` logged twice by Entity Framework) and 92 warnings in 22 classes.
+- **Web UI walk** on a throwaway instance: each of the seven views at 1024 x 768 and at 375 x 812. 0 uncaught errors, 0 requests answered 400 or more, no horizontal overflow past
+  the window, and the same count of drawn icons per view as in the 0.8.3 walk (12, 9, 29, 8, 8, 9 and 10 for Search, Corpora, Documents, Activity, Approvals, Access and Settings).
+  The instance had no Ollama, so no search result was drawn.
+- **Not run.** A search against a populated Qdrant with the new client before the tag: the rehearsal's embedder is unreachable, so it wrote and searched no vectors. The MCP wire and HTML extraction
+  comparisons of 0.8.3 were not repeated, because ModelContextProtocol.AspNetCore and AngleSharp did not change.
+
 ## 0.8.3 — 2026-12-09
 
 ### ⚠️ Upgrading
