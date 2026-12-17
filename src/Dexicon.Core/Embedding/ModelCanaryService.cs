@@ -37,8 +37,8 @@ public sealed class ModelCanaryService(
     internal static readonly TimeSpan DefaultFirstCheckAfter = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// Between checks. A model is replaced by a person at a keyboard, and the pass that follows checks
-    /// again before it writes, so the delay bounds how long a change sits unreported on an idle server.
+    /// Between checks. A model is replaced by a person at a keyboard, and a pass that embeds checks again
+    /// first, so the delay bounds how long a change sits unreported on an idle server.
     /// </summary>
     internal static readonly TimeSpan DefaultEvery = TimeSpan.FromHours(6);
 

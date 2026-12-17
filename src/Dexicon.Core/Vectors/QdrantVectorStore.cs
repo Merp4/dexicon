@@ -266,9 +266,11 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
             await _client.CreatePayloadIndexAsync(collection, field, type, indexParams, cancellationToken: ct);
             return true;
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (Exception ex) when (ct.IsCancellationRequested)
         {
-            throw;
+            // By the token and not by the type: the gRPC client throws an RpcException for a call its
+            // caller cancelled.
+            throw new OperationCanceledException("Payload index creation was cancelled.", ex, ct);
         }
         catch (Exception ex)
         {

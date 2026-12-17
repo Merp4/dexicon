@@ -2524,8 +2524,9 @@ on both corpora, or when re-embedding every corpus stops being a cost worth weig
 
 **Decision.** Each chunk set stores the vector its model returns for one fixed sentence (`ModelCanary.Text`), embedded
 without framing, in `chunk_sets.canary_vector`. A check embeds the sentence again and stores the cosine similarity
-against the stored vector (`canary_similarity`, `canary_checked_utc`). It runs before a pass writes to a set, and for
-every set every six hours from `ModelCanaryService`, whose first check is one minute after the process starts. A set
+against the stored vector (`canary_similarity`, `canary_checked_utc`). A full or rebuild pass runs it at the start of
+each set, a refresh before it first embeds into one, and `ModelCanaryService` for
+every set every six hours, with its first check one minute after the process starts. A set
 below 0.999 is listed in `/healthz` as `changedModels` and in the health panel, scoped to the corpora the caller reaches.
 A set with no stored vector (every set that exists when this version first runs, and every new set) stores the model's
 current answer at its first check, which precedes its first write. A full or rebuild pass replaces the stored vector with
@@ -2570,11 +2571,16 @@ embedding call on that path has timed out under indexing load before, which `Emb
 - A change that leaves the vector within 0.999 of the old one is not reported, whatever it does to retrieval.
 - Not measured: the repeatability of a hosted provider, and one model on CPU against GPU. A false report there is a
   notice that a full reindex clears.
-- Each set costs one short embedding per pass and one every six hours. In the timer's check a model that does not
+- Each set costs one short embedding every six hours, one in each refresh that embeds into it, and two in a full or
+  rebuild pass that records the model (the check and the record). In the timer's check a model that does not
   answer is asked once, however many sets use it. Each check loads the set's model into the provider if it is not
   resident, which can evict another model, so a search soon after a check may wait for a model load.
 - With the provider unreachable, a pass waits for the embedding service's retries (two, about two seconds of backoff
-  in all) before each set's check returns, including a refresh that finds nothing to embed.
+  in all) before each set's check returns.
+- A refresh that embeds nothing does not check, so it leaves the model unloaded. A model replaced under a set that
+  no pass embeds into is reported by the timer alone, at its next six-hourly check that the provider answers. Before 2026-12-17 every pass checked each set
+  at its start, which loaded the model on every scheduled refresh: 19 to 20 embed requests per 10-minute tick with no
+  file changed, on one install.
 - A refresh after a change keeps writing vectors from the new model into the set. Only a full pass clears the report,
   which in the web UI is **Full reindex** on the corpus. A pass that leaves points of an earlier pass in the store does
   not, whatever left them: a file that failed to embed, a read that timed out, a file that became empty or excluded or
