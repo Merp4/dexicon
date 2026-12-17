@@ -6,6 +6,7 @@ using Dexicon.Core.Configuration;
 using Dexicon.Core.Embedding;
 using Dexicon.Core.Search;
 using Google.Protobuf.Collections;
+using Grpc.Core.Interceptors;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Qdrant.Client;
@@ -101,6 +102,8 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
     public const string SparseVectorName = "sparse";
 
     private readonly QdrantClient _client;
+    // Null under a client the caller made, which the caller's side disposes of.
+    private readonly QdrantChannel? _channel;
     private readonly ILogger<QdrantVectorStore> _log;
     // Concurrent, not a HashSet: the fast path below reads this without taking the lock
     // the slow path writes under. That was safe while one job indexed at a time and is
@@ -120,11 +123,12 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
         _log = log;
         _time = TimeProvider.System;
         var uri = new Uri(options.Value.Qdrant.Endpoint);
-        _client = new QdrantClient(
-            host: uri.Host,
-            port: uri.Port > 0 ? uri.Port : 6334,
-            https: uri.Scheme == "https",
-            apiKey: options.Value.Qdrant.ApiKey);
+        var address = new UriBuilder(uri.Scheme == "https" ? "https" : "http", uri.Host,
+            uri.Port > 0 ? uri.Port : 6334).Uri;
+        // Built here rather than by QdrantClient, so that the interceptor can wrap the channel's calls.
+        _channel = QdrantChannel.ForAddress(address, new ClientConfiguration { ApiKey = options.Value.Qdrant.ApiKey });
+        _client = new QdrantClient(new QdrantGrpcClient(
+            _channel.CreateCallInvoker().Intercept(new QdrantCancellationInterceptor())));
     }
 
     /// <summary>
@@ -146,6 +150,7 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
     public void Dispose()
     {
         _client.Dispose();
+        _channel?.Dispose();
         _ensureLock.Dispose();
     }
 
@@ -268,8 +273,8 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
         }
         catch (Exception ex) when (ct.IsCancellationRequested)
         {
-            // By the token and not by the type: the gRPC client throws an RpcException for a call its
-            // caller cancelled.
+            // By the token and not by the type: a call can fail with another exception as its caller
+            // cancels it, and that is not an index that could not be created.
             throw new OperationCanceledException("Payload index creation was cancelled.", ex, ct);
         }
         catch (Exception ex)
