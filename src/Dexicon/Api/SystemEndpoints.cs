@@ -576,8 +576,8 @@ public static class SystemEndpoints
 
     /// <summary>
     /// The handler of <c>PUT /api/tokens/{id}/name</c>, a method so a test can put the principal cache on
-    /// either side of it. A revoked key keeps its name, as it keeps its scopes. A removal the key is waiting on
-    /// is renamed with it, so the approval screen names the key that asked.
+    /// either side of it. A revoked key keeps its name, as it keeps its scopes. A request the key is waiting on,
+    /// a removal or a configuration change, is renamed with it, so the approval screen names the key that asked.
     /// </summary>
     internal static async Task<IResult> RenameTokenAsync(string id, RenameTokenRequest body, RequestContext rc,
         CatalogDbContext db, IMemoryCacheEvictor evictor, ILogger log, CancellationToken ct)
@@ -609,6 +609,8 @@ public static class SystemEndpoints
             // Not the caller's token from here, as in a corpus rename.
             await db.Proposals.Where(p => p.TokenId == id && p.Status == ProposalStatus.Pending)
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.TokenName, name), CancellationToken.None);
+            await db.ConfigRequests.Where(r => r.TokenId == id && r.Status == ProposalStatus.Pending)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.TokenName, name), CancellationToken.None);
             await transaction.CommitAsync(CancellationToken.None);
             row.Name = name;
         }
@@ -739,6 +741,14 @@ public static class SystemEndpoints
             .Where(s => s is null || !Scopes.Issuable.Contains(s.Trim(), StringComparer.OrdinalIgnoreCase))
             .Select(s => s ?? "null")
             .ToList();
+        bool Asks(string scope) => requested.Any(s => string.Equals(s?.Trim(), scope, StringComparison.OrdinalIgnoreCase));
+        if (unknown.Count == 0 && Asks(Scopes.Configure) && Asks(Scopes.ConfigureWithApproval))
+            return Results.Problem(
+                title: "Conflicting scopes",
+                detail: $"A key holds {Scopes.Configure} or {Scopes.ConfigureWithApproval}, not both: with "
+                        + $"{Scopes.Configure} its changes are applied without being asked for.",
+                statusCode: 400);
+
         return unknown.Count == 0
             ? null
             : Results.Problem(
@@ -1162,6 +1172,7 @@ public static class SystemEndpoints
                 // The UI polls this, and what it shows beside the Approvals link is the count.
                 rc.RequirePrincipal().Scopes.Contains(Scopes.Admin)
                     ? await db.Proposals.CountAsync(p => p.Status == ProposalStatus.Pending, ct)
+                      + await db.ConfigRequests.CountAsync(r => r.Status == ProposalStatus.Pending, ct)
                     : null));
         }).Produces<HealthResponse>().WithTags("Health");
     }

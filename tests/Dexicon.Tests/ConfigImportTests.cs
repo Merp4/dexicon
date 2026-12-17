@@ -1052,7 +1052,7 @@ public sealed class ConfigImportHostTests : IDisposable
 
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await AdminTokenAsync(client));
-        var created = await client.PostAsJsonAsync("/api/tokens", new { name = "everything-but-admin", scopes = Scopes.Issuable }, TestContext.Current.CancellationToken);
+        var created = await client.PostAsJsonAsync("/api/tokens", new { name = "everything-but-admin", scopes = Scopes.Issuable.Where(s => s != Scopes.ConfigureWithApproval) }, TestContext.Current.CancellationToken);
         created.EnsureSuccessStatusCode();
         var secret = (await created.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("secret").GetString();
         using var asKey = factory.CreateClient();

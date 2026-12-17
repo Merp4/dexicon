@@ -18,7 +18,9 @@ internal static class ToolVisibility
         var hidden = new HashSet<string>(StringComparer.Ordinal);
         if (!principal.Has(Scopes.Search)) hidden.UnionWith(SearchTools);
         if (!principal.Has(Scopes.Ingest)) hidden.Add("index_refresh");
-        if (!principal.Has(Scopes.Configure)) hidden.UnionWith(ConfigureTools.Names);
+        if (!principal.Has(Scopes.Configure) && !principal.Has(Scopes.ConfigureWithApproval))
+            hidden.UnionWith(ConfigureTools.Names);
+        if (!principal.Has(Scopes.ConfigureWithApproval)) hidden.UnionWith(ConfigureTools.ApprovalNames);
         if (!principal.Has(Scopes.Propose)) hidden.UnionWith(ProposeTools.Names);
         return hidden;
     }

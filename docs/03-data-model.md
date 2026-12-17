@@ -15,7 +15,7 @@ catalogue is authoritative and Qdrant is a derived view that can be rebuilt from
 
 | Concept | Definition |
 |---|---|
-| **Key** | An agent's credential. Carries one or more of `search`, `ingest`, `configure`, `propose` and `destroy`, never `admin`, and maps to the corpora it may reach. |
+| **Key** | An agent's credential. Carries one or more of `search`, `ingest`, `configure` or `configure-with-approval`, `propose` and `destroy`, never `admin`, and maps to the corpora it may reach. |
 | **Proposal** | A removal an agent asked for and a person has yet to decide, or the record of how it was decided. Holds no foreign keys, so it outlives what it names. |
 | **Search log row** | One search that ran: who asked, by which surface, what, and how it went. Holds the first 500 characters of the query unless `DEXICON__SEARCHLOG__STOREQUERYTEXT` is false. Removed after `DEXICON__SEARCHLOG__RETENTIONDAYS` days, 30 by default; 0 or less keeps every row ([D-52](decisions.md#d-52-every-search-that-ran-is-recorded-and-an-administrator-can-read-the-record), [10](10-security-secrets.md#what-the-search-log-holds)). No foreign keys. |
 | **Corpus** | A named, searchable body of content. The unit of reindexing and of search scope. It has no owner: which keys reach it is a property of those keys. |
@@ -93,7 +93,7 @@ CREATE TABLE tokens (
   name          TEXT NOT NULL,
   token_hash    BLOB NOT NULL,              -- see 10-security-secrets.md
   token_salt    BLOB NOT NULL,
-  scopes        TEXT NOT NULL,              -- csv: search, ingest, configure, propose, destroy. Never admin.
+  scopes        TEXT NOT NULL,              -- csv: search, ingest, configure or configure-with-approval, propose, destroy. Never admin.
   created_utc   TEXT NOT NULL,
   last_used_utc TEXT,
   expires_utc   TEXT,
@@ -387,6 +387,25 @@ CREATE TABLE proposals (
 CREATE INDEX ix_proposals_status ON proposals(status, created_utc);
 CREATE INDEX ix_proposals_token ON proposals(token_id, status);
 CREATE INDEX ix_proposals_target ON proposals(kind, target_id, status);
+
+-- Configuration changes agents have asked for (D-56). No foreign keys, as for proposals.
+CREATE TABLE config_requests (
+  id            TEXT PRIMARY KEY,
+  created_utc   TEXT NOT NULL,
+  token_id      TEXT NOT NULL,              -- the key that asked, which an approval runs as
+  token_name    TEXT NOT NULL,
+  kind          TEXT NOT NULL,              -- CreateCorpus | ChangeCorpus | AddSource | ChangeSource
+  corpus_id     TEXT,                       -- null for a corpus still to be created
+  corpus_name   TEXT NOT NULL,
+  source_id     TEXT,                       -- set for ChangeSource
+  arguments     TEXT NOT NULL,              -- the tool's arguments as JSON, at most 16,000 characters
+  reason        TEXT NOT NULL,              -- one line, at most 300 characters
+  status        TEXT NOT NULL,              -- Pending | Approved | Rejected | Failed. A concurrency token
+  decided_utc   TEXT,
+  error         TEXT
+);
+CREATE INDEX ix_config_requests_status ON config_requests(status, created_utc);
+CREATE INDEX ix_config_requests_token ON config_requests(token_id, status);
 
 -- One row for each search that ran (D-52). NO FOREIGN KEYS, as for proposals: the key and the
 -- corpora are copied in by the names they had then. Written off the request path by SearchLogWriter and

@@ -112,6 +112,7 @@ builder.Services.AddScoped<CorpusIndexer>();
 builder.Services.AddScoped<CorpusConfiguration>();
 builder.Services.AddScoped<ConfigImporter>();
 builder.Services.AddScoped<ProposalService>();
+builder.Services.AddScoped<ConfigRequestService>();
 // A singleton, because what it counts belongs to the machine and the endpoints rather
 // than to a caller. Scoped, it would be one limit per request and describe nothing.
 builder.Services.AddSingleton<IndexingLimits>();
@@ -154,8 +155,8 @@ builder.Services
     .WithTools<ProposeTools>(McpJson.Options)
     .WithResources<DexiconResources>();
 
-// A key without `ingest` is not shown `index_refresh` at all, and one without `configure`
-// is not shown the three configuration tools, rather than being refused when it calls one:
+// A key without `ingest` is not shown `index_refresh` at all, and one with neither configure
+// scope is not shown the configuration tools, rather than being refused when it calls one:
 // an agent that can see a tool will call it, spend a turn on the error, and sometimes retry.
 // It also keeps the tool definitions, which every turn pays for, to what a key can use.
 // `tools/list` carries the bearer like every other request, so the principal is available

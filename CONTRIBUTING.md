@@ -73,8 +73,8 @@ that reproduces it is the most useful form in which to report it.
 Each of these has been decided, with the reasoning recorded in
 [docs/decisions.md](docs/decisions.md):
 
-- **New MCP tools.** There are ten: four read tools for `search`, `index_refresh` for
-  `ingest`, three for `configure` and two for `propose`. Every tool definition is context an
+- **New MCP tools.** There are eleven: four read tools for `search`, `index_refresh` for
+  `ingest`, three for `configure`, one more for `configure-with-approval` and two for `propose`. Every tool definition is context an
   agent pays for on every turn ([D-11](docs/decisions.md#d-11-five-mcp-tools)). New
   capability usually belongs as an argument to an existing tool, as `corpus:set` does.
 - **Unreported fallbacks.** If the embedding service is unavailable, search degrades to

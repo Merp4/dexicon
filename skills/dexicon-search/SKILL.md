@@ -1,5 +1,5 @@
 ---
-# dexicon-skill-version: 11
+# dexicon-skill-version: 12
 name: dexicon-search
 description: Search indexed code and documents by meaning using the Dexicon MCP server. Use when looking for where something is implemented, how a concept is handled, or what a document says about a topic — anything where you know the idea but not the term. Also covers reading an indexed file back, diagnosing an empty result, and changing what is indexed, including adding folders and corpora, and asking for a removal, when the key allows it.
 ---
@@ -181,10 +181,11 @@ A connection error such as `ECONNRESET` means no reply arrived, which is differe
 refusal: the call may or may not have run on the server.
 
 - **Read tools** (`list_corpora`, `search_index`, `get_context`, `index_status`,
-  `list_folders`, `removal_status`) and the `dexicon://` resources change no index or
+  `list_folders`, `removal_status`, `configure_status`) and the `dexicon://` resources change no index or
   configuration (a search adds a row to the search history), so retry once. If the retry fails
   as well, tell the user rather than retrying further.
-- **`propose_removal`** can be repeated: a second proposal returns the request already waiting.
+- **`propose_removal`** can be repeated: a second proposal returns the request already waiting. So can a
+  configuration change that waits for approval (a key listed `configure_status`).
 - **`index_refresh`**: a repeat of the same call returns the earlier job while it is still
   queued. Once that job has started, a repeat queues another pass, and with `full: true` that is
   another full re-embed. If `index_status` is listed for your key and shows a latest job still
@@ -194,13 +195,14 @@ refusal: the call may or may not have run on the server.
     are already applied get a reply that nothing changed.
   - A failed `create` may have saved. `list_corpora` (a corpus and its description) and
     `index_status(corpus)` (its sources) need the search scope. A key with only the configure
-    tools has `list_folders`, which shows which corpus reads a folder and as which kind, and
-    nothing else.
+    tools has `list_folders`, which shows which corpus reads a folder and as which kind, and,
+    where its changes wait for approval, `configure_status`, and nothing else.
   - To check without writing, send `configure_corpus(corpus)` with no other argument, which
     replies `Nothing to change ...` for a corpus that exists and is refused for one that does
     not exist or that the key does not reach. Or send `configure_source` with only `corpus`,
     `folder` and the source's own `kind`, which replies `Nothing changed ...` for a source
-    that exists and is refused for one that does not. Neither reply says who made it.
+    that exists (`Nothing to change ...` for a key whose changes need approval) and is refused for
+    one that does not. Neither reply says who made it.
   - Do not resend the original arguments of a `create` without `create` as the check: that
     applies them to a corpus of that name that someone else made. A repeated `create` for a
     corpus or source that was saved is refused as already existing.
@@ -233,7 +235,7 @@ git, with a few differences (`**` that is not a whole path segment crosses `/`, 
 outside a class is a plain character): the list is in `docs/04-ingestion.md`.
 
 If your key lists `configure_corpus` and `configure_source`, you can make the other changes
-yourself. `list_folders` shows what is mounted, which folders are git repositories, and
+yourself, or, where it also lists `configure_status`, ask for them (see below). `list_folders` shows what is mounted, which folders are git repositories, and
 which of your corpora read each one. `configure_source(corpus, folder, create: true)` adds a
 folder, and without `create` changes that folder's source: `exclude`, `include`,
 `gitignore`, `maxFileKb`, or for a history source (`kind: "history"`) the `history`
@@ -244,8 +246,8 @@ emoji, counts two), with
 no line break or other control character; a longer one is refused with a message ending
 `description is at most 500 characters; this one is <n>.` Settings you
 leave out keep their value; `reset` returns one to its default. A new or widened source
-starts indexing at once, which for a large tree takes a long time, so tell the user what you
-added. These tools cannot remove a corpus or a source, though narrowing a filter removes
+starts indexing when the change is applied, which for a large tree takes a long time, so tell
+the user what you added. These tools cannot remove a corpus or a source, though narrowing a filter removes
 the files it no longer selects from the index at the next refresh, and widening it again
 indexes them again. `gitignore` can be set to true but not turned off. Prefer a
 `.dexiconignore` for files that should never be indexed from a repository, since the file is
@@ -264,6 +266,14 @@ again returns the request that is already waiting. `removal_status` lists the re
 key has made and how each was decided: waiting, approved (it has been removed), rejected (it
 stays), or could not be done, with the reason. Check it before asking again. It still lists a
 request after the corpus it named has been removed.
+
+If your key lists `configure_status` as well as the configure tools, `configure_corpus` and
+`configure_source` change nothing themselves. Each call is checked and recorded, and whoever runs
+Dexicon approves or rejects it. Give `reason`, one line of at most 300 characters. A new corpus
+and its first folder are one request: `configure_corpus(corpus, create: true, folder: ...)`; a
+second folder can be asked for only once the corpus exists. Say in your reply that you asked and
+that it is waiting, and do not search for what it would add until `configure_status` shows it
+approved. A key may have ten changes waiting.
 
 Without those tools, anything else (a new corpus or source, a source's filters or size
 limit, a corpus description) is set in the Dexicon UI by whoever runs it, as are chunk sets

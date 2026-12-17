@@ -41,7 +41,8 @@ A key is listed only the tools its scopes allow ([12](12-clients.md#key-scopes))
 in the order to check:
 
 1. **The key lacks the scope.** `ingest` lists `index_refresh`, `configure` lists
-   `list_folders`, `configure_corpus` and `configure_source`, and `propose` lists
+   `list_folders`, `configure_corpus` and `configure_source` (`configure-with-approval` lists
+   those and `configure_status`), and `propose` lists
    `propose_removal` and `removal_status`. A key adopted from `DEXICON_BOOTSTRAP_TOKEN` starts
    with `search` and `ingest` only, so it has no configure tools until you tick `configure`
    for it under Access.

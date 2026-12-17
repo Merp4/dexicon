@@ -191,7 +191,7 @@ public sealed record ChangedModel(string Set, string Provider, string Model, dou
 public sealed record ChangedFraming(string Set, string Provider, string Model, string Recorded, string Current);
 
 /// <param name="PendingProposals">
-/// How many removals agents have asked for that no one has decided. Counted for an administrator and
+/// How many removals and configuration changes agents have asked for that no one has decided. Counted for an administrator and
 /// null for a key, who has no use for it and no way to act on it.
 /// </param>
 public sealed record HealthResponse(
@@ -631,7 +631,8 @@ public sealed record UpdateTokenCorporaRequest(
 
 /// <summary>
 /// Replaces a key's scopes outright: any of <c>search</c>, <c>ingest</c>, <c>configure</c>,
-/// <c>propose</c> and <c>destroy</c>, at least one. Takes effect on the agent's next call.
+/// <c>configure-with-approval</c>, <c>propose</c> and <c>destroy</c>, at least one, and not both configure scopes.
+/// Takes effect on the agent's next call.
 /// </summary>
 public sealed record UpdateTokenScopesRequest(IReadOnlyList<string> Scopes);
 
