@@ -3247,13 +3247,13 @@ administrator who wanted an agent to set things up, and to see each step first, 
 checking only for the first two. The rules an agent's change is held to therefore apply as they stand at approval:
 `.gitignore` cannot be turned off, the folder must exist inside the workspace, the key must still reach the corpus.
 A setting the request did not name is read at approval, so an administrator's change made in between stays. One sent at
-the value it already had is dropped when the request is filed, for the same reason (`maxCommits` stays beside
-`keepIndexed`, which applies only with it). A setting the request keeps replaces
+the value it already had is dropped when the request is filed, for the same reason (`maxCommits` and
+`keepIndexed` stay together, since the second applies only with the first). A setting the request keeps replaces
 what is there, and the card shows the value being replaced.
 
 **What the card shows is what is applied.** A character that displays as nothing, reorders text or passes for a space
-is written as its code point, and a pattern, folder or new corpus name names its letters outside ASCII, since some look
-like ASCII ones. An empty include list is shown as lifting the filter.
+is written as its code point, and a pattern, folder or new corpus name names its characters outside ASCII, since some
+look like ASCII ones. An empty include list is shown as lifting the filter.
 
 **Separate from removals** ([D-39](#d-39-agents-ask-for-removals-and-a-person-decides)): its own table, service and
 endpoints. A removal is a kind and a target id, and its code treats every kind it knows as something to delete.
@@ -3265,8 +3265,8 @@ folder can otherwise be asked for only after the corpus exists, which is two app
 and removals are not among these requests. A request from a key that has since been revoked, has expired or holds
 neither configure scope cannot be approved, only rejected.
 
-**Rolling back.** An older build does not know the scope, and its API refuses a change to the scopes of a key that holds
-it: take it off those keys first.
+**Rolling back.** An older build does not know the scope: its Access page sends it back with any change to such a key's
+scopes and is refused. Take it off those keys first; a `PUT` of a list without it is also accepted.
 
 ---
 

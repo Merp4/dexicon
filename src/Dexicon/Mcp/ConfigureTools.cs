@@ -217,6 +217,7 @@ public sealed class ConfigureTools
                     committed: c =>
                     {
                         saved = c;
+                        run.Target = new ConfigTarget(c.Id, c.Name, null, first);
                         Audit("created", c, setAtCreation.Count == 0 ? "none" : string.Join(", ", setAtCreation));
                     },
                     defaults: filtersGiven ? new CorpusDefaults(gitignore, maxBytes, include, exclude) : null,

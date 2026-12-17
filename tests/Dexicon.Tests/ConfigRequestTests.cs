@@ -387,6 +387,7 @@ public sealed class ConfigRequestTests : IAsyncDisposable
     [InlineData("hidden\uFE0F", "hidden⟨U+FE0F⟩")]
     [InlineData("tagged\U000E0041", "tagged⟨U+E0041⟩")]
     [InlineData("filler\u3164", "filler⟨U+3164⟩")]
+    [InlineData("⟨U+200B⟩", "⟨U+27E8⟩U+200B⟨U+27E9⟩")]
     [InlineData("plain name, with spaces é 資", "plain name, with spaces é 資")]
     public void ACharacterThatDoesNotShowIsWrittenAsItsCodePoint(string value, string shown) =>
         ConfigRequestService.Visible(value).ShouldBe(shown);
@@ -398,6 +399,9 @@ public sealed class ConfigRequestTests : IAsyncDisposable
         // A Cyrillic letter that looks like a Latin one.
         ConfigRequestService.Identifier("**/s\u0435crets/**").ShouldBe("**/s\u0435crets/** [non-ASCII: U+0435]");
         ConfigRequestService.Identifier("**/secrets/**").ShouldBe("**/secrets/**");
+        // A division slash is not a path separator, so this pattern excludes less than it reads as excluding.
+        ConfigRequestService.Identifier("**\u2215*.env").ShouldBe("**\u2215*.env [non-ASCII: U+2215]");
+        ConfigRequestService.Identifier("абвгдежзий").ShouldEndWith("U+0437 and 2 more]");
     }
 
     [Fact]
@@ -434,6 +438,32 @@ public sealed class ConfigRequestTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task AKeyMovedToTheUnapprovedScopeCanStillHaveItsRequestApproved()
+    {
+        await StartAsync();
+        await CorpusAsync("papers", create: true);
+        await using (var db = _harness.NewContext())
+        {
+            (await db.Tokens.SingleAsync(t => t.Id == "k1", Ct)).Scopes = Scopes.Configure;
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await OnlyViewAsync()).Blocker.ShouldBeNull();
+        (await ApproveAsync()).Refusal.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ARefusalAtApprovalSaysItIsWordedForTheAgent()
+    {
+        await StartAsync();
+        Folder("leaving");
+        await SourceAsync("notes", "leaving", create: true);
+        Directory.Delete(Path.Combine(_harness.Settings.Value.Indexing.WorkspaceRoot, "leaving"));
+
+        (await ApproveAsync()).Refusal.ShouldNotBeNull().Detail.ShouldStartWith("The agent's call would be told: ");
+    }
+
+    [Fact]
     public async Task AnApprovedCreationIsListedWithItsCorpus()
     {
         await StartAsync();
@@ -442,6 +472,11 @@ public sealed class ConfigRequestTests : IAsyncDisposable
 
         await using var db = _harness.NewContext();
         var corpus = await db.Corpora.SingleAsync(c => c.Name == "papers", Ct);
+        (await ConfigRequestService.RenderOwnAsync(db, Asking().Principal!, corpus, Ct)).ShouldContain("create corpus papers");
+
+        // By id, so a rename does not drop it.
+        corpus.Name = "handbook";
+        await db.SaveChangesAsync(Ct);
         (await ConfigRequestService.RenderOwnAsync(db, Asking().Principal!, corpus, Ct)).ShouldContain("create corpus papers");
     }
 
@@ -493,6 +528,33 @@ public sealed class ConfigRequestTests : IAsyncDisposable
         await using var check = _harness.NewContext();
         var source = await check.Sources.SingleAsync(s => s.RootPath == "app", Ct);
         GitHistoryOptions.FromJson(source.GitOptions).KeepIndexed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task AHistorySettingSentWithMaxCommitsKeepsKeepIndexedBesideIt()
+    {
+        await StartAsync();
+        Folder("app");
+        var app = Path.Combine(_harness.Settings.Value.Indexing.WorkspaceRoot, "app");
+        using (var init = System.Diagnostics.Process.Start("git", ["init", "--quiet", app]))
+            await init.WaitForExitAsync(Ct);
+        await using (var db = _harness.NewContext())
+        {
+            var corpus = await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+            var added = await _harness.NewConfiguration(db).AddSourceAsync(corpus, new AddSourceRequest(
+                "app", GitHistory: true, Git: new GitHistoryOptions { MaxCommits = 500, KeepIndexed = true }), Ct);
+            added.Refusal.ShouldBeNull();
+        }
+
+        await using (var db = _harness.NewContext())
+            await ConfigureTools.ConfigureSourceAsync(Asking(), new ScopeResolver(db), db, _harness.NewConfiguration(db),
+                _harness.Settings, NullLoggerFactory.Instance, "notes", "app", kind: "history",
+                history: new HistorySettings(MaxCommits: 200, KeepIndexed: true), reason: "fewer, and keep them",
+                requests: Requests(db), ct: Ct);
+
+        // Stored although it moves nothing now: without it, a later change to it would let the lower cap remove.
+        (await OnlyViewAsync()).Changes.Select(l => (l.Setting, l.From, l.To))
+            .ShouldBe([("maxCommits", "500", "200"), ("keepIndexed", "on", "on")]);
     }
 
     [Fact]

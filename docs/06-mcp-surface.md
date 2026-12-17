@@ -388,7 +388,7 @@ would change nothing says so, needs no reason and records nothing.
 Recorded request 01K…. Nothing has been changed: it is waiting for whoever runs Dexicon to approve it. configure_status shows how it is decided.
 ```
 
-The request holds the arguments, at most 16,000 characters as sent, with the folder in its
+The request holds the arguments, at most 16,000 characters written as JSON, with the folder in its
 resolved spelling and without any setting already at the value asked for. Approving runs the same code a `configure` key's call runs, as the key
 that asked, so the checks and the key's corpus mapping are those at approval, and a setting the
 request did not name keeps the value it has then. A change refused at that point (a name since

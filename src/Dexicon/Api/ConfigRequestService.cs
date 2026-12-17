@@ -78,8 +78,9 @@ public sealed class ConfigRequestService(
 
     private static readonly SemaphoreSlim Deciding = new(1, 1);
 
-    // Relaxed, so that the size limit counts what was sent rather than six characters for each non-ASCII one. The
-    // text is stored in the catalogue and read back here; it is not written into a page.
+    // Relaxed, so that ordinary letters outside ASCII are stored, and counted against the size limit, as themselves
+    // rather than as six characters each. The text is stored in the catalogue and read back here; it is not written
+    // into a page.
     private static readonly JsonSerializerOptions Json = new()
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -307,9 +308,9 @@ public sealed class ConfigRequestService(
             Diff = moving.Contains("diff") ? h.Diff : null,
             MaxDiffKb = moving.Contains("maxDiffKb") ? h.MaxDiffKb : null,
             Merges = moving.Contains("merges") ? h.Merges : null,
-            // keepIndexed applies only with maxCommits, so the two stay together.
+            // keepIndexed applies only with maxCommits and changes what it removes, so the two stay together.
             MaxCommits = moving.Contains("maxCommits") || moving.Contains("keepIndexed") ? h.MaxCommits : null,
-            KeepIndexed = moving.Contains("keepIndexed") ? h.KeepIndexed : null,
+            KeepIndexed = moving.Contains("keepIndexed") || moving.Contains("maxCommits") ? h.KeepIndexed : null,
             Since = moving.Contains("since") ? h.Since : null,
             Stashes = moving.Contains("stashes") ? h.Stashes : null,
         };
@@ -362,15 +363,19 @@ public sealed class ConfigRequestService(
     }
 
     /// <summary>
-    /// A pattern or a folder: <see cref="Visible"/>, with any letter or digit outside ASCII named after it,
-    /// since some look the same as ASCII ones.
+    /// A pattern, a folder or a new corpus name: <see cref="Visible"/>, with every other character outside ASCII
+    /// named after it, since letters and symbols among them look the same as ASCII ones.
     /// </summary>
     internal static string Identifier(string value)
     {
+        const int Named = 8;
         var others = value.EnumerateRunes()
-            .Where(r => !r.IsAscii && !Hidden(r) && Rune.IsLetterOrDigit(r))
-            .Select(r => $"U+{r.Value:X4}").Distinct().Take(8).ToList();
-        return others.Count == 0 ? Visible(value) : $"{Visible(value)} [non-ASCII: {string.Join(", ", others)}]";
+            .Where(r => !r.IsAscii && !Hidden(r))
+            .Select(r => $"U+{r.Value:X4}").Distinct().ToList();
+        if (others.Count == 0) return Visible(value);
+
+        var more = others.Count > Named ? $" and {others.Count - Named} more" : "";
+        return $"{Visible(value)} [non-ASCII: {string.Join(", ", others.Take(Named))}{more}]";
     }
 
     private static bool Hidden(Rune rune) =>
@@ -378,6 +383,8 @@ public sealed class ConfigRequestService(
         && (LogText.IsHostile(rune, includeC0: true)
             || Rune.GetUnicodeCategory(rune) is UnicodeCategory.SpaceSeparator or UnicodeCategory.PrivateUse
                 or UnicodeCategory.OtherNotAssigned
+            // The brackets the code points are written in, so that typed text cannot pass for one of them.
+            || rune.Value is 0x27E8 or 0x27E9
             // Displayed as nothing, and in none of those categories: joiners, fillers, variation selectors and
             // the blank braille pattern.
             || rune.Value is 0x034F or 0x115F or 0x1160 or 0x17B4 or 0x17B5 or 0x2800 or 0x3164 or 0xFFA0
@@ -444,10 +451,12 @@ public sealed class ConfigRequestService(
             await RunAsync(run, r.Kind, r.CorpusId ?? r.CorpusName, Arguments(r), ct);
             return null;
         }
-        // Worded for the agent that would make the call, and said to be.
-        catch (Refusal ex) { return $"The agent's call would be told: {ex.Refused.Detail}"; }
-        catch (McpException ex) { return $"The agent's call would be told: {ex.Message}"; }
+        catch (Refusal ex) { return Told(ex.Refused.Detail); }
+        catch (McpException ex) { return Told(ex.Message); }
     }
+
+    /// <summary>A refusal is worded for the agent that would make the call, and is said to be.</summary>
+    private static string Told(string refusal) => $"The agent's call would be told: {refusal}";
 
     private static ConfigRequestView View(
         ConfigRequest r, IReadOnlyList<ConfigChangeLine> changes, bool gone = false, string? blocker = null)
@@ -478,11 +487,7 @@ public sealed class ConfigRequestService(
     {
         const int Shown = 20;
         var query = db.ConfigRequests.AsNoTracking().Where(r => r.TokenId == principal.TokenId);
-        // A creation had no corpus id to hold when it was filed, so it is found by the name it made.
-        if (corpus is not null)
-            query = query.Where(r => r.CorpusId == corpus.Id
-                                     || (r.Kind == ConfigRequestKind.CreateCorpus && r.Status == ProposalStatus.Approved
-                                         && r.CorpusName == corpus.Name));
+        if (corpus is not null) query = query.Where(r => r.CorpusId == corpus.Id);
 
         var own = await query
             .OrderBy(r => r.Status == ProposalStatus.Pending ? 0 : 1)
@@ -578,14 +583,22 @@ public sealed class ConfigRequestService(
         r.Status = ProposalStatus.Approved;
         r.DecidedUtc = Now;
         var entry = db.Entry(r);
+        var run = new ConfigRun(Asker(r), scopes, db, config, logs, CheckOnly: false, refused => new Refusal(refused));
 
         try
         {
-            var run = new ConfigRun(Asker(r), scopes, db, config, logs, CheckOnly: false, refused => new Refusal(refused));
             await RunAsync(run, r.Kind, r.CorpusId ?? r.CorpusName, args, ct);
 
             // A change that found nothing to move saves nothing, and the decision has still to be written.
             if (entry.State != EntityState.Unchanged) await db.SaveChangesAsync(CancellationToken.None);
+
+            // A creation had no corpus to name when it was filed. Held by id, so that the key's listing for the
+            // corpus follows it through a rename.
+            if (r.Kind == ConfigRequestKind.CreateCorpus && run.Target?.CorpusId is { } made)
+            {
+                await db.ConfigRequests.Where(x => x.Id == r.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.CorpusId, made), CancellationToken.None);
+            }
         }
         catch (DbUpdateConcurrencyException) { return await ConflictAsync(id, ct); }
         catch (Exception ex) when (entry.State == EntityState.Unchanged)
@@ -595,20 +608,22 @@ public sealed class ConfigRequestService(
             // that nothing was told to run.
             log.LogError(ex, "Request {Id} was applied, but a step after it failed", r.Id);
             var note = "Applied, but a step after it failed. Dexicon's log has the cause.";
+            var corpusId = run.Target?.CorpusId ?? r.CorpusId;
             db.ChangeTracker.Clear();
-            await db.ConfigRequests.Where(x => x.Id == r.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Error, note), CancellationToken.None);
+            await db.ConfigRequests.Where(x => x.Id == r.Id).ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.Error, note).SetProperty(x => x.CorpusId, corpusId), CancellationToken.None);
             r.Error = note;
         }
         catch (Refusal ex)
         {
             Undecide(r);
-            return ex.Refused.Status == 404 ? await FailAsync(r, ex.Refused.Detail, ct) : ex.Refused;
+            var told = Told(ex.Refused.Detail);
+            return ex.Refused.Status == 404 ? await FailAsync(r, told, ct) : ex.Refused with { Detail = told };
         }
         catch (McpException ex)
         {
             Undecide(r);
-            return new ConfigRefusal("Cannot be applied", ex.Message, 409);
+            return new ConfigRefusal("Cannot be applied", Told(ex.Message), 409);
         }
         catch
         {

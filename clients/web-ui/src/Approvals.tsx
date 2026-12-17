@@ -34,14 +34,17 @@ function inOrder(tab: Tab, removals: Proposal[], changes: ConfigRequest[]): Item
 /** The folder as a sentence names it. An empty path is the workspace root: everything mounted. */
 const folderName = (folder: string) => (folder === '' ? 'the whole workspace' : folder);
 
+const quoted = (text: string) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
 /** What a configuration change is, as a sentence. */
 export function changeHeadline(c: ConfigRequest): string {
   const folder = folderName(c.folder ?? '');
   const what = c.sourceKind === 'history' ? `the commit history of ${folder}` : folder;
   switch (c.kind) {
+    // Quoted: the name is the agent's choice, and unquoted it can read as more of the sentence.
     case 'create_corpus': return c.folder == null
-      ? `Create the corpus ${c.corpusName}`
-      : `Create the corpus ${c.corpusName} and index ${folder}`;
+      ? `Create the corpus ${quoted(c.corpusName)}`
+      : `Create the corpus ${quoted(c.corpusName)} and index ${c.folder === '' ? folder : quoted(c.folder)}`;
     case 'change_corpus': return `Change the corpus ${c.corpusName}`;
     case 'add_source': return `Add ${what} to ${c.corpusName}`;
     case 'change_source': return `Change how ${c.corpusName} indexes ${what}`;
@@ -60,7 +63,7 @@ function consequence(c: ConfigRequest): string | null {
   // A change to what is indexed can go either way: a looser filter lets files in that were left out.
   if (c.kind !== 'create_corpus' && c.changes.some((l) => ['include', 'exclude', 'gitignore', 'maxFileKb', 'diff',
     'maxDiffKb', 'maxCommits', 'since', 'message', 'stat', 'merges', 'stashes', 'follow', 'keepIndexed'].includes(l.setting)))
-    return 'The refresh that follows can add content to the index as well as remove it. Anything that can search '
+    return 'A refresh after this can add content to the index as well as remove it. Anything that can search '
       + 'this corpus can search what is added.';
   return null;
 }
@@ -295,7 +298,7 @@ export function ApprovalsView({ onError, onDecided }: {
             <li key={p.id} className="flex flex-col gap-2.5 rounded-lg border border-border bg-card p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge>{KIND[p.kind] ?? p.kind}</Badge>
-                <strong className="min-w-0 break-words">{headline(p)}</strong>
+                <strong className="min-w-0 whitespace-pre-wrap break-words">{headline(p)}</strong>
                 {tab === 'decided' && (
                   <Badge tone={OUTCOME_TONE[p.status] ?? 'neutral'}>{p.status}</Badge>
                 )}
@@ -408,13 +411,14 @@ function ApproveChangeModal({ change: c, onClose, onApproved }: {
         : <>
             <Changes lines={c.changes} />
             {consequence(c) && <p className="text-sm">{consequence(c)}</p>}
+            {outcome === null && c.blocker && <Notice tone="warn">It cannot be approved now: {c.blocker}</Notice>}
           </>}
       <div className="mt-3 flex justify-end gap-2">
         {outcome !== null ? <Button onClick={onApproved}>Close</Button> : <>
           <Button disabled={busy} onClick={onClose}>Cancel</Button>
           <Button
             variant="primary"
-            disabled={busy}
+            disabled={busy || Boolean(c.blocker)}
             onClick={async () => {
               setBusy(true);
               setError(null);

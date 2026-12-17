@@ -229,8 +229,24 @@ describe('approving', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Record this request as failed?' });
 
     expect(within(dialog).getByText(/nothing will be removed/)).toBeInTheDocument();
+    approveProposal.mockResolvedValue(proposal({ status: 'failed', error: 'The source is no longer there.' }));
     await user.click(within(dialog).getByRole('button', { name: 'Record as failed' }));
     expect(approveProposal).toHaveBeenCalledWith('p1');
+    // The card had said so already, so there is nothing to stay open for.
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('cannot close a removal while its approval is in flight', async () => {
+    const user = userEvent.setup();
+    approveProposal.mockReturnValue(new Promise(() => {}));
+    show();
+
+    await user.click(await screen.findByRole('button', { name: /Approve: Remove the source/ }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve and remove' }));
+
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });
 
@@ -470,6 +486,24 @@ describe('configuration changes', () => {
     expect(await screen.findByText(/The source is no longer there/)).toBeInTheDocument();
   });
 
+  it('will not approve from a dialog once something stands in the way', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      show();
+      await user.click(await screen.findByRole('button', { name: 'Approve: Add drafts to notes' }));
+
+      listConfigRequests.mockResolvedValue([change({ blocker: 'The folder is away.' })]);
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      const dialog = await screen.findByRole('dialog');
+      expect(await within(dialog).findByText(/The folder is away/)).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'Approve and apply' })).toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the open dialog on what the request says now', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -488,9 +522,12 @@ describe('configuration changes', () => {
   });
 
   it('names each kind, and the whole workspace where the folder is the root', () => {
-    expect(changeHeadline(change({ kind: 'create_corpus', corpusName: 'papers', folder: null }))).toBe('Create the corpus papers');
+    expect(changeHeadline(change({ kind: 'create_corpus', corpusName: 'papers', folder: null }))).toBe('Create the corpus "papers"');
     expect(changeHeadline(change({ kind: 'create_corpus', corpusName: 'papers', folder: '' })))
-      .toBe('Create the corpus papers and index the whole workspace');
+      .toBe('Create the corpus "papers" and index the whole workspace');
+    // A name worded as the rest of the sentence stays inside its quotes.
+    expect(changeHeadline(change({ kind: 'create_corpus', corpusName: 'notes and index "docs"', folder: null })))
+      .toBe('Create the corpus "notes and index \\"docs\\""');
     expect(changeHeadline(change({ kind: 'change_corpus', folder: null }))).toBe('Change the corpus notes');
     expect(changeHeadline(change({ kind: 'change_source', sourceKind: 'history', folder: 'repos/app' })))
       .toBe('Change how notes indexes the commit history of repos/app');
