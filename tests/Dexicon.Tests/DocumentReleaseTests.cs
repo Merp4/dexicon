@@ -92,7 +92,7 @@ public sealed class DocumentReleaseTests
         await documents.AttachAsync(corpus, first, "a.txt", TestContext.Current.CancellationToken);
         var second = await StoreAsync(documents, "the second version");
 
-        await documents.AttachAsync(corpus, second, "a.txt", TestContext.Current.CancellationToken);
+        await documents.AttachAsync(corpus, second, "a.txt", mayReplace: true, TestContext.Current.CancellationToken);
 
         (await HeldAsync(harness, documents, first)).ShouldBe((false, false, false), "nothing holds the replaced bytes");
         (await HeldAsync(harness, documents, second)).ShouldBe((true, true, true));

@@ -2756,3 +2756,54 @@ describe('the full reindex', () => {
     expect(text).not.toContain('chunks to embed');
   });
 });
+
+describe('the corpus description', () => {
+  async function openDescription(c: Corpus) {
+    const user = userEvent.setup();
+    getCorpus.mockResolvedValue(c);
+    render(<CorpusDetail {...props} />);
+    await user.click(await screen.findByRole('button', { name: 'Edit description' }));
+    return { user, dialog: await screen.findByRole('dialog') };
+  }
+
+  it('saves the new text, and only the description', async () => {
+    const { user, dialog } = await openDescription({ ...corpus(), description: 'Old text' });
+
+    const input = within(dialog).getByLabelText('Description');
+    expect(input).toHaveAttribute('maxlength', '500');
+    await user.clear(input);
+    await user.type(input, 'New text');
+    await user.click(within(dialog).getByRole('button', { name: /^Save$/ }));
+
+    await waitFor(() => expect(updateCorpus).toHaveBeenCalled());
+    expect(updateCorpus.mock.calls[0][1]).toEqual({ description: 'New text' });
+  });
+
+  it('sends an empty string to clear it', async () => {
+    const { user, dialog } = await openDescription({ ...corpus(), description: 'Old text' });
+
+    await user.clear(within(dialog).getByLabelText('Description'));
+    await user.click(within(dialog).getByRole('button', { name: /^Save$/ }));
+
+    await waitFor(() => expect(updateCorpus).toHaveBeenCalled());
+    expect(updateCorpus.mock.calls[0][1]).toEqual({ description: '' });
+  });
+
+  it('sends nothing when the text was not edited', async () => {
+    const { user, dialog } = await openDescription({ ...corpus(), description: 'two\nlines' });
+
+    await user.click(within(dialog).getByRole('button', { name: /^Save$/ }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(updateCorpus).not.toHaveBeenCalled();
+  });
+
+  it('will not save an edit to a stored description that is still over the limit', async () => {
+    const { user, dialog } = await openDescription({ ...corpus(), description: 'x'.repeat(600) });
+
+    await user.type(within(dialog).getByLabelText('Description'), '{Backspace}');
+
+    expect(within(dialog).getByText(/At most 500 characters; this one is 599/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /^Save$/ })).toBeDisabled();
+  });
+});

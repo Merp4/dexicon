@@ -19,8 +19,9 @@ namespace Dexicon.Mcp;
 /// corpus, and a corpus's sources and filters. Every change is judged by
 /// <see cref="CorpusConfiguration"/>, as the UI's are, and logged with the key that made it.
 ///
-/// Nothing here removes or deletes, so a mistake stays until someone removes it in the UI.
-/// That is why creating is asked for with <c>create</c> rather than inferred from a name that
+/// Nothing here removes a corpus or a source, so one added by mistake stays until someone removes it in
+/// the UI. A narrower filter, limit or history setting does drop what it leaves out from the index when the
+/// refresh runs (<see cref="Narrowing"/>). That is why creating is asked for with <c>create</c> rather than inferred from a name that
 /// matched nothing, and why a folder has to exist before it can be added. A key without the
 /// scope is not shown these tools (Program.cs), and each checks the scope itself as well.
 /// See docs/decisions.md D-36.
@@ -106,7 +107,7 @@ public sealed class ConfigureTools
     }
 
     [McpServerTool(Name = "configure_corpus")]
-    [Description("Create a corpus, or change an existing one's description or the filters its sources inherit. A new corpus holds nothing until configure_source adds a folder. Removing a corpus is done in the Dexicon UI.")]
+    [Description("Create a corpus, or change an existing one's description or the filters its sources inherit. A new corpus holds nothing until configure_source adds a folder. A narrower filter or limit drops the files it leaves out from the index. Removing a corpus is done in the Dexicon UI.")]
     public static async Task<string> ConfigureCorpusAsync(
         RequestContext rc,
         ScopeResolver scopes,
@@ -258,7 +259,7 @@ public sealed class ConfigureTools
     }
 
     [McpServerTool(Name = "configure_source")]
-    [Description("Add a folder to a corpus, or change how one of its folders is indexed. A files source reads the files under the folder; a history source reads a git repository's commits. A change to what is read queues a refresh. Removing a source is done in the Dexicon UI.")]
+    [Description("Add a folder to a corpus, or change how one of its folders is indexed. A files source reads the files under the folder; a history source reads a git repository's commits. A change to what is read queues a refresh, and files or commits the new settings leave out leave the index. Removing a source is done in the Dexicon UI.")]
     public static async Task<string> ConfigureSourceAsync(
         RequestContext rc,
         ScopeResolver scopes,

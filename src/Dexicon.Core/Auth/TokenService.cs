@@ -26,11 +26,12 @@ public static class Scopes
     public const string Propose = "propose";
 
     /// <summary>
-    /// Detach an uploaded document from a corpus over the API, which is the one removal a key can
-    /// make without a person deciding. The document is deleted when no other corpus holds it.
+    /// Detach an uploaded document from a corpus over the API, or (with <see cref="Ingest"/>) replace it by
+    /// sending different content under its name, without a person deciding. The old document is deleted
+    /// when no other corpus holds it.
     /// Sources, chunk sets and corpora stay the administrator's, and an agent reaches them through
     /// <see cref="Propose"/>. Independent of <see cref="Ingest"/>: adding and attaching documents
-    /// does not carry it. See docs/decisions.md D-40 and D-43.
+    /// does not carry it, and detaching does not need <see cref="Ingest"/>. See docs/decisions.md D-40 and D-43.
     /// </summary>
     public const string Destroy = "destroy";
 

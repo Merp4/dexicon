@@ -2132,6 +2132,14 @@ detach should leave `ingest` for a scope of its own was left to a separate decis
 **Amended by** [D-43](#d-43-detaching-a-document-deletes-it-when-no-corpus-holds-it) (2026-10-14): a detach also
 deletes the document when it removes the last attachment.
 
+**Amended 2026-12-17:** replacing a document, by uploading or attaching different bytes under a name the corpus
+holds, also requires `destroy`. `ingest` alone could remove a document that way, which this record set out to
+prevent: the replaced document left the corpus, and was deleted when no other corpus held it. Every such
+replacement is refused without `destroy`, not only one that would delete the old bytes, because a refusal that
+depended on other corpora would tell a key what a corpus it cannot reach holds. The check is made in
+`DocumentService` under the attachment lock. A script holding `ingest` alone that re-uploads changed files now
+needs `destroy`; keys that held `ingest` at the 0.6.7 upgrade already have it.
+
 **Decision.** `DELETE /api/corpora/{id}/documents/{fileId}` requires `destroy`. `ingest` keeps upload,
 attach and reindex. The two are independent: a key can add documents without being able to remove them,
 and the other way round. Migration `GrantDestroyToIngestKeys` appends `destroy` once to every key that

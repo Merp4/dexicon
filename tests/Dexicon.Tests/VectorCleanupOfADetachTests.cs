@@ -83,7 +83,7 @@ public sealed class VectorCleanupOfADetachTests
         var removed = await DetachWhileAsync(harness, async (documents, corpus) =>
         {
             var stored = await documents.StoreAsync(new MemoryStream("the replacement"u8.ToArray()), "replacement.txt");
-            await documents.AttachAsync(corpus, stored.Sha256, "a.txt");
+            await documents.AttachAsync(corpus, stored.Sha256, "a.txt", mayReplace: true);
         }, TestContext.Current.CancellationToken);
 
         removed.ShouldBeTrue();

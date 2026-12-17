@@ -494,7 +494,7 @@ button beside it in the corpus's source list) deletes the vectors of every docum
 the corpus, in every chunk set, and the source takes its file rows with it. Each of those
 documents is then released by the same rule as a detach, and the next upload creates the source
 again. Removing a corpus releases its documents the same way. Replacing a document by uploading
-different bytes under its name releases the bytes it replaced.
+different bytes under its name releases the bytes it replaced, and needs `destroy` ([D-40](decisions.md#d-40-detaching-a-document-has-a-scope-of-its-own)).
 
 A delete of vectors from a collection that does not exist deletes nothing and is not a failure. It
 happens when a Qdrant volume was lost or replaced, or a catalogue was restored beside an empty
@@ -586,7 +586,11 @@ listed in the response's `failed` array and the files beside it are stored; its 
 bytes are still read off the connection and discarded. So is a file whose bytes are already
 attached to the corpus under another name, sent under the name of a third document there; the
 attach endpoint answers `409` "Name already used" for the same case. Bytes that are not attached
-to the corpus yet, sent under a name it holds, replace that document.
+to the corpus yet, sent under a name it holds, replace that document, for an administrator or a key
+with `destroy`. A key without it is refused and the document stays: the attach endpoint answers `403`,
+and an upload lists the file under `failed`, or answers `403` when every file in it was refused this way.
+Every such replacement is refused, including one whose old bytes another corpus holds. The same bytes
+sent again under the same name replace nothing and need only `ingest`.
 
 The attach endpoint takes a stored document by its hash. It attaches the document only when a
 corpus the caller reaches holds it, for an administrator and a key alike, and answers `404`

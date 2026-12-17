@@ -66,13 +66,15 @@ belongs to the key.
 - Scopes: `search` reads and queries; `ingest` additionally permits a reindex of the corpora
   the key is mapped to, and uploading and attaching documents
   ([D-28](decisions.md#d-28-an-admin-password-and-scoped-api-keys)); `configure` permits creating corpora and adding or changing their
-  sources and filters over MCP, and nothing that removes or deletes
+  sources and filters over MCP. It removes no corpus or source, though a narrower filter, limit or
+  history setting drops what it leaves out from the index at the next refresh
   ([D-36](decisions.md#d-36-a-configure-scope-agents-set-up-what-is-indexed)); `propose`
   permits asking for a source, chunk set, document or corpus to be removed, which a person
   then approves or rejects, and removes nothing itself
   ([D-39](decisions.md#d-39-agents-ask-for-removals-and-a-person-decides)); `destroy` permits
-  detaching an uploaded document from a corpus over the API, the one removal a key makes with no
-  one deciding, and which deletes the document when no other corpus holds it
+  detaching an uploaded document from a corpus over the API, and replacing one by sending different
+  content under its name (which also needs `ingest`), with no one deciding. Either deletes the old
+  document when no other corpus holds it
   ([D-40](decisions.md#d-40-detaching-a-document-has-a-scope-of-its-own),
   [D-43](decisions.md#d-43-detaching-a-document-deletes-it-when-no-corpus-holds-it)). The scopes
   are independent, and a key holds the ones it is given: `propose` is neither implied by
@@ -202,7 +204,7 @@ The last rule is the one that matters, so it is defended three times over:
 
 Writes are governed by the scope guard at the endpoint and the same resolution: `ingest`
 decides whether a caller may reindex at all, `configure` whether it may change a corpus or
-its sources, `propose` whether it may ask for a removal, `destroy` whether it may detach a
+its sources, `propose` whether it may ask for a removal, `destroy` whether it may detach or replace a
 document, and `ResolveWritableAsync` decides
 which corpus they meant, within what they can reach. None substitutes for another. Deciding a
 request is administration: the endpoints that approve or reject it require `admin`, which no
