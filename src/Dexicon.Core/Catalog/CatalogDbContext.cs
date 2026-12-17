@@ -25,6 +25,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     public DbSet<FileText> FileTexts => Set<FileText>();
     public DbSet<IndexJob> Jobs => Set<IndexJob>();
     public DbSet<Proposal> Proposals => Set<Proposal>();
+    public DbSet<ConfigRequest> ConfigRequests => Set<ConfigRequest>();
     public DbSet<SearchLogRow> SearchLog => Set<SearchLogRow>();
 
     /// <summary>
@@ -273,6 +274,26 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             e.HasIndex(x => new { x.Status, x.CreatedUtc });
             e.HasIndex(x => new { x.TokenId, x.Status });
             e.HasIndex(x => new { x.Kind, x.TargetId, x.Status });
+        });
+
+        // No foreign keys, as for proposals. See ConfigRequest.
+        modelBuilder.Entity<ConfigRequest>(e =>
+        {
+            e.ToTable("config_requests");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasMaxLength(40);
+            e.Property(x => x.TokenId).HasMaxLength(40).IsRequired();
+            e.Property(x => x.TokenName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.CorpusId).HasMaxLength(40);
+            e.Property(x => x.CorpusName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.SourceId).HasMaxLength(40);
+            e.Property(x => x.Arguments).IsRequired();
+            e.Property(x => x.Reason).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasIndex(x => new { x.Status, x.CreatedUtc });
+            e.HasIndex(x => new { x.TokenId, x.Status });
         });
 
         // No foreign keys, for the same reason as proposals. Indexed on the time for the retention prune and

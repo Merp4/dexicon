@@ -1,7 +1,8 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { toHash } from './route';
 import { api, ApiError, getToken, setToken, type Health } from './api';
 
 /**
@@ -14,6 +15,7 @@ import { api, ApiError, getToken, setToken, type Health } from './api';
  */
 const health = vi.fn();
 const signOut = vi.fn();
+const getCorpus = vi.fn();
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
@@ -22,8 +24,8 @@ vi.mock('./api', async (importOriginal) => ({
     signOut: (...a: unknown[]) => signOut(...a),
     listCorpora: vi.fn().mockResolvedValue([]),
     listJobs: vi.fn().mockResolvedValue([]),
-    // A corpus page that never finishes loading: the test only leaves it.
-    getCorpus: () => new Promise(() => {}),
+    // A corpus page that never finishes loading, unless a test says otherwise.
+    getCorpus: (...a: unknown[]) => getCorpus(...a),
     listFiles: () => new Promise(() => {}),
   },
   subscribeToProgress: () => () => {},
@@ -48,6 +50,7 @@ beforeEach(() => {
   window.location.hash = '';
   vi.clearAllMocks();
   signOut.mockResolvedValue(undefined);
+  getCorpus.mockReturnValue(new Promise(() => {}));
   setToken('dxs_a');
 });
 
@@ -254,5 +257,44 @@ describe('which screens wait for the corpus list', () => {
 
     expect(await screen.findByRole('tablist', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+  });
+});
+
+/** The corpus page keeps a loaded id, rows and dialogs, none of which belongs to the next corpus in the address. */
+describe('going from one corpus page to another', () => {
+  it('shows nothing of the first while the second loads, and reads it by name', async () => {
+    // An earlier test may leave a one-off answer queued, which clearing the calls does not remove.
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
+    health.mockResolvedValue(healthy);
+    getCorpus.mockImplementation((name: string) => (name === 'docs'
+      ? Promise.resolve({
+        id: 'c1', name: 'docs', state: 'ready', sources: [], chunkSets: [],
+        fileCount: 0, chunkCount: 0, skippedCount: 0, failedCount: 0,
+      })
+      : new Promise(() => {})));
+    window.location.hash = toHash({ view: 'corpora', corpus: 'docs' });
+    render(<App />);
+    await screen.findByRole('button', { name: 'Rename corpus' });
+
+    window.location.hash = toHash({ view: 'corpora', corpus: 'handbook' });
+
+    await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('handbook'));
+    expect(screen.queryByRole('button', { name: 'Rename corpus' })).not.toBeInTheDocument();
+  });
+
+  it('does not show the error of a page that has been left', async () => {
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
+    health.mockResolvedValue(healthy);
+    let fail: (reason: Error) => void = () => {};
+    getCorpus.mockImplementation((name: string) => new Promise((_, reject) => { if (name === 'docs') fail = reject; }));
+    window.location.hash = toHash({ view: 'corpora', corpus: 'docs' });
+    render(<App />);
+    await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('docs'));
+
+    window.location.hash = toHash({ view: 'corpora', corpus: 'handbook' });
+    await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('handbook'));
+    await act(async () => { fail(new Error('the first corpus could not be read')); });
+
+    expect(screen.queryByText(/the first corpus could not be read/)).not.toBeInTheDocument();
   });
 });

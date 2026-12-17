@@ -36,7 +36,10 @@ public sealed record ConfigRefusal(string Title, string Detail, int Status, stri
 /// <summary>What a saved corpus change altered, passed to the caller's callback.</summary>
 public readonly record struct CorpusChange(bool Description, bool Filters);
 
-/// <summary>What a change produced, or why it was refused. Exactly one is set.</summary>
+/// <summary>
+/// What a change produced, or why it was refused. Exactly one is set, except from a call made with
+/// <c>checkOnly</c>, where neither is set when the change would be accepted.
+/// </summary>
 public sealed record ConfigOutcome<T>(T? Value, ConfigRefusal? Refusal)
 {
     public static implicit operator ConfigOutcome<T>(T value) => new(value, null);
@@ -60,7 +63,8 @@ public sealed class CorpusConfiguration(
     SweepQueue sweeps,
     ILogger<CorpusConfiguration> log)
 {
-    private IndexingOptions Indexing => opts.Value.Indexing;
+    /// <summary>Where the workspace is and what a source follows by default.</summary>
+    internal IndexingOptions Indexing => opts.Value.Indexing;
 
     /// <summary>
     /// A workspace path in the spelling a source's root is stored and compared in (<see cref="WorkspaceDiscovery.Canonical"/>
@@ -109,9 +113,10 @@ public sealed class CorpusConfiguration(
     /// An id is an address too: the resolver matches a name or an id, the id exactly, so a
     /// corpus named with another's id would resolve to either of the two.
     /// </summary>
-    private async Task<ConfigRefusal?> TakenAsync(string name, CancellationToken ct)
+    private async Task<ConfigRefusal?> TakenAsync(string name, CancellationToken ct, string? renaming = null)
     {
-        var corpora = await db.Corpora.Select(c => new { c.Id, c.Name }).ToListAsync(ct);
+        // The corpus being renamed is not in its own way: a change of case alone is a rename.
+        var corpora = await db.Corpora.Where(c => c.Id != renaming).Select(c => new { c.Id, c.Name }).ToListAsync(ct);
 
         // The refusals do not repeat the other corpus's stored name. The caller may be a key that does not
         // reach that corpus, and names are global, so that the name is taken is all it is told.
@@ -148,9 +153,13 @@ public sealed class CorpusConfiguration(
     /// creation had a window of its own, in which the corpus existed without them and a retry
     /// of the creation was refused as taken.
     /// </param>
+    /// <param name="checkOnly">
+    /// Judge the request and stop before anything is changed or the model is probed. A configuration request is
+    /// judged by this when it is filed and when it is shown (D-56), so there is one copy of the rules.
+    /// </param>
     public async Task<ConfigOutcome<Corpus>> CreateCorpusAsync(
         CreateCorpusRequest body, CancellationToken ct, string? grantToKeyId = null, Action<Corpus>? committed = null,
-        CorpusDefaults? defaults = null)
+        CorpusDefaults? defaults = null, bool checkOnly = false)
     {
         // Judged before anything is built, as UpdateCorpusAsync judges its own.
         if (defaults is { MaxFileBytes: <= 0 })
@@ -163,41 +172,12 @@ public sealed class CorpusConfiguration(
                 is { } badGlob)
             return badGlob;
 
-        if (string.IsNullOrWhiteSpace(body.Name))
-            return new ConfigRefusal("Name is required", "A corpus needs a name.", 400);
+        if (NameProblem(body.Name) is { } badName) return badName;
 
         // Compared as it will be stored, trimmed. Compared as sent, " notes " passed the check
         // and failed the unique index, which is a 500 where a 409 was promised. Checked here
         // so that a taken name does not wait on the model probe, and again at the insert.
         var name = body.Name.Trim();
-
-        // The model declares 200 and SQLite stores the column as unbounded TEXT, so nothing else
-        // enforces it. A name is repeated in every listing and log line, and a description,
-        // which an agent can also set, is capped at 500 for the same reason.
-        if (name.Length > NameMax)
-            return new ConfigRefusal(
-                "A corpus name is too long",
-                $"A corpus name is at most {NameMax} characters; this one is {name.Length}.",
-                400);
-
-        // Shown on a line of its own in every listing, logged, and typed as an argument, so
-        // a line break or an escape sequence in it breaks all three. U+2028 and U+2029 break
-        // a line too, and char.IsControl does not count them.
-        if (name.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029'))
-            return new ConfigRefusal(
-                "A corpus name cannot contain a control character",
-                "A line break, tab or other control character in a name breaks every listing and log line "
-                + "that shows it.",
-                400);
-
-        // ScopeResolver.Split reads everything after the first colon as a chunk set, so a
-        // corpus named with one could be listed and never searched by its name.
-        if (name.Contains(':'))
-            return new ConfigRefusal(
-                "A corpus name cannot contain ':'",
-                "Colon separates corpus from chunk set in `corpus:set`, so a corpus named with one "
-                + "could not be addressed by its name.",
-                400);
 
         // The settings the default set is stored with, request first and configuration after, judged by the
         // rules a chunk set added later is. After the four checks on the name above, which need no query, and
@@ -209,6 +189,7 @@ public sealed class CorpusConfiguration(
             return badChunking;
 
         if (await TakenAsync(name, ct) is { } early) return early;
+        if (checkOnly) return new ConfigOutcome<Corpus>(null, null);
 
         var model = string.IsNullOrWhiteSpace(body.EmbeddingModel)
             ? opts.Value.Embedding.Model
@@ -330,6 +311,109 @@ public sealed class CorpusConfiguration(
         return corpus;
     }
 
+    /// <summary>
+    /// What a corpus name must be, for a new corpus and a renamed one. It is judged trimmed, which is how it
+    /// is stored.
+    /// </summary>
+    internal static ConfigRefusal? NameProblem(string? requested)
+    {
+        if (string.IsNullOrWhiteSpace(requested))
+            return new ConfigRefusal("Name is required", "A corpus needs a name.", 400);
+
+        var name = requested.Trim();
+
+        // The model declares 200 and SQLite stores the column as unbounded TEXT, so nothing else
+        // enforces it. A name is repeated in every listing and log line, and a description,
+        // which an agent can also set, is capped at 500 for the same reason.
+        if (name.Length > NameMax)
+            return new ConfigRefusal(
+                "A corpus name is too long",
+                $"A corpus name is at most {NameMax} characters; this one is {name.Length}.",
+                400);
+
+        // Shown on a line of its own in every listing, logged, and typed as an argument, so
+        // a line break or an escape sequence in it breaks all three. U+2028 and U+2029 break
+        // a line too, and char.IsControl does not count them.
+        if (name.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029'))
+            return new ConfigRefusal(
+                "A corpus name cannot contain a control character",
+                "A line break, tab or other control character in a name breaks every listing and log line "
+                + "that shows it.",
+                400);
+
+        // ScopeResolver.Split reads everything after the first colon as a chunk set, so a
+        // corpus named with one could be listed and never searched by its name.
+        if (name.Contains(':'))
+            return new ConfigRefusal(
+                "A corpus name cannot contain ':'",
+                "Colon separates corpus from chunk set in `corpus:set`, so a corpus named with one "
+                + "could not be addressed by its name.",
+                400);
+
+        return null;
+    }
+
+    /// <summary>
+    /// Gives a corpus another name. Its content, key mappings and vectors are held by id and do not move; a
+    /// reference by the old name, such as an agent's instructions or a hook's setting, stops finding it. A
+    /// request waiting for a decision, a removal or a configuration change, is renamed with it, so the approval
+    /// screen names the corpus it would act on. The value says whether the name moved.
+    /// </summary>
+    public async Task<ConfigOutcome<bool>> RenameCorpusAsync(Corpus corpus, string? requested, CancellationToken ct)
+    {
+        if (NameProblem(requested) is { } bad) return bad;
+        var name = requested!.Trim();
+        string previous;
+
+        await Naming.WaitAsync(ct);
+        try
+        {
+            // Read again under the lock: the caller read the corpus before it, and another rename or a
+            // removal can have run since.
+            await db.Entry(corpus).ReloadAsync(ct);
+            if (db.Entry(corpus).State == EntityState.Detached)
+                return new ConfigRefusal("No such corpus", "The corpus was removed while this request waited.", 404);
+
+            previous = corpus.Name;
+            if (string.Equals(previous, name, StringComparison.Ordinal)) return false;
+            if (await TakenAsync(name, ct, corpus.Id) is { } taken) return taken;
+
+            // So that no removal is filed between the two writes with the old name.
+            await ProposalService.Proposing.WaitAsync(ct);
+            try
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                corpus.Name = name;
+                await db.SaveChangesAsync(ct);
+
+                // Not the caller's token from here: a cancel would roll back a rename that is all but saved.
+
+                // By filter and not on loaded rows: a decision made meanwhile takes its row out of the update,
+                // where saving a loaded row would fail on its status.
+                await db.Proposals.Where(p => p.CorpusId == corpus.Id && p.Status == ProposalStatus.Pending)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(p => p.CorpusName, name)
+                        .SetProperty(p => p.TargetLabel, p => p.Kind == ProposalKind.Corpus ? name : p.TargetLabel),
+                        CancellationToken.None);
+                await db.ConfigRequests.Where(r => r.CorpusId == corpus.Id && r.Status == ProposalStatus.Pending)
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.CorpusName, name), CancellationToken.None);
+                await transaction.CommitAsync(CancellationToken.None);
+            }
+            finally
+            {
+                ProposalService.Proposing.Release();
+            }
+        }
+        finally
+        {
+            Naming.Release();
+        }
+
+        log.LogInformation("Corpus {Previous} renamed to {Name}",
+            DexiconAuthMiddleware.OneLine(previous), DexiconAuthMiddleware.OneLine(name));
+        return true;
+    }
+
     /// <summary>Changes a corpus's description and default filters. The value says whether the filters moved.</summary>
     /// <param name="committed">
     /// Called after a change is saved and before its refresh is queued, with what it altered, and
@@ -337,7 +421,8 @@ public sealed class CorpusConfiguration(
     /// there leaves the change in place, and a caller recording changes needs to know at the save.
     /// </param>
     public async Task<ConfigOutcome<bool>> UpdateCorpusAsync(
-        Corpus corpus, UpdateCorpusRequest body, CancellationToken ct, Action<CorpusChange>? committed = null)
+        Corpus corpus, UpdateCorpusRequest body, CancellationToken ct, Action<CorpusChange>? committed = null,
+        bool checkOnly = false)
     {
         // Judged before anything is assigned: the corpus is tracked, so a field set ahead
         // of a refusal would be saved by the next change made through the same context.
@@ -349,6 +434,8 @@ public sealed class CorpusConfiguration(
             && CorpusEndpoints.UnusableGlobs(sent.IncludeGlobs, sent.ExcludeGlobs, SourceFilters.GlobReader.WalkAndGit)
                 is { } badGlob)
             return badGlob;
+
+        if (checkOnly) return new ConfigOutcome<bool>(false, null);
 
         // Chunk settings are NOT here any more. They belong to a chunk set, because a
         // corpus can carry several and "the corpus's chunk size" stopped meaning
@@ -395,7 +482,8 @@ public sealed class CorpusConfiguration(
     /// the change where it became true. A failure queuing the job leaves the source in place.
     /// </param>
     public async Task<ConfigOutcome<SourceAdded>> AddSourceAsync(
-        Corpus corpus, AddSourceRequest body, CancellationToken ct, Action<Source>? committed = null)
+        Corpus corpus, AddSourceRequest body, CancellationToken ct, Action<Source>? committed = null,
+        bool checkOnly = false)
     {
         // A path left out is refused, not read as the root: the root is the empty string, and a
         // request that misspells the field would index everything mounted.
@@ -463,6 +551,8 @@ public sealed class CorpusConfiguration(
             return new ConfigRefusal("Invalid workspace path", ex.Message, 400, AgentDetail: WorkspacePathAgentDetail);
         }
 
+        if (checkOnly) return new ConfigOutcome<SourceAdded>(null, null);
+
         var source = new Source
         {
             Id = Ulid.NewUlid().ToString(),
@@ -503,7 +593,8 @@ public sealed class CorpusConfiguration(
 
     /// <param name="committed">Called after a change is saved and before its refresh is queued, as for AddSourceAsync.</param>
     public async Task<ConfigOutcome<SourceUpdated>> UpdateSourceAsync(
-        Corpus corpus, string sourceId, UpdateSourceRequest body, CancellationToken ct, Action<Source>? committed = null)
+        Corpus corpus, string sourceId, UpdateSourceRequest body, CancellationToken ct, Action<Source>? committed = null,
+        bool checkOnly = false)
     {
         var source = await db.Sources.FirstOrDefaultAsync(s => s.Id == sourceId && s.CorpusId == corpus.Id, ct);
 
@@ -543,6 +634,8 @@ public sealed class CorpusConfiguration(
             return badGlob;
 
         if (CorpusEndpoints.UnusableHistorySettings(body.Git) is { } refused) return refused;
+
+        if (checkOnly) return new ConfigOutcome<SourceUpdated>(null, null);
 
         var changed = CorpusEndpoints.ApplyFilters(source, body);
 

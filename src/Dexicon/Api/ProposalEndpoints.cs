@@ -4,8 +4,8 @@ using Dexicon.Infrastructure;
 namespace Dexicon.Api;
 
 /// <summary>
-/// Deciding the removals agents have asked for. Administration only, and no key can hold it
-/// (D-28), so a key that asked cannot also approve. See docs/decisions.md D-39.
+/// Deciding the removals and configuration changes agents have asked for. Administration only, and no key can
+/// hold it (D-28), so a key that asked cannot also approve. See docs/decisions.md D-39 and D-56.
 /// </summary>
 public static class ProposalEndpoints
 {
@@ -36,5 +36,27 @@ public static class ProposalEndpoints
             var rejected = await proposals.RejectAsync(id, ct);
             return rejected.Refusal is { } refused ? refused.ToResult() : Results.Ok(rejected.Value);
         }).Produces<ProposalView>();
+
+        var changes = app.MapGroup("/api/config-requests").WithTags("Proposals");
+
+        changes.MapGet("/", async (bool? decided, RequestContext rc, ConfigRequestService requests, CancellationToken ct) =>
+        {
+            if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
+            return Results.Ok(await requests.ListAsync(decided ?? false, ListMax, ct));
+        }).Produces<IReadOnlyList<ConfigRequestView>>();
+
+        changes.MapPost("/{id}/approve", async (string id, RequestContext rc, ConfigRequestService requests, CancellationToken ct) =>
+        {
+            if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
+            var approved = await requests.ApproveAsync(id, ct);
+            return approved.Refusal is { } refused ? refused.ToResult() : Results.Ok(approved.Value);
+        }).Produces<ConfigRequestView>();
+
+        changes.MapPost("/{id}/reject", async (string id, RequestContext rc, ConfigRequestService requests, CancellationToken ct) =>
+        {
+            if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
+            var rejected = await requests.RejectAsync(id, ct);
+            return rejected.Refusal is { } refused ? refused.ToResult() : Results.Ok(rejected.Value);
+        }).Produces<ConfigRequestView>();
     }
 }

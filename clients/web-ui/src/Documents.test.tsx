@@ -229,6 +229,35 @@ describe('the document library', () => {
     );
   });
 
+  it('attaches to the corpus picked, by id', async () => {
+    const user = userEvent.setup();
+    attachDocument.mockResolvedValue({});
+    render(<DocumentsView corpora={[corpus('library'), corpus('fine'), corpus('archive')]} {...noop} />);
+
+    await user.click(await screen.findByRole('button', { name: /attach to another corpus/i }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByLabelText('Corpus'));
+    await user.click(await screen.findByRole('option', { name: 'archive' }));
+    await user.click(within(dialog).getByRole('button', { name: /^Attach$/ }));
+
+    await waitFor(() => expect(attachDocument).toHaveBeenCalled());
+    expect(attachDocument.mock.calls[0][0]).toBe('id-archive');
+  });
+
+  it.each(['id-archive', 'archive'])('picks the corpus remembered as "%s" for the next upload', async (stored) => {
+    localStorage.setItem('dexicon.uploadTarget', stored);
+    uploadDocuments.mockResolvedValue({ stored: [], failed: [] });
+    const u = userEvent.setup();
+    const { container } = render(<DocumentsView corpora={[corpus('library'), corpus('archive')]} {...noop} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /choose files/i })).toBeEnabled());
+    await u.upload(container.querySelector('input[type="file"]') as HTMLInputElement, [new File(['x'], 'a.txt')]);
+
+    await u.click(await screen.findByRole('button', { name: 'Upload 1 file' }));
+
+    await waitFor(() => expect(uploadDocuments).toHaveBeenCalled());
+    expect(uploadDocuments.mock.calls[0][0]).toBe('id-archive');
+  });
+
   it('explains an empty extraction where the question gets asked', async () => {
     // "Why isn't my scanned PDF searchable", answered on the document rather than in a log.
     listDocuments.mockResolvedValue([
@@ -529,7 +558,7 @@ describe('the list of files to upload', () => {
 
     expect(await screen.findByText('2 files stored.')).toBeInTheDocument();
     expect(uploadDocuments).toHaveBeenCalledTimes(1);
-    expect(uploadDocuments.mock.calls[0][0]).toBe('library');
+    expect(uploadDocuments.mock.calls[0][0]).toBe('id-library');
     expect((uploadDocuments.mock.calls[0][1] as File[]).map((f) => f.name)).toEqual(['a.txt', 'b.txt']);
     expect(screen.queryByRole('region', { name: 'Files to upload' })).not.toBeInTheDocument();
   });
@@ -563,7 +592,7 @@ describe('which corpus the files go into', () => {
   });
 
   it('is the one last uploaded into, when it is still there', async () => {
-    localStorage.setItem('dexicon.uploadTarget', 'fine');
+    localStorage.setItem('dexicon.uploadTarget', 'id-fine');
 
     const { add } = await stage([corpus('library'), corpus('fine')]);
 
@@ -571,7 +600,7 @@ describe('which corpus the files go into', () => {
   });
 
   it('is not a remembered corpus that has gone', async () => {
-    localStorage.setItem('dexicon.uploadTarget', 'gone');
+    localStorage.setItem('dexicon.uploadTarget', 'id-gone');
 
     const { add } = await stage([corpus('library'), corpus('fine')]);
 
@@ -601,7 +630,7 @@ describe('which corpus the files go into', () => {
     await u.click(screen.getByRole('button', { name: 'Upload 1 file' }));
 
     expect(await screen.findByText('1 file stored.')).toBeInTheDocument();
-    expect(localStorage.getItem('dexicon.uploadTarget')).toBe('fine');
+    expect(localStorage.getItem('dexicon.uploadTarget')).toBe('id-fine');
   });
 });
 
@@ -631,7 +660,7 @@ describe('detaching a document', () => {
     await user.click((await screen.findAllByRole('button', { name: 'Detach' }))[0]);
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Detach' }));
 
-    expect(detachDocument).toHaveBeenCalledWith('library', 'f1');
+    expect(detachDocument).toHaveBeenCalledWith('id-library', 'f1');
     await waitFor(() => expect(listDocuments).toHaveBeenCalledTimes(2));
   });
 

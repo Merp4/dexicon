@@ -80,7 +80,7 @@ public sealed class ProposalService(
     /// Held from the check for a proposal already waiting to the insert, so two calls proposing the
     /// same thing cannot both find it free. Dexicon is one process owning its catalogue (D-01).
     /// </summary>
-    private static readonly SemaphoreSlim Proposing = new(1, 1);
+    internal static readonly SemaphoreSlim Proposing = new(1, 1);
 
     /// <summary>
     /// Held from reading a proposal to saving its decision. An approval deletes vectors before it
@@ -127,14 +127,21 @@ public sealed class ProposalService(
                     $"This key has {pending} proposals waiting for a decision, which is the most it may have. "
                     + "Whoever runs Dexicon has to decide them first.", 429);
 
+            // Read here, under the lock a rename holds too: the caller's copies of the names are from before it.
+            var corpusName = await db.Corpora.Where(c => c.Id == corpus.Id).Select(c => c.Name).FirstOrDefaultAsync(ct)
+                             ?? corpus.Name;
+            var keyName = await db.Tokens.Where(t => t.Id == principal.TokenId).Select(t => t.Name).FirstOrDefaultAsync(ct)
+                          ?? principal.TokenName;
+            if (kind == ProposalKind.Corpus) label = corpusName;
+
             var proposal = new Proposal
             {
                 Id = Ulid.NewUlid().ToString(),
                 CreatedUtc = Now,
                 TokenId = principal.TokenId,
-                TokenName = Trim(principal.TokenName, 200),
+                TokenName = Trim(keyName, 200),
                 CorpusId = corpus.Id,
-                CorpusName = Trim(corpus.Name, 200),
+                CorpusName = Trim(corpusName, 200),
                 Kind = kind,
                 TargetId = targetId,
                 TargetLabel = label,
@@ -299,8 +306,10 @@ public sealed class ProposalService(
     }
 
     private static ProposalView View(Proposal p, bool gone = false, ProposalFacts? facts = null) => new(
-        p.Id, p.CreatedUtc, p.TokenName, p.CorpusName, ProposalKinds.Name(p.Kind), p.TargetLabel, p.Reason,
-        p.Status.ToString().ToLowerInvariant(), gone, p.DecidedUtc, p.Error, facts);
+        p.Id, p.CreatedUtc, ConfigRequestService.Visible(p.TokenName), ConfigRequestService.Visible(p.CorpusName),
+        ProposalKinds.Name(p.Kind), ConfigRequestService.Visible(p.TargetLabel), ConfigRequestService.Visible(p.Reason),
+        p.Status.ToString().ToLowerInvariant(), gone, p.DecidedUtc,
+        p.Error is null ? null : ConfigRequestService.Visible(p.Error), facts);
 
     /// <summary>
     /// What each of these would take, or that its target has gone. The figures are read once for the

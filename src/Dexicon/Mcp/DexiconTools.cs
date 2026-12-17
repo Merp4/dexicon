@@ -480,6 +480,8 @@ public sealed class DexiconTools
                 // can ask. Its own only: another key's requests are not its to read.
                 if (principal.Has(Scopes.Propose))
                     sb.Append(await ProposeTools.RenderOwnAsync(db, principal, c.Id, ct));
+                if (principal.Has(Scopes.ConfigureWithApproval))
+                    sb.Append(await ConfigRequestService.RenderOwnAsync(db, principal, c, ct));
             }
 
             sb.Append('\n');

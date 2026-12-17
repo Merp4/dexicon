@@ -20,6 +20,9 @@ public sealed record CreateCorpusRequest(
     string? BoundaryMode = null,
     string? WorkspacePath = null);
 
+/// <summary>Another name for a corpus. A request of its own, so no other change to a corpus can carry it.</summary>
+public sealed record RenameCorpusRequest(string Name);
+
 /// <param name="Defaults">
 /// Filters every source inherits. Sent, it REPLACES all four: they are edited together
 /// on one form, and a partial update would need a way to say "leave that one alone"
@@ -136,6 +139,11 @@ public sealed record HealthDependency(bool Reachable, string Endpoint);
 /// Still called "ollama" on the wire. Renaming a health field to "embedding" would break
 /// every dashboard reading it, for a word.
 /// </summary>
+/// <param name="Reachable">
+/// For Ollama, that it answered and lists the model. It is not evidence that the model loads. For a hosted
+/// provider, that it embedded a probe within the last hour.
+/// </param>
+/// <param name="Dimensions">0 when no probe is cached and no chunk set uses the model.</param>
 public sealed record EmbeddingHealth(
     bool Reachable, string Endpoint, string Provider, string Model, int Dimensions, string? Error);
 
@@ -188,7 +196,7 @@ public sealed record ChangedModel(string Set, string Provider, string Model, dou
 public sealed record ChangedFraming(string Set, string Provider, string Model, string Recorded, string Current);
 
 /// <param name="PendingProposals">
-/// How many removals agents have asked for that no one has decided. Counted for an administrator and
+/// How many removals and configuration changes agents have asked for that no one has decided. Counted for an administrator and
 /// null for a key, who has no use for it and no way to act on it.
 /// </param>
 public sealed record HealthResponse(
@@ -628,9 +636,12 @@ public sealed record UpdateTokenCorporaRequest(
 
 /// <summary>
 /// Replaces a key's scopes outright: any of <c>search</c>, <c>ingest</c>, <c>configure</c>,
-/// <c>propose</c> and <c>destroy</c>, at least one. Takes effect on the agent's next call.
+/// <c>configure-with-approval</c>, <c>propose</c> and <c>destroy</c>, at least one, and not both configure scopes.
+/// Takes effect on the agent's next call.
 /// </summary>
 public sealed record UpdateTokenScopesRequest(IReadOnlyList<string> Scopes);
+
+public sealed record RenameTokenRequest(string Name);
 
 /// <param name="CorpusIds">
 /// The corpora the key is restricted to, empty when <paramref name="AllCorpora"/> is true. Empty

@@ -15,16 +15,18 @@ using ModelContextProtocol.Server;
 namespace Dexicon.Mcp;
 
 /// <summary>
-/// Setting up what is indexed, for a key holding <c>configure</c>: the mounted folders, a new
-/// corpus, and a corpus's sources and filters. Every change is judged by
-/// <see cref="CorpusConfiguration"/>, as the UI's are, and logged with the key that made it.
+/// Setting up what is indexed, for a key holding <c>configure</c> or <c>configure-with-approval</c>: the
+/// mounted folders, a new corpus, and a corpus's sources and filters. Every change is judged by
+/// <see cref="CorpusConfiguration"/>, as the UI's are, and logged with the key that made it. With the
+/// second scope a change is filed for the administrator (<see cref="ConfigRequestService"/>), and approving
+/// it runs <see cref="CorpusChangeAsync"/> or <see cref="SourceChangeAsync"/>, the path a direct change takes.
 ///
 /// Nothing here removes a corpus or a source, so one added by mistake stays until someone removes it in
 /// the UI. A narrower filter, limit or history setting does drop what it leaves out from the index when the
 /// refresh runs (<see cref="Narrowing"/>). That is why creating is asked for with <c>create</c> rather than inferred from a name that
-/// matched nothing, and why a folder has to exist before it can be added. A key without the
-/// scope is not shown these tools (Program.cs), and each checks the scope itself as well.
-/// See docs/decisions.md D-36.
+/// matched nothing, and why a folder has to exist before it can be added. A key with neither
+/// scope is not shown these tools (Program.cs), and each checks the scopes itself as well.
+/// See docs/decisions.md D-36 and D-56.
 /// </summary>
 [McpServerToolType]
 public sealed class ConfigureTools
@@ -42,8 +44,11 @@ public sealed class ConfigureTools
     /// <summary>What a description may be: it is shown to every agent that lists corpora.</summary>
     private const int DescriptionMax = 500;
 
-    /// <summary>The tools a key without <see cref="Scopes.Configure"/> is not shown.</summary>
+    /// <summary>The tools a key with neither configure scope is not shown.</summary>
     internal static readonly string[] Names = ["list_folders", "configure_corpus", "configure_source"];
+
+    /// <summary>Shown to a key whose changes wait for approval, which has something to ask about.</summary>
+    internal static readonly string[] ApprovalNames = ["configure_status"];
 
     /// <summary>What <c>reset</c> takes for a filter, and the name the API clears it by.</summary>
     private static readonly Dictionary<string, string> FilterNames = new(StringComparer.OrdinalIgnoreCase)
@@ -77,7 +82,7 @@ public sealed class ConfigureTools
         [Description("Folder to list, relative to the workspace root, e.g. repos. Omit for the top level.")] string? path = null,
         CancellationToken ct = default)
     {
-        DexiconTools.Require(rc, Scopes.Configure);
+        NeedsApproval(rc);
         var root = opts.Value.Indexing.WorkspaceRoot;
         var full = ExistingFolder(root, path);
 
@@ -107,7 +112,7 @@ public sealed class ConfigureTools
     }
 
     [McpServerTool(Name = "configure_corpus")]
-    [Description("Create a corpus, or change an existing one's description or the filters its sources inherit. A new corpus holds nothing until configure_source adds a folder. A narrower filter or limit drops the files it leaves out from the index. Removing a corpus is done in the Dexicon UI.")]
+    [Description("Create a corpus, or change an existing one's description or the filters its sources inherit. A new corpus holds nothing until it has a folder: give one in folder, or add it with configure_source. A narrower filter or limit drops the files it leaves out from the index. Removing a corpus is done in the Dexicon UI. With a key whose changes need approval, nothing changes until whoever runs Dexicon approves: give a reason, and see configure_status.")]
     public static async Task<string> ConfigureCorpusAsync(
         RequestContext rc,
         ScopeResolver scopes,
@@ -122,12 +127,39 @@ public sealed class ConfigureTools
         [Description("Pass true to have sources respect .gitignore files. It cannot be turned off over MCP.")] bool? gitignore = null,
         [Description("Largest code or text file indexed, in KB. PDFs and other documents have a limit of their own.")] int? maxFileKb = null,
         [Description("Filters to return to the server's setting: include, exclude, gitignore, maxFileKb.")] IReadOnlyList<string>? reset = null,
+        [Description("With create: a folder to index in the new corpus, relative to the workspace root, as list_folders shows it.")] string? folder = null,
+        [Description("For a key whose changes need approval, and required from it: one line on why, at most 300 characters. The person deciding reads it beside the change.")] string? reason = null,
+        ConfigRequestService? requests = null,
         CancellationToken ct = default)
     {
-        DexiconTools.Require(rc, Scopes.Configure);
+        var needsApproval = NeedsApproval(rc);
         var principal = rc.RequirePrincipal();
+        var args = new ConfigArguments(description, include, exclude, gitignore, maxFileKb, reset, folder);
+
+        if (needsApproval)
+            return await FileAsync(requests!, logs, principal, create ? ConfigRequestKind.CreateCorpus : ConfigRequestKind.ChangeCorpus,
+                corpus, args, reason, ct);
+
+        NoReason(reason);
+        var run = new ConfigRun(principal, scopes, db, config, logs, CheckOnly: false, r => Refused(r, logs, principal));
+        return await CorpusChangeAsync(run, corpus, create, args, ct);
+    }
+
+    /// <summary>
+    /// A corpus created or changed for an agent, or, with <see cref="ConfigRun.CheckOnly"/>, judged and left
+    /// alone. Every rule an agent's change is held to is here or in <see cref="CorpusConfiguration"/>, so that
+    /// a change approved later is judged by what is true then.
+    /// </summary>
+    internal static async Task<string> CorpusChangeAsync(
+        ConfigRun run, string corpus, bool create, ConfigArguments args, CancellationToken ct)
+    {
+        var (principal, scopes, db, config, logs, checkOnly, refuse) = run;
+        var (description, include, exclude, gitignore, maxFileKb, reset, folder, _, _) = args;
+
         if (gitignore == false) throw new McpException(GitignoreStaysOn);
         if (description is not null) CheckDescription(description);
+        if (folder is not null && !create)
+            throw new McpException("folder is taken when a corpus is created. To add one to a corpus that exists, use configure_source with create: true.");
 
         // Names through the log barrier: a key's name and a corpus's are typed text and can
         // hold a line break or a terminal escape (DexiconAuthMiddleware.OneLine).
@@ -163,18 +195,39 @@ public sealed class ConfigureTools
             if (description is not null) setAtCreation.Add("description");
             if (filtersGiven) setAtCreation.Add("the filters its sources inherit");
 
+            // The first folder, held to what configure_source holds one to.
+            string? first = null;
+            if (folder is not null)
+            {
+                if (folder.Contains('\0')) throw new McpException("folder holds a null character, which no folder name does. list_folders shows what is mounted.");
+                first = WorkspaceDiscovery.Canonical(config.Indexing.WorkspaceRoot, folder);
+                if (first == ".." || first.StartsWith("../", StringComparison.Ordinal))
+                    throw new McpException($"'{DexiconTools.Echo(folder)}' is outside the workspace. list_folders shows what is mounted.");
+                ExistingFolder(config.Indexing.WorkspaceRoot, first);
+                setAtCreation.Add("a folder");
+            }
+
             Corpus? saved = null;
             try
             {
                 var created = await config.CreateCorpusAsync(
-                    new CreateCorpusRequest(corpus, description), ct, grantToKeyId: principal.TokenId,
+                    // "." for the root: an empty path reads as no folder at all.
+                    new CreateCorpusRequest(corpus, description, WorkspacePath: first is { Length: 0 } ? "." : first), ct,
+                    grantToKeyId: principal.TokenId,
                     committed: c =>
                     {
                         saved = c;
+                        run.Target = new ConfigTarget(c.Id, c.Name, null, first);
                         Audit("created", c, setAtCreation.Count == 0 ? "none" : string.Join(", ", setAtCreation));
                     },
-                    defaults: filtersGiven ? new CorpusDefaults(gitignore, maxBytes, include, exclude) : null);
-                if (created.Refusal is { } refused) throw Refused(refused, logs, principal);
+                    defaults: filtersGiven ? new CorpusDefaults(gitignore, maxBytes, include, exclude) : null,
+                    checkOnly: checkOnly);
+                if (created.Refusal is { } refused) throw refuse(refused);
+                if (checkOnly)
+                {
+                    run.Target = new ConfigTarget(null, corpus.Trim(), null, first);
+                    return "";
+                }
                 target = created.Value!;
             }
             catch (Exception ex) when (saved is not null && ex is not McpException)
@@ -194,16 +247,21 @@ public sealed class ConfigureTools
                     DexiconAuthMiddleware.OneLine(principal.Name), DexiconAuthMiddleware.OneLine(saved.Name));
                 throw new McpException(
                     $"Corpus '{DexiconTools.Echo(saved.Name)}' was created, but preparing its index failed. "
-                    + "Dexicon's log has the cause. Add a folder to it with configure_source: indexing prepares "
-                    + "the index again.");
+                    + "Dexicon's log has the cause. "
+                    + (first is null
+                        ? "Add a folder to it with configure_source: indexing prepares the index again."
+                        : "Its folder is recorded, so do not add it again: the next refresh prepares the index."));
             }
 
             return $"Created corpus '{DexiconTools.Echo(target.Name)}'{(filtersGiven ? ", with the filters given" : "")}. " +
-                   $"It holds nothing yet: add a folder with configure_source(corpus: {DexiconTools.Quoted(target.Name)}, " +
-                   "folder: ..., create: true). list_folders shows what is mounted.";
+                   (first is null
+                       ? $"It holds nothing yet: add a folder with configure_source(corpus: {DexiconTools.Quoted(target.Name)}, " +
+                         "folder: ..., create: true). list_folders shows what is mounted."
+                       : $"Its folder is queued for indexing.{StatusHint(principal, target.Name)}");
         }
 
         target = await WritableAsync(scopes, principal, corpus, "Pass create: true to create it.", ct);
+        run.Target = new ConfigTarget(target.Id, target.Name, null, null);
         if (description is null && !filtersGiven)
             return $"Nothing to change in corpus '{DexiconTools.Echo(target.Name)}': pass a description, a filter, or reset.";
 
@@ -213,14 +271,7 @@ public sealed class ConfigureTools
         var queued = false;
         if (filtersGiven || changed.Count > 0)
         {
-            var current = target.DefaultsOf();
-            var defaults = filtersGiven
-                ? new CorpusDefaults(
-                    resets.Contains("gitignore") ? null : gitignore ?? current.UseGitignore,
-                    resets.Contains("maxFileKb") ? null : maxBytes ?? current.MaxFileBytes,
-                    resets.Contains("include") ? null : include ?? current.IncludeGlobs,
-                    resets.Contains("exclude") ? null : exclude ?? current.ExcludeGlobs)
-                : null;
+            var defaults = filtersGiven ? Merged(target.DefaultsOf(), args, resets) : null;
 
             // Recorded when the change is saved, by the service's callback: the refresh is queued
             // after the save and can still fail, and a change with no entry under the key's name
@@ -230,8 +281,9 @@ public sealed class ConfigureTools
                 {
                     c.Description ? "description" : null,
                     c.Filters ? "the filters its sources inherit" : null,
-                }.OfType<string>())));
-            if (update.Refusal is { } refused) throw Refused(refused, logs, principal);
+                }.OfType<string>())), checkOnly: checkOnly);
+            if (update.Refusal is { } refused) throw refuse(refused);
+            if (checkOnly) return "";
 
             // The service queues a refresh for moved filters only when there are sources to read.
             if (update.Value)
@@ -248,7 +300,7 @@ public sealed class ConfigureTools
         // nothing.
         if (changed.Count == 0)
         {
-            Audit("left unchanged", target, "none");
+            if (!checkOnly) Audit("left unchanged", target, "none");
             return $"Nothing changed in corpus '{DexiconTools.Echo(target.Name)}': the values sent are the ones it has.";
         }
 
@@ -259,7 +311,7 @@ public sealed class ConfigureTools
     }
 
     [McpServerTool(Name = "configure_source")]
-    [Description("Add a folder to a corpus, or change how one of its folders is indexed. A files source reads the files under the folder; a history source reads a git repository's commits. A change to what is read queues a refresh, and files or commits the new settings leave out leave the index. Removing a source is done in the Dexicon UI.")]
+    [Description("Add a folder to a corpus, or change how one of its folders is indexed. A files source reads the files under the folder; a history source reads a git repository's commits. A change to what is read queues a refresh, and files or commits the new settings leave out leave the index. Removing a source is done in the Dexicon UI. With a key whose changes need approval, nothing changes until whoever runs Dexicon approves: give a reason, and see configure_status.")]
     public static async Task<string> ConfigureSourceAsync(
         RequestContext rc,
         ScopeResolver scopes,
@@ -277,10 +329,31 @@ public sealed class ConfigureTools
         [Description("Largest code or text file indexed, in KB. Files only.")] int? maxFileKb = null,
         [Description("History only: what each commit's document holds, which commits are read, and whether stashes are indexed. Settings left out keep their value.")] HistorySettings? history = null,
         [Description("Settings to return to their default, by the names used here: include, exclude, gitignore, maxFileKb, or a history setting such as since or maxCommits.")] IReadOnlyList<string>? reset = null,
+        [Description("For a key whose changes need approval, and required from it: one line on why, at most 300 characters. The person deciding reads it beside the change.")] string? reason = null,
+        ConfigRequestService? requests = null,
         CancellationToken ct = default)
     {
-        DexiconTools.Require(rc, Scopes.Configure);
+        var needsApproval = NeedsApproval(rc);
         var principal = rc.RequirePrincipal();
+        var args = new ConfigArguments(
+            Include: include, Exclude: exclude, Gitignore: gitignore, MaxFileKb: maxFileKb, Reset: reset,
+            Folder: folder, SourceKind: kind, History: history);
+
+        if (needsApproval)
+            return await FileAsync(requests!, logs, principal, create ? ConfigRequestKind.AddSource : ConfigRequestKind.ChangeSource,
+                corpus, args, reason, ct);
+
+        NoReason(reason);
+        var run = new ConfigRun(principal, scopes, db, config, logs, CheckOnly: false, r => Refused(r, logs, principal));
+        return await SourceChangeAsync(run, corpus, create, args, ct);
+    }
+
+    /// <summary>A source added or changed for an agent, or judged and left alone, as <see cref="CorpusChangeAsync"/>.</summary>
+    internal static async Task<string> SourceChangeAsync(
+        ConfigRun run, string corpus, bool create, ConfigArguments args, CancellationToken ct)
+    {
+        var (principal, scopes, db, config, logs, checkOnly, refuse) = run;
+        var (_, include, exclude, gitignore, maxFileKb, reset, folder, kind, history) = args;
 
         // Checked before anything else reads them. JSON can send null for either whatever the
         // signature says, and a null folder canonicalises to the workspace root: a source over
@@ -328,7 +401,7 @@ public sealed class ConfigureTools
                 "This corpus's default turns .gitignore off, so a source that follows it would index what "
                 + ".gitignore keeps out, such as Dexicon's own .env. Pass gitignore: true to keep it on for this "
                 + "source, or ask whoever runs Dexicon to change the corpus default in the UI.");
-        var workspace = opts.Value.Indexing.WorkspaceRoot;
+        var workspace = config.Indexing.WorkspaceRoot;
         var root = WorkspaceDiscovery.Canonical(workspace, folder);
         // A segment of "..", not any name starting with two dots: "..data" is a folder.
         if (root == ".." || root.StartsWith("../", StringComparison.Ordinal))
@@ -372,8 +445,13 @@ public sealed class ConfigureTools
                     root, gitignore, maxBytes, include, exclude,
                     GitHistory: isHistory,
                     Git: isHistory && history is not null ? Merge(new GitHistoryOptions(), history, []) : null), ct,
-                    committed: _ => AuditSource("added"));
-                if (added.Refusal is { } refused) throw Refused(refused, logs, principal);
+                    committed: _ => AuditSource("added"), checkOnly: checkOnly);
+                if (added.Refusal is { } refused) throw refuse(refused);
+                if (checkOnly)
+                {
+                    run.Target = new ConfigTarget(target.Id, target.Name, null, root);
+                    return "";
+                }
 
                 action = "added";
                 jobId = added.Value!.IndexJob.Id;
@@ -411,8 +489,13 @@ public sealed class ConfigureTools
             var updated = await config.UpdateSourceAsync(target, existing.Id, new UpdateSourceRequest(
                 gitignore, maxBytes, include, exclude,
                 Clear: resets.Where(FilterNames.ContainsKey).Select(r => FilterNames[r]).ToList(),
-                Git: git), ct, committed: _ => AuditSource("changed"));
-            if (updated.Refusal is { } refused) throw Refused(refused, logs, principal);
+                Git: git), ct, committed: _ => AuditSource("changed"), checkOnly: checkOnly);
+            if (updated.Refusal is { } refused) throw refuse(refused);
+            if (checkOnly)
+            {
+                run.Target = new ConfigTarget(target.Id, target.Name, existing.Id, root);
+                return "";
+            }
 
             action = updated.Value!.IndexJob is null ? "left unchanged" : "changed";
             jobId = updated.Value.IndexJob?.Id;
@@ -434,7 +517,7 @@ public sealed class ConfigureTools
         //
         // Not the caller's token: the source is saved and its job queued by now, and a cancel here
         // would report an irreversible add as failed and refuse its retry as a duplicate.
-        var summary = await CorpusEndpoints.Summarise(db, target, opts.Value.Indexing, CancellationToken.None);
+        var summary = await CorpusEndpoints.Summarise(db, target, config.Indexing, CancellationToken.None);
         var shown = summary.Sources.Where(s => s.Id == sourceId).ToList();
         var line = shown.Count == 0 ? "" : DexiconTools.RenderSources(shown, summary.Defaults).Split('\n')[1].Trim();
 
@@ -447,6 +530,62 @@ public sealed class ConfigureTools
                  + (StatusHint(principal, target.Name) is { Length: > 0 } hint ? hint.TrimStart() + "\n" : "")
                  + (action == "added" ? "" : Narrowing + "\n"),
         };
+    }
+
+    [McpServerTool(Name = "configure_status")]
+    [Description("The configuration changes this key has asked for with configure_corpus and configure_source, and how each was decided: waiting, approved (it was applied), rejected or could not be done. Waiting ones come first.")]
+    public static async Task<string> ConfigureStatusAsync(RequestContext rc, CatalogDbContext db, CancellationToken ct = default)
+    {
+        DexiconTools.Require(rc, Scopes.ConfigureWithApproval);
+        var own = await ConfigRequestService.RenderOwnAsync(db, rc.RequirePrincipal(), corpus: null, ct);
+        return own.Length > 0 ? own : "This key has asked for no configuration changes.\n";
+    }
+
+    /// <summary>
+    /// Whether this key's changes wait for approval. <c>configure</c> applies them at once and wins where a
+    /// principal holds both, as the administrator's does. Neither scope is refused.
+    /// </summary>
+    private static bool NeedsApproval(RequestContext rc)
+    {
+        if (rc.Principal?.Has(Scopes.Configure) == true) return false;
+        if (rc.Principal?.Has(Scopes.ConfigureWithApproval) == true) return true;
+        DexiconTools.Require(rc, Scopes.Configure);
+        return false;
+    }
+
+    /// <summary>A reason sent with a change that is applied at once would be read by no one.</summary>
+    private static void NoReason(string? reason)
+    {
+        if (reason is not null)
+            throw new McpException("reason is read by the person approving a change, and this key's changes apply at once. Leave it out.");
+    }
+
+    private static async Task<string> FileAsync(
+        ConfigRequestService requests, ILoggerFactory logs, Principal principal, ConfigRequestKind kind, string corpus,
+        ConfigArguments args, string? reason, CancellationToken ct)
+    {
+        var filed = await requests.FileAsync(principal, kind, corpus, args, reason, r => Refused(r, logs, principal), ct);
+        if (filed.Refusal is { } refused) throw Refused(refused, logs, principal);
+
+        var asked = filed.Value!;
+        if (asked.Request is not { } request)
+            return $"Nothing to change in corpus '{DexiconTools.Echo(corpus)}': the values sent are the ones it has, so nothing was filed.";
+
+        return asked.AlreadyPending
+            ? $"Already waiting: request {request.Id}, the same change. Nothing new was recorded. configure_status shows how it is decided."
+            : $"Recorded request {request.Id}. Nothing has been changed: it is waiting for whoever runs Dexicon to approve it. "
+              + "configure_status shows how it is decided.";
+    }
+
+    /// <summary>The corpus defaults with what was sent applied over them, and what was reset returned to the server's.</summary>
+    internal static CorpusDefaults Merged(CorpusDefaults current, ConfigArguments sent, IReadOnlyCollection<string> resets)
+    {
+        bool R(string name) => resets.Contains(name, StringComparer.OrdinalIgnoreCase);
+        return new CorpusDefaults(
+            R("gitignore") ? null : sent.Gitignore ?? current.UseGitignore,
+            R("maxFileKb") ? null : sent.MaxFileKb * 1024 ?? current.MaxFileBytes,
+            R("include") ? null : sent.Include ?? current.IncludeGlobs,
+            R("exclude") ? null : sent.Exclude ?? current.ExcludeGlobs);
     }
 
     /// <summary>
@@ -655,6 +794,32 @@ public sealed class ConfigureTools
         };
     }
 }
+
+/// <summary>
+/// What configure_corpus or configure_source was called with, apart from the corpus and whether it is to be
+/// created. Stored with a request that waits for approval, as <see cref="ConfigRequestService"/> narrows it.
+/// </summary>
+public sealed record ConfigArguments(
+    string? Description = null, IReadOnlyList<string>? Include = null, IReadOnlyList<string>? Exclude = null,
+    bool? Gitignore = null, int? MaxFileKb = null, IReadOnlyList<string>? Reset = null, string? Folder = null,
+    string? SourceKind = null, HistorySettings? History = null);
+
+/// <summary>Who a change is for and what it runs against.</summary>
+/// <param name="CheckOnly">Judge it and stop before anything changes.</param>
+/// <param name="Refuse">The exception for a refusal from <see cref="CorpusConfiguration"/>, which the caller words.</param>
+internal sealed record ConfigRun(
+    Principal Principal, ScopeResolver Scopes, CatalogDbContext Db, CorpusConfiguration Config,
+    ILoggerFactory Logs, bool CheckOnly, Func<ConfigRefusal, Exception> Refuse)
+{
+    /// <summary>
+    /// What the run resolved the request to. Filing reads it after a check that passes, and approval reads the id
+    /// of a corpus the change created.
+    /// </summary>
+    public ConfigTarget? Target { get; set; }
+}
+
+/// <summary>The corpus and source a change is for, and the folder in its canonical spelling.</summary>
+internal sealed record ConfigTarget(string? CorpusId, string CorpusName, string? SourceId, string? Folder);
 
 /// <summary>A history source's settings as configure_source takes them. One left out keeps its value.</summary>
 public sealed record HistorySettings(

@@ -1903,6 +1903,9 @@ in the UI, and widening it again reads them back; the tools' replies say so. Chu
 embedding models, keys and the password stay the admin's. A key's scopes can be changed on
 the Access page, through `PUT /api/tokens/{id}/scopes`, without issuing another key.
 
+[D-56](#d-56-a-keys-configuration-changes-can-wait-for-approval) adds a form of this scope whose
+changes wait for approval.
+
 **Why.** Setting up a corpus took a person at the UI, while the agent that would search it
 could only describe the change. An agent working in a repository knows which folders hold
 what and which are build output, and `index_status` now shows it why a file is missing
@@ -3206,6 +3209,70 @@ smaller than the instance from removing what it does not mention.
 
 **Revisit when** keys or chunk sets are to be read: the first needs a way to make a key without a secret and give it one on the
 Access page, and the second needs chunk set creation out of its endpoint.
+
+---
+
+### D-55 A corpus and a key can be renamed, by the administrator
+
+**Decided 2026-12-17.** `PUT /api/corpora/{name}/name` and `PUT /api/tokens/{id}/name`, both admin only, with a
+**Rename** control on the corpus page and in the key list.
+
+A corpus is held by id everywhere it is stored: chunk payloads, chunk sets, sources, jobs and key mappings. Vector
+collections are named for the model. A rename therefore re-embeds nothing: it updates the corpus row, and the
+removals waiting on it. The new name passes the rules a new corpus's name does, and a change of case alone is
+accepted.
+
+**What stops finding it.** A name is how a corpus is addressed, so whatever holds the old one is told the corpus is
+unknown, until the name is given to another corpus, which it then reaches without an error:
+an agent's instructions, `DEXICON_CONTEXT_CORPUS` in a hook's settings, a script. A configuration export taken before
+the rename matches by name, so importing it makes a second corpus under the old name. The dialog says this before it
+saves. There is no alias for the old name, and it is not reserved.
+
+**Records.** The search log and a decided removal keep the names they had then. A removal still waiting for a
+decision is renamed with its corpus and with its key, so the approval screen names what it would act on and who asked.
+
+**Not offered to keys.** `configure_corpus` does not rename: a rename breaks other agents' references, so an agent's
+request for one belongs behind an approval.
+
+### D-56 A key's configuration changes can wait for approval
+
+**Status.** Accepted and implemented, 2026-12-17.
+
+**Decision.** A key can hold `configure-with-approval` in place of `configure`. It is listed the configure tools and
+`configure_status`. Each `configure_corpus` or `configure_source` call is checked and recorded in `config_requests`
+with a one-line reason, and nothing changes until an administrator approves it
+([06](06-mcp-surface.md#changes-that-wait-for-approval), [08](08-ui.md#approvals)). The API refuses a key both
+configure scopes.
+
+**Why.** `configure` reaches the whole workspace ([D-36](#d-36-a-configure-scope-agents-set-up-what-is-indexed)). An
+administrator who wanted an agent to set things up, and to see each step first, could only grant all of it or none.
+
+**A scope, so that** existing keys behave as before and the key list shows which keys ask.
+
+**The request is the tool's arguments.** Filing, listing and approving run the method a `configure` key's call runs,
+checking only for the first two. The rules an agent's change is held to therefore apply as they stand at approval:
+`.gitignore` cannot be turned off, the folder must exist inside the workspace, the key must still reach the corpus.
+A setting the request did not name is read at approval, so an administrator's change made in between stays. One sent at
+the value it already had is dropped when the request is filed, for the same reason (`maxCommits` and
+`keepIndexed` stay together, since the second applies only with the first). A setting the request keeps replaces
+what is there, and the card shows the value being replaced.
+
+**What the card shows is what is applied.** A character that displays as nothing, reorders text or passes for a space
+is written as its code point, and a pattern, folder or new corpus name names its characters outside ASCII, since some
+look like ASCII ones. An empty include list is shown as lifting the filter.
+
+**Separate from removals** ([D-39](#d-39-agents-ask-for-removals-and-a-person-decides)): its own table, service and
+endpoints. A removal is a kind and a target id, and its code treats every kind it knows as something to delete.
+
+**One request for a corpus and its folder.** `configure_corpus` takes `folder` with `create`, for both scopes. A
+folder can otherwise be asked for only after the corpus exists, which is two approvals.
+
+**Limits.** `list_folders` answers without approval. Rename ([D-55](#d-55-a-corpus-and-a-key-can-be-renamed-by-the-administrator))
+and removals are not among these requests. A request from a key that has since been revoked, has expired or holds
+neither configure scope cannot be approved, only rejected.
+
+**Rolling back.** An older build does not know the scope: its Access page sends it back with any change to such a key's
+scopes and is refused. Take it off those keys first; a `PUT` of a list without it is also accepted.
 
 ---
 

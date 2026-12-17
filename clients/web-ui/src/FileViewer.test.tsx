@@ -84,6 +84,7 @@ const props = {
   name: 'docs',
   live: {},
   onBack: vi.fn(),
+  onRenamed: vi.fn(),
   onRefresh: async () => {},
   onError: vi.fn(),
 };
@@ -107,7 +108,8 @@ describe('opening a file from the list', () => {
   it('asks for the file the row names', async () => {
     await openTheFile();
 
-    await waitFor(() => expect(fileText).toHaveBeenCalledWith('docs', '05-search.md'));
+    // By the corpus's id: the name may have been given to another corpus since the page loaded.
+    await waitFor(() => expect(fileText).toHaveBeenCalledWith(corpus.id, '05-search.md'));
   });
 
   it('numbers the lines from the file, not from the top of the passage', async () => {
@@ -183,7 +185,7 @@ describe('opening a file from the list', () => {
     // Appended, not replaced: scrolling back to what you already read is the point.
     expect(await within(dialog).findByText(/fifth line/)).toBeInTheDocument();
     expect(within(dialog).getByText(/first line/)).toBeInTheDocument();
-    expect(fileText).toHaveBeenLastCalledWith('docs', '05-search.md', 44);
+    expect(fileText).toHaveBeenLastCalledWith(corpus.id, '05-search.md', 44);
   });
 
   it('offers nothing to read on to at the end of a file', async () => {

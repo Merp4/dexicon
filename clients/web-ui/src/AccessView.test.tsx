@@ -12,6 +12,7 @@ const listTokens = vi.fn();
 const listCorpora = vi.fn();
 const revokeToken = vi.fn();
 const setTokenScopes = vi.fn();
+const renameToken = vi.fn();
 const createToken = vi.fn();
 const setTokenCorpora = vi.fn();
 
@@ -22,6 +23,7 @@ vi.mock('./api', async (importOriginal) => ({
     listCorpora: (...a: unknown[]) => listCorpora(...a),
     revokeToken: (...a: unknown[]) => revokeToken(...a),
     setTokenScopes: (...a: unknown[]) => setTokenScopes(...a),
+    renameToken: (...a: unknown[]) => renameToken(...a),
     createToken: (...a: unknown[]) => createToken(...a),
     setTokenCorpora: (...a: unknown[]) => setTokenCorpora(...a),
   },
@@ -163,6 +165,28 @@ describe("a key's scopes", () => {
     await user.click(within(dialog).getByRole('button', { name: /Create/ }));
 
     expect(createToken).toHaveBeenCalledWith('setup-agent', ['search', 'configure'], { all: true });
+  });
+
+  it('hold one of configure and configure-with-approval, never both', async () => {
+    const user = userEvent.setup();
+    render(<AccessView onError={vi.fn()} />);
+
+    await user.click(await screen.findByRole('button', { name: /New key/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'New key' });
+    const configure = within(dialog).getByRole('button', { name: 'configure' });
+    const approval = within(dialog).getByRole('button', { name: 'configure-with-approval' });
+
+    await user.click(configure);
+    await user.click(approval);
+    expect(configure).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(configure);
+    expect(approval).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(approval);
+    await user.type(within(dialog).getByPlaceholderText('claude-code'), 'careful-agent');
+    await user.click(within(dialog).getByRole('button', { name: /Create/ }));
+    expect(createToken).toHaveBeenCalledWith('careful-agent', ['search', 'configure-with-approval'], { all: true });
   });
 
   /**
@@ -358,5 +382,31 @@ describe('when the first load fails', () => {
 
     await waitFor(() => expect(onError).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByText('Loading…')).not.toBeInTheDocument());
+  });
+});
+
+describe('renaming a key', () => {
+  it('sends the new name and reads the list again', async () => {
+    const user = userEvent.setup();
+    renameToken.mockResolvedValue({});
+    render(<AccessView onError={vi.fn()} />);
+
+    await user.click(await screen.findByRole('button', { name: `Rename the key ${token().name}` }));
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByLabelText('New name');
+    await user.clear(input);
+    await user.type(input, 'laptop agent');
+    await user.click(within(dialog).getByRole('button', { name: /^Rename$/ }));
+
+    await waitFor(() => expect(renameToken).toHaveBeenCalledWith(token().id, 'laptop agent'));
+    await waitFor(() => expect(listTokens).toHaveBeenCalledTimes(2));
+  });
+
+  it('offers no rename for a revoked key', async () => {
+    listTokens.mockResolvedValue([token({ revokedUtc: new Date().toISOString() })]);
+    render(<AccessView onError={vi.fn()} />);
+
+    await screen.findByText('revoked');
+    expect(screen.queryByRole('button', { name: /Rename the key/ })).not.toBeInTheDocument();
   });
 });

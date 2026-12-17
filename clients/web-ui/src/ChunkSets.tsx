@@ -18,10 +18,7 @@ import { ChevronRight, Trash2, TriangleAlert } from 'lucide-react';
 import { cn } from 'cn';
 import { count, unitFor } from './lib/units';
 import { suggestedOverlap, usableChunkTokens } from './chunkLimits';
-
-/** `nomic-embed-text` and `nomic-embed-text:latest` are the same model; only :latest is implicit. */
-const bareName = (m: string) => m.replace(/:latest$/i, '');
-const sameModel = (a: string, b: string) => bareName(a).toLowerCase() === bareName(b).toLowerCase();
+import { sameModelName } from './lib/modelNames';
 
 /**
  * A confirmation the app draws itself.
@@ -271,7 +268,7 @@ export function ChunkSetsPanel({
           onConfirm={() => {
             const set = deleting;
             setDeleting(null);
-            void act(set.id, () => api.deleteChunkSet(corpus.name, set.name));
+            void act(set.id, () => api.deleteChunkSet(corpus.id, set.name));
           }}
         >
           This deletes {count(deleting.chunkCount, 'chunk')} from the vector store. The
@@ -291,7 +288,7 @@ export function ChunkSetsPanel({
           onConfirm={() => {
             const set = promoting;
             setPromoting(null);
-            void act(set.id, () => api.promoteChunkSet(corpus.name, set.name));
+            void act(set.id, () => api.promoteChunkSet(corpus.id, set.name));
           }}
         >
           Searches of {corpus.name} will use {corpus.name}:{promoting.name} ({promoting.embeddingModel},{' '}
@@ -379,7 +376,7 @@ function ChunkSetModal({
         // The catalogue stores `nomic-embed-text`; the provider lists the same model as
         // `nomic-embed-text:latest`. Adopt the provider's spelling, or the picker holds a
         // value that is none of its own options and shows nothing at all.
-        setModel((current) => r.models.find((m) => sameModel(m.name, current))?.name ?? current);
+        setModel((current) => r.models.find((m) => sameModelName(m.name, current))?.name ?? current);
       })
       .catch(() => setModels([]));
   }, [provider]);
@@ -392,7 +389,7 @@ function ChunkSetModal({
         // Only what was changed. A set stored before a rule existed (a size over 8,192) can then be saved
         // after editing its description, and a save that changes nothing re-chunks nothing.
         const changed = <T,>(next: T, was: T): T | undefined => (next === was ? undefined : next);
-        await api.updateChunkSet(corpus.name, existing.name, {
+        await api.updateChunkSet(corpus.id, existing.name, {
           description: changed(description, existing.description ?? ''),
           chunkSize: changed(chunkSize, existing.chunkSize),
           chunkOverlap: changed(chunkOverlap, existing.chunkOverlap),
@@ -404,7 +401,7 @@ function ChunkSetModal({
           headingContext: changed(headingContext, existing.headingContext),
         });
       } else {
-        await api.createChunkSet(corpus.name, {
+        await api.createChunkSet(corpus.id, {
           name,
           description,
           embeddingProvider: provider,
@@ -427,11 +424,11 @@ function ChunkSetModal({
 
   const changesModel =
     !existing &&
-    (!sameModel(model, template?.embeddingModel ?? '') ||
+    (!sameModelName(model, template?.embeddingModel ?? '') ||
       provider !== template?.embeddingProvider);
 
   const chosenProvider = providers.find((p) => p.name === provider);
-  const chosenModel = models.find((m) => sameModel(m.name, model));
+  const chosenModel = models.find((m) => sameModelName(m.name, model));
   const measured = chosenModel?.measured ?? null;
 
   // What this model was measured to accept, in the same unit the field is in. The chunker
@@ -491,7 +488,7 @@ function ChunkSetModal({
         >
           {models.length > 0 ? (
             <Select value={model} onValueChange={setModel} placeholder="Choose a model">
-              {model && !models.some((m) => sameModel(m.name, model)) && (
+              {model && !models.some((m) => sameModelName(m.name, model)) && (
                 <SelectItem value={model}>{model}</SelectItem>
               )}
               {models.map((m) => (
@@ -784,7 +781,7 @@ export function ModelsView() {
 
   // A new corpus is created against the default provider and the configured model together.
   // Ollama lists `embeddinggemma:latest` where the configuration says `embeddinggemma`.
-  const isDefaultForNewCorpora = (name: string) => provider === defaultProvider && sameModel(name, configured);
+  const isDefaultForNewCorpora = (name: string) => provider === defaultProvider && sameModelName(name, configured);
 
   return (
     <div className="grid gap-4">

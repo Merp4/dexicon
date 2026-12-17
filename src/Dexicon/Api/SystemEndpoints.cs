@@ -540,6 +540,90 @@ public static class SystemEndpoints
             if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
             return await SetScopesAsync(id, body, tokens, db, evictor, logs.CreateLogger("Dexicon.Keys"), ct);
         }).Produces<TokenSummary>();
+
+        t.MapPut("/{id}/name", async (string id, RenameTokenRequest body, RequestContext rc,
+            CatalogDbContext db, IMemoryCacheEvictor evictor, ILoggerFactory logs, CancellationToken ct) =>
+            await RenameTokenAsync(id, body, rc, db, evictor, logs.CreateLogger("Dexicon.Keys"), ct))
+            .Produces<TokenSummary>();
+    }
+
+    /// <summary>The longest name a key can be given.</summary>
+    internal const int KeyNameMax = 200;
+
+    /// <summary>
+    /// What a key's name must be, for a new key and a renamed one, judged trimmed as it is stored; or null. A
+    /// name is shown in the key list, the approval screen, the search log and log lines.
+    /// </summary>
+    internal static IResult? KeyNameProblem(string? requested)
+    {
+        if (string.IsNullOrWhiteSpace(requested))
+            return Results.Problem(title: "Name is required", statusCode: 400);
+
+        var name = requested.Trim();
+        if (name.Length > KeyNameMax)
+            return Results.Problem(
+                title: "A key name is too long",
+                detail: $"A key name is at most {KeyNameMax} characters; this one is {name.Length}.",
+                statusCode: 400);
+
+        return name.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029')
+            ? Results.Problem(
+                title: "A key name cannot contain a control character",
+                detail: "A line break, tab or other control character in a name breaks every listing that shows it.",
+                statusCode: 400)
+            : null;
+    }
+
+    /// <summary>
+    /// The handler of <c>PUT /api/tokens/{id}/name</c>, a method so a test can put the principal cache on
+    /// either side of it. A revoked key keeps its name, as it keeps its scopes. A request the key is waiting on,
+    /// a removal or a configuration change, is renamed with it, so the approval screen names the key that asked.
+    /// </summary>
+    internal static async Task<IResult> RenameTokenAsync(string id, RenameTokenRequest body, RequestContext rc,
+        CatalogDbContext db, IMemoryCacheEvictor evictor, ILogger log, CancellationToken ct)
+    {
+        if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
+        if (KeyNameProblem(body.Name) is { } bad) return bad;
+        var name = body.Name.Trim();
+
+        ApiToken? row;
+        string previous;
+
+        // As a corpus rename does: no removal filed between the two writes, and the waiting ones changed by
+        // filter, so one decided meanwhile is left out rather than failing the save. The key is read under the
+        // lock, so a rename that waited here sees the name the one ahead of it wrote.
+        await ProposalService.Proposing.WaitAsync(ct);
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            row = await db.Tokens.AsNoTracking().Include(x => x.Corpora)
+                .FirstOrDefaultAsync(x => x.Id == id && x.RevokedUtc == null, ct);
+            if (row is null) return Results.NotFound();
+            previous = row.Name;
+
+            // By filter on the revocation too: revoking takes no lock, and a revoked key keeps its name.
+            var renamed = await db.Tokens.Where(t => t.Id == id && t.RevokedUtc == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.Name, name), ct);
+            if (renamed == 0) return Results.NotFound();
+
+            // Not the caller's token from here, as in a corpus rename.
+            await db.Proposals.Where(p => p.TokenId == id && p.Status == ProposalStatus.Pending)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.TokenName, name), CancellationToken.None);
+            await db.ConfigRequests.Where(r => r.TokenId == id && r.Status == ProposalStatus.Pending)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.TokenName, name), CancellationToken.None);
+            await transaction.CommitAsync(CancellationToken.None);
+            row.Name = name;
+        }
+        finally
+        {
+            ProposalService.Proposing.Release();
+        }
+
+        // The name travels on the cached principal, as the scopes do.
+        evictor.EvictPrincipals();
+        log.LogInformation("Key {Previous} renamed to {Name}",
+            DexiconAuthMiddleware.OneLine(previous), DexiconAuthMiddleware.OneLine(name));
+        return Results.Ok(row.ToSummary());
     }
 
     /// <summary>The longest expiry <c>POST /api/tokens</c> accepts, about 100 years.</summary>
@@ -551,8 +635,7 @@ public static class SystemEndpoints
     {
         if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
 
-        if (string.IsNullOrWhiteSpace(body.Name))
-            return Results.Problem(title: "Name is required", statusCode: 400);
+        if (KeyNameProblem(body.Name) is { } badName) return badName;
 
         if (body.ExpiresInDays is < 0 or > MaxExpiryDays)
             return Results.Problem(
@@ -658,6 +741,14 @@ public static class SystemEndpoints
             .Where(s => s is null || !Scopes.Issuable.Contains(s.Trim(), StringComparer.OrdinalIgnoreCase))
             .Select(s => s ?? "null")
             .ToList();
+        bool Asks(string scope) => requested.Any(s => string.Equals(s?.Trim(), scope, StringComparison.OrdinalIgnoreCase));
+        if (unknown.Count == 0 && Asks(Scopes.Configure) && Asks(Scopes.ConfigureWithApproval))
+            return Results.Problem(
+                title: "Conflicting scopes",
+                detail: $"A key holds {Scopes.Configure} or {Scopes.ConfigureWithApproval}, not both: with "
+                        + $"{Scopes.Configure} its changes are applied without being asked for.",
+                statusCode: 400);
+
         return unknown.Count == 0
             ? null
             : Results.Problem(
@@ -870,7 +961,7 @@ public static class SystemEndpoints
                     .Select(s => new { s.EmbeddingProvider, s.EmbeddingModel })
                     .Distinct().ToListAsync(ct))
                 .Where(s => string.Equals(s.EmbeddingProvider, name, StringComparison.OrdinalIgnoreCase))
-                .Select(s => ModelNames.Normalise(s.EmbeddingModel))
+                .Select(s => ModelNames.Listed(s.EmbeddingModel))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var managed = catalog.IsManaged(name);
@@ -911,7 +1002,7 @@ public static class SystemEndpoints
                     m.Name, m.SizeBytes,
                     // A measured dimensionality beats "unknown until first use".
                     m.Dimensions ?? facts?.Dimensions,
-                    inUse.Contains(ModelNames.Normalise(m.Name)),
+                    inUse.Contains(ModelNames.Listed(m.Name)),
                     templates.Document, templates.Query, templates.Origin.ToString().ToLowerInvariant(),
                     MeasurementOf(facts)));
             }
@@ -1010,7 +1101,7 @@ public static class SystemEndpoints
                     .Select(s => new { s.Name, Corpus = s.Corpus!.Name, s.EmbeddingProvider, s.EmbeddingModel })
                     .ToListAsync(ct))
                 .Where(s => string.Equals(s.EmbeddingProvider, name, StringComparison.OrdinalIgnoreCase)
-                            && ModelNames.SameModel(s.EmbeddingModel, model))
+                            && ModelNames.SameListedModel(s.EmbeddingModel, model))
                 .ToList();
 
             if (usedBy.Count > 0)
@@ -1021,7 +1112,7 @@ public static class SystemEndpoints
                             ". Migrate those chunk sets to another model first.",
                     statusCode: 409);
 
-            if (ModelNames.SameModel(model, opts.Value.Embedding.Model)
+            if (ModelNames.SameListedModel(model, opts.Value.Embedding.Model)
                 && string.Equals(name, opts.Value.Embedding.Provider, StringComparison.OrdinalIgnoreCase))
                 return Results.Problem(
                     title: "Model is the configured default",
@@ -1033,6 +1124,10 @@ public static class SystemEndpoints
             {
                 await catalog.DeleteAsync(name, model, ct);
                 return Results.NoContent();
+            }
+            catch (UnknownEmbeddingProviderException ex)
+            {
+                return Results.Problem(title: "Unknown embedding provider", detail: ex.Message, statusCode: 400);
             }
             catch (InvalidOperationException ex)
             {
@@ -1055,13 +1150,12 @@ public static class SystemEndpoints
             var qdrant = await vectors.PingAsync(ct);
             var target = new EmbeddingTarget(opts.Value.Embedding.Provider, opts.Value.Embedding.Model);
 
-            // KnownDimensions never calls out. Only a cold cache pays for a round-trip,
-            // which matters because this is polled every fifteen seconds per open tab.
-            string? embeddingError = null;
+            var embeddingError = await EmbeddingErrorAsync(target, embedder, catalog, cache, ct);
+
+            // KnownDimensions never calls out, and is empty once the probe's entry expires. The chunk sets
+            // record the same figure.
             var dims = embedder.KnownDimensions(target);
-            try { if (dims == 0) dims = await embedder.ProbeDimensionsAsync(target, ct); }
-            catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
-            { embeddingError = ex.Message; }
+            if (dims == 0) dims = await RecordedDimensionsAsync(db, target, ct);
 
             var visibleIds = visible.Select(c => c.Id).ToList();
             var (corpora, activeJob) = await ReachableActivityAsync(db, visibleIds, ct);
@@ -1081,6 +1175,7 @@ public static class SystemEndpoints
                 // The UI polls this, and what it shows beside the Approvals link is the count.
                 rc.RequirePrincipal().Scopes.Contains(Scopes.Admin)
                     ? await db.Proposals.CountAsync(p => p.Status == ProposalStatus.Pending, ct)
+                      + await db.ConfigRequests.CountAsync(r => r.Status == ProposalStatus.Pending, ct)
                     : null));
         }).Produces<HealthResponse>().WithTags("Health");
     }
@@ -1308,6 +1403,60 @@ public static class SystemEndpoints
     }
 
     /// <summary>
+    /// Why the default embedding model cannot be used, or null. <c>/healthz</c> is polled while the web UI is
+    /// open, so a provider whose models Dexicon manages (Ollama) is asked for its list: an embed would load the model,
+    /// and hold its memory for the keep-alive. The list does not show that a listed model loads. A hosted
+    /// provider's list is the configured one and says nothing about the provider, so it is asked for the
+    /// dimensionality, which embeds once per cache entry.
+    ///
+    /// The answer is cached for one poll interval and shared by every caller, so this check makes no call within
+    /// that interval of an answer, including an answer that the provider did not respond.
+    /// </summary>
+    internal static async Task<string?> EmbeddingErrorAsync(
+        EmbeddingTarget target, IEmbeddingService embedder, IModelCatalog catalog, IMemoryCache cache,
+        CancellationToken ct)
+    {
+        var key = $"health-embedding::{target.Provider}::{target.Model}";
+        if (cache.TryGetValue(key, out string? cached)) return cached;
+
+        string? error = null;
+        try
+        {
+            if (!catalog.IsManaged(target.Provider))
+                await embedder.ProbeDimensionsAsync(target, ct);
+            else if (!(await catalog.ListAsync(target.Provider, ct)).Any(m => ModelNames.SameListedModel(m.Name, target.Model)))
+                error = $"Provider '{target.Provider}' does not list the model '{target.Model}'. Pull it to " +
+                        "restore semantic search and indexing for the chunk sets that use it.";
+        }
+        catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
+        {
+            ct.ThrowIfCancellationRequested();
+            error = ex.Message;
+        }
+
+        cache.Set(key, error, TimeSpan.FromSeconds(15));
+        return error;
+    }
+
+    /// <summary>
+    /// The dimensionality the newest chunk set on this model records, or 0. Read across every corpus: it is a
+    /// property of the model the report already names.
+    /// </summary>
+    internal static async Task<int> RecordedDimensionsAsync(
+        CatalogDbContext db, EmbeddingTarget target, CancellationToken ct)
+    {
+        var sets = await db.ChunkSets.AsNoTracking()
+            .Where(s => s.EmbeddingDimensions > 0)
+            .OrderByDescending(s => s.CreatedUtc)
+            .Select(s => new { s.EmbeddingProvider, s.EmbeddingModel, s.EmbeddingDimensions })
+            .ToListAsync(ct);
+
+        return sets.FirstOrDefault(s =>
+            string.Equals(s.EmbeddingProvider, target.Provider, StringComparison.OrdinalIgnoreCase)
+            && ModelNames.SameListedModel(s.EmbeddingModel, target.Model))?.EmbeddingDimensions ?? 0;
+    }
+
+    /// <summary>
     /// Chunk sets whose model the provider no longer has.
     ///
     /// Scoped to what the caller can reach, as the count of corpora and the running job are: a set
@@ -1315,7 +1464,9 @@ public static class SystemEndpoints
     ///
     /// Cached, because <c>/healthz</c> is polled every fifteen seconds per open tab and
     /// this costs a listing per provider. A minute is short enough that pulling a model
-    /// back clears the warning while you are still looking at the screen.
+    /// back clears the warning while you are still looking at the screen. While a listing
+    /// fails, each request asks again, and waits out the listing timeout if the provider
+    /// does not answer.
     /// </summary>
     internal static async Task<IReadOnlyList<MissingModel>> MissingModelsAsync(
         CatalogDbContext db, IModelCatalog catalog, IMemoryCache cache,
@@ -1330,6 +1481,7 @@ public static class SystemEndpoints
             .ToListAsync(ct);
 
         var missing = new List<MissingModel>();
+        var complete = true;
 
         foreach (var group in sets.GroupBy(s => s.EmbeddingProvider, StringComparer.OrdinalIgnoreCase))
         {
@@ -1337,21 +1489,29 @@ public static class SystemEndpoints
             // configured list rather than what the backend holds, so a model absent from it
             // may be perfectly valid — and a warning that fires on a working deployment
             // costs more than the one it catches.
-            if (!catalog.IsManaged(group.Key)) continue;
-
             IReadOnlyList<AvailableModel> available;
-            try { available = await catalog.ListAsync(group.Key, ct); }
+            try
+            {
+                if (!catalog.IsManaged(group.Key)) continue;
+                available = await catalog.ListAsync(group.Key, ct);
+            }
+            // A set can name a provider that is no longer configured. There is nothing to list, and the answer
+            // holds until a restart, so it does not stop the result being cached.
+            catch (UnknownEmbeddingProviderException) { continue; }
             // Unreachable is not missing. The embedding health above already says the
             // backend is down; claiming its models are gone as well is a second alarm for
             // one fault, and a wrong one.
-            catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
-            { continue; }
+            catch (EmbeddingUnavailableException)
+            {
+                complete = false;
+                continue;
+            }
 
-            var have = available.Select(m => ModelNames.Normalise(m.Name))
+            var have = available.Select(m => ModelNames.Listed(m.Name))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             missing.AddRange(group
-                .GroupBy(s => ModelNames.Normalise(s.EmbeddingModel), StringComparer.OrdinalIgnoreCase)
+                .GroupBy(s => ModelNames.Listed(s.EmbeddingModel), StringComparer.OrdinalIgnoreCase)
                 .Where(m => !have.Contains(m.Key))
                 .Select(m => new MissingModel(
                     group.Key, m.First().EmbeddingModel,
@@ -1359,7 +1519,8 @@ public static class SystemEndpoints
         }
 
         IReadOnlyList<MissingModel> result = missing;
-        cache.Set(key, result, TimeSpan.FromMinutes(1));
+        // Not cached after a failed listing: "nothing missing" would then be reported for a minute on no evidence.
+        if (complete) cache.Set(key, result, TimeSpan.FromMinutes(1));
         return result;
     }
 
@@ -1491,6 +1652,22 @@ public static class ModelNames
 
     internal static bool SameModel(string a, string b) =>
         string.Equals(Normalise(a), Normalise(b), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The name Ollama lists a model under. It reads <c>registry.ollama.ai/library/x</c> and <c>library/x</c> as
+    /// <c>x</c> and lists the short form, so a name from configuration or a chunk set is shortened the same way
+    /// before it is compared with the list. Profiles and measurements stay keyed on <see cref="Normalise"/>.
+    /// </summary>
+    internal static string Listed(string model)
+    {
+        var name = Normalise(model);
+        foreach (var prefix in (string[])["registry.ollama.ai/", "library/"])
+            if (name.StartsWith(prefix, StringComparison.Ordinal)) name = name[prefix.Length..];
+        return name;
+    }
+
+    internal static bool SameListedModel(string a, string b) =>
+        string.Equals(Listed(a), Listed(b), StringComparison.Ordinal);
 }
 
 public static class JsonOptions

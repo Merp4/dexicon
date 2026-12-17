@@ -68,7 +68,10 @@ belongs to the key.
   ([D-28](decisions.md#d-28-an-admin-password-and-scoped-api-keys)); `configure` permits creating corpora and adding or changing their
   sources and filters over MCP. It removes no corpus or source, though a narrower filter, limit or
   history setting drops what it leaves out from the index at the next refresh
-  ([D-36](decisions.md#d-36-a-configure-scope-agents-set-up-what-is-indexed)); `propose`
+  ([D-36](decisions.md#d-36-a-configure-scope-agents-set-up-what-is-indexed));
+  `configure-with-approval` permits asking for the same changes, each applied only when an
+  administrator approves it
+  ([D-56](decisions.md#d-56-a-keys-configuration-changes-can-wait-for-approval)); `propose`
   permits asking for a source, chunk set, document or corpus to be removed, which a person
   then approves or rejects, and removes nothing itself
   ([D-39](decisions.md#d-39-agents-ask-for-removals-and-a-person-decides)); `destroy` permits
@@ -77,7 +80,8 @@ belongs to the key.
   document when no other corpus holds it
   ([D-40](decisions.md#d-40-detaching-a-document-has-a-scope-of-its-own),
   [D-43](decisions.md#d-43-detaching-a-document-deletes-it-when-no-corpus-holds-it)). The scopes
-  are independent, and a key holds the ones it is given: `propose` is neither implied by
+  are independent, except that a key holds `configure` or `configure-with-approval` and not both
+  (a request for both is answered 400 `Conflicting scopes`), and a key holds the ones it is given: `propose` is neither implied by
   `configure` nor required for it, and `ingest` does not carry `destroy`. A key adopted from the
   environment starts with `search` and `ingest` only, and the others can be added afterwards.
   The migration `GrantDestroyToIngestKeys` gave `destroy` once to every key that held `ingest`
@@ -91,6 +95,10 @@ belongs to the key.
   so a scope removed is refused on the agent's next call. A key holds at least one scope:
   `PUT` with none answers 400 `No scope`, and a `POST /api/tokens` that names none issues
   `search`.
+- A key can be renamed, on the Access page or with `PUT /api/tokens/{id}/name`
+  ([D-55](decisions.md#d-55-a-corpus-and-a-key-can-be-renamed-by-the-administrator)). Its secret,
+  scopes and reach do not change. A name, new or changed, is at most 200 characters with no control
+  character. A revoked key keeps its name.
 - Optional expiry, set with `expiresInDays` on `POST /api/tokens` (0 to 36,500, where 0 is none;
   anything else is `400`); the Access page does not offer it. Optional revocation, effective
   immediately: the principal cache holds
@@ -130,6 +138,11 @@ whole workspace; the Access page says so when the scope is ticked. A corpus the 
 is added to its mapping when the key is restricted, so that it can reach what it made, and
 that includes a key restricted to nothing.
 
+A key holding `configure-with-approval` reaches the same, one approved change at a time.
+`list_folders` needs no approval, so it sees the names of the mounted folders and which of its
+corpora read them. Revoking a key leaves what it asked for waiting; reject it on the Approvals
+screen.
+
 The mapping is read from the catalogue on every request and is deliberately not carried on
 the cached principal: that cache has a 60-second TTL, and an operator who ticks a corpus and
 watches an agent keep missing it for a minute concludes the feature is broken. Ticking a
@@ -138,8 +151,9 @@ configuration. That asymmetry has one exception, below.
 
 ### The MCP tool list is not live
 
-A key without `ingest` is not shown `index_refresh` at all, one without `configure` is
-not shown `list_folders`, `configure_corpus` or `configure_source`, one without `propose`
+A key without `ingest` is not shown `index_refresh` at all, one with neither `configure` nor
+`configure-with-approval` is not shown `list_folders`, `configure_corpus` or `configure_source`,
+one without `configure-with-approval` is not shown `configure_status`, one without `propose`
 is not shown `propose_removal` or `removal_status`, and one without `search`
 is not shown the four tools that read the index, rather than being refused when it calls
 one: an agent that can see a tool will call it, spend a turn on the error, and
@@ -204,7 +218,7 @@ The last rule is the one that matters, so it is defended three times over:
 
 Writes are governed by the scope guard at the endpoint and the same resolution: `ingest`
 decides whether a caller may reindex at all, `configure` whether it may change a corpus or
-its sources, `propose` whether it may ask for a removal, `destroy` whether it may detach or replace a
+its sources, `configure-with-approval` whether it may ask for such a change, `propose` whether it may ask for a removal, `destroy` whether it may detach or replace a
 document, and `ResolveWritableAsync` decides
 which corpus they meant, within what they can reach. None substitutes for another. Deciding a
 request is administration: the endpoints that approve or reject it require `admin`, which no

@@ -41,7 +41,8 @@ A key is listed only the tools its scopes allow ([12](12-clients.md#key-scopes))
 in the order to check:
 
 1. **The key lacks the scope.** `ingest` lists `index_refresh`, `configure` lists
-   `list_folders`, `configure_corpus` and `configure_source`, and `propose` lists
+   `list_folders`, `configure_corpus` and `configure_source` (`configure-with-approval` lists
+   those and `configure_status`), and `propose` lists
    `propose_removal` and `removal_status`. A key adopted from `DEXICON_BOOTSTRAP_TOKEN` starts
    with `search` and `ingest` only, so it has no configure tools until you tick `configure`
    for it under Access.
@@ -58,7 +59,11 @@ the scopes the key has.
 
 ## "Search returns nothing, but the corpus says it is indexed"
 
-Check `/healthz` or the Settings → **Check connectivity** button.
+Check `/healthz` or the Settings → **Check connectivity** button. They report on the default model
+only, and a chunk set may use another. For Ollama the answer can be up to 15 seconds old, and shows
+that Ollama answers and lists the model, so a model that fails to load shows there as reachable. For
+a hosted provider a success can be up to an hour old. The `degradedReason` of a search has the
+current error.
 
 If embeddings are unavailable, semantic and hybrid search degrade to **keyword only** and
 report it in the response: the REST result carries `degraded: true` and a `degradedReason`,

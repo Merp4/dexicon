@@ -144,9 +144,9 @@ OLLAMA_KEEP_ALIVE=30s
 
 Searches, uploads, an indexing pass with something to embed and a full reindex load the model,
 as do setting up a corpus or chunk set and testing a model's limits. Dexicon also loads it by
-itself: at start-up, at its six-hourly model check, and about once an hour while the web UI is
-open, when the health report asks the model for its dimensions. A scheduled refresh with
-nothing to embed does not. The model is unloaded once the set time passes with no request. The
+itself: at start-up and at its six-hourly model check. A scheduled refresh with nothing to embed
+does not, and neither does `/healthz`, which the web UI polls: for Ollama it asks for the model
+list. The model is unloaded once the set time passes with no request. The
 first request after that waits while the model loads again. Dexicon allows Ollama two minutes
 per request (`DEXICON__OLLAMA__TIMEOUT`).
 
@@ -549,7 +549,23 @@ gh attestation verify oci://ghcr.io/<owner>/dexicon:0.6.1 --owner <owner>
 |---|---|
 | `/healthz/live` | The process is up. Used by the container healthcheck. |
 | `/healthz/ready` | Qdrant answers and the catalogue accepts a connection: 200 `ready`, otherwise 503 `not-ready`, each with both results. Ollama being down does **not** make the service unready: keyword search still works, and taking the whole service down because embeddings are unavailable would be a worse outage than the one being reported. |
-| `/healthz` | Needs a key with `search`. Returns the status (`ok`, or `degraded` when Qdrant is unreachable), Qdrant reachability and endpoint, the embedding provider, model, dimensions, endpoint and error (under the field name `ollama`), the number of corpora the key reaches, the running job in one of them, the chunk sets whose model the provider no longer lists, the chunk sets whose model answers differently from when they were recorded (`changedModels`, each with its similarity and when it was checked), the chunk sets embedded under another document template than the model's profile gives now (`changedFramings`, each with the recorded and the current template), and, for the administrator, the number of pending proposals. |
+| `/healthz` | Needs a key with `search`. Returns the status (`ok`, or `degraded` when Qdrant is unreachable), Qdrant reachability and endpoint, the embedding provider, model, dimensions, endpoint and error (under the field name `ollama`; see [Embedding health](#embedding-health)), the number of corpora the key reaches, the running job in one of them, the chunk sets whose model the provider no longer lists, the chunk sets whose model answers differently from when they were recorded (`changedModels`, each with its similarity and when it was checked), the chunk sets embedded under another document template than the model's profile gives now (`changedFramings`, each with the recorded and the current template), and, for the administrator, the number of pending proposals. |
+
+### Embedding health
+
+`/healthz` reports the default provider and model. How it checks them depends on the provider:
+
+- **Ollama:** it asks for the model list, which loads nothing, and reports an error when Ollama does
+  not answer within 5 seconds or does not list the model. A listed model that fails to load (too
+  little GPU memory, a damaged file) is not reported here. A search reports it as degraded, and an
+  indexing pass records the failure.
+- **`openai` and `azureopenai`:** it embeds a short probe, and reuses a success for an hour. If the
+  provider's endpoint is a local server that loads models on demand, this loads the model.
+
+The answer is cached for 15 seconds and shared by every caller. The check for chunk sets whose model
+is missing is cached for a minute when every listing answered; while one fails, each request lists
+again. `dimensions` comes from a cached
+probe or a chunk set on the model, and is 0 when there is neither.
 
 ## Backup and recovery
 
