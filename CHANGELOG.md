@@ -22,7 +22,7 @@ with no section here fails its release rather than publishing an undescribed one
 
 - **A key without `destroy` can no longer replace a document.** Uploading or attaching a file under an existing document's name with different content takes the
   old document out of the corpus, so it now needs `destroy` as well as `ingest`. An upload that stores other files lists the refused file under
-  `failed`. One that stores nothing answers 403 `Insufficient scope` when every failure was this refusal, and 400 or 503 otherwise. An attach answers 403. New files and identical re-uploads still need only `ingest`. Keys that held `ingest` when 0.6.7
+  `failed`. One that stores nothing answers 403 `Insufficient scope` when this refusal is all that went wrong. An attach answers 403. New files and identical re-uploads still need only `ingest`. Keys that held `ingest` when 0.6.7
   was installed were given `destroy` then and are not affected. Keys issued since without it are, including a bootstrap key adopted since, which holds `search` and
   `ingest`. To keep replacing documents, grant `destroy` on the Access page. Nothing in `hooks/`, `scripts/` or `skills/` uploads documents.
 - **The Qdrant default is v1.20.4,** where it was v1.20.3, in `docker-compose.yml` and `.env.example`. A deployment with no `QDRANT_TAG` in `.env` pulls it at the
