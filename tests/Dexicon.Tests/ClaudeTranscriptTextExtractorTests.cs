@@ -718,13 +718,16 @@ public sealed class ClaudeTranscriptTextExtractorTests
         // Removing the spans one at a time copied the message for each: 100,000 of them took 71 s.
         var spans = string.Concat(Enumerable.Repeat("<system-reminder>x</system-reminder>", 100_000));
 
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var text = Extract([User(spans + "The real message.")]);
-        clock.Stop();
+        var file = JsonSerializer.Serialize(User(spans + "The real message.")) + "\n";
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var text = ExtractText(file);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         text.ShouldContain("\nThe real message.\n");
         text.ShouldNotContain("system-reminder");
-        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(20));
+        // A copy of the message for each span is hundreds of gigabytes.
+        allocated.ShouldBeLessThan(256L * 1024 * 1024);
     }
 
     [Fact]
