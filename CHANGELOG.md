@@ -16,6 +16,72 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## 0.8.5 — 2026-12-17
+
+### ⚠️ Upgrading
+
+- **A key without `destroy` can no longer replace a document.** Uploading or attaching a file under an existing document's name with different content takes the
+  old document out of the corpus, so it now needs `destroy` as well as `ingest`. An upload answers 403 `Insufficient scope` when every file in it was refused for this, and
+  otherwise lists the refused file under `failed`. An attach answers 403. New files and identical re-uploads still need only `ingest`. Keys that held `ingest` when 0.6.7
+  was installed were given `destroy` then and are not affected. Keys issued since without it are, including a bootstrap key adopted since, which holds `search` and
+  `ingest`. To keep replacing documents, grant `destroy` on the Access page. Nothing in `hooks/`, `scripts/` or `skills/` uploads documents.
+- **The Qdrant default is v1.20.4,** where it was v1.20.3, in `docker-compose.yml` and `.env.example`. A deployment with no `QDRANT_TAG` in `.env` pulls it at the
+  next `docker compose up -d`, and Qdrant restarts once. A deployment with a `QDRANT_TAG` line keeps it until the line is edited. Archiving both volumes first is the
+  way back ([docs/09](docs/09-deployment.md)).
+- **The Ollama default is 0.40.23,** where it was 0.40.16, on the same terms for `OLLAMA_TAG`. Vectors are not bit-identical across the two: on one NVIDIA GPU the
+  lowest cosine over 9 texts was 0.999664 for `embeddinggemma` and 0.999997 for `nomic-embed-text`, both above the model canary's 0.999. CPU-only, other GPUs and code
+  files were not measured. Ollama 0.40.18 removed JetPack 5 support ([ollama/ollama#19865](https://github.com/ollama/ollama/pull/19865)), so a JetPack 5 host that does
+  not set `OLLAMA_TAG` gets an image without its GPU libraries; this was read from the upstream change and not run on such a host.
+- **Nothing is read or embedded again.** No migration, chunker version or extractor version changed. The OpenAPI documents, the hooks and the skill
+  (`dexicon-skill-version: 11`) are unchanged.
+- **The in-stack Ollama container is recreated once** at the next `docker compose up -d` with the new compose file, even with `OLLAMA_TAG` set, because its environment
+  gained `OLLAMA_KEEP_ALIVE`. Run it while nothing is indexing.
+- **Rolling back the app to 0.8.4** needs nothing undone in the catalogue, and lets `ingest` keys replace documents again.
+
+### Added
+
+- **`OLLAMA_KEEP_ALIVE` (#419)** sets how long the in-stack Ollama keeps the embedding model loaded after its last request. The default is `5m`, which is Ollama's own.
+  A shorter time returns GPU memory to other work on the same card, and the first request after an unload waits while the model loads: 4 to 15 seconds over six
+  measurements with Ollama 0.40.23 on an RTX 5070 Ti that another job was using. Each scheduled refresh loads the model, whether or not files changed. The Claude Code
+  per-prompt hook waits 10 seconds by default (`DEXICON_TIMEOUT`), which a load can exceed. If your shell exports `OLLAMA_KEEP_ALIVE` for a native Ollama, the stack now reads it.
+  See [docs/09](docs/09-deployment.md#sharing-the-gpu).
+- **A corpus's description can be edited on its page (#414).** The create and edit dialogs take up to 500 characters on one line, the limit `configure_corpus` applies.
+
+### Changed
+
+- **Replacing a document needs `destroy` (#414),** as under Upgrading. The `destroy` scope text covers replacement, and the `configure` scope and the
+  `configure_corpus` and `configure_source` descriptions now say that a narrower filter, limit or history setting drops content from the index.
+
+### Fixed
+
+- **A cancelled model pull is reported as cancelled (#418),** including while Ollama is sending nothing.
+- **Building no longer starts the background services (#416).** Generating the OpenAPI document started the workers and scheduled jobs, which could fail the build
+  with `unable to open database file`.
+
+### Dependencies
+
+- The runtime image upgrades busybox to Alpine's fixed packages (CVE-2026-140044, CVE-2026-38754, CVE-2026-38753), and the image that builds the UI moves to Node 26.15.0 (#418).
+- OllamaSharp 5.5.2 to 5.5.3 (#418).
+- In the web UI bundle: lucide-react 1.89.0 to 1.94.0, radix-ui 1.8.4 to 1.9.0, tw-animate-css 1.4.0 to 1.5.0, built with vite 8.4.4 (#417).
+- Test and build tooling: jsdom 31.3.0, @types/react 19.3.4, and `semver` 7.8.6 under `@hey-api/shared`, which clears three moderate `npm audit` findings (#417).
+
+### Verified against 0.8.4
+
+On an image built from `3da7990`. The later commits change documentation, compose files, `.env.example` and this file, none of which the image contains.
+
+- **Tests in CI on `3da7990`.** `dotnet test`: 3,951 passed, 2 skipped, 0 failed. The web UI: 606 tests in 26 files passed.
+- **Upgrade rehearsal** on a copy of the catalogue taken on 2026-12-15, when live ran 0.8.3: 166 checks passed and none failed (the authenticated smoke test, the detach probes, the checks
+  after a restart with seeded stray files, and the evidence checks). The catalogue held 26 migrations before and after, with `PRAGMA integrity_check` ok and 0 foreign key violations.
+  32 probes sent `{}` and `null` to 16 JSON-body operations, and none returned a 5xx. The 0.8.4 image on the same copy gave the same 166 results. Each logged three error-level entries, of
+  the same classes, and warnings of the same classes (92 for this image, 93 for 0.8.4).
+- **Web UI walk** on a throwaway instance: each of the seven views at 1024 x 768 and at 375 x 812. 0 uncaught errors, 0 requests answered 400 or more during the walk, no horizontal overflow, and the
+  same count of drawn icons per view as in the 0.8.4 notes. A description edited on a corpus page was still there after a reload.
+- **The new refusal**, against the image: a key with `ingest` alone got 202 for a new file and for the identical file again, and 403 `Insufficient scope` for changed content under the same
+  name. A key with `destroy` as well got 202.
+- **With Qdrant v1.20.4 and Ollama 0.40.23** on a throwaway instance: a file was uploaded, found by a search by meaning, and its vector read back from Qdrant, with no error in the app's log.
+  The compose healthcheck command exits 0 in the image.
+- **Not run.** A rollback to 0.8.4, and the MCP wire and HTML extraction comparisons of 0.8.3.
+
 ## 0.8.4 — 2026-12-15
 
 ### ⚠️ Upgrading
