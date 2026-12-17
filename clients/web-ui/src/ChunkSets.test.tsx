@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChunkSetsPanel, ModelsView } from './ChunkSets';
 import { ApiError, type ChunkSet, type Corpus, type EmbeddingModelInfo } from './api';
 
@@ -680,6 +680,48 @@ describe('measuring a model', () => {
 
     expect(await screen.findByText(/index job is running/)).toBeInTheDocument();
     await waitFor(() => expect(testLimits()).toBeEnabled());
+  });
+});
+
+describe('pulling a model', () => {
+  async function pull(name: string, frames: object[]) {
+    listEmbeddingProviders.mockResolvedValue({
+      default: 'ollama',
+      providers: [{ name: 'ollama', kind: 'ollama', managed: true, configured: true, detail: null }],
+    });
+    const body = frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join('');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 200 })));
+
+    const user = userEvent.setup();
+    render(<ModelsView />);
+    await screen.findAllByRole('button', { name: /Test limits/ });
+    const listed = listEmbeddingModels.mock.calls.length;
+
+    const input = screen.getByPlaceholderText('mxbai-embed-large');
+    await user.type(input, name);
+    await user.click(screen.getByRole('button', { name: 'Pull' }));
+    return { input, listed };
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows why a pull failed and keeps the name that was typed', async () => {
+    const { input, listed } = await pull('zz-missing', [
+      { model: 'zz-missing', status: 'pulling manifest' },
+      { model: 'zz-missing', error: 'pull model manifest: file does not exist' },
+    ]);
+
+    expect(await screen.findByText(/file does not exist/)).toBeInTheDocument();
+    expect(input).toHaveValue('zz-missing');
+    // Reloading the list clears the error banner.
+    expect(listEmbeddingModels.mock.calls.length).toBe(listed);
+  });
+
+  it('clears the name and reloads the list after a pull that succeeds', async () => {
+    const { input, listed } = await pull('nomic', [{ model: 'nomic', status: 'success', done: true }]);
+
+    await waitFor(() => expect(input).toHaveValue(''));
+    await waitFor(() => expect(listEmbeddingModels.mock.calls.length).toBeGreaterThan(listed));
   });
 });
 

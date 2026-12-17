@@ -726,8 +726,10 @@ export function ModelsView() {
           const line = frame.split('\n').find((l) => l.startsWith('data: '));
           if (!line) continue;
           const event = JSON.parse(line.slice(6)) as ModelPullEvent;
+          // Thrown, so a failed pull keeps the typed name and skips the reload below, which
+          // clears the error.
+          if (event.error) throw new Error(event.error);
           setPull(event);
-          if (event.error) setError(new Error(event.error));
         }
       }
 

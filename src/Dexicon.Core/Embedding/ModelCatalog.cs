@@ -91,15 +91,39 @@ public sealed class ModelCatalog(
 
         using var client = Client(configured);
 
-        await foreach (var status in client.PullModelAsync(model, ct))
+        // Enumerated by hand: C# does not allow a yield inside a try with a catch, and what Ollama
+        // refuses or a lost connection throws from the read.
+        await using var stream = client.PullModelAsync(model, ct).GetAsyncEnumerator(ct);
+        var succeeded = false;
+
+        while (true)
         {
-            if (status is null) continue;
-            yield return new ModelPullProgress(status.Status ?? "", status.Completed, status.Total);
+            ModelPullProgress progress;
+
+            try
+            {
+                if (!await stream.MoveNextAsync()) break;
+                if (stream.Current is not { } status) continue;
+                progress = new ModelPullProgress(status.Status ?? "", status.Completed, status.Total);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                ct.ThrowIfCancellationRequested();
+                throw new EmbeddingUnavailableException(
+                    $"Could not pull '{model}' from provider '{provider}': {ex.Message}", ex);
+            }
+
+            succeeded |= progress.Done;
+            yield return progress;
         }
 
         // OllamaSharp ends the stream without an exception when the token is cancelled during a read, and the
         // caller would take that for a completed pull.
         ct.ThrowIfCancellationRequested();
+
+        if (!succeeded)
+            throw new EmbeddingUnavailableException(
+                $"Could not pull '{model}' from provider '{provider}': the stream ended before it reported success.");
     }
 
     public async Task DeleteAsync(string provider, string model, CancellationToken ct = default)

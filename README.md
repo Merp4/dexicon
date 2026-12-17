@@ -49,6 +49,9 @@ corpus pointing at a directory under `./workspaces`. That folder is `WORKSPACE_R
 `.env`, mounted read-only at `/workspaces`. Set `DEXICON_ADMIN_PASSWORD` in `.env` to choose
 your own password instead; a value set there is applied on every start.
 
+On a GPU that other work shares, `OLLAMA_KEEP_ALIVE=30s` in `.env` frees the embedding
+model's memory when Dexicon is idle ([Sharing the GPU](docs/09-deployment.md#sharing-the-gpu)).
+
 To connect an agent, issue a key under **Access** and choose which corpora it may reach (every
 corpus, or only the ones you tick) and which scopes it holds. A new key holds `search`, which
 lists the four tools that read the index. `ingest` adds `index_refresh` and `configure` adds
