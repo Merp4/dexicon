@@ -931,7 +931,7 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
                       <Button
                         className="px-2 py-0.5 text-xs"
                         onClick={() => setViewing({
-                          corpus: h.corpusName!,
+                          corpus: h.corpusId,
                           path: h.filePath,
                           line: h.startLine,
                           through: h.endLine,
@@ -1301,10 +1301,9 @@ export function CorpusDetail({
   const held = useRef<{ name: string; id: string } | null>(null);
 
   const load = useCallback(async () => {
-    // Side by side, and each set when it answers. The files were fetched after the corpus
-    // and started as an empty list, so every visit drew the page with no files for one
-    // round trip, and an empty list says "No files. Run a refresh to index this corpus."
-    // Independent, so a file list that fails does not hold the rest of the page back.
+    // Each set when it answers. Once the page knows the corpus's id the reads run side by side; the first read
+    // of a name asks for the corpus and then its files. The list is null until it answers, which is drawn as
+    // loading: an empty one says "No files. Run a refresh to index this corpus."
     //
     // A reload keeps the rows it has until the next page answers, so a filter keystroke
     // does not blank the list. A listing that fails clears them: rows left from the last
@@ -1315,6 +1314,8 @@ export function CorpusDetail({
     setFilesFailed(false);
     // The first read of a name is by name and the files follow by id, so both answer for one corpus.
     const known = held.current?.name === name ? held.current.id : null;
+    // Another name, another corpus: the rows on screen are not its files.
+    if (known === null) setFiles(null);
     const resolved = api.getCorpus(known ?? name).then((c) => {
       if (latest()) {
         held.current = { name, id: c.id };
@@ -1789,7 +1790,7 @@ export function CorpusDetail({
 
       {viewing && (
         <FileViewer
-          corpus={corpus.name}
+          corpus={corpus.id}
           path={viewing.path}
           aroundLine={viewing.line}
           onClose={() => setViewing(null)}
