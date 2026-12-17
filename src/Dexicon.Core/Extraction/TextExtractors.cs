@@ -864,11 +864,11 @@ public sealed class HtmlTextExtractor(int maxTags = HtmlText.MaxTags) : ITextExt
 internal static class HtmlText
 {
     /// <summary>
-    /// The most tags a document or a chapter may hold. The parser is bounded in time by the extraction clock
-    /// and in memory by this: parsing 1,000,000 tags peaked at 0.65 to 0.72 GB of working set with
-    /// AngleSharp 1.11.1 (flat paragraphs, spans, list items and anchors with four attributes, the markup
-    /// included), 100 MB of paragraphs reached 10 GB on an earlier version before the clock ended it, and a
-    /// real 12 MB single-page specification holds about 300,000 tags. Counted as the
+    /// The most tags a document or a chapter may hold. The parser is bounded in time by the extraction clock.
+    /// This limit does not bound its memory for all markup. With AngleSharp 1.11.1, parsing 1,000,000 tags
+    /// of flat paragraphs, spans, list items and anchors with four attributes peaked at 0.65 to 0.72 GB of
+    /// working set, the markup included. 100 MB of paragraphs reached 10 GB on an earlier version before the
+    /// clock ended it, and a real 12 MB single-page specification holds about 300,000 tags. Counted as the
     /// less-than signs, which is exact for text and an upper bound for tags.
     /// </summary>
     public const int MaxTags = 1_000_000;
@@ -894,11 +894,10 @@ internal static class HtmlText
         new($"{what} has more than {maxTags:N0} tags, which is over the limit for one document or chapter.");
 
     /// <summary>
-    /// Parses under the extraction clock, which is the bound on the parse time. AngleSharp 1.11.1 nests elements at
-    /// most 512 deep, and deep markup parses no slower than flat: markup opening 1,000,000 divs took 1.4 to
-    /// 1.5 s and 1,000,000 paragraphs 1.8 to 2.2 s on a loaded machine. The parser stopped within 10 ms of
-    /// the token being cancelled, measured on markup opening 100,000 and 1,000,000 divs and on a 21 MB flat
-    /// document.
+    /// Parses under the extraction clock, which is the bound on the parse time. AngleSharp 1.11.1 nests
+    /// elements at most 512 deep. On a loaded machine, markup opening 1,000,000 divs took 1.4 to 1.5 s to
+    /// parse and 1,000,000 flat paragraphs 1.8 to 2.2 s. The parser stopped within 10 ms of the token being
+    /// cancelled, measured on markup opening 100,000 and 1,000,000 divs and on a 21 MB flat document.
     /// </summary>
     /// <param name="deadline">
     /// The clock of the stream the extractor was given. Without one, as when the budget is 0, the parse is

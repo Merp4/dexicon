@@ -7,8 +7,8 @@ namespace Dexicon.Tests;
 /// <summary>
 /// Deeply nested and very large HTML. The text walk used to recurse and overflowed the stack. The walk keeps
 /// its own stack, the parse runs under the extraction clock, which cancels it, and the number of tags is
-/// limited because the parser's memory grows with it. No count of nested tags taken beforehand is exact, so
-/// none is used: a deep document that parses within the budget is extracted.
+/// limited, which does not bound the parser's memory for all markup. No count of nested tags taken
+/// beforehand is exact, so none is used: a deep document that parses within the budget is extracted.
 /// </summary>
 public sealed class HtmlNestingTests
 {
@@ -126,7 +126,7 @@ public sealed class HtmlNestingTests
         new HtmlTextExtractor().Extract(content, "page.html").Text.ShouldBe("kept");
     }
 
-    // The memory bound: the parse costs 290 to 560 bytes per tag, so the tags are counted before it starts.
+    // The tag limit: the tags are counted before the parse starts.
 
     private static string Tags(int count) => $"<html><body>{Repeat("<p>x", count - 4)}</body></html>";
 

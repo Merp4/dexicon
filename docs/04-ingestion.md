@@ -688,16 +688,16 @@ overflow ends the process) and a large file costs time and memory. Each format h
   summed over the entries, and the reading is held to the extraction clock; past either it is an
   unreadable document or a timeout. A part that is not well formed, and bytes that are not a zip, are
   left to the reader that follows.
-- **HTML**, a file or an EPUB chapter, is bounded in time by the extraction clock and in memory by
-  the number of tags. The parser runs under a cancellation token that the clock cancels, and the
-  parse stopped within 10 ms of the cancellation on markup opening 1,000,000 divs and on a 21 MB
-  flat document. AngleSharp 1.11.1 nests elements at most 512 deep, and deep markup parses no slower
-  than flat: 1,000,000 divs took 1.4 to 1.5 s and 1,000,000 paragraphs 1.8 to 2.2 s, parsed directly
-  on a loaded machine. A deep document that parses within the budget is extracted. The text walk keeps an
-  explicit stack. A document with more than 1,000,000 tags (counted as the less-than signs) is an
-  unreadable document ("has more than 1,000,000 tags"), because parsing that many peaked at 0.65 to
-  0.72 GB of working set, and on an earlier AngleSharp the clock alone let 100 MB of paragraphs
-  reach 10 GB.
+- **HTML**, a file or an EPUB chapter, is bounded in time by the extraction clock. The parser runs
+  under a cancellation token that the clock cancels, and the parse stopped within 10 ms of the
+  cancellation on markup opening 1,000,000 divs and on a 21 MB flat document. AngleSharp 1.11.1
+  nests elements at most 512 deep. Parsed directly on a loaded machine, markup opening 1,000,000
+  divs took 1.4 to 1.5 s and 1,000,000 flat paragraphs 1.8 to 2.2 s. A deep document that parses
+  within the budget is extracted. The text walk keeps an explicit stack. A document with more than
+  1,000,000 tags (counted as the less-than signs) is an unreadable document ("has more than
+  1,000,000 tags"). The limit does not bound memory for all markup. Parsing 1,000,000 tags of flat
+  paragraphs, spans, list items and anchors peaked at 0.65 to 0.72 GB of working set, and on an
+  earlier AngleSharp the clock alone let 100 MB of paragraphs reach 10 GB.
 - **PDF** is not bounded ([10](10-security-secrets.md#input-handling) says what that means).
 
 A body that ends before its closing boundary, or whose headers are over the reader's limits, is
