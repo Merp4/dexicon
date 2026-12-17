@@ -901,6 +901,49 @@ public sealed class ModelCanaryIndexing
             .ShouldHaveSingleItem().Set.ShouldBe("notes:default");
     }
 
+    [Fact]
+    public async Task ARefreshWithNothingToWriteDoesNotAskTheModelAnything()
+    {
+        var (harness, embedder) = await StartAsync();
+        await using var _ = harness;
+        await harness.RunIndexAsync(JobKind.Full, cancel: TestContext.Current.CancellationToken);
+        embedder.Order.Clear();
+
+        var job = await harness.RunIndexAsync(JobKind.Refresh, cancel: TestContext.Current.CancellationToken);
+
+        job.State.ShouldBe(JobState.Succeeded);
+        embedder.Order.ShouldBeEmpty("an embed call loads the model, and this pass has nothing to embed");
+    }
+
+    [Fact]
+    public async Task ARefreshChecksTheModelOnceAndBeforeItEmbedsAChangedFile()
+    {
+        var (harness, embedder) = await StartAsync();
+        await using var _ = harness;
+        await harness.RunIndexAsync(JobKind.Full, cancel: TestContext.Current.CancellationToken);
+        embedder.Order.Clear();
+        await harness.WriteFileAsync("two.txt", IndexingHarness.Prose("second"));
+        await harness.WriteFileAsync("three.txt", IndexingHarness.Prose("third"));
+
+        await harness.RunIndexAsync(JobKind.Refresh, cancel: TestContext.Current.CancellationToken);
+
+        embedder.Order.ShouldBe(["canary", "chunk", "chunk"]);
+    }
+
+    [Fact]
+    public async Task EachSetIsCheckedBeforeItsOwnFirstWrite()
+    {
+        await using var harness = await IndexingHarness.StartAsync("notes");
+        await harness.WriteFileAsync("one.txt", IndexingHarness.Prose("first"));
+        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
+        var embedder = new CanaryAwareEmbedder();
+        harness.Embedder = embedder;
+
+        await harness.RunIndexAsync(JobKind.Refresh, cancel: TestContext.Current.CancellationToken);
+
+        embedder.Order.ShouldBe(["canary", "chunk", "canary", "chunk"]);
+    }
+
     [Theory]
     [InlineData(JobKind.Full)]
     [InlineData(JobKind.Rebuild)]

@@ -142,18 +142,19 @@ work on the machine needs that memory, set a shorter time in `.env` and run
 OLLAMA_KEEP_ALIVE=30s
 ```
 
-Searches, uploads, every indexing pass and a few periodic checks load the model, including a
-scheduled refresh that finds nothing changed. It is unloaded once the set time passes with no
-request. The first request after that waits while the model loads again. Dexicon allows
-Ollama two minutes per request (`DEXICON__OLLAMA__TIMEOUT`).
+Searches, uploads, an indexing pass with something to embed, a full reindex, and the model
+check (a minute after start, then every six hours) load the model. A scheduled refresh with
+nothing to embed does not. It is unloaded once the set time passes with no request. The first
+request after that waits while the model loads again. Dexicon allows Ollama two minutes per
+request (`DEXICON__OLLAMA__TIMEOUT`).
 
 Measured with `embeddinggemma` and Ollama 0.40.23 on an RTX 5070 Ti that another job was also
 using: unloading freed about 500 MiB, and six embedding requests to the unloaded model took 4 to 15 seconds,
 four of them under 5, against about 10 ms loaded. CPU-only was not measured.
 
-With `DEXICON_INDEXING_REFRESHMINUTES` above `0` and shorter than the keep-alive, the model
-stays loaded. `0` for the keep-alive unloads as soon as a request is answered, so later
-requests load it again; `-1` never unloads.
+With a refresh interval (`DEXICON_INDEXING_REFRESHMINUTES`) shorter than the keep-alive and
+files that change between most refreshes, the model stays loaded. `0` for the keep-alive
+unloads as soon as a request is answered, so later requests load it again; `-1` never unloads.
 
 The Claude Code per-prompt hook waits 10 seconds by default (`DEXICON_TIMEOUT`, see
 [hooks/claude](../hooks/claude/README.md)), so a prompt whose search has to load the model can
