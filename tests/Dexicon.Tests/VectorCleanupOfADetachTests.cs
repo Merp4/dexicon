@@ -227,8 +227,8 @@ public sealed class VectorCleanupOfADetachTests
     [InlineData(true)]
     public async Task ADeleteAfterTheRowIsGoneThatDoesNotAnswerIsGivenUpAndTheOtherSetsAreNotTried(bool throwsRpcCancelled)
     {
-        // A gRPC client that is not set to throw OperationCanceledException reports a cancelled call as an
-        // RpcException, so the timeout is recognised by the token and not by the exception type.
+        // The timeout is recognised by the token and not by the exception type, so a store that fails with
+        // an RpcException after it passed is still given up on.
         var logs = new RecordingLoggerFactory();
         await using var harness = await IndexingHarness.StartAsync("notes");
         await harness.SeedCorpusAsync(SourceKind.Upload, sets: 2);

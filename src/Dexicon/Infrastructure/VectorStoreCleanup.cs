@@ -56,8 +56,8 @@ public sealed class VectorStoreCleanup(CatalogDbContext db, IVectorStore vectors
                 await vectors.DeleteFileChunksAsync(
                     set.CollectionName, set.Id, detached.SourceId, detached.RelativePath, timeout.Token);
             }
-            // Any exception while the token is cancelled: a gRPC client that does not throw
-            // OperationCanceledException reports a cancelled call as an RpcException with StatusCode.Cancelled.
+            // Any exception while the token is cancelled: whatever a delete fails with after the timeout
+            // passed is the timeout.
             catch (Exception) when (timeout.IsCancellationRequested)
             {
                 log.LogWarning(

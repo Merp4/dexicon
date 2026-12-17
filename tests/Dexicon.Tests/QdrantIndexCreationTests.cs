@@ -162,7 +162,7 @@ public sealed class QdrantIndexCreationTests
         invoker.FailIndex = _ =>
         {
             cancel.Cancel();
-            // The gRPC client Qdrant.Client uses throws an RpcException for a call its caller cancelled.
+            // This invoker stands in below the store's interceptor, so either exception can be given.
             return asRpcException
                 ? new RpcException(new Status(StatusCode.Cancelled, "Call canceled by the client."))
                 : new OperationCanceledException(cancel.Token);
