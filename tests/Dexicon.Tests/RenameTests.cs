@@ -161,4 +161,32 @@ public sealed class RenameTests
         await using var check = harness.NewContext();
         (await check.Tokens.SingleAsync(t => t.Id == row.Id, Ct)).Name.ShouldBe("agent");
     }
+
+    [Fact]
+    public async Task ARemovalFiledWithTheNamesFromBeforeARenameIsStoredWithTheNewOnes()
+    {
+        await using var harness = await StartAsync();
+        await using var before = harness.NewContext();
+        var tokens = new TokenService(before, TimeProvider.System);
+        var (row, _) = await tokens.CreateAsync("agent", [Scopes.Search, Scopes.Propose], null, ct: Ct);
+
+        // What a request in flight holds: the corpus and the principal as it read them.
+        var corpus = await before.Corpora.AsNoTracking().SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+        var principal = new Principal(row.Id, "agent", new HashSet<string>(StringComparer.Ordinal) { Scopes.Propose });
+
+        await RenameAsync(harness, "notes", "handbook");
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        await using var renaming = harness.NewContext();
+        await SystemEndpoints.RenameTokenAsync(row.Id, new RenameTokenRequest("laptop agent"), Admin(),
+            renaming, new MemoryCacheEvictor(cache), NullLogger.Instance, Ct);
+
+        await using var db = harness.NewContext();
+        var filed = await harness.NewProposals(db)
+            .ProposeAsync(principal, corpus, ProposalKind.Corpus, null, "no longer needed", Ct);
+
+        filed.Refusal.ShouldBeNull();
+        await using var check = harness.NewContext();
+        var stored = await check.Proposals.SingleAsync(Ct);
+        (stored.CorpusName, stored.TargetLabel, stored.TokenName).ShouldBe(("handbook", "handbook", "laptop agent"));
+    }
 }

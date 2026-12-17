@@ -75,8 +75,8 @@ export function DocumentsView({
 
   // Everything the signed-in admin can see is writable; there is no owner to test.
   const writable = corpora;
-  const targetName = writable.find((c) => c.name === uploadTo)?.name;
-  const targetSets = writable.find((c) => c.name === uploadTo)?.chunkSets;
+  const targetName = writable.find((c) => c.id === uploadTo)?.name;
+  const targetSets = writable.find((c) => c.id === uploadTo)?.chunkSets;
 
   const load = useCallback(async () => {
     try {
@@ -118,14 +118,14 @@ export function DocumentsView({
   // The corpus is the one last uploaded into, or the only one there is. Otherwise it is left for the person to choose, and a
   // corpus that has gone is dropped.
   useEffect(() => {
-    if (uploadTo && !writable.some((c) => c.name === uploadTo)) {
+    if (uploadTo && !writable.some((c) => c.id === uploadTo)) {
       setUploadTo('');
       return;
     }
     if (uploadTo) return;
     const remembered = rememberedTarget();
-    const pick = writable.find((c) => c.name === remembered) ?? (writable.length === 1 ? writable[0] : undefined);
-    if (pick) setUploadTo(pick.name);
+    const pick = writable.find((c) => c.id === remembered) ?? (writable.length === 1 ? writable[0] : undefined);
+    if (pick) setUploadTo(pick.id);
   }, [writable, uploadTo]);
 
   // Adds files to the list. A file already in it (same name, size and date) is not added twice.
@@ -256,7 +256,7 @@ export function DocumentsView({
               placeholder={writable.length === 0 ? 'No corpus yet' : 'Choose a corpus'}
             >
               {writable.map((c) => (
-                <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
+                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
               ))}
             </Select>
           </div>
@@ -434,7 +434,7 @@ function DetachModal({
           onClick={async () => {
             setBusy(true);
             setError(null);
-            try { await api.detachDocument(attachment.corpusName, attachment.fileId); await onDetached(); }
+            try { await api.detachDocument(attachment.corpusId, attachment.fileId); await onDetached(); }
             catch (e) { setError(e); setBusy(false); }
           }}
         >
@@ -505,11 +505,11 @@ function AttachModal({
   const available = corpora.filter((c) => !attachedTo.has(c.id));
   // Chosen for the user only when there is one: preselecting the first of several put a real
   // corpus one click from holding a document meant for another.
-  const [target, setTarget] = useState(available.length === 1 ? available[0].name : '');
+  const [target, setTarget] = useState(available.length === 1 ? available[0].id : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
-  const chosen = corpora.find((c) => c.name === target);
+  const chosen = corpora.find((c) => c.id === target);
 
   return (
     <Modal title="Attach to another corpus" onClose={onClose}>
@@ -528,7 +528,7 @@ function AttachModal({
           <Field label="Corpus">
             <Select value={target} onValueChange={setTarget} placeholder="Choose a corpus">
               {available.map((c) => (
-                <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
+                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
               ))}
             </Select>
           </Field>

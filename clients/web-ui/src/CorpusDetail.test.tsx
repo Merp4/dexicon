@@ -681,7 +681,7 @@ describe('adding a source', () => {
     await user.click(within(dialog).getByRole('button', { name: /^Add source$/ }));
 
     await waitFor(() => expect(addSource).toHaveBeenCalled());
-    expect(addSource).toHaveBeenCalledWith('docs', {
+    expect(addSource).toHaveBeenCalledWith('c1', {
       workspacePath: 'notes',
       useGitignore: false,
       maxFileBytes: 20 * 1024 * 1024,
@@ -704,7 +704,7 @@ describe('adding a source', () => {
     await user.click(within(dialog).getByRole('button', { name: /^Add source$/ }));
 
     await waitFor(() => expect(addSource).toHaveBeenCalled());
-    expect(addSource).toHaveBeenCalledWith('docs', { workspacePath: 'notes' });
+    expect(addSource).toHaveBeenCalledWith('c1', { workspacePath: 'notes' });
   });
 
   it('shows what each default is and where it comes from', async () => {
@@ -917,7 +917,7 @@ describe('removing a source', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: /^Remove source$/ }));
 
-    await waitFor(() => expect(removeSource).toHaveBeenCalledWith('docs', 's9'));
+    await waitFor(() => expect(removeSource).toHaveBeenCalledWith('c1', 's9'));
   });
 
   it('cancels without removing anything', async () => {
@@ -1387,7 +1387,7 @@ describe('editing a history source', () => {
 
     await waitFor(() => expect(updateSource).toHaveBeenCalled());
     const [name, id, body] = updateSource.mock.calls[0];
-    expect([name, id]).toEqual(['docs', 's2']);
+    expect([name, id]).toEqual(['c1', 's2']);
     expect(body.git).toEqual({
       ref: 'refs/remotes/origin/main', includeMessage: true, includeStat: true, includeDiff: false,
       maxDiffBytes: 65536, includeMerges: false, maxCommits: null, keepIndexed: false, since: null,
@@ -2527,7 +2527,7 @@ describe('the full reindex', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /Reindex everything/ }));
 
-    expect(reindex).toHaveBeenCalledWith('docs', true);
+    expect(reindex).toHaveBeenCalledWith('c1', true);
   });
 
   it('offers the cheap one at the moment of doubt', async () => {
@@ -2538,7 +2538,7 @@ describe('the full reindex', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /Refresh instead/ }));
 
-    expect(reindex).toHaveBeenCalledWith('docs', false);
+    expect(reindex).toHaveBeenCalledWith('c1', false);
   });
 
   it('queues nothing on cancel', async () => {

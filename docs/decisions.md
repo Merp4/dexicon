@@ -3212,11 +3212,11 @@ A corpus is held by id everywhere it is stored: chunk payloads, chunk sets, sour
 collections are named for the model. A rename therefore changes one row and re-embeds nothing. The new name passes
 the rules a new corpus's name does, and a change of case alone is accepted.
 
-**What stops finding it.** A name is how a corpus is addressed, so whatever holds the old one gets "no such corpus":
+**What stops finding it.** A name is how a corpus is addressed, so whatever holds the old one gets "no such corpus",
+until the name is given to another corpus, which it then reaches without an error:
 an agent's instructions, `DEXICON_CONTEXT_CORPUS` in a hook's settings, a script. A configuration export taken before
 the rename matches by name, so importing it makes a second corpus under the old name. The dialog says this before it
-saves. There is no alias for the old name: an alias would have to be reserved, or a new corpus could take the name
-and receive the old one's queries.
+saves. There is no alias for the old name, and it is not reserved.
 
 **Records.** The search log and a decided removal keep the names they had then. A removal still waiting for a
 decision is renamed with its corpus and with its key, so the approval screen names what it would act on and who asked.

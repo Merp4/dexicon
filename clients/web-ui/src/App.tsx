@@ -1427,7 +1427,7 @@ export function CorpusDetail({
         </Button>
         <Badge tone={stateTone(corpus.state)}>{corpus.state}</Badge>
         <span className="flex-1" />
-        <Button onClick={async () => { try { await api.reindex(corpus.name); } catch (e) { onError(e); } }}><RefreshCw />Refresh</Button>
+        <Button onClick={async () => { try { await api.reindex(corpus.id); } catch (e) { onError(e); } }}><RefreshCw />Refresh</Button>
         {/* Asks first. Refresh is cheap and idempotent; this one re-embeds a corpus that
             may have taken hours, and it sat one click away from it with nothing between. */}
         <Button onClick={() => { leavingForChunkSets.current = false; setConfirmFullReindex(true); }}><RotateCcw />Full reindex</Button>
@@ -1813,7 +1813,8 @@ export function CorpusDetail({
           title={`Rename ${corpus.name}`}
           current={corpus.name}
           warning={'Its content, chunk sets and key access stay as they are. Agents\' instructions, hook settings, '
-            + 'saved commands and earlier configuration exports that use the old name will no longer find it.'}
+            + 'saved commands and earlier configuration exports that use the old name will no longer find it. '
+            + 'A corpus given that name later receives them.'}
           save={(to) => api.renameCorpus(corpus.id, to)}
           onClose={() => setRenaming(false)}
           onSaved={async (to) => { setRenaming(false); onRenamed(to); await onRefresh(); }}
@@ -2141,7 +2142,7 @@ function DescriptionModal({ corpus, onClose, onSaved }: {
     setError(null);
     try {
       // An empty string clears it. A field left out would leave it as it is.
-      await api.updateCorpus(corpus.name, { description });
+      await api.updateCorpus(corpus.id, { description });
       await onSaved();
     } catch (err) {
       setError(err);
@@ -2273,7 +2274,7 @@ function RemoveSourceModal({ corpus, source, onClose, onRemoved }: {
           onClick={async () => {
             setBusy(true);
             setError(null);
-            try { await api.removeSource(corpus.name, source.id); await onRemoved(); }
+            try { await api.removeSource(corpus.id, source.id); await onRemoved(); }
             catch (e) {
               // Gone already, removed by another request. The list is read again, which is what the
               // person wanted to see.
@@ -2320,7 +2321,7 @@ function DeleteCorpusModal({ corpus, onClose, onDeleted }: { corpus: Corpus; onC
           disabled={typed !== corpus.name}
           onClick={async () => {
             setError(null);
-            try { await api.deleteCorpus(corpus.name); await onDeleted(); } catch (e) { setError(e); }
+            try { await api.deleteCorpus(corpus.id); await onDeleted(); } catch (e) { setError(e); }
           }}
         >
           <Trash2 />
@@ -2426,7 +2427,7 @@ function FullReindexModal({
     setQueueing(true);
     setError(null);
     try {
-      await api.reindex(corpus.name, full);
+      await api.reindex(corpus.id, full);
       onClose();
     } catch (e) {
       setError(e);

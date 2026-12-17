@@ -523,7 +523,7 @@ describe('the chunk set list', () => {
 
     await user.click(screen.getByRole('button', { name: 'Promote' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Promote' }));
-    expect(promoteChunkSet).toHaveBeenCalledWith('docs', 'fine');
+    expect(promoteChunkSet).toHaveBeenCalledWith('c1', 'fine');
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 

@@ -591,12 +591,25 @@ public static class SystemEndpoints
         if (row is null) return Results.NotFound();
 
         var previous = row.Name;
-        row.Name = name;
-        foreach (var proposal in await db.Proposals
-                     .Where(p => p.TokenId == id && p.Status == ProposalStatus.Pending).ToListAsync(ct))
-            proposal.TokenName = name;
 
-        await db.SaveChangesAsync(ct);
+        // As a corpus rename does: no removal filed between the two writes, and the waiting ones changed by
+        // filter, so one decided meanwhile is left out rather than failing the save.
+        await ProposalService.Proposing.WaitAsync(ct);
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            row.Name = name;
+            await db.SaveChangesAsync(ct);
+
+            // Not the caller's token from here, as in a corpus rename.
+            await db.Proposals.Where(p => p.TokenId == id && p.Status == ProposalStatus.Pending)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.TokenName, name), CancellationToken.None);
+            await transaction.CommitAsync(CancellationToken.None);
+        }
+        finally
+        {
+            ProposalService.Proposing.Release();
+        }
 
         // The name travels on the cached principal, as the scopes do.
         evictor.EvictPrincipals();

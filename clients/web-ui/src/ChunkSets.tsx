@@ -271,7 +271,7 @@ export function ChunkSetsPanel({
           onConfirm={() => {
             const set = deleting;
             setDeleting(null);
-            void act(set.id, () => api.deleteChunkSet(corpus.name, set.name));
+            void act(set.id, () => api.deleteChunkSet(corpus.id, set.name));
           }}
         >
           This deletes {count(deleting.chunkCount, 'chunk')} from the vector store. The
@@ -291,7 +291,7 @@ export function ChunkSetsPanel({
           onConfirm={() => {
             const set = promoting;
             setPromoting(null);
-            void act(set.id, () => api.promoteChunkSet(corpus.name, set.name));
+            void act(set.id, () => api.promoteChunkSet(corpus.id, set.name));
           }}
         >
           Searches of {corpus.name} will use {corpus.name}:{promoting.name} ({promoting.embeddingModel},{' '}
@@ -392,7 +392,7 @@ function ChunkSetModal({
         // Only what was changed. A set stored before a rule existed (a size over 8,192) can then be saved
         // after editing its description, and a save that changes nothing re-chunks nothing.
         const changed = <T,>(next: T, was: T): T | undefined => (next === was ? undefined : next);
-        await api.updateChunkSet(corpus.name, existing.name, {
+        await api.updateChunkSet(corpus.id, existing.name, {
           description: changed(description, existing.description ?? ''),
           chunkSize: changed(chunkSize, existing.chunkSize),
           chunkOverlap: changed(chunkOverlap, existing.chunkOverlap),
@@ -404,7 +404,7 @@ function ChunkSetModal({
           headingContext: changed(headingContext, existing.headingContext),
         });
       } else {
-        await api.createChunkSet(corpus.name, {
+        await api.createChunkSet(corpus.id, {
           name,
           description,
           embeddingProvider: provider,

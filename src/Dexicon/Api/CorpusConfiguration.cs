@@ -369,16 +369,29 @@ public sealed class CorpusConfiguration(
             if (string.Equals(previous, name, StringComparison.Ordinal)) return false;
             if (await TakenAsync(name, ct, corpus.Id) is { } taken) return taken;
 
-            var waiting = await db.Proposals
-                .Where(p => p.CorpusId == corpus.Id && p.Status == ProposalStatus.Pending).ToListAsync(ct);
-            foreach (var proposal in waiting)
+            // So that no removal is filed between the two writes with the old name.
+            await ProposalService.Proposing.WaitAsync(ct);
+            try
             {
-                proposal.CorpusName = name;
-                if (proposal.Kind == ProposalKind.Corpus) proposal.TargetLabel = name;
-            }
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                corpus.Name = name;
+                await db.SaveChangesAsync(ct);
 
-            corpus.Name = name;
-            await db.SaveChangesAsync(ct);
+                // Not the caller's token from here: a cancel would roll back a rename that is all but saved.
+
+                // By filter and not on loaded rows: a decision made meanwhile takes its row out of the update,
+                // where saving a loaded row would fail on its status.
+                await db.Proposals.Where(p => p.CorpusId == corpus.Id && p.Status == ProposalStatus.Pending)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(p => p.CorpusName, name)
+                        .SetProperty(p => p.TargetLabel, p => p.Kind == ProposalKind.Corpus ? name : p.TargetLabel),
+                        CancellationToken.None);
+                await transaction.CommitAsync(CancellationToken.None);
+            }
+            finally
+            {
+                ProposalService.Proposing.Release();
+            }
         }
         finally
         {

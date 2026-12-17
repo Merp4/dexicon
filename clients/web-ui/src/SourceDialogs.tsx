@@ -486,7 +486,7 @@ export function AddSourceModal({
       // A field left on its default is not sent, so the source follows the corpus rather
       // than holding a copy of what the corpus said today. The file settings are not sent
       // for a history source at all: they mean nothing to a commit.
-      await api.addSource(corpus.name, history
+      await api.addSource(corpus.id, history
         ? { workspacePath: path, gitHistory: true, git, includeGlobs: pathsRequest(paths) }
         : { workspacePath: path, ...fileRequest(files) });
       await onAdded();
@@ -599,7 +599,7 @@ export function EditSourceModal({ corpus, source, onClose, onSaved }: {
         files.followExclude && 'excludeGlobs',
       ].filter((c): c is string => !!c);
 
-      await api.updateSource(corpus.name, source.id, { clear, ...fileRequest(files) });
+      await api.updateSource(corpus.id, source.id, { clear, ...fileRequest(files) });
       await onSaved();
     } catch (err) {
       setError(err);
@@ -688,7 +688,7 @@ export function EditHistorySourceModal({ corpus, source, onClose, onSaved }: {
     setBusy(true);
     setError(null);
     try {
-      await api.updateSource(corpus.name, source.id, {
+      await api.updateSource(corpus.id, source.id, {
         git,
         clear: paths.followPaths ? ['includeGlobs'] : [],
         includeGlobs: pathsEdited ? pathsRequest(paths) : undefined,
@@ -789,7 +789,7 @@ export function CorpusDefaultsModal({ corpus, onClose, onSaved }: {
       // then says nothing, and sources fall through to the server.
       const include = globList(filters.include);
       const exclude = globList(filters.exclude);
-      await api.updateCorpus(corpus.name, {
+      await api.updateCorpus(corpus.id, {
         defaults: {
           useGitignore: filters.followGitignore ? null : filters.useGitignore,
           maxFileBytes: filters.followCap ? null : Math.round(filters.maxFileMb * MB),
