@@ -3245,8 +3245,9 @@ administrator who wanted an agent to set things up, and to see each step first, 
 **The request is the tool's arguments.** Filing, listing and approving run the method a `configure` key's call runs,
 checking only for the first two. The rules an agent's change is held to therefore apply as they stand at approval:
 `.gitignore` cannot be turned off, the folder must exist inside the workspace, the key must still reach the corpus.
-A setting the request did not name is read at approval, so an administrator's change made in between stays. A setting
-it did name replaces what is there, and the card shows the value being replaced.
+A setting the request did not name is read at approval, so an administrator's change made in between stays. One sent at
+the value it already had is dropped when the request is filed, for the same reason. A setting the request keeps replaces
+what is there, and the card shows the value being replaced.
 
 **Separate from removals** ([D-39](#d-39-agents-ask-for-removals-and-a-person-decides)): its own table, service and
 endpoints. A removal is a kind and a target id, and its code treats every kind it knows as something to delete.
@@ -3255,7 +3256,7 @@ endpoints. A removal is a kind and a target id, and its code treats every kind i
 folder can otherwise be asked for only after the corpus exists, which is two approvals.
 
 **Limits.** `list_folders` answers without approval. Rename ([D-55](#d-55-a-corpus-and-a-key-can-be-renamed-by-the-administrator))
-and removals are not among these requests. Revoking a key leaves its requests waiting, and approving one still runs it.
+and removals are not among these requests. A request from a revoked or expired key cannot be approved, only rejected.
 
 ---
 

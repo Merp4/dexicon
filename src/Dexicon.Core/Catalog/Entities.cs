@@ -717,7 +717,7 @@ public enum ConfigRequestKind { CreateCorpus = 0, ChangeCorpus = 1, AddSource = 
 
 /// <summary>
 /// A configuration change an agent has asked for and a person has yet to decide, or the record of how it was
-/// decided (docs/decisions.md D-54). Kept apart from <see cref="Proposal"/>, whose kinds are removals.
+/// decided (docs/decisions.md D-56). Kept apart from <see cref="Proposal"/>, whose kinds are removals.
 ///
 /// What is stored is what the agent sent, not what it resolved to when it asked. Approving runs it against the
 /// corpus as it is then, under the rules an agent's direct change is held to, so a setting the request did not

@@ -26,7 +26,7 @@ namespace Dexicon.Mcp;
 /// refresh runs (<see cref="Narrowing"/>). That is why creating is asked for with <c>create</c> rather than inferred from a name that
 /// matched nothing, and why a folder has to exist before it can be added. A key with neither
 /// scope is not shown these tools (Program.cs), and each checks the scopes itself as well.
-/// See docs/decisions.md D-36 and D-54.
+/// See docs/decisions.md D-36 and D-56.
 /// </summary>
 [McpServerToolType]
 public sealed class ConfigureTools
@@ -246,8 +246,10 @@ public sealed class ConfigureTools
                     DexiconAuthMiddleware.OneLine(principal.Name), DexiconAuthMiddleware.OneLine(saved.Name));
                 throw new McpException(
                     $"Corpus '{DexiconTools.Echo(saved.Name)}' was created, but preparing its index failed. "
-                    + "Dexicon's log has the cause. Add a folder to it with configure_source: indexing prepares "
-                    + "the index again.");
+                    + "Dexicon's log has the cause. "
+                    + (first is null
+                        ? "Add a folder to it with configure_source: indexing prepares the index again."
+                        : "Its folder is recorded, so do not add it again: the next refresh prepares the index."));
             }
 
             return $"Created corpus '{DexiconTools.Echo(target.Name)}'{(filtersGiven ? ", with the filters given" : "")}. " +

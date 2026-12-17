@@ -388,11 +388,11 @@ would change nothing says so, needs no reason and records nothing.
 Recorded request 01K…. Nothing has been changed: it is waiting for whoever runs Dexicon to approve it. configure_status shows how it is decided.
 ```
 
-The request holds the arguments as sent, at most 16,000 characters of them, with the folder in
-its resolved spelling. Approving runs the same code a `configure` key's call runs, as the key
+The request holds the arguments, at most 16,000 characters as sent, with the folder in its
+resolved spelling and without any setting already at the value asked for. Approving runs the same code a `configure` key's call runs, as the key
 that asked, so the checks and the key's corpus mapping are those at approval, and a setting the
 request did not name keeps the value it has then. A change refused at that point (a name since
-taken, a folder that is away) stays waiting, with the reason shown; one whose corpus or source
+taken, a folder that is away, the asking key revoked or expired) stays waiting, with the reason shown; one whose corpus or source
 has been removed is recorded as failed. A key may have ten waiting, counted apart from removal
 requests, and asking for the same change again returns the one waiting.
 

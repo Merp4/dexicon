@@ -5,7 +5,7 @@ namespace Dexicon.Api;
 
 /// <summary>
 /// Deciding the removals and configuration changes agents have asked for. Administration only, and no key can
-/// hold it (D-28), so a key that asked cannot also approve. See docs/decisions.md D-39 and D-54.
+/// hold it (D-28), so a key that asked cannot also approve. See docs/decisions.md D-39 and D-56.
 /// </summary>
 public static class ProposalEndpoints
 {

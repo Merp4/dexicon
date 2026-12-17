@@ -362,6 +362,22 @@ describe('configuration changes', () => {
     expect(onDecided).toHaveBeenCalled();
   });
 
+  it('says so when approving records the request as failed, rather than closing', async () => {
+    const user = userEvent.setup();
+    approveConfigRequest.mockResolvedValue(change({ status: 'failed', error: 'The source is no longer there.' }));
+    show();
+
+    await user.click(await screen.findByRole('button', { name: 'Approve: Add drafts to notes' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve and apply' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/The source is no longer there/)).toBeInTheDocument();
+    expect(onDecided).not.toHaveBeenCalled();
+    // The dialog's own corner button is also named Close; this is the one with the words.
+    await user.click(within(dialog).getByText('Close', { selector: 'button' }));
+    expect(onDecided).toHaveBeenCalled();
+  });
+
   it('rejects through the configuration route', async () => {
     const user = userEvent.setup();
     show();

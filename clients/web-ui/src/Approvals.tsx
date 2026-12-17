@@ -373,10 +373,15 @@ function ApproveChangeModal({ change: c, onClose, onApproved }: {
 }) {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
   return (
-    <Modal title={c.gone ? 'Record this request as failed?' : `${changeHeadline(c)}?`} onClose={onClose}>
+    <Modal
+      title={c.gone ? 'Record this request as failed?' : `${changeHeadline(c)}?`}
+      onClose={failed === null ? onClose : onApproved}
+    >
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      {failed !== null && <Notice tone="warn">The request failed: {failed}</Notice>}
       {c.gone
         ? <p className="mt-0 text-sm">What it would change no longer exists, so nothing will change.</p>
         : <>
@@ -384,20 +389,25 @@ function ApproveChangeModal({ change: c, onClose, onApproved }: {
             {consequence(c) && <p className="text-sm">{consequence(c)}</p>}
           </>}
       <div className="mt-3 flex justify-end gap-2">
-        <Button onClick={onClose}>Cancel</Button>
-        <Button
-          variant="primary"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try { await api.approveConfigRequest(c.id); onApproved(); }
-            catch (e) { setError(e); setBusy(false); }
-          }}
-        >
-          <Check />
-          {busy ? 'Approving…' : c.gone ? 'Record as failed' : 'Approve and apply'}
-        </Button>
+        {failed !== null ? <Button onClick={onApproved}>Close</Button> : <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                const done = await api.approveConfigRequest(c.id);
+                if (done.status === 'failed' && !c.gone) setFailed(done.error ?? 'no reason was recorded');
+                else onApproved();
+              } catch (e) { setError(e); setBusy(false); }
+            }}
+          >
+            <Check />
+            {busy ? 'Approving…' : c.gone ? 'Record as failed' : 'Approve and apply'}
+          </Button>
+        </>}
       </div>
     </Modal>
   );
@@ -415,11 +425,16 @@ function ApproveModal({ proposal: p, onClose, onApproved }: {
 }) {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const amount = takes(p);
 
   return (
-    <Modal title={p.gone ? 'Record this request as failed?' : `${headline(p)}?`} onClose={onClose}>
+    <Modal
+      title={p.gone ? 'Record this request as failed?' : `${headline(p)}?`}
+      onClose={failed === null ? onClose : onApproved}
+    >
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      {failed !== null && <Notice tone="warn">The request failed: {failed}</Notice>}
       <p className="mt-0 text-sm">
         {p.gone
           ? 'The target no longer exists, so nothing will be removed. The request is marked as failed.'
@@ -437,20 +452,25 @@ function ApproveModal({ proposal: p, onClose, onApproved }: {
             </>}
       </p>
       <div className="flex justify-end gap-2">
-        <Button onClick={onClose}>Cancel</Button>
-        <Button
-          variant="danger"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try { await api.approveProposal(p.id); onApproved(); }
-            catch (e) { setError(e); setBusy(false); }
-          }}
-        >
-          <Trash2 />
-          {busy ? 'Approving…' : p.gone ? 'Record as failed' : 'Approve and remove'}
-        </Button>
+        {failed !== null ? <Button onClick={onApproved}>Close</Button> : <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="danger"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                const done = await api.approveProposal(p.id);
+                if (done.status === 'failed' && !p.gone) setFailed(done.error ?? 'no reason was recorded');
+                else onApproved();
+              } catch (e) { setError(e); setBusy(false); }
+            }}
+          >
+            <Trash2 />
+            {busy ? 'Approving…' : p.gone ? 'Record as failed' : 'Approve and remove'}
+          </Button>
+        </>}
       </div>
     </Modal>
   );

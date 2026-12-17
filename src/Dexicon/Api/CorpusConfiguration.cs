@@ -155,7 +155,7 @@ public sealed class CorpusConfiguration(
     /// </param>
     /// <param name="checkOnly">
     /// Judge the request and stop before anything is changed or the model is probed. A configuration request is
-    /// judged by this when it is filed and when it is shown (D-54), so there is one copy of the rules.
+    /// judged by this when it is filed and when it is shown (D-56), so there is one copy of the rules.
     /// </param>
     public async Task<ConfigOutcome<Corpus>> CreateCorpusAsync(
         CreateCorpusRequest body, CancellationToken ct, string? grantToKeyId = null, Action<Corpus>? committed = null,

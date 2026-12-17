@@ -12,7 +12,7 @@ using Shouldly;
 
 namespace Dexicon.Tests;
 
-/// <summary>Configuration changes that wait for the administrator (docs/decisions.md D-54).</summary>
+/// <summary>Configuration changes that wait for the administrator (docs/decisions.md D-56).</summary>
 public sealed class ConfigRequestTests : IAsyncDisposable
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -257,7 +257,123 @@ public sealed class ConfigRequestTests : IAsyncDisposable
         var view = await OnlyViewAsync();
 
         (view.Kind, view.CorpusName, view.Folder, view.Blocker).ShouldBe(("change_source", "notes", "notes", null));
-        view.Changes.ShouldBe([new ConfigChangeLine("exclude", "**/bin/**", "follows the corpus")]);
+        view.Changes.ShouldBe([new ConfigChangeLine("exclude", "\"**/bin/**\"", "follows the corpus")]);
+    }
+
+    [Fact]
+    public async Task ASettingSentAtTheValueItHasIsNotAppliedLater()
+    {
+        await StartAsync();
+        await SetCorpusExcludeAsync("**/draft/**");
+        await CorpusAsync("notes", description: "Working notes", exclude: ["**/draft/**"]);
+
+        await SetCorpusExcludeAsync("**/private/**");
+
+        (await OnlyViewAsync()).Changes.Select(l => l.Setting).ShouldBe(["description"]);
+        (await ApproveAsync()).Refusal.ShouldBeNull();
+        await using var db = _harness.NewContext();
+        (await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct))
+            .DefaultExcludeGlobs.ShouldBe("""["**/private/**"]""");
+    }
+
+    private async Task SetCorpusExcludeAsync(params string[] globs)
+    {
+        await using var db = _harness.NewContext();
+        var corpus = await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+        await _harness.NewConfiguration(db).UpdateCorpusAsync(
+            corpus, new UpdateCorpusRequest(Defaults: new CorpusDefaults(null, null, null, globs)), Ct);
+    }
+
+    [Fact]
+    public async Task APatternHoldingACommaDoesNotReadAsTheTwoItReplaces()
+    {
+        await StartAsync();
+        await SetCorpusExcludeAsync("**/a/**", "**/b/**");
+
+        await CorpusAsync("notes", exclude: ["**/a/**, **/b/**"]);
+
+        var line = (await OnlyViewAsync()).Changes.Single();
+        line.From.ShouldBe("\"**/a/**\", \"**/b/**\"");
+        line.To.ShouldBe("\"**/a/**, **/b/**\"");
+    }
+
+    [Fact]
+    public async Task ALimitThatIsNotAWholeNumberOfKilobytesIsShownAsItIs()
+    {
+        await StartAsync();
+        await using (var db = _harness.NewContext())
+        {
+            // 0.1 MB, as the UI's size field stores it.
+            (await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct)).DefaultMaxFileBytes = 104_858;
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await using (var db = _harness.NewContext())
+            await ConfigureTools.ConfigureCorpusAsync(Asking(), new ScopeResolver(db), db, _harness.NewConfiguration(db),
+                NullLoggerFactory.Instance, "notes", maxFileKb: 102, reason: "smaller", requests: Requests(db), ct: Ct);
+
+        (await OnlyViewAsync()).Changes.ShouldBe([new ConfigChangeLine("maxFileKb", "102", "102.4004")]);
+    }
+
+    [Fact]
+    public async Task TheKindIsRecordedAsItWillBeApplied()
+    {
+        await StartAsync();
+        Folder("app");
+        var app = Path.Combine(_harness.Settings.Value.Indexing.WorkspaceRoot, "app");
+        using (var init = System.Diagnostics.Process.Start("git", ["init", "--quiet", app]))
+            await init.WaitForExitAsync(Ct);
+
+        await using (var db = _harness.NewContext())
+            await ConfigureTools.ConfigureSourceAsync(Asking(), new ScopeResolver(db), db, _harness.NewConfiguration(db),
+                _harness.Settings, NullLoggerFactory.Instance, "notes", "app", kind: " History ", create: true,
+                reason: "the history is needed", requests: Requests(db), ct: Ct);
+
+        (await OnlyViewAsync()).SourceKind.ShouldBe("history");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARequestFromAKeyThatCanNoLongerActIsNotApplied(bool revoked)
+    {
+        await StartAsync();
+        await CorpusAsync("papers", create: true);
+        await using (var db = _harness.NewContext())
+        {
+            var key = await db.Tokens.SingleAsync(t => t.Id == "k1", Ct);
+            if (revoked) key.RevokedUtc = DateTime.UtcNow;
+            else key.ExpiresUtc = DateTime.UtcNow.AddMinutes(-1);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var why = revoked ? "revoked" : "expired";
+        (await OnlyViewAsync()).Blocker.ShouldNotBeNull().ShouldContain(why);
+        (await ApproveAsync()).Refusal.ShouldNotBeNull().Detail.ShouldContain(why);
+
+        await using var check = _harness.NewContext();
+        (await check.Corpora.AnyAsync(c => c.Name == "papers", Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AFailureAfterTheChangeIsSavedLeavesNoJobThatNothingWillRun()
+    {
+        await StartAsync();
+        await SourceAsync("notes", "extra", create: true);
+        await using (var db = _harness.NewContext())
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER refuse_jobs BEFORE INSERT ON jobs BEGIN SELECT RAISE(ABORT, 'disk full'); END", Ct);
+        }
+
+        var approved = await ApproveAsync();
+
+        approved.Value.ShouldNotBeNull().Status.ShouldBe("approved");
+        approved.Value.Error.ShouldNotBeNull().ShouldContain("a step after it failed");
+        await using var check = _harness.NewContext();
+        (await check.Sources.CountAsync(s => s.RootPath == "extra", Ct)).ShouldBe(1);
+        (await check.Jobs.AnyAsync(Ct)).ShouldBeFalse();
+        (await check.ConfigRequests.SingleAsync(Ct)).Error.ShouldNotBeNull();
     }
 
     [Fact]

@@ -48,7 +48,7 @@ public static class ConfigRequestKinds
 
 /// <summary>
 /// Configuration changes an agent asks for and a person decides, for a key holding
-/// <c>configure-with-approval</c> (docs/decisions.md D-54).
+/// <c>configure-with-approval</c> (docs/decisions.md D-56).
 ///
 /// A request stores the tool's arguments. Filing it, showing it and approving it each run
 /// <see cref="ConfigureTools.CorpusChangeAsync"/> or <see cref="ConfigureTools.SourceChangeAsync"/>, the path
@@ -116,9 +116,9 @@ public sealed class ConfigRequestService(
         await RunAsync(run, kind, corpus, args, ct);
         var target = run.Target ?? throw new InvalidOperationException("The check did not say what the request is for.");
 
-        // The folder as it resolved, so one folder sent two ways is one request and reads as one.
-        args = args with { Folder = target.Folder };
-        var stored = JsonSerializer.Serialize(args, Json);
+        // The folder and kind as they resolve, so that one of either sent two ways is one request, and the
+        // screen reads the kind that will be applied.
+        args = args with { Folder = target.Folder, SourceKind = args.SourceKind?.Trim().ToLowerInvariant() };
 
         var request = new ConfigRequest
         {
@@ -130,7 +130,7 @@ public sealed class ConfigRequestService(
             CorpusId = target.CorpusId,
             CorpusName = target.CorpusName,
             SourceId = target.SourceId,
-            Arguments = stored,
+            Arguments = JsonSerializer.Serialize(args, Json),
             Reason = why,
             Status = ProposalStatus.Pending,
         };
@@ -138,8 +138,17 @@ public sealed class ConfigRequestService(
         if (ConfigRequestKinds.IsChange(kind))
         {
             var (corpusNow, sourceNow) = await TargetsAsync(request, ct);
-            if (Describe(kind, args, corpusNow, sourceNow).Count == 0) return new ConfigFiled(null);
+            var moving = Describe(kind, args, corpusNow, sourceNow)
+                .Where(l => l.From != l.To).Select(l => l.Setting).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (moving.Count == 0) return new ConfigFiled(null);
+
+            // Only what moves is kept. A setting sent at the value it has would otherwise be applied again at
+            // approval, over whatever had been done to it since.
+            args = Only(args, moving);
+            request.Arguments = JsonSerializer.Serialize(args, Json);
         }
+
+        var stored = request.Arguments;
 
         // Asked for only once there is something to decide, so a call that reads what is there needs none.
         if (why.Length == 0)
@@ -211,8 +220,8 @@ public sealed class ConfigRequestService(
     // ---- what a request would do ------------------------------------------------------------
 
     /// <summary>
-    /// The settings a request sets, from what was sent. Given the corpus or source it changes, each line also
-    /// says what is there now, and a setting that would not move is left out.
+    /// Every setting a request sets, from what was sent. Given the corpus or source it changes, each line also
+    /// says what is there now, which may be what is asked for: approving applies each line.
     /// </summary>
     internal static List<ConfigChangeLine> Describe(
         ConfigRequestKind kind, ConfigArguments a, Corpus? corpus, Source? source)
@@ -227,12 +236,10 @@ public sealed class ConfigRequestService(
         {
             var reset = resets.Contains(setting);
             if (!sent && !reset) return;
-            var after = reset ? unset : to ?? unset;
-            var before = current ? from ?? unset : null;
-            if (before != after) lines.Add(new ConfigChangeLine(setting, after, before));
+            lines.Add(new ConfigChangeLine(setting, reset ? unset : to ?? unset, current ? from ?? unset : null));
         }
 
-        if (a.Description is not null && a.Description != corpus?.Description)
+        if (a.Description is not null)
             lines.Add(new ConfigChangeLine("description", a.Description, corpus?.Description));
 
         Line("include", a.Include is not null, List(a.Include),
@@ -261,8 +268,7 @@ public sealed class ConfigRequestService(
         {
             var reset = resets.Contains(name);
             if (!reset && (a.History is null || !sent(a.History))) continue;
-            var (from, to) = (source is null ? null : read(before), read(after));
-            if (from != to) lines.Add(new ConfigChangeLine(name, to, from));
+            lines.Add(new ConfigChangeLine(name, read(after), source is null ? null : read(before)));
         }
     }
 
@@ -281,12 +287,48 @@ public sealed class ConfigRequestService(
         ("stashes", o => OnOff(o.IncludeStashes)!, h => h.Stashes is not null),
     ];
 
+    /// <summary>The settings named in <paramref name="moving"/>, and what says where they are set.</summary>
+    private static ConfigArguments Only(ConfigArguments a, HashSet<string> moving)
+    {
+        var history = a.History is not { } h ? null : h with
+        {
+            Follow = moving.Contains("follow") ? h.Follow : null,
+            Message = moving.Contains("message") ? h.Message : null,
+            Stat = moving.Contains("stat") ? h.Stat : null,
+            Diff = moving.Contains("diff") ? h.Diff : null,
+            MaxDiffKb = moving.Contains("maxDiffKb") ? h.MaxDiffKb : null,
+            Merges = moving.Contains("merges") ? h.Merges : null,
+            MaxCommits = moving.Contains("maxCommits") ? h.MaxCommits : null,
+            KeepIndexed = moving.Contains("keepIndexed") ? h.KeepIndexed : null,
+            Since = moving.Contains("since") ? h.Since : null,
+            Stashes = moving.Contains("stashes") ? h.Stashes : null,
+        };
+        var reset = a.Reset?.Where(n => n is not null && moving.Contains(n.Trim())).ToList();
+
+        return a with
+        {
+            Description = moving.Contains("description") ? a.Description : null,
+            Include = moving.Contains("include") ? a.Include : null,
+            Exclude = moving.Contains("exclude") ? a.Exclude : null,
+            Gitignore = moving.Contains("gitignore") ? a.Gitignore : null,
+            MaxFileKb = moving.Contains("maxFileKb") ? a.MaxFileKb : null,
+            Reset = reset is { Count: > 0 } ? reset : null,
+            History = history == new HistorySettings() ? null : history,
+        };
+    }
+
+    /// <summary>
+    /// Each pattern quoted, so that one holding a comma does not read as two, and none reads as the words for
+    /// an unset list. Two lists that differ give two texts, which is what <see cref="Only"/> compares.
+    /// </summary>
     private static string? List(IReadOnlyList<string>? globs) =>
-        globs is null ? null : globs.Count == 0 ? "none" : string.Join(", ", globs);
+        globs is null ? null : globs.Count == 0 ? "none"
+            : string.Join(", ", globs.Select(g => "\"" + g.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""));
 
     private static string? OnOff(bool? value) => value is null ? null : value.Value ? "on" : "off";
 
-    private static string? Kb(int? bytes) => bytes is null ? null : (bytes.Value / 1024).ToString(CultureInfo.InvariantCulture);
+    /// <summary>To four places, which tells any two byte counts apart: a limit set in the UI in MB is rarely whole KB.</summary>
+    private static string? Kb(int? bytes) => bytes is null ? null : (bytes.Value / 1024.0).ToString("0.####", CultureInfo.InvariantCulture);
 
     // ---- reading ----------------------------------------------------------------------------
 
@@ -315,11 +357,23 @@ public sealed class ConfigRequestService(
 
             var (corpus, source) = await TargetsAsync(r, ct);
             var gone = IsGone(r, corpus, source);
-            var blocker = gone ? null : await BlockerAsync(r, ct);
+            var blocker = gone ? null : await DeadKeyAsync(r, ct) ?? await BlockerAsync(r, ct);
             views.Add(View(r, Describe(r.Kind, Arguments(r), corpus, source), gone, blocker));
         }
 
         return views;
+    }
+
+    /// <summary>
+    /// Why the key that asked can no longer act, or null. Approving runs as that key, and a revoked or expired
+    /// key reaches nothing; a corpus it asked to create would be granted to it.
+    /// </summary>
+    private async Task<string?> DeadKeyAsync(ConfigRequest r, CancellationToken ct)
+    {
+        var key = await db.Tokens.AsNoTracking().Where(t => t.Id == r.TokenId)
+            .Select(t => new { t.RevokedUtc, t.ExpiresUtc }).FirstOrDefaultAsync(ct);
+        if (key is null || key.RevokedUtc is not null) return "The key that asked has been revoked.";
+        return key.ExpiresUtc <= Now ? "The key that asked has expired." : null;
     }
 
     /// <summary>What approving would be refused with now, or null.</summary>
@@ -441,6 +495,8 @@ public sealed class ConfigRequestService(
             return await FailAsync(r, r.CorpusId is not null && corpus is null
                 ? "The corpus is no longer there."
                 : "The source is no longer there.", ct);
+        if (await DeadKeyAsync(r, ct) is { } dead)
+            return new ConfigRefusal("Cannot be applied", $"{dead} Reject the request.", 409);
 
         var args = Arguments(r);
         // What there is now, read before the change, for the answer.
@@ -461,10 +517,15 @@ public sealed class ConfigRequestService(
         catch (DbUpdateConcurrencyException) { return await ConflictAsync(id, ct); }
         catch (Exception ex) when (entry.State == EntityState.Unchanged)
         {
-            // The change and the approval are saved; what failed came after them.
+            // The change and the approval are saved; what failed came after them. The note is written by id:
+            // a save here would also write whatever the failed step left on the context, such as a job
+            // that nothing was told to run.
             log.LogError(ex, "Request {Id} was applied, but a step after it failed", r.Id);
-            r.Error = "Applied, but a step after it failed. Dexicon's log has the cause.";
-            await db.SaveChangesAsync(CancellationToken.None);
+            var note = "Applied, but a step after it failed. Dexicon's log has the cause.";
+            db.ChangeTracker.Clear();
+            await db.ConfigRequests.Where(x => x.Id == r.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Error, note), CancellationToken.None);
+            r.Error = note;
         }
         catch (Refusal ex)
         {

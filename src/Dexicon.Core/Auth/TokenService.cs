@@ -20,7 +20,7 @@ public static class Scopes
     /// <summary>
     /// The tools <see cref="Configure"/> gives, with each change waiting for the administrator: nothing is
     /// created or changed until it is approved. <c>list_folders</c> answers at once. A key holds this or
-    /// <see cref="Configure"/>, not both. See docs/decisions.md D-54.
+    /// <see cref="Configure"/>, not both. See docs/decisions.md D-56.
     /// </summary>
     public const string ConfigureWithApproval = "configure-with-approval";
 
