@@ -106,7 +106,6 @@ builder.Services.AddScoped<ScopeResolver>();
 // Singleton: the queue belongs to the process, and the writer drains it. SearchService takes it as ISearchLog.
 builder.Services.AddSingleton<SearchLog>();
 builder.Services.AddSingleton<ISearchLog>(sp => sp.GetRequiredService<SearchLog>());
-builder.Services.AddHostedService<SearchLogWriter>();
 builder.Services.AddScoped<SearchService>();
 builder.Services.AddScoped<ContextService>();
 builder.Services.AddScoped<CorpusIndexer>();
@@ -131,12 +130,7 @@ builder.Services.AddScoped<RequestContext>();
 // once" is a property of the process: scoped, it would be one answer per caller and
 // bound nothing. The pool sizes itself from the limits it holds.
 builder.Services.AddSingleton<WorkScheduler>();
-builder.Services.AddHostedService<WorkerPool>();
-builder.Services.AddHostedService<ScheduledRefreshService>();
-// Reads each chunk set's model canary every few hours (ModelCanary), so a model replaced under a set
-// is reported without waiting for the next pass to find it.
-builder.Services.AddHostedService<ModelCanaryService>();
-builder.Services.AddHostedService<PathPrefixBackfillService>();
+builder.Services.AddBackgroundServices(Bootstrapper.IsBuildTimeToolRun);
 
 // Discovery keeps the guarantee D-32 gave it — a sweep never waits behind indexing —
 // as a work type with its own slots, rather than as a second queue and worker.
