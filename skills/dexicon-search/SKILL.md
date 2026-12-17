@@ -201,7 +201,8 @@ refusal: the call may or may not have run on the server.
     replies `Nothing to change ...` for a corpus that exists and is refused for one that does
     not exist or that the key does not reach. Or send `configure_source` with only `corpus`,
     `folder` and the source's own `kind`, which replies `Nothing changed ...` for a source
-    that exists and is refused for one that does not. Neither reply says who made it.
+    that exists (`Nothing to change ...` for a key whose changes need approval) and is refused for
+    one that does not. Neither reply says who made it.
   - Do not resend the original arguments of a `create` without `create` as the check: that
     applies them to a corpus of that name that someone else made. A repeated `create` for a
     corpus or source that was saved is refused as already existing.
