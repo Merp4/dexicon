@@ -961,7 +961,7 @@ public static class SystemEndpoints
                     .Select(s => new { s.EmbeddingProvider, s.EmbeddingModel })
                     .Distinct().ToListAsync(ct))
                 .Where(s => string.Equals(s.EmbeddingProvider, name, StringComparison.OrdinalIgnoreCase))
-                .Select(s => ModelNames.Normalise(s.EmbeddingModel))
+                .Select(s => ModelNames.Listed(s.EmbeddingModel))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var managed = catalog.IsManaged(name);
@@ -1002,7 +1002,7 @@ public static class SystemEndpoints
                     m.Name, m.SizeBytes,
                     // A measured dimensionality beats "unknown until first use".
                     m.Dimensions ?? facts?.Dimensions,
-                    inUse.Contains(ModelNames.Normalise(m.Name)),
+                    inUse.Contains(ModelNames.Listed(m.Name)),
                     templates.Document, templates.Query, templates.Origin.ToString().ToLowerInvariant(),
                     MeasurementOf(facts)));
             }
@@ -1101,7 +1101,7 @@ public static class SystemEndpoints
                     .Select(s => new { s.Name, Corpus = s.Corpus!.Name, s.EmbeddingProvider, s.EmbeddingModel })
                     .ToListAsync(ct))
                 .Where(s => string.Equals(s.EmbeddingProvider, name, StringComparison.OrdinalIgnoreCase)
-                            && ModelNames.SameModel(s.EmbeddingModel, model))
+                            && ModelNames.SameListedModel(s.EmbeddingModel, model))
                 .ToList();
 
             if (usedBy.Count > 0)
@@ -1112,7 +1112,7 @@ public static class SystemEndpoints
                             ". Migrate those chunk sets to another model first.",
                     statusCode: 409);
 
-            if (ModelNames.SameModel(model, opts.Value.Embedding.Model)
+            if (ModelNames.SameListedModel(model, opts.Value.Embedding.Model)
                 && string.Equals(name, opts.Value.Embedding.Provider, StringComparison.OrdinalIgnoreCase))
                 return Results.Problem(
                     title: "Model is the configured default",
@@ -1124,6 +1124,10 @@ public static class SystemEndpoints
             {
                 await catalog.DeleteAsync(name, model, ct);
                 return Results.NoContent();
+            }
+            catch (UnknownEmbeddingProviderException ex)
+            {
+                return Results.Problem(title: "Unknown embedding provider", detail: ex.Message, statusCode: 400);
             }
             catch (InvalidOperationException ex)
             {
@@ -1146,13 +1150,12 @@ public static class SystemEndpoints
             var qdrant = await vectors.PingAsync(ct);
             var target = new EmbeddingTarget(opts.Value.Embedding.Provider, opts.Value.Embedding.Model);
 
-            // KnownDimensions never calls out. Only a cold cache pays for a round-trip,
-            // which matters because this is polled every fifteen seconds per open tab.
-            string? embeddingError = null;
+            var embeddingError = await EmbeddingErrorAsync(target, embedder, catalog, cache, ct);
+
+            // KnownDimensions never calls out, and is empty once the probe's entry expires. The chunk sets
+            // record the same figure.
             var dims = embedder.KnownDimensions(target);
-            try { if (dims == 0) dims = await embedder.ProbeDimensionsAsync(target, ct); }
-            catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
-            { embeddingError = ex.Message; }
+            if (dims == 0) dims = await RecordedDimensionsAsync(db, target, ct);
 
             var visibleIds = visible.Select(c => c.Id).ToList();
             var (corpora, activeJob) = await ReachableActivityAsync(db, visibleIds, ct);
@@ -1400,6 +1403,60 @@ public static class SystemEndpoints
     }
 
     /// <summary>
+    /// Why the default embedding model cannot be used, or null. <c>/healthz</c> is polled while the web UI is
+    /// open, so a provider whose models Dexicon manages (Ollama) is asked for its list: an embed would load the model,
+    /// and hold its memory for the keep-alive. The list does not show that a listed model loads. A hosted
+    /// provider's list is the configured one and says nothing about the provider, so it is asked for the
+    /// dimensionality, which embeds once per cache entry.
+    ///
+    /// The answer is cached for one poll interval and shared by every caller, so this check makes no call within
+    /// that interval of an answer, including an answer that the provider did not respond.
+    /// </summary>
+    internal static async Task<string?> EmbeddingErrorAsync(
+        EmbeddingTarget target, IEmbeddingService embedder, IModelCatalog catalog, IMemoryCache cache,
+        CancellationToken ct)
+    {
+        var key = $"health-embedding::{target.Provider}::{target.Model}";
+        if (cache.TryGetValue(key, out string? cached)) return cached;
+
+        string? error = null;
+        try
+        {
+            if (!catalog.IsManaged(target.Provider))
+                await embedder.ProbeDimensionsAsync(target, ct);
+            else if (!(await catalog.ListAsync(target.Provider, ct)).Any(m => ModelNames.SameListedModel(m.Name, target.Model)))
+                error = $"Provider '{target.Provider}' does not list the model '{target.Model}'. Pull it to " +
+                        "restore semantic search and indexing for the chunk sets that use it.";
+        }
+        catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
+        {
+            ct.ThrowIfCancellationRequested();
+            error = ex.Message;
+        }
+
+        cache.Set(key, error, TimeSpan.FromSeconds(15));
+        return error;
+    }
+
+    /// <summary>
+    /// The dimensionality the newest chunk set on this model records, or 0. Read across every corpus: it is a
+    /// property of the model the report already names.
+    /// </summary>
+    internal static async Task<int> RecordedDimensionsAsync(
+        CatalogDbContext db, EmbeddingTarget target, CancellationToken ct)
+    {
+        var sets = await db.ChunkSets.AsNoTracking()
+            .Where(s => s.EmbeddingDimensions > 0)
+            .OrderByDescending(s => s.CreatedUtc)
+            .Select(s => new { s.EmbeddingProvider, s.EmbeddingModel, s.EmbeddingDimensions })
+            .ToListAsync(ct);
+
+        return sets.FirstOrDefault(s =>
+            string.Equals(s.EmbeddingProvider, target.Provider, StringComparison.OrdinalIgnoreCase)
+            && ModelNames.SameListedModel(s.EmbeddingModel, target.Model))?.EmbeddingDimensions ?? 0;
+    }
+
+    /// <summary>
     /// Chunk sets whose model the provider no longer has.
     ///
     /// Scoped to what the caller can reach, as the count of corpora and the running job are: a set
@@ -1407,7 +1464,9 @@ public static class SystemEndpoints
     ///
     /// Cached, because <c>/healthz</c> is polled every fifteen seconds per open tab and
     /// this costs a listing per provider. A minute is short enough that pulling a model
-    /// back clears the warning while you are still looking at the screen.
+    /// back clears the warning while you are still looking at the screen. While a listing
+    /// fails, each request asks again, and waits out the listing timeout if the provider
+    /// does not answer.
     /// </summary>
     internal static async Task<IReadOnlyList<MissingModel>> MissingModelsAsync(
         CatalogDbContext db, IModelCatalog catalog, IMemoryCache cache,
@@ -1422,6 +1481,7 @@ public static class SystemEndpoints
             .ToListAsync(ct);
 
         var missing = new List<MissingModel>();
+        var complete = true;
 
         foreach (var group in sets.GroupBy(s => s.EmbeddingProvider, StringComparer.OrdinalIgnoreCase))
         {
@@ -1429,21 +1489,29 @@ public static class SystemEndpoints
             // configured list rather than what the backend holds, so a model absent from it
             // may be perfectly valid — and a warning that fires on a working deployment
             // costs more than the one it catches.
-            if (!catalog.IsManaged(group.Key)) continue;
-
             IReadOnlyList<AvailableModel> available;
-            try { available = await catalog.ListAsync(group.Key, ct); }
+            try
+            {
+                if (!catalog.IsManaged(group.Key)) continue;
+                available = await catalog.ListAsync(group.Key, ct);
+            }
+            // A set can name a provider that is no longer configured. There is nothing to list, and the answer
+            // holds until a restart, so it does not stop the result being cached.
+            catch (UnknownEmbeddingProviderException) { continue; }
             // Unreachable is not missing. The embedding health above already says the
             // backend is down; claiming its models are gone as well is a second alarm for
             // one fault, and a wrong one.
-            catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
-            { continue; }
+            catch (EmbeddingUnavailableException)
+            {
+                complete = false;
+                continue;
+            }
 
-            var have = available.Select(m => ModelNames.Normalise(m.Name))
+            var have = available.Select(m => ModelNames.Listed(m.Name))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             missing.AddRange(group
-                .GroupBy(s => ModelNames.Normalise(s.EmbeddingModel), StringComparer.OrdinalIgnoreCase)
+                .GroupBy(s => ModelNames.Listed(s.EmbeddingModel), StringComparer.OrdinalIgnoreCase)
                 .Where(m => !have.Contains(m.Key))
                 .Select(m => new MissingModel(
                     group.Key, m.First().EmbeddingModel,
@@ -1451,7 +1519,8 @@ public static class SystemEndpoints
         }
 
         IReadOnlyList<MissingModel> result = missing;
-        cache.Set(key, result, TimeSpan.FromMinutes(1));
+        // Not cached after a failed listing: "nothing missing" would then be reported for a minute on no evidence.
+        if (complete) cache.Set(key, result, TimeSpan.FromMinutes(1));
         return result;
     }
 
@@ -1583,6 +1652,22 @@ public static class ModelNames
 
     internal static bool SameModel(string a, string b) =>
         string.Equals(Normalise(a), Normalise(b), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The name Ollama lists a model under. It reads <c>registry.ollama.ai/library/x</c> and <c>library/x</c> as
+    /// <c>x</c> and lists the short form, so a name from configuration or a chunk set is shortened the same way
+    /// before it is compared with the list. Profiles and measurements stay keyed on <see cref="Normalise"/>.
+    /// </summary>
+    internal static string Listed(string model)
+    {
+        var name = Normalise(model);
+        foreach (var prefix in (string[])["registry.ollama.ai/", "library/"])
+            if (name.StartsWith(prefix, StringComparison.Ordinal)) name = name[prefix.Length..];
+        return name;
+    }
+
+    internal static bool SameListedModel(string a, string b) =>
+        string.Equals(Listed(a), Listed(b), StringComparison.Ordinal);
 }
 
 public static class JsonOptions

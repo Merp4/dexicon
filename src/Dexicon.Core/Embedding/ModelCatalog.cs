@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Dexicon.Core.Configuration;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -44,8 +45,18 @@ public sealed class ModelCatalog(
     IEmbeddingGeneratorFactory factory,
     IOptions<DexiconOptions> options,
     IMemoryCache cache,
-    ILogger<ModelCatalog> log) : IModelCatalog
+    ILogger<ModelCatalog> log,
+    TimeSpan? listTimeout = null) : IModelCatalog
 {
+    /// <summary>
+    /// How long a listing waits for the provider. The client has no timeout of its own (see
+    /// <see cref="Client"/>), and <c>/healthz</c> lists on its polls. The constructor argument is for
+    /// tests; the host supplies none.
+    /// </summary>
+    private static readonly TimeSpan DefaultListTimeout = TimeSpan.FromSeconds(5);
+
+    private readonly TimeSpan _listTimeout = listTimeout ?? DefaultListTimeout;
+
     private readonly OllamaOptions _ollama = options.Value.Ollama;
 
     public bool IsManaged(string provider) =>
@@ -67,16 +78,24 @@ public sealed class ModelCatalog(
 
         try
         {
+            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            bounded.CancelAfter(_listTimeout);
             using var client = Client(configured);
-            var models = await client.ListLocalModelsAsync(ct);
+            var models = await client.ListLocalModelsAsync(bounded.Token);
 
             return [.. models
                 .Select(m => new AvailableModel(
                     m.Name, m.Size, m.Details?.Family, KnownDimensions(provider, m.Name)))
                 .OrderBy(m => m.Name, StringComparer.Ordinal)];
         }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new EmbeddingUnavailableException(
+                $"Could not list models from provider '{provider}': no answer within {_listTimeout.TotalSeconds:0.#} s.", ex);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            ct.ThrowIfCancellationRequested();
             throw new EmbeddingUnavailableException(
                 $"Could not list models from provider '{provider}': {ex.Message}", ex);
         }
@@ -156,20 +175,21 @@ public sealed class ModelCatalog(
     }
 
     /// <summary>
-    /// A client with NO request timeout, unlike the embedding path which uses the
-    /// configured one. A pull is gigabytes over minutes, and the default hundred seconds
-    /// would abort it part-way every time on any model worth having. Cancellation still
-    /// works; the caller's token is what stops it.
+    /// One HTTP client per endpoint, for the life of the process. This class is created per request and
+    /// <c>/healthz</c> lists on its polls, and disposing an <see cref="OllamaApiClient"/> leaves open an
+    /// <see cref="HttpClient"/> it was given.
     /// </summary>
-    private static OllamaApiClient ClientFor(string endpoint) =>
-        new(new HttpClient
-        {
-            BaseAddress = new Uri(endpoint.TrimEnd('/') + "/"),
-            Timeout = Timeout.InfiniteTimeSpan,
-        });
+    private static readonly ConcurrentDictionary<string, HttpClient> Http = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// A client with NO request timeout, unlike the embedding path which uses the configured one. A pull is
+    /// gigabytes over minutes, and the default hundred seconds would abort it part-way every time on any model
+    /// worth having. Cancellation still works; the caller's token is what stops it.
+    /// </summary>
     private OllamaApiClient Client(EmbeddingProviderOptions configured) =>
-        ClientFor(configured.Endpoint ?? _ollama.Endpoint);
+        new(Http.GetOrAdd(
+            (configured.Endpoint ?? _ollama.Endpoint).TrimEnd('/') + "/",
+            endpoint => new HttpClient { BaseAddress = new Uri(endpoint), Timeout = Timeout.InfiniteTimeSpan }));
 
     /// <summary>Free: the dimensionality of anything already probed is in the shared cache.</summary>
     private int? KnownDimensions(string provider, string model) =>

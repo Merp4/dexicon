@@ -32,13 +32,10 @@ import { historyContent, sourceName } from './lib/sources';
 import { distance, isStale, refLabel } from './lib/refs';
 import { count, unitFor, unitOf } from './lib/units';
 import { splitOnTerms } from './lib/terms';
+import { sameModelName } from './lib/modelNames';
 import { parseHash, toHash, type View as RouteView } from './route';
 import { WorkspacePicker } from './WorkspacePicker';
 import { AddSourceModal, CorpusDefaultsModal, EditHistorySourceModal, EditSourceModal } from './SourceDialogs';
-
-/** `nomic-embed-text` and `nomic-embed-text:latest` are the same model. */
-const sameModelName = (a: string, b: string) =>
-  a.replace(/:latest$/i, '').toLowerCase() === b.replace(/:latest$/i, '').toLowerCase();
 
 import { DocumentsView } from './Documents';
 import { ChunkSetsPanel, ModelsView } from './ChunkSets';
@@ -3282,7 +3279,8 @@ function SettingsView({ health }: { health: Health | null }) {
           {/* "Model" implied the deployment had one. It has a default for new corpora;
               every chunk set records the model it was built with and keeps it. */}
           <Row label="New corpora">
-            <span className="mono">{health?.ollama.model ?? '—'}</span> · {health?.ollama.dimensions ?? 0}d
+            <span className="mono">{health?.ollama.model ?? '—'}</span>
+            {health?.ollama.dimensions ? ` · ${health.ollama.dimensions}d` : ''}
           </Row>
           <Row label="Corpora">{health?.corpora ?? 0}</Row>
         </div>
