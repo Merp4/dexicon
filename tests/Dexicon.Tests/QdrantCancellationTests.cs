@@ -5,6 +5,7 @@ using Dexicon.Core.Catalog;
 using Dexicon.Core.Configuration;
 using Dexicon.Core.Vectors;
 using Grpc.Core;
+using Grpc.Core.Interceptors;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -125,6 +126,28 @@ public sealed class QdrantCancellationTests
 
         thrown.StatusCode.ShouldBe(status);
         apiKey.ShouldBe("secret");
+    }
+
+    [Fact]
+    public async Task AnotherStatusArrivingAfterTheTokenIsCancelledIsStillAnRpcException()
+    {
+        using var cancel = new CancellationTokenSource();
+        var context = new ClientInterceptorContext<string, string>(
+            new Method<string, string>(MethodType.Unary, "s", "m", Marshallers.StringMarshaller, Marshallers.StringMarshaller),
+            null, new CallOptions(cancellationToken: cancel.Token));
+
+        // A server that fails as the caller cancels: the token is cancelled and the status is not Cancelled.
+        var call = new QdrantCancellationInterceptor().AsyncUnaryCall("request", context, (_, _) =>
+        {
+            cancel.Cancel();
+            return new AsyncUnaryCall<string>(
+                Task.FromException<string>(new RpcException(new Status(StatusCode.Unavailable, "down"))),
+                Task.FromResult(new Metadata()), () => new Status(StatusCode.Unavailable, "down"),
+                () => [], () => { });
+        });
+
+        var thrown = await Should.ThrowAsync<RpcException>(() => call.ResponseAsync);
+        thrown.StatusCode.ShouldBe(StatusCode.Unavailable);
     }
 
     [Fact]
