@@ -3152,7 +3152,8 @@ function SettingsView({ health }: { health: Health | null }) {
           {/* "Model" implied the deployment had one. It has a default for new corpora;
               every chunk set records the model it was built with and keeps it. */}
           <Row label="New corpora">
-            <span className="mono">{health?.ollama.model ?? '—'}</span> · {health?.ollama.dimensions ?? 0}d
+            <span className="mono">{health?.ollama.model ?? '—'}</span>
+            {health?.ollama.dimensions ? ` · ${health.ollama.dimensions}d` : ''}
           </Row>
           <Row label="Corpora">{health?.corpora ?? 0}</Row>
         </div>

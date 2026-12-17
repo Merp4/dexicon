@@ -1055,13 +1055,12 @@ public static class SystemEndpoints
             var qdrant = await vectors.PingAsync(ct);
             var target = new EmbeddingTarget(opts.Value.Embedding.Provider, opts.Value.Embedding.Model);
 
-            // KnownDimensions never calls out. Only a cold cache pays for a round-trip,
-            // which matters because this is polled every fifteen seconds per open tab.
-            string? embeddingError = null;
+            var embeddingError = await EmbeddingErrorAsync(target, embedder, catalog, cache, ct);
+
+            // KnownDimensions never calls out, and is empty once the probe's entry expires. The chunk sets
+            // record the same figure.
             var dims = embedder.KnownDimensions(target);
-            try { if (dims == 0) dims = await embedder.ProbeDimensionsAsync(target, ct); }
-            catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
-            { embeddingError = ex.Message; }
+            if (dims == 0) dims = await RecordedDimensionsAsync(db, target, ct);
 
             var visibleIds = visible.Select(c => c.Id).ToList();
             var (corpora, activeJob) = await ReachableActivityAsync(db, visibleIds, ct);
@@ -1305,6 +1304,60 @@ public static class SystemEndpoints
             EmbeddingProviderKind.AzureOpenAI => configured.Endpoint ?? "(no endpoint configured)",
             _ => configured.Endpoint ?? "https://api.openai.com/v1",
         };
+    }
+
+    /// <summary>
+    /// Why the default embedding model cannot be used, or null. <c>/healthz</c> is polled while the web UI is
+    /// open, so a provider whose models can be listed is asked for its list: an embed would load the model,
+    /// and hold its memory for the keep-alive. The list does not show that a listed model loads. Any other
+    /// provider has no local model to list and is asked for the dimensionality, which embeds once per cache
+    /// entry.
+    ///
+    /// The answer is cached for one poll interval and shared by every caller, so a request within that
+    /// interval of an answer makes no call, including to a provider that did not answer.
+    /// </summary>
+    internal static async Task<string?> EmbeddingErrorAsync(
+        EmbeddingTarget target, IEmbeddingService embedder, IModelCatalog catalog, IMemoryCache cache,
+        CancellationToken ct)
+    {
+        var key = $"health-embedding::{target.Provider}::{target.Model}";
+        if (cache.TryGetValue(key, out string? cached)) return cached;
+
+        string? error = null;
+        try
+        {
+            if (!catalog.IsManaged(target.Provider))
+                await embedder.ProbeDimensionsAsync(target, ct);
+            else if (!(await catalog.ListAsync(target.Provider, ct)).Any(m => ModelNames.SameModel(m.Name, target.Model)))
+                error = $"Provider '{target.Provider}' does not list the model '{target.Model}'. Pull it to " +
+                        "restore semantic search and indexing.";
+        }
+        catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
+        {
+            ct.ThrowIfCancellationRequested();
+            error = ex.Message;
+        }
+
+        cache.Set(key, error, TimeSpan.FromSeconds(15));
+        return error;
+    }
+
+    /// <summary>
+    /// The dimensionality the newest chunk set on this model records, or 0. Read across every corpus: it is a
+    /// property of the model the report already names.
+    /// </summary>
+    internal static async Task<int> RecordedDimensionsAsync(
+        CatalogDbContext db, EmbeddingTarget target, CancellationToken ct)
+    {
+        var sets = await db.ChunkSets.AsNoTracking()
+            .Where(s => s.EmbeddingDimensions > 0)
+            .OrderByDescending(s => s.CreatedUtc)
+            .Select(s => new { s.EmbeddingProvider, s.EmbeddingModel, s.EmbeddingDimensions })
+            .ToListAsync(ct);
+
+        return sets.FirstOrDefault(s =>
+            string.Equals(s.EmbeddingProvider, target.Provider, StringComparison.OrdinalIgnoreCase)
+            && ModelNames.SameModel(s.EmbeddingModel, target.Model))?.EmbeddingDimensions ?? 0;
     }
 
     /// <summary>

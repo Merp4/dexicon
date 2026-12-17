@@ -136,6 +136,11 @@ public sealed record HealthDependency(bool Reachable, string Endpoint);
 /// Still called "ollama" on the wire. Renaming a health field to "embedding" would break
 /// every dashboard reading it, for a word.
 /// </summary>
+/// <param name="Reachable">
+/// For a provider whose models can be listed, that it answered and lists the model. It is not evidence that
+/// the model loads. For any other provider, that it embedded a probe within the last hour.
+/// </param>
+/// <param name="Dimensions">0 when no probe is cached and no chunk set uses the model.</param>
 public sealed record EmbeddingHealth(
     bool Reachable, string Endpoint, string Provider, string Model, int Dimensions, string? Error);
 

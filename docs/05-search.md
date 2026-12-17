@@ -437,8 +437,8 @@ in [D-52](decisions.md#d-52-every-search-that-ran-is-recorded-and-an-administrat
 | A search with a `phrase`, 24,000 to 261,000 chunks in scope | 0.3 to 2.6 s median, 4.7 s slowest measured ([Cost](#cost)) |
 
 A cold Ollama, with the model not resident, adds seconds. The authenticated `/healthz`
-reports whether the default embedding provider answers (it probes the model's dimensions
-when they are not yet known), and the UI shows it.
+reports on the default embedding provider without loading an Ollama model
+([09](09-deployment.md#embedding-health)), and the UI shows it.
 
 Query embeddings are cached in memory keyed by provider, model, the model's query template and
 the query text as typed, with a 5-minute TTL, so a saved change to the query template applies to

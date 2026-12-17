@@ -48,7 +48,7 @@ public sealed class HealthReportTests : IAsyncLifetime
         await _connection.DisposeAsync();
     }
 
-    private async Task AddSet(string id, string name, string model, string provider = "ollama", string corpusId = "c")
+    private async Task AddSet(string id, string name, string model, string provider = "ollama", string corpusId = "c", int dimensions = 0)
     {
         _db.ChunkSets.Add(new ChunkSet
         {
@@ -57,6 +57,7 @@ public sealed class HealthReportTests : IAsyncLifetime
             Name = name,
             EmbeddingModel = model,
             EmbeddingProvider = provider,
+            EmbeddingDimensions = dimensions,
             CollectionName = $"dexicon_{id}",
             BoundaryMode = "blank-line",
             CreatedUtc = DateTime.UtcNow,
@@ -191,7 +192,138 @@ public sealed class HealthReportTests : IAsyncLifetime
         gone.Sets.ShouldBe(["books:a", "books:b"]);
     }
 
+    // ── Whether the default model can be used ────────────────────────────────
+
+    private static Task<string?> Check(
+        IEmbeddingService embedder, IModelCatalog catalog, IMemoryCache cache, string model = "embeddinggemma") =>
+        SystemEndpoints.EmbeddingErrorAsync(
+            new EmbeddingTarget("ollama", model), embedder, catalog, cache, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task AListableProviderIsCheckedWithoutEmbedding()
+    {
+        // An embed loads the model, and the report is polled while the web UI is open.
+        var embedder = new ProbeCounter();
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        (await Check(embedder, new StubCatalog("embeddinggemma:latest"), cache)).ShouldBeNull();
+
+        embedder.Probes.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task AModelTheProviderDoesNotListIsAnError()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        var error = await Check(new ProbeCounter(), new StubCatalog("mxbai-embed-large"), cache);
+
+        error.ShouldNotBeNull().ShouldContain("does not list the model 'embeddinggemma'");
+    }
+
+    [Fact]
+    public async Task AProviderThatDoesNotAnswerIsAnError()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        (await Check(new ProbeCounter(), new StubCatalog(throws: true), cache)).ShouldBe("connection refused");
+    }
+
+    [Fact]
+    public async Task AProviderWithNoListIsStillAskedToEmbed()
+    {
+        var embedder = new ProbeCounter();
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        (await Check(embedder, new StubCatalog(managed: false), cache)).ShouldBeNull();
+
+        embedder.Probes.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task AFailedEmbedOfAProviderWithNoListIsAnError()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        (await Check(new ProbeCounter(fails: true), new StubCatalog(managed: false), cache)).ShouldBe("no key");
+    }
+
+    [Fact]
+    public async Task TheAnswerIsSharedUntilItExpires()
+    {
+        var catalog = new StubCatalog(throws: true);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        var first = await Check(new ProbeCounter(), catalog, cache);
+        var second = await Check(new ProbeCounter(), catalog, cache);
+
+        second.ShouldBe(first);
+        catalog.Listings.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task ASuccessfulAnswerIsSharedToo()
+    {
+        var catalog = new StubCatalog("embeddinggemma");
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        (await Check(new ProbeCounter(), catalog, cache)).ShouldBeNull();
+        (await Check(new ProbeCounter(), catalog, cache)).ShouldBeNull();
+
+        catalog.Listings.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task OneModelsAnswerIsNotReportedForAnother()
+    {
+        var catalog = new StubCatalog("embeddinggemma");
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        (await Check(new ProbeCounter(), catalog, cache)).ShouldBeNull();
+        (await Check(new ProbeCounter(), catalog, cache, model: "absent")).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task TheDimensionalityComesFromAChunkSetOnTheModel()
+    {
+        await AddSet("s1", "other", "mxbai-embed-large", dimensions: 1024);
+        await AddSet("s2", "default", "embeddinggemma:latest", dimensions: 768);
+        await AddSet("s3", "hosted", "embeddinggemma", provider: "openai", dimensions: 1536);
+
+        (await SystemEndpoints.RecordedDimensionsAsync(
+            _db, new EmbeddingTarget("ollama", "embeddinggemma"), TestContext.Current.CancellationToken))
+            .ShouldBe(768);
+    }
+
+    [Fact]
+    public async Task AModelNoChunkSetUsesHasNoRecordedDimensionality() =>
+        (await SystemEndpoints.RecordedDimensionsAsync(
+            _db, new EmbeddingTarget("ollama", "embeddinggemma"), TestContext.Current.CancellationToken))
+            .ShouldBe(0);
+
     // ── Stubs ────────────────────────────────────────────────────────────────
+
+    /// <summary>Counts the probes. Every other member throws, so the health check can reach no other call.</summary>
+    private sealed class ProbeCounter(bool fails = false) : IEmbeddingService
+    {
+        public int Probes { get; private set; }
+
+        public Task<int> ProbeDimensionsAsync(EmbeddingTarget target, CancellationToken ct = default)
+        {
+            Probes++;
+            return fails ? throw new EmbeddingUnavailableException("no key") : Task.FromResult(768);
+        }
+
+        public int KnownDimensions(EmbeddingTarget target) => 0;
+
+        public Task<int?> CountTokensAsync(EmbeddingTarget target, string text, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<float[]>> EmbedAsync(
+            EmbeddingTarget target, EmbedPurpose purpose, IReadOnlyList<string> inputs,
+            string? source = null, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+    }
 
     private static DexiconOptions Options(string name, EmbeddingProviderOptions provider) =>
         new()
@@ -219,13 +351,18 @@ public sealed class HealthReportTests : IAsyncLifetime
 
     private sealed class StubCatalog(string? has = null, bool managed = true, bool throws = false) : IModelCatalog
     {
+        public int Listings { get; private set; }
+
         public bool IsManaged(string provider) => managed;
 
-        public Task<IReadOnlyList<AvailableModel>> ListAsync(string provider, CancellationToken ct = default) =>
-            throws
+        public Task<IReadOnlyList<AvailableModel>> ListAsync(string provider, CancellationToken ct = default)
+        {
+            Listings++;
+            return throws
                 ? throw new EmbeddingUnavailableException("connection refused")
                 : Task.FromResult<IReadOnlyList<AvailableModel>>(
                     has is null ? [] : [new AvailableModel(has, 0, null, null)]);
+        }
 
         public IAsyncEnumerable<ModelPullProgress> PullAsync(string provider, string model, CancellationToken ct = default) =>
             throw new NotSupportedException();

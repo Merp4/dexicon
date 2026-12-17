@@ -119,7 +119,7 @@ public sealed class EmbeddingService(
     public async Task<int> ProbeDimensionsAsync(EmbeddingTarget target, CancellationToken ct = default)
     {
         // In the SHARED cache, not in a field. This service is registered per request, so
-        // instance state cannot survive one. /healthz used to do a real embedding
+        // instance state cannot survive one. /healthz once did a real embedding
         // round-trip on every fifteen-second poll because of exactly that, which timed out
         // under indexing load and painted the dependency dots red during normal work.
         if (cache.TryGetValue(DimensionsKey(target), out int cached) && cached > 0) return cached;

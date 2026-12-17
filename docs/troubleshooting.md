@@ -58,7 +58,9 @@ the scopes the key has.
 
 ## "Search returns nothing, but the corpus says it is indexed"
 
-Check `/healthz` or the Settings → **Check connectivity** button.
+Check `/healthz` or the Settings → **Check connectivity** button. The embedding answer can be up to
+15 seconds old. For Ollama they show that it answers and lists the model, so a model that fails to load shows there as reachable; the
+`degradedReason` of a search has the error.
 
 If embeddings are unavailable, semantic and hybrid search degrade to **keyword only** and
 report it in the response: the REST result carries `degraded: true` and a `degradedReason`,
