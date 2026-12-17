@@ -32,7 +32,7 @@ with no section here fails its release rather than publishing an undescribed one
   lowest cosine over 9 texts was 0.999664 for `embeddinggemma` and 0.999997 for `nomic-embed-text`, both above the model canary's 0.999. CPU-only, other GPUs and code
   files were not measured. Ollama 0.40.18 removed JetPack 5 support ([ollama/ollama#19865](https://github.com/ollama/ollama/pull/19865)), so a JetPack 5 host that does
   not set `OLLAMA_TAG` gets an image without its GPU libraries; this was read from the upstream change and not run on such a host.
-- **One migration, `AddConfigRequests`,** adds a table. Nothing is read or embedded again: no chunker or extractor version changed. The `dexicon-search` skill is version 12,
+- **One migration, `AddConfigRequests`,** adds a table. Nothing is read or embedded again: no chunker or extractor version changed. The `dexicon-search` skill is at `dexicon-skill-version: 12`,
   where it was 11, so update installed copies. The hooks are unchanged.
 - **The in-stack Ollama container is recreated once** at the next `docker compose up -d` with the new compose file, even with `OLLAMA_TAG` set, because its environment
   gained `OLLAMA_KEEP_ALIVE`. Run it while nothing is indexing.
