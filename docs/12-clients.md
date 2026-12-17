@@ -42,7 +42,7 @@ A key holds the scopes ticked for it on the **Access** screen, and a new key sta
 | `ingest` | `index_refresh` | Uploading and attaching documents over the HTTP API |
 | `configure` | `list_folders`, `configure_corpus`, `configure_source` | Creating corpora and adding sources and filters |
 | `propose` | `propose_removal`, `removal_status` | Asking for a removal, which the administrator approves or rejects |
-| `destroy` | none | Detaching an uploaded document over the HTTP API |
+| `destroy` | none | Detaching an uploaded document over the HTTP API, and, with `ingest`, replacing one by sending different content under its name |
 
 A key with `configure` can add any mounted folder to a corpus, so the key's corpus mapping
 does not limit what it can reach ([07](07-auth.md#what-a-key-reaches)). The key adopted from

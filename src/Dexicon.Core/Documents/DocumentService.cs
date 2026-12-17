@@ -493,26 +493,41 @@ public sealed class DocumentService(
     /// <exception cref="DocumentGoneException">
     /// No blob has the hash: the last corpus that held the document detached it, which deletes it.
     /// </exception>
+    /// <exception cref="ReplaceNotAllowedException">
+    /// Another document of the corpus has the name, with different content, and <paramref name="mayReplace"/>
+    /// is false. Nothing is changed.
+    /// </exception>
+    /// <param name="mayReplace">
+    /// Whether the caller may take a document out of the corpus by sending different content under its name,
+    /// which takes the <c>destroy</c> scope. Left out, it may not.
+    /// </param>
     public async Task<IndexedFile> AttachAsync(Corpus corpus, string sha256, string fileName,
+        bool mayReplace, CancellationToken ct = default) =>
+        (await AttachWithSetsAsync(corpus, sha256, fileName, mayReplace, ct)).File;
+
+    /// <summary>Attach without replacing: a name another document holds is refused.</summary>
+    /// <exception cref="ReplaceNotAllowedException">As the overload that takes <c>mayReplace</c>.</exception>
+    public Task<IndexedFile> AttachAsync(Corpus corpus, string sha256, string fileName,
         CancellationToken ct = default) =>
-        (await AttachWithSetsAsync(corpus, sha256, fileName, ct)).File;
+        AttachAsync(corpus, sha256, fileName, mayReplace: false, ct);
 
     /// <summary><see cref="AttachAsync"/>, answering also with the chunk sets the attachment was given states for.</summary>
     /// <exception cref="NameTakenException">As <see cref="AttachAsync"/>.</exception>
     /// <exception cref="DocumentGoneException">As <see cref="AttachAsync"/>.</exception>
+    /// <exception cref="ReplaceNotAllowedException">As <see cref="AttachAsync"/>.</exception>
     public async Task<Attachment> AttachWithSetsAsync(Corpus corpus, string sha256, string fileName,
-        CancellationToken ct = default)
+        bool mayReplace, CancellationToken ct = default)
     {
         // As StoreAsync: no paramName, so the message reads the same to whoever is told it.
         if (FileNameProblem(fileName) is { } problem) throw new ArgumentException(problem);
 
         await Attaching.WaitAsync(ct);
-        try { return await AttachHeldAsync(corpus, sha256, fileName, ct); }
+        try { return await AttachHeldAsync(corpus, sha256, fileName, mayReplace, ct); }
         finally { Attaching.Release(); }
     }
 
     private async Task<Attachment> AttachHeldAsync(Corpus corpus, string sha256, string fileName,
-        CancellationToken ct)
+        bool mayReplace, CancellationToken ct)
     {
         // The request resolved the corpus before it waited for the lock, and a removal that held the lock
         // meanwhile can have deleted it. The upload source and the file are looked up below, under the lock.
@@ -573,6 +588,12 @@ public sealed class DocumentService(
         {
             // Same name, different bytes: a replacement. The fingerprint changes, so
             // the incremental pass sees it as changed and re-chunks it.
+            //
+            // Judged here, under the lock, so that a name taken after the request began is judged too. Every
+            // replacement is judged, not only one that would delete the old bytes: whether another corpus
+            // holds them is not something a refusal may tell a key that cannot reach that corpus.
+            if (!mayReplace) throw new ReplaceNotAllowedException(fileName);
+
             var replaced = existing.BlobSha256;
             existing.BlobSha256 = sha256;
             existing.SizeBytes = blob.SizeBytes;

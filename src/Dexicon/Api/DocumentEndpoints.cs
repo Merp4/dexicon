@@ -111,6 +111,10 @@ public static class DocumentEndpoints
 
         var corpus = await scopes.ResolveWritableAsync(rc.RequirePrincipal(), nameOrId, ct);
 
+        // A file sent under a document's name with different content takes that document out of the corpus.
+        var mayReplace = rc.RequirePrincipal().Has(Scopes.Destroy);
+        var replacementsRefused = 0;
+
         var upload = opts.Value.Upload;
         var bound = upload.MaxRequestBytes;
 
@@ -170,11 +174,16 @@ public static class DocumentEndpoints
                 try
                 {
                     var doc = await documents.StoreAsync(part.FileStream!, fileName, ct);
-                    var attachment = await documents.AttachAsync(corpus, doc.Sha256, fileName, ct);
+                    var attachment = await documents.AttachAsync(corpus, doc.Sha256, fileName, mayReplace, ct);
 
                     stored.Add(new UploadedDocumentResponse(
                         doc.Sha256, fileName, doc.SizeBytes, doc.Title, doc.ExtractedChars,
                         doc.AlreadyExisted, doc.EmptyReason, attachment.Id));
+                }
+                catch (ReplaceNotAllowedException ex)
+                {
+                    replacementsRefused++;
+                    failures.Add(new UploadFailure(fileName, ex.Message));
                 }
                 catch (ArgumentException ex)
                 {
@@ -272,6 +281,13 @@ public static class DocumentEndpoints
                     detail: failures.Count > 0 ? string.Join("; ", failures.Select(f => f.Error)) : null,
                     statusCode: 400);
 
+            // Every failure a refused replacement: the key lacks a scope, as the other refusals for one say.
+            if (replacementsRefused == failures.Count)
+                return Results.Problem(
+                    title: "Insufficient scope",
+                    detail: string.Join("; ", failures.Select(f => f.Error)),
+                    statusCode: StatusCodes.Status403Forbidden);
+
             // A file that could not be extracted for a reason on the server is not the caller's error, and
             // sending it again can succeed, so a request that stored nothing for that reason is a 503.
             return Results.Problem(
@@ -339,7 +355,13 @@ public static class DocumentEndpoints
         Attachment attached;
         try
         {
-            attached = await documents.AttachWithSetsAsync(corpus, body.Sha256, name, ct);
+            attached = await documents.AttachWithSetsAsync(
+                corpus, body.Sha256, name, rc.RequirePrincipal().Has(Scopes.Destroy), ct);
+        }
+        catch (ReplaceNotAllowedException ex)
+        {
+            return Results.Problem(
+                title: "Insufficient scope", detail: ex.Message, statusCode: StatusCodes.Status403Forbidden);
         }
         catch (NameTakenException ex)
         {

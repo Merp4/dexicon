@@ -1088,6 +1088,15 @@ function ProgressBar({ job, sources }: {
   );
 }
 
+/**
+ * The longest description the two dialogs take. The same figure `configure_corpus` holds an agent to
+ * (`ConfigureTools.DescriptionMax`); the admin API itself accepts longer.
+ */
+const DESCRIPTION_MAX = 500;
+
+const DESCRIPTION_HINT =
+  'An agent reads this to choose which corpus answers a question. Say what is in it and what it is good for.';
+
 function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => Promise<void> }) {
   const [name, setName] = useState('');
   const [error, setError] = useState<unknown>(null);
@@ -1153,9 +1162,10 @@ function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCrea
         </Field>
         <Field
           label="Description"
-          hint="An agent reads this to choose which corpus answers a question. Say what is in it and what it is good for."
+          hint={DESCRIPTION_HINT}
         >
           <Input
+            maxLength={DESCRIPTION_MAX}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Architecture and .NET books: design trade-offs, not API reference"
@@ -1264,6 +1274,7 @@ export function CorpusDetail({
   const [gaps, setGaps] = useState<CoverageGap[]>([]);
   const [editingSource, setEditingSource] = useState<Corpus['sources'][number] | null>(null);
   const [editingDefaults, setEditingDefaults] = useState(false);
+  const [editingDescription, setEditingDescription] = useState(false);
 
   // Which load is the latest. A filter, sort or page change starts a load while the last
   // may still be in flight, and an answer that arrives out of order must not overwrite the
@@ -1414,6 +1425,20 @@ export function CorpusDetail({
       />
 
       <div className="card p-3.5 grid gap-2 text-sm">
+        <Row label="Description">
+          <span className="flex flex-wrap items-baseline gap-2">
+            <span className={cn('min-w-0 [overflow-wrap:anywhere]', !corpus.description && 'dim')}>
+              {corpus.description || 'none: agents choose between corpora by it'}
+            </span>
+            <Button
+              className="px-2 py-0.5 text-xs"
+              aria-label="Edit description"
+              onClick={() => setEditingDescription(true)}
+            >
+              Edit
+            </Button>
+          </span>
+        </Row>
         <Row label="Sources">
           {corpus.sources.length === 0 ? (
             <span className="dim">none: add one, or upload documents</span>
@@ -1764,6 +1789,15 @@ export function CorpusDetail({
         />
       ))}
 
+      {editingDescription && (
+        <DescriptionModal
+          key={corpus.id}
+          corpus={corpus}
+          onClose={() => setEditingDescription(false)}
+          onSaved={async () => { setEditingDescription(false); await load(); await onRefresh(); }}
+        />
+      )}
+
       {editingDefaults && (
         <CorpusDefaultsModal
           corpus={corpus}
@@ -2045,6 +2079,69 @@ function FileViewer({
           </pre>
         </>
       )}
+    </Modal>
+  );
+}
+
+function DescriptionModal({ corpus, onClose, onSaved }: {
+  corpus: Corpus;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  // Taken once, when the dialog opens. The page reloads the corpus under an open dialog when a job ends, and
+  // comparing with the newer value would send the older text back over it on a Save with nothing typed.
+  const [stored] = useState(corpus.description ?? '');
+  const [description, setDescription] = useState(stored);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Only a description stored through the API can be over the limit: the input stops typing at it.
+  const tooLong = description !== stored && description.length > DESCRIPTION_MAX;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    // Nothing typed, nothing sent: the input drops line breaks from a stored value, and saving what it
+    // shows would rewrite a description nobody edited.
+    if (description === stored) {
+      onClose();
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      // An empty string clears it. A field left out would leave it as it is.
+      await api.updateCorpus(corpus.name, { description });
+      await onSaved();
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={`Description of ${corpus.name}`} onClose={onClose}>
+      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <form onSubmit={submit}>
+        <Field label="Description" hint={DESCRIPTION_HINT}>
+          <Input
+            maxLength={DESCRIPTION_MAX}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            autoFocus
+          />
+        </Field>
+        {tooLong && (
+          <Notice tone="warn" className="text-xs">
+            At most {DESCRIPTION_MAX} characters; this one is {description.length}.
+          </Notice>
+        )}
+        <div className="flex gap-2 justify-end mt-4">
+          <Button type="button" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="primary" type="submit" disabled={busy || tooLong}>
+            {busy ? <Spinner /> : null} Save
+          </Button>
+        </div>
+      </form>
     </Modal>
   );
 }
@@ -2717,12 +2814,13 @@ const KEY_SCOPES: { id: string; does: string }[] = [
   {
     id: 'ingest',
     does: 'queue a reindex (index_refresh) and add or attach documents over the API. '
-      + 'Detaching a document needs destroy',
+      + 'Detaching a document needs destroy, as does replacing one by sending different content under its name',
   },
   {
     id: 'configure',
     does: 'create corpora and add or change their folders and filters (list_folders, '
-      + 'configure_corpus, configure_source). Cannot remove anything',
+      + 'configure_corpus, configure_source). Removes no corpus or source, but a narrower filter, limit or '
+      + 'history setting drops what it leaves out from the index, without asking you',
   },
   {
     id: 'propose',
@@ -2731,10 +2829,11 @@ const KEY_SCOPES: { id: string; does: string }[] = [
   },
   {
     id: 'destroy',
-    does: 'detach an uploaded document from a corpus over the API; the document is deleted when no other corpus holds it. '
+    does: 'detach an uploaded document from a corpus over the API, or (with ingest) replace it by sending different '
+      + 'content under its name; the old document is deleted when no other corpus holds it. '
       + 'You are not asked first. '
       + 'A key cannot remove sources, chunk sets or corpora, only request it with propose. '
-      + 'Does not need ingest',
+      + 'Detaching does not need ingest',
   },
 ];
 
@@ -2763,11 +2862,12 @@ function ScopeField({ value, onChange }: { value: string[]; onChange: (scopes: s
           reaches that corpus can then search what it adds, including this key if you also tick search.
         </Notice>
       )}
-      {/* The one removal a key makes with no one deciding. */}
+      {/* Detaching and replacing a document happen with no one deciding. */}
       {value.includes('destroy') && (
         <Notice tone="warn">
-          With destroy, the agent can detach any document from the corpora it reaches without asking you
-          first. A document that no other corpus holds is deleted; uploading it again restores it.
+          With destroy, the agent can detach any document from the corpora it reaches, or with ingest replace one,
+          without asking you first. A document that no other corpus holds is deleted; uploading the old file again
+          restores it.
         </Notice>
       )}
     </Field>
