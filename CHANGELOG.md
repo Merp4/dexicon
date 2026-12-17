@@ -42,7 +42,7 @@ with no section here fails its release rather than publishing an undescribed one
 
 - **`OLLAMA_KEEP_ALIVE` (#419)** sets how long the in-stack Ollama keeps the embedding model loaded after its last request. The default is `5m`, which is Ollama's own.
   A shorter time returns GPU memory to other work on the same card, and the first request after an unload waits while the model loads: 4 to 15 seconds over six
-  measurements with Ollama 0.40.23 on an RTX 5070 Ti that another job was using. Each scheduled refresh loads the model, whether or not files changed. The Claude Code
+  measurements with Ollama 0.40.23 on an RTX 5070 Ti that another job was using. A scheduled refresh with nothing to embed does not load it (#421). The Claude Code
   per-prompt hook waits 10 seconds by default (`DEXICON_TIMEOUT`), which a load can exceed. If your shell exports `OLLAMA_KEEP_ALIVE` for a native Ollama, the stack now reads it.
   See [docs/09](docs/09-deployment.md#sharing-the-gpu).
 - **A corpus's description can be edited on its page (#414).** The create and edit dialogs take up to 500 characters on one line, the limit `configure_corpus` applies.
@@ -54,7 +54,14 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Fixed
 
+- **A scheduled refresh no longer loads the embedding model when there is nothing to embed (#421).** The model check embedded a sentence at the start of every chunk set in
+  every pass. A refresh now checks a set before it first embeds into it; a full or rebuild pass still checks at the start. A model replaced under a set that nothing embeds
+  into is now reported by the six-hourly check, where the next refresh reported it before.
+- **A failed model pull says why (#422).** A model Ollama does not have, or an Ollama out of reach, ended the response early, and the web UI showed no reason even when
+  the server sent one. A pull whose stream ends before reporting success is now an error too.
 - **A cancelled model pull is reported as cancelled (#418),** including while Ollama is sending nothing.
+- **Stopping the app while it creates a collection's payload indexes no longer logs `Payload index ... was not created` for each (#421).** The Qdrant client throws
+  `RpcException` for a cancelled call, which the handler took for a failure.
 - **Building no longer starts the background services (#416).** Generating the OpenAPI document started the workers and scheduled jobs, which could fail the build
   with `unable to open database file`.
 
@@ -67,19 +74,23 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Verified against 0.8.4
 
-On an image built from `3da7990`. The later commits change documentation, compose files, `.env.example` and this file, none of which the image contains.
+On an image of the source at `3b779a8`, except where a bullet names `3da7990`. The commits after `3b779a8` change only this file.
 
-- **Tests in CI on `3da7990`.** `dotnet test`: 3,951 passed, 2 skipped, 0 failed. The web UI: 606 tests in 26 files passed.
+- **Tests on a clean checkout of `3b779a8`.** `dotnet test --configuration Release`: 3,951 passed, 11 skipped, 0 failed (7 min 29 s). The web UI: 608 tests in 26 files passed.
 - **Upgrade rehearsal** on a copy of the catalogue taken on 2026-12-15, when live ran 0.8.3: 166 checks passed and none failed (the authenticated smoke test, the detach probes, the checks
   after a restart with seeded stray files, and the evidence checks). The catalogue held 26 migrations before and after, with `PRAGMA integrity_check` ok and 0 foreign key violations.
-  32 probes sent `{}` and `null` to 16 JSON-body operations, and none returned a 5xx. The 0.8.4 image on the same copy gave the same 166 results. Each logged three error-level entries, of
-  the same classes, and warnings of the same classes (92 for this image, 93 for 0.8.4).
-- **Web UI walk** on a throwaway instance: each of the seven views at 1024 x 768 and at 375 x 812. 0 uncaught errors, 0 requests answered 400 or more during the walk, no horizontal overflow, and the
-  same count of drawn icons per view as in the 0.8.4 notes. A description edited on a corpus page was still there after a reload.
-- **The new refusal**, against the image: a key with `ingest` alone got 202 for a new file and for the identical file again, and 403 `Insufficient scope` for changed content under the same
-  name. A key with `destroy` as well got 202.
+  32 probes sent `{}` and `null` to 16 JSON-body operations, and none returned a 5xx. The 0.8.4 image on the same copy gave the same 166 results. Each logged three error-level entries at
+  restart, and warnings of the same classes (76 for this image, 93 for 0.8.4; the difference is in failed embedding attempts, with no embedding provider reachable).
+- **A refresh with nothing changed** made no embedding request, counted at a proxy in front of Ollama, where the image of `3da7990` made one. A refresh with one new file made the model
+  check and then embedded the file.
+- **A pull of a model that does not exist** ended in an error event and wrote no error in the log, where the image of `3da7990` ended the response early. The Models tab in Settings
+  showed the message and kept the typed name.
+- **Web UI walk**, on an image of `3da7990`: each of the seven views at 1024 x 768 and at 375 x 812. 0 uncaught errors, 0 requests answered 400 or more during the walk, no horizontal
+  overflow, and the same count of drawn icons per view as in the 0.8.4 notes. A description edited on a corpus page was still there after a reload.
+- **The new refusal**, on an image of `3da7990`: a key with `ingest` alone got 202 for a new file and for the identical file again, and 403 `Insufficient scope` for changed content under
+  the same name. A key with `destroy` as well got 202.
 - **With Qdrant v1.20.4 and Ollama 0.40.23** on a throwaway instance: a file was uploaded, found by a search by meaning, and its vector read back from Qdrant, with no error in the app's log.
-  The compose healthcheck command exits 0 in the image.
+  The compose healthcheck command exits 0 in the image of `3da7990`.
 - **Not run.** A rollback to 0.8.4, and the MCP wire and HTML extraction comparisons of 0.8.3.
 
 ## 0.8.4 — 2026-12-15
