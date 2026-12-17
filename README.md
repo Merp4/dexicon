@@ -52,7 +52,7 @@ your own password instead; a value set there is applied on every start.
 To connect an agent, issue a key under **Access** and choose which corpora it may reach (every
 corpus, or only the ones you tick) and which scopes it holds. A new key holds `search`, which
 lists the four tools that read the index. `ingest` adds `index_refresh` and `configure` adds
-the tools that create corpora and sources ([scopes](docs/12-clients.md#key-scopes)). The corpora
+the tools that create corpora and sources (or `configure-with-approval`, where each change waits for you) ([scopes](docs/12-clients.md#key-scopes)). The corpora
 can be changed later without restarting the agent; a scope added later reaches its tool list
 when its client reconnects:
 

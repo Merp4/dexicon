@@ -41,6 +41,7 @@ A key holds the scopes ticked for it on the **Access** screen, and a new key sta
 | `search` | `search_index`, `get_context`, `index_status`, `list_corpora` | Reading the `dexicon://` resources |
 | `ingest` | `index_refresh` | Uploading and attaching documents over the HTTP API |
 | `configure` | `list_folders`, `configure_corpus`, `configure_source` | Creating corpora and adding sources and filters |
+| `configure-with-approval` | the same three, and `configure_status` | Asking for the same changes, each applied when the administrator approves it. Held instead of `configure` |
 | `propose` | `propose_removal`, `removal_status` | Asking for a removal, which the administrator approves or rejects |
 | `destroy` | none | Detaching an uploaded document over the HTTP API, and, with `ingest`, replacing one by sending different content under its name |
 

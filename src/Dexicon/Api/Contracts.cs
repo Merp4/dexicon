@@ -191,7 +191,7 @@ public sealed record ChangedModel(string Set, string Provider, string Model, dou
 public sealed record ChangedFraming(string Set, string Provider, string Model, string Recorded, string Current);
 
 /// <param name="PendingProposals">
-/// How many removals agents have asked for that no one has decided. Counted for an administrator and
+/// How many removals and configuration changes agents have asked for that no one has decided. Counted for an administrator and
 /// null for a key, who has no use for it and no way to act on it.
 /// </param>
 public sealed record HealthResponse(

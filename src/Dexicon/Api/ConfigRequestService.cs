@@ -103,9 +103,6 @@ public sealed class ConfigRequestService(
         Func<ConfigRefusal, Exception> refuse, CancellationToken ct)
     {
         var why = (reason ?? string.Empty).ReplaceLineEndings(" ").Trim();
-        if (why.Length == 0)
-            return new ConfigRefusal("A reason is required",
-                "Say in a line why this change is wanted, in reason: the person deciding reads it beside the change.", 400);
         if (why.Length > ProposalService.ReasonMax)
             return new ConfigRefusal("The reason is too long",
                 $"A reason is at most {ProposalService.ReasonMax} characters and this one is {why.Length}.", 400);
@@ -143,6 +140,11 @@ public sealed class ConfigRequestService(
             var (corpusNow, sourceNow) = await TargetsAsync(request, ct);
             if (Describe(kind, args, corpusNow, sourceNow).Count == 0) return new ConfigFiled(null);
         }
+
+        // Asked for only once there is something to decide, so a call that reads what is there needs none.
+        if (why.Length == 0)
+            return new ConfigRefusal("A reason is required",
+                "Say in a line why this change is wanted, in reason: the person deciding reads it beside the change.", 400);
 
         await ProposalService.Proposing.WaitAsync(ct);
         try

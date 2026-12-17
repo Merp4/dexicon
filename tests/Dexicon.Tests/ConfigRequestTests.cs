@@ -241,6 +241,8 @@ public sealed class ConfigRequestTests : IAsyncDisposable
         }
 
         (await CorpusAsync("notes", description: "Working notes")).ShouldContain("nothing was filed");
+        (await CorpusAsync("notes", reason: null)).ShouldContain("nothing was filed", Case.Sensitive,
+            "the skill's way of checking a corpus without writing sends no reason");
 
         await using var check = _harness.NewContext();
         (await check.ConfigRequests.AnyAsync(Ct)).ShouldBeFalse();

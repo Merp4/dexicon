@@ -1,5 +1,5 @@
 ---
-# dexicon-skill-version: 11
+# dexicon-skill-version: 12
 name: dexicon-search
 description: Search indexed code and documents by meaning using the Dexicon MCP server. Use when looking for where something is implemented, how a concept is handled, or what a document says about a topic — anything where you know the idea but not the term. Also covers reading an indexed file back, diagnosing an empty result, and changing what is indexed, including adding folders and corpora, and asking for a removal, when the key allows it.
 ---
@@ -181,10 +181,11 @@ A connection error such as `ECONNRESET` means no reply arrived, which is differe
 refusal: the call may or may not have run on the server.
 
 - **Read tools** (`list_corpora`, `search_index`, `get_context`, `index_status`,
-  `list_folders`, `removal_status`) and the `dexicon://` resources change no index or
+  `list_folders`, `removal_status`, `configure_status`) and the `dexicon://` resources change no index or
   configuration (a search adds a row to the search history), so retry once. If the retry fails
   as well, tell the user rather than retrying further.
-- **`propose_removal`** can be repeated: a second proposal returns the request already waiting.
+- **`propose_removal`** can be repeated: a second proposal returns the request already waiting. So can a
+  configuration change that waits for approval (a key listed `configure_status`).
 - **`index_refresh`**: a repeat of the same call returns the earlier job while it is still
   queued. Once that job has started, a repeat queues another pass, and with `full: true` that is
   another full re-embed. If `index_status` is listed for your key and shows a latest job still
@@ -264,6 +265,14 @@ again returns the request that is already waiting. `removal_status` lists the re
 key has made and how each was decided: waiting, approved (it has been removed), rejected (it
 stays), or could not be done, with the reason. Check it before asking again. It still lists a
 request after the corpus it named has been removed.
+
+If your key lists `configure_status` as well as the configure tools, `configure_corpus` and
+`configure_source` change nothing themselves. Each call is checked and recorded, and whoever runs
+Dexicon approves or rejects it. Give `reason`, one line of at most 300 characters. A new corpus
+and its first folder are one request: `configure_corpus(corpus, create: true, folder: ...)`; a
+second folder can be asked for only once the corpus exists. Say in your reply that you asked and
+that it is waiting, and do not search for what it would add until `configure_status` shows it
+approved. A key may have ten changes waiting.
 
 Without those tools, anything else (a new corpus or source, a source's filters or size
 limit, a corpus description) is set in the Dexicon UI by whoever runs it, as are chunk sets

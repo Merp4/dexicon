@@ -1903,6 +1903,9 @@ in the UI, and widening it again reads them back; the tools' replies say so. Chu
 embedding models, keys and the password stay the admin's. A key's scopes can be changed on
 the Access page, through `PUT /api/tokens/{id}/scopes`, without issuing another key.
 
+[D-56](#d-56-a-keys-configuration-changes-can-wait-for-approval) adds a form of this scope whose
+changes wait for approval.
+
 **Why.** Setting up a corpus took a person at the UI, while the agent that would search it
 could only describe the change. An agent working in a repository knows which folders hold
 what and which are build output, and `index_status` now shows it why a file is missing
@@ -3223,6 +3226,36 @@ decision is renamed with its corpus and with its key, so the approval screen nam
 
 **Not offered to keys.** `configure_corpus` does not rename: a rename breaks other agents' references, so an agent's
 request for one belongs behind an approval.
+
+### D-56 A key's configuration changes can wait for approval
+
+**Status.** Accepted and implemented, 2026-12-17.
+
+**Decision.** A key can hold `configure-with-approval` in place of `configure`. It is listed the configure tools and
+`configure_status`. Each `configure_corpus` or `configure_source` call is checked and recorded in `config_requests`
+with a one-line reason, and nothing changes until an administrator approves it
+([06](06-mcp-surface.md#changes-that-wait-for-approval), [08](08-ui.md#approvals)). The API refuses a key both
+configure scopes.
+
+**Why.** `configure` reaches the whole workspace ([D-36](#d-36-a-configure-scope-agents-set-up-what-is-indexed)). An
+administrator who wanted an agent to set things up, and to see each step first, could only grant all of it or none.
+
+**A scope, so that** existing keys behave as before and the key list shows which keys ask.
+
+**The request is the tool's arguments.** Filing, listing and approving run the method a `configure` key's call runs,
+checking only for the first two. The rules an agent's change is held to therefore apply as they stand at approval:
+`.gitignore` cannot be turned off, the folder must exist inside the workspace, the key must still reach the corpus.
+A setting the request did not name is read at approval, so an administrator's change made in between stays. A setting
+it did name replaces what is there, and the card shows the value being replaced.
+
+**Separate from removals** ([D-39](#d-39-agents-ask-for-removals-and-a-person-decides)): its own table, service and
+endpoints. A removal is a kind and a target id, and its code treats every kind it knows as something to delete.
+
+**One request for a corpus and its folder.** `configure_corpus` takes `folder` with `create`, for both scopes. A
+folder can otherwise be asked for only after the corpus exists, which is two approvals.
+
+**Limits.** `list_folders` answers without approval. Rename ([D-55](#d-55-a-corpus-and-a-key-can-be-renamed-by-the-administrator))
+and removals are not among these requests. Revoking a key leaves its requests waiting, and approving one still runs it.
 
 ---
 

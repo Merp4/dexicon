@@ -71,12 +71,14 @@ Corpus 'books' has no chunk set named 'nope'. Its sets: default, fine.
 
 ## Tools
 
-Five tools, three more for a key holding `configure`, and two more for a key holding
+Five tools, three more for a key holding `configure` or `configure-with-approval`, one more for
+the latter, and two more for a key holding
 `propose`. The count is a design
 constraint: every tool definition is context an agent pays for on every turn, and a
 surface of thirty tools measurably degrades smaller models. So a key is listed only the
 tools its scopes let it call: the four that read the index need `search`, `index_refresh`
-needs `ingest`, the [configuration tools](#configuration-tools) need `configure`, and
+needs `ingest`, the [configuration tools](#configuration-tools) need `configure` or
+`configure-with-approval`, and
 [`propose_removal` and `removal_status`](#propose_removal) need `propose`.
 
 ### `search_index`
@@ -296,7 +298,8 @@ of them would be the longest tool result an agent sees.
 ### Configuration tools
 
 Three more tools, listed only to a key holding `configure`
-([D-36](decisions.md#d-36-a-configure-scope-agents-set-up-what-is-indexed)). They create
+([D-36](decisions.md#d-36-a-configure-scope-agents-set-up-what-is-indexed)) or
+`configure-with-approval` ([below](#changes-that-wait-for-approval)). They create
 and change; nothing over MCP removes a corpus or a source, so one added by mistake is
 removed in the UI, or asked for with [`propose_removal`](#propose_removal) by a key that holds
 `propose`. A narrower filter or limit still drops the files or commits it stops
@@ -321,20 +324,21 @@ Folders in repos:
 ```
 
 `configure_corpus(corpus, create?, description?, include?, exclude?, gitignore?,
-maxFileKb?, reset?)`: creates a corpus when `create` is true, and otherwise changes an
+maxFileKb?, reset?, folder?, reason?)`: creates a corpus when `create` is true, and otherwise changes an
 existing one. A name that matches no corpus is refused rather than taken as a request to
 create one. The filters are the defaults every source inherits; each one sent replaces
 that value and the others keep theirs, and `reset` names the ones to return to the
 server's setting. A change to them queues a refresh when the corpus has sources. A key
 restricted to some corpora, or to none, has a corpus it creates added to its mapping, so it
-can reach it.
+can reach it. With `create`, `folder` adds that folder as the new corpus's first files source
+and queues its refresh.
 `gitignore` takes `true` only: `.gitignore` is what keeps a file such as Dexicon's own `.env`
 out of the index, so turning it off is the UI's. A source cannot be added to a corpus whose
 default the UI turned off without passing `gitignore: true`, nor reset to follow that default. A `description` is one line of at most 500
 characters. `maxFileKb` is in kilobytes, where the UI's size limit is in megabytes.
 
 `configure_source(corpus, folder, kind?, create?, include?, exclude?, gitignore?,
-maxFileKb?, history?, reset?)`: adds a folder when `create` is true, and otherwise changes
+maxFileKb?, history?, reset?, reason?)`: adds a folder when `create` is true, and otherwise changes
 the source of that `kind` (`files`, the default, or `history`) on that folder. The folder
 must exist to be added. It is matched and stored with `.` and `..` collapsed, so `docs/.`
 names the source on `docs` rather than adding a second one. A corpus can hold two sources of
@@ -371,6 +375,35 @@ filter, and the web UI's Save defaults form sends both default lists, so a list 
 that fails a rule, or is past the caps, is refused again when only another filter is changed;
 `reset` clears it from the tools, and editing the list clears it from the UI. The message names
 the list and the position (the list alone for the count cap) and does not repeat the pattern.
+#### Changes that wait for approval
+
+For a key holding `configure-with-approval`
+([D-56](decisions.md#d-56-a-keys-configuration-changes-can-wait-for-approval)),
+`configure_corpus` and `configure_source` check the change as above, record it and change
+nothing. `reason` is then required: one line, at most 300 characters, shown to the person
+deciding. A `configure` key's call applies at once and is refused if it sends one. A call that
+would change nothing says so, needs no reason and records nothing.
+
+```
+Recorded request 01K…. Nothing has been changed: it is waiting for whoever runs Dexicon to approve it. configure_status shows how it is decided.
+```
+
+The request holds the arguments as sent, at most 16,000 characters of them, with the folder in
+its resolved spelling. Approving runs the same code a `configure` key's call runs, as the key
+that asked, so the checks and the key's corpus mapping are those at approval, and a setting the
+request did not name keeps the value it has then. A change refused at that point (a name since
+taken, a folder that is away) stays waiting, with the reason shown; one whose corpus or source
+has been removed is recorded as failed. A key may have ten waiting, counted apart from removal
+requests, and asking for the same change again returns the one waiting.
+
+`configure_status()` lists what the key has asked for and how each was decided: waiting,
+approved (applied), rejected, or could not be done. It shows up to 20, waiting ones first.
+`index_status(corpus)` also lists the key's requests for that corpus.
+
+The administrator decides on the [Approvals](08-ui.md#approvals) screen, which uses
+`GET /api/config-requests` (`?decided=true` for the record) and
+`POST /api/config-requests/{id}/approve` or `/reject`. Those are not open to a key.
+
 ### `propose_removal`
 
 Two more tools, listed only to a key holding `propose`
