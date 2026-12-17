@@ -1302,6 +1302,9 @@ export function CorpusDetail({
   // may belong to another corpus, and the writes on this page use the id of whatever was last read.
   const held = useRef<string | null>(null);
 
+  // A page that has been left says nothing more: a load still in flight must not put its error over the next one.
+  useEffect(() => () => { generation.current += 1; }, []);
+
   const load = useCallback(async () => {
     // Each set when it answers. Once the page knows the corpus's id the reads run side by side; the first read
     // of a name asks for the corpus and then its files. The list is null until it answers, which is drawn as
