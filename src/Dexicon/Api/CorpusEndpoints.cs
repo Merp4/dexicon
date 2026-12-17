@@ -51,6 +51,7 @@ public static class CorpusEndpoints
         g.MapPost("/", CreateAsync).Produces<CorpusSummary>(StatusCodes.Status201Created);
 
         g.MapPatch("/{nameOrId}", UpdateAsync).Produces<CorpusUpdated>();
+        g.MapPut("/{nameOrId}/name", RenameAsync).Produces<CorpusUpdated>();
 
         g.MapDelete("/{nameOrId}", async (string nameOrId, RequestContext rc, ScopeResolver scopes,
             CorpusConfiguration config, CancellationToken ct) =>
@@ -186,6 +187,20 @@ public static class CorpusEndpoints
         var corpus = await scopes.ResolveWritableAsync(rc.RequirePrincipal(), nameOrId, ct);
 
         if ((await config.UpdateCorpusAsync(corpus, body, ct)).Refusal is { } refused) return refused.ToResult();
+
+        // Not the caller's token, as in CreateAsync: the change is saved.
+        return Results.Ok(new CorpusUpdated(await Summarise(db, corpus, opts.Value.Indexing, CancellationToken.None)));
+    }
+
+    /// <summary>The handler of <c>PUT /api/corpora/{name}/name</c>, a method so a test can call it without a server.</summary>
+    internal static async Task<IResult> RenameAsync(string nameOrId, RenameCorpusRequest body, RequestContext rc,
+        ScopeResolver scopes, CatalogDbContext db, CorpusConfiguration config, IOptions<DexiconOptions> opts,
+        CancellationToken ct)
+    {
+        if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
+        var corpus = await scopes.ResolveWritableAsync(rc.RequirePrincipal(), nameOrId, ct);
+
+        if ((await config.RenameCorpusAsync(corpus, body.Name, ct)).Refusal is { } refused) return refused.ToResult();
 
         // Not the caller's token, as in CreateAsync: the change is saved.
         return Results.Ok(new CorpusUpdated(await Summarise(db, corpus, opts.Value.Indexing, CancellationToken.None)));

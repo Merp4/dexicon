@@ -21,6 +21,8 @@ const removeSource = vi.fn();
 const coverage = vi.fn();
 const updateSource = vi.fn();
 const updateCorpus = vi.fn();
+const renameCorpus = vi.fn();
+const deleteCorpus = vi.fn();
 const reindex = vi.fn();
 const repositoryRefs = vi.fn();
 
@@ -35,9 +37,10 @@ vi.mock('./api', async (importOriginal) => ({
     coverage: (...a: unknown[]) => coverage(...a),
     updateSource: (...a: unknown[]) => updateSource(...a),
     updateCorpus: (...a: unknown[]) => updateCorpus(...a),
+    renameCorpus: (...a: unknown[]) => renameCorpus(...a),
     reindex: (...a: unknown[]) => reindex(...a),
     repositoryRefs: (...a: unknown[]) => repositoryRefs(...a),
-    deleteCorpus: vi.fn(),
+    deleteCorpus: (...a: unknown[]) => deleteCorpus(...a),
   },
 }));
 
@@ -186,6 +189,7 @@ const props = {
   name: 'docs',
   live: {},
   onBack: vi.fn(),
+  onRenamed: vi.fn(),
   onRefresh: async () => {},
   onError: vi.fn(),
 };
@@ -678,7 +682,7 @@ describe('adding a source', () => {
     await user.click(within(dialog).getByRole('button', { name: /^Add source$/ }));
 
     await waitFor(() => expect(addSource).toHaveBeenCalled());
-    expect(addSource).toHaveBeenCalledWith('docs', {
+    expect(addSource).toHaveBeenCalledWith('c1', {
       workspacePath: 'notes',
       useGitignore: false,
       maxFileBytes: 20 * 1024 * 1024,
@@ -701,7 +705,7 @@ describe('adding a source', () => {
     await user.click(within(dialog).getByRole('button', { name: /^Add source$/ }));
 
     await waitFor(() => expect(addSource).toHaveBeenCalled());
-    expect(addSource).toHaveBeenCalledWith('docs', { workspacePath: 'notes' });
+    expect(addSource).toHaveBeenCalledWith('c1', { workspacePath: 'notes' });
   });
 
   it('shows what each default is and where it comes from', async () => {
@@ -914,7 +918,7 @@ describe('removing a source', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: /^Remove source$/ }));
 
-    await waitFor(() => expect(removeSource).toHaveBeenCalledWith('docs', 's9'));
+    await waitFor(() => expect(removeSource).toHaveBeenCalledWith('c1', 's9'));
   });
 
   it('cancels without removing anything', async () => {
@@ -1384,7 +1388,7 @@ describe('editing a history source', () => {
 
     await waitFor(() => expect(updateSource).toHaveBeenCalled());
     const [name, id, body] = updateSource.mock.calls[0];
-    expect([name, id]).toEqual(['docs', 's2']);
+    expect([name, id]).toEqual(['c1', 's2']);
     expect(body.git).toEqual({
       ref: 'refs/remotes/origin/main', includeMessage: true, includeStat: true, includeDiff: false,
       maxDiffBytes: 65536, includeMerges: false, maxCommits: null, keepIndexed: false, since: null,
@@ -1995,6 +1999,7 @@ describe('the corpus default filters', () => {
 
     await waitFor(() => expect(updateCorpus).toHaveBeenCalled());
     expect(updateCorpus.mock.calls[0][1].defaults).toMatchObject({ excludeGlobs: ['**/*.test.ts'] });
+    expect(updateCorpus.mock.calls[0][0]).toBe('c1');
   });
 
   it('sends default lists holding pathspec magic with a comma back as they were stored', async () => {
@@ -2524,7 +2529,7 @@ describe('the full reindex', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /Reindex everything/ }));
 
-    expect(reindex).toHaveBeenCalledWith('docs', true);
+    expect(reindex).toHaveBeenCalledWith('c1', true);
   });
 
   it('offers the cheap one at the moment of doubt', async () => {
@@ -2535,7 +2540,7 @@ describe('the full reindex', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /Refresh instead/ }));
 
-    expect(reindex).toHaveBeenCalledWith('docs', false);
+    expect(reindex).toHaveBeenCalledWith('c1', false);
   });
 
   it('queues nothing on cancel', async () => {
@@ -2786,7 +2791,7 @@ describe('the corpus description', () => {
     await user.click(within(dialog).getByRole('button', { name: /^Save$/ }));
 
     await waitFor(() => expect(updateCorpus).toHaveBeenCalled());
-    expect(updateCorpus.mock.calls[0][1]).toEqual({ description: '' });
+    expect(updateCorpus.mock.calls[0]).toEqual(['c1', { description: '' }]);
   });
 
   it('sends nothing when the text was not edited', async () => {
@@ -2823,5 +2828,94 @@ describe('the corpus description', () => {
 
     expect(within(dialog).getByText(/At most 500 characters; this one is 599/)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /^Save$/ })).toBeDisabled();
+  });
+});
+
+describe('a page opened by name', () => {
+  const ended = { c1: { jobId: 'j1', corpusId: 'c1', phase: 'Succeeded', filesTotal: 1, filesDone: 1, chunksWritten: 1 } };
+
+  it('reads by id once it knows it, so a name given to another corpus is not followed', async () => {
+    const view = render(<CorpusDetail {...props} />);
+    await screen.findByText('api-repo');
+    expect(getCorpus).toHaveBeenLastCalledWith('docs');
+    // The files of the first read follow the id too.
+    await waitFor(() => expect(listFiles.mock.calls.at(-1)?.[0]).toBe('c1'));
+
+    view.rerender(<CorpusDetail {...props} live={ended as never} />);
+
+    await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('c1'));
+    await waitFor(() => expect(listFiles).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(coverage).toHaveBeenCalledTimes(2));
+    expect(listFiles.mock.calls.at(-1)?.[0]).toBe('c1');
+    expect(coverage.mock.calls.at(-1)?.[0]).toBe('c1');
+  });
+
+  it('keeps the rows it has while the same corpus reloads', async () => {
+    const user = userEvent.setup();
+    listFiles.mockResolvedValue({
+      files: [{ id: 'f1', relativePath: 'old.md', status: 'indexed', chunkCount: 1, sizeBytes: 1 }], total: 1,
+    });
+    render(<CorpusDetail {...props} />);
+    await screen.findByText('old.md');
+
+    listFiles.mockReturnValue(new Promise(() => {}));
+    const asked = listFiles.mock.calls.length;
+    await user.click(screen.getByRole('radio', { name: 'size' }));
+
+    await waitFor(() => expect(listFiles.mock.calls.length).toBeGreaterThan(asked));
+    expect(screen.getByText('old.md')).toBeInTheDocument();
+  });
+
+  it('refreshes and deletes the corpus it loaded, by id', async () => {
+    const user = userEvent.setup();
+    reindex.mockResolvedValue({});
+    deleteCorpus.mockResolvedValue(undefined);
+    render(<CorpusDetail {...props} />);
+    await screen.findByText('api-repo');
+
+    await user.click(screen.getByRole('button', { name: /^Refresh$/ }));
+    expect(reindex).toHaveBeenCalledWith('c1');
+
+    await user.click(screen.getByRole('button', { name: /^Delete$/ }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), 'docs');
+    await user.click(within(dialog).getByRole('button', { name: /delete/i }));
+    await waitFor(() => expect(deleteCorpus).toHaveBeenCalledWith('c1'));
+  });
+});
+
+describe('renaming a corpus', () => {
+  async function openRename() {
+    const user = userEvent.setup();
+    getCorpus.mockResolvedValue(corpus());
+    renameCorpus.mockResolvedValue({});
+    render(<CorpusDetail {...props} />);
+    await user.click(await screen.findByRole('button', { name: 'Rename corpus' }));
+    return { user, dialog: await screen.findByRole('dialog') };
+  }
+
+  it('warns what stops finding it, sends the new name, and tells the page its new address', async () => {
+    const { user, dialog } = await openRename();
+    expect(within(dialog).getByText(/use the old name will no longer find it/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /^Rename$/ })).toBeDisabled();
+
+    const input = within(dialog).getByLabelText('New name');
+    await user.clear(input);
+    await user.type(input, '  handbook ');
+    await user.click(within(dialog).getByRole('button', { name: /^Rename$/ }));
+
+    await waitFor(() => expect(props.onRenamed).toHaveBeenCalledWith('handbook'));
+    expect(renameCorpus).toHaveBeenCalledWith(corpus().id, 'handbook');
+  });
+
+  it('stays open with the server\'s reason when the name is refused', async () => {
+    const { user, dialog } = await openRename();
+    renameCorpus.mockRejectedValue(new Error('A corpus with that name already exists.'));
+
+    await user.type(within(dialog).getByLabelText('New name'), '-2');
+    await user.click(within(dialog).getByRole('button', { name: /^Rename$/ }));
+
+    expect(await within(dialog).findByText(/already exists/)).toBeInTheDocument();
+    expect(props.onRenamed).not.toHaveBeenCalled();
   });
 });

@@ -22,6 +22,11 @@ public sealed class ProposalTests : IAsyncLifetime
         _harness = await IndexingHarness.StartAsync("notes", "docs");
         // Two sets, so a removal that reached only the default one would be seen.
         await _harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
+
+        // The seeded key carries the name its principal does, as a real key's does: a proposal stores the
+        // key's name as it is when the proposal is filed.
+        await using var db = _harness.NewContext();
+        await db.Tokens.Where(t => t.Id == "k1").ExecuteUpdateAsync(s => s.SetProperty(t => t.Name, "research-agent"));
     }
 
     public async ValueTask DisposeAsync() => await _harness.DisposeAsync();

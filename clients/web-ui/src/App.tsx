@@ -370,7 +370,20 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           <CorporaView corpora={corpora} live={live} onRefresh={refreshCorpora} onOpen={setSelected} />
         )}
         {ready && view === 'corpora' && selected && (
-          <CorpusDetail name={selected} live={live} onBack={() => setSelected(null)} onRefresh={refreshCorpora} onError={setError} />
+          <CorpusDetail
+            // One instance to a name: no rows, dialog or loaded id carries from one corpus to another.
+            key={selected}
+            name={selected}
+            live={live}
+            onBack={() => setSelected(null)}
+            onRenamed={(to) => {
+              // In place of the old address, which would answer Back with a corpus that is not there.
+              window.history.replaceState(null, '', toHash({ view: 'corpora', corpus: to }));
+              setSelected(to);
+            }}
+            onRefresh={refreshCorpora}
+            onError={setError}
+          />
         )}
         {ready && view === 'documents' && (
           <DocumentsView corpora={corpora} onError={setError} onRefresh={refreshCorpora} />
@@ -920,7 +933,7 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
                       <Button
                         className="px-2 py-0.5 text-xs"
                         onClick={() => setViewing({
-                          corpus: h.corpusName!,
+                          corpus: h.corpusId,
                           path: h.filePath,
                           line: h.startLine,
                           through: h.endLine,
@@ -1228,11 +1241,14 @@ export function CorpusDetail({
   name,
   live,
   onBack,
+  onRenamed,
   onRefresh,
   onError,
 }: {
   name: string;
   live: Record<string, Progress>;
+  /** The corpus has a new name, which is its address on this page. */
+  onRenamed: (name: string) => void;
   onBack: () => void;
   onRefresh: () => Promise<void>;
   onError: (e: unknown) => void;
@@ -1275,17 +1291,24 @@ export function CorpusDetail({
   const [editingSource, setEditingSource] = useState<Corpus['sources'][number] | null>(null);
   const [editingDefaults, setEditingDefaults] = useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
+  const [renaming, setRenaming] = useState(false);
 
   // Which load is the latest. A filter, sort or page change starts a load while the last
   // may still be in flight, and an answer that arrives out of order must not overwrite the
   // newer one's rows, or clear them.
   const generation = useRef(0);
 
+  // The id this page's name resolved to. Later reads ask by id: after a rename elsewhere the name in the address
+  // may belong to another corpus, and the writes on this page use the id of whatever was last read.
+  const held = useRef<string | null>(null);
+
+  // A page that has been left says nothing more: a load still in flight must not put its error over the next one.
+  useEffect(() => () => { generation.current += 1; }, []);
+
   const load = useCallback(async () => {
-    // Side by side, and each set when it answers. The files were fetched after the corpus
-    // and started as an empty list, so every visit drew the page with no files for one
-    // round trip, and an empty list says "No files. Run a refresh to index this corpus."
-    // Independent, so a file list that fails does not hold the rest of the page back.
+    // Each set when it answers. Once the page knows the corpus's id the reads run side by side; the first read
+    // of a name asks for the corpus and then its files. The list is null until it answers, which is drawn as
+    // loading: an empty one says "No files. Run a refresh to index this corpus."
     //
     // A reload keeps the rows it has until the next page answers, so a filter keystroke
     // does not blank the list. A listing that fails clears them: rows left from the last
@@ -1294,15 +1317,25 @@ export function CorpusDetail({
     const latest = () => generation.current === mine;
 
     setFilesFailed(false);
-    const corpusLoad = api.getCorpus(name).then((c) => { if (latest()) setCorpus(c); });
-    const filesLoad = api
-      .listFiles(name, {
+    // The first read is by name and the files follow by id, so both answer for one corpus.
+    const known = held.current;
+    const resolved = api.getCorpus(known ?? name).then((c) => {
+      if (latest()) {
+        held.current = c.id;
+        setCorpus(c);
+      }
+      return c.id;
+    });
+    const corpusLoad = resolved.then(() => undefined);
+    const idLoad = known ? Promise.resolve(known) : resolved;
+    const filesLoad = idLoad.then((id) => api
+      .listFiles(id, {
         status: filter || undefined,
         name: nameQuery || undefined,
         sort,
         limit: FilePageSize,
         offset,
-      })
+      }))
       .then(
         (f) => {
           if (!latest()) return;
@@ -1330,7 +1363,7 @@ export function CorpusDetail({
     // in the dev loop has no such endpoint at all. The page is worth more than the
     // notice.
     try {
-      const gaps = (await api.coverage(name)).gaps ?? [];
+      const gaps = (await api.coverage(await idLoad)).gaps ?? [];
       if (latest()) setGaps(gaps);
     } catch {
       if (latest()) setGaps([]);
@@ -1407,9 +1440,12 @@ export function CorpusDetail({
       <div className="flex gap-2.5 items-center flex-wrap">
         <Button onClick={onBack}><ArrowLeft />Corpora</Button>
         <h1 className="m-0 text-lg">{corpus.name}</h1>
+        <Button variant="ghost" className="px-2 py-0.5 text-xs" aria-label="Rename corpus" onClick={() => setRenaming(true)}>
+          Rename
+        </Button>
         <Badge tone={stateTone(corpus.state)}>{corpus.state}</Badge>
         <span className="flex-1" />
-        <Button onClick={async () => { try { await api.reindex(corpus.name); } catch (e) { onError(e); } }}><RefreshCw />Refresh</Button>
+        <Button onClick={async () => { try { await api.reindex(corpus.id); } catch (e) { onError(e); } }}><RefreshCw />Refresh</Button>
         {/* Asks first. Refresh is cheap and idempotent; this one re-embeds a corpus that
             may have taken hours, and it sat one click away from it with nothing between. */}
         <Button onClick={() => { leavingForChunkSets.current = false; setConfirmFullReindex(true); }}><RotateCcw />Full reindex</Button>
@@ -1757,7 +1793,7 @@ export function CorpusDetail({
 
       {viewing && (
         <FileViewer
-          corpus={corpus.name}
+          corpus={corpus.id}
           path={viewing.path}
           aroundLine={viewing.line}
           onClose={() => setViewing(null)}
@@ -1789,6 +1825,24 @@ export function CorpusDetail({
         />
       ))}
 
+      {renaming && (
+        <RenameModal
+          key={corpus.id}
+          title={`Rename ${corpus.name}`}
+          current={corpus.name}
+          warning={'Its content, chunk sets and key access stay as they are. Agents\' instructions, hook settings, '
+            + 'saved commands and earlier configuration exports that use the old name will no longer find it. '
+            + 'A corpus given that name later receives them.'}
+          save={(to) => api.renameCorpus(corpus.id, to)}
+          onClose={() => setRenaming(false)}
+          onSaved={async (to) => {
+            setRenaming(false);
+            onRenamed(to);
+            await onRefresh();
+          }}
+        />
+      )}
+
       {editingDescription && (
         <DescriptionModal
           key={corpus.id}
@@ -1800,6 +1854,7 @@ export function CorpusDetail({
 
       {editingDefaults && (
         <CorpusDefaultsModal
+          key={corpus.id}
           corpus={corpus}
           onClose={() => setEditingDefaults(false)}
           onSaved={async () => { setEditingDefaults(false); await load(); }}
@@ -2110,7 +2165,7 @@ function DescriptionModal({ corpus, onClose, onSaved }: {
     setError(null);
     try {
       // An empty string clears it. A field left out would leave it as it is.
-      await api.updateCorpus(corpus.name, { description });
+      await api.updateCorpus(corpus.id, { description });
       await onSaved();
     } catch (err) {
       setError(err);
@@ -2139,6 +2194,55 @@ function DescriptionModal({ corpus, onClose, onSaved }: {
           <Button type="button" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button variant="primary" type="submit" disabled={busy || tooLong}>
             {busy ? <Spinner /> : null} Save
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** A new name for a corpus or a key. */
+function RenameModal({ title, current, warning, save, onClose, onSaved }: {
+  title: string;
+  current: string;
+  warning?: string;
+  save: (to: string) => Promise<unknown>;
+  onClose: () => void;
+  onSaved: (to: string) => Promise<void>;
+}) {
+  // Taken once: the list or page behind the dialog can reload while it is open.
+  const [stored] = useState(current);
+  const [name, setName] = useState(current);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const to = name.trim();
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!to || to === stored) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await save(to);
+      await onSaved(to);
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={title} onClose={onClose}>
+      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <form onSubmit={submit}>
+        <Field label="New name">
+          <Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} autoFocus />
+        </Field>
+        {warning && <Notice tone="warn" className="text-xs">{warning}</Notice>}
+        <div className="flex gap-2 justify-end mt-4">
+          <Button type="button" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="primary" type="submit" disabled={busy || !to || to === stored}>
+            {busy ? <Spinner /> : null} Rename
           </Button>
         </div>
       </form>
@@ -2193,7 +2297,7 @@ function RemoveSourceModal({ corpus, source, onClose, onRemoved }: {
           onClick={async () => {
             setBusy(true);
             setError(null);
-            try { await api.removeSource(corpus.name, source.id); await onRemoved(); }
+            try { await api.removeSource(corpus.id, source.id); await onRemoved(); }
             catch (e) {
               // Gone already, removed by another request. The list is read again, which is what the
               // person wanted to see.
@@ -2240,7 +2344,7 @@ function DeleteCorpusModal({ corpus, onClose, onDeleted }: { corpus: Corpus; onC
           disabled={typed !== corpus.name}
           onClick={async () => {
             setError(null);
-            try { await api.deleteCorpus(corpus.name); await onDeleted(); } catch (e) { setError(e); }
+            try { await api.deleteCorpus(corpus.id); await onDeleted(); } catch (e) { setError(e); }
           }}
         >
           <Trash2 />
@@ -2346,7 +2450,7 @@ function FullReindexModal({
     setQueueing(true);
     setError(null);
     try {
-      await api.reindex(corpus.name, full);
+      await api.reindex(corpus.id, full);
       onClose();
     } catch (e) {
       setError(e);
@@ -2655,6 +2759,7 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
   const [mapping, setMapping] = useState<TokenSummary | null>(null);
   const [scoping, setScoping] = useState<TokenSummary | null>(null);
   const [revoking, setRevoking] = useState<TokenSummary | null>(null);
+  const [renamingKey, setRenamingKey] = useState<TokenSummary | null>(null);
   const [issued, setIssued] = useState<Awaited<ReturnType<typeof api.createToken>> | null>(null);
 
   const load = useCallback(async () => {
@@ -2701,6 +2806,12 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
                 className={cn('flex flex-wrap items-center gap-2.5 px-3 py-2.5', i && 'border-t border-border')}
               >
                 <strong className="text-sm">{t.name}</strong>
+                {!t.revokedUtc && (
+                  <Button variant="ghost" className="px-2 py-0.5 text-xs" aria-label={`Rename the key ${t.name}`}
+                    onClick={() => setRenamingKey(t)}>
+                    Rename
+                  </Button>
+                )}
                 {t.revokedUtc && <Badge tone="danger">revoked</Badge>}
                 {t.expiresUtc && new Date(t.expiresUtc) < new Date() && <Badge tone="warn">expired</Badge>}
                 <span className="flex-1" />
@@ -2745,6 +2856,16 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
           client reconnects.
         </p>
       </section>
+
+      {renamingKey && (
+        <RenameModal
+          title={`Rename the key ${renamingKey.name}`}
+          current={renamingKey.name}
+          save={(to) => api.renameToken(renamingKey.id, to)}
+          onClose={() => setRenamingKey(null)}
+          onSaved={async () => { setRenamingKey(null); await load(); }}
+        />
+      )}
 
       {revoking && (
         <RevokeTokenModal

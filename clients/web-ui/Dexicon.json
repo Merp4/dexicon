@@ -539,6 +539,45 @@
         }
       }
     },
+    "/api/corpora/{nameOrId}/name": {
+      "put": {
+        "tags": [
+          "Corpora"
+        ],
+        "parameters": [
+          {
+            "name": "nameOrId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameCorpusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorpusUpdated"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/corpora/{nameOrId}/sources": {
       "post": {
         "tags": [
@@ -1412,6 +1451,45 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/UpdateTokenScopesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tokens/{id}/name": {
+      "put": {
+        "tags": [
+          "Tokens"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameTokenRequest"
               }
             }
           },
@@ -4195,6 +4273,28 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "RenameCorpusRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "RenameTokenRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
           }
         }
       },

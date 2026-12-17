@@ -24,6 +24,8 @@ const probeEmbeddingModel = vi.fn();
 const listEmbeddingProviders = vi.fn();
 const promoteChunkSet = vi.fn();
 const updateChunkSet = vi.fn();
+const createChunkSet = vi.fn();
+const deleteChunkSet = vi.fn();
 const saveModelProfile = vi.fn();
 
 vi.mock('./api', async (importOriginal) => ({
@@ -35,6 +37,8 @@ vi.mock('./api', async (importOriginal) => ({
     listEmbeddingProviders: (...args: unknown[]) => listEmbeddingProviders(...args),
     promoteChunkSet: (...args: unknown[]) => promoteChunkSet(...args),
     updateChunkSet: (...args: unknown[]) => updateChunkSet(...args),
+    createChunkSet: (...args: unknown[]) => createChunkSet(...args),
+    deleteChunkSet: (...args: unknown[]) => deleteChunkSet(...args),
   },
 }));
 
@@ -257,6 +261,7 @@ describe('the Add a chunk set form', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save and re-chunk' }));
 
     await waitFor(() => expect(updateChunkSet).toHaveBeenCalled());
+    expect(updateChunkSet.mock.calls[0][0]).toBe('c1');
     const sent = updateChunkSet.mock.calls[0][2];
     expect(sent).toEqual({ description: 'read for the fine search' });
     expect(Object.keys(sent).filter((k) => sent[k] !== undefined)).toEqual(['description']);
@@ -282,6 +287,17 @@ describe('the Add a chunk set form', () => {
     await waitFor(() => expect(updateChunkSet).toHaveBeenCalled());
     const sent = updateChunkSet.mock.calls[0][2];
     expect(Object.keys(sent).filter((k) => sent[k] !== undefined)).toEqual(['headingContext']);
+  });
+
+  it('adds a set to the corpus by id', async () => {
+    createChunkSet.mockResolvedValue({});
+    const { dialog, user } = await openAddModal();
+
+    await user.type(within(dialog).getByLabelText('Name'), 'fine');
+    await user.click(within(dialog).getByRole('button', { name: /^Add set$/ }));
+
+    await waitFor(() => expect(createChunkSet).toHaveBeenCalled());
+    expect(createChunkSet.mock.calls[0][0]).toBe('c1');
   });
 
   it('leaves the size alone for a model that has never been probed', async () => {
@@ -458,6 +474,17 @@ describe('the chunk set list', () => {
     chunkSet({ id: 's2', name: 'fine', isDefault: false, ...over }),
   ];
 
+  it('deletes a set from the corpus by id', async () => {
+    deleteChunkSet.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<ChunkSetsPanel corpus={corpus(twoSets())} onChanged={vi.fn()} open onOpenChange={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: /^Delete$/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete chunk set' }));
+
+    expect(deleteChunkSet).toHaveBeenCalledWith('c1', 'fine');
+  });
+
   it('names each set the way search addresses it', () => {
     // `corpus:set` is what an agent passes to search_index. A bare name teaches nobody
     // that the addressing exists.
@@ -523,7 +550,7 @@ describe('the chunk set list', () => {
 
     await user.click(screen.getByRole('button', { name: 'Promote' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Promote' }));
-    expect(promoteChunkSet).toHaveBeenCalledWith('docs', 'fine');
+    expect(promoteChunkSet).toHaveBeenCalledWith('c1', 'fine');
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 

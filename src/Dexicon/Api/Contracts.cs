@@ -20,6 +20,9 @@ public sealed record CreateCorpusRequest(
     string? BoundaryMode = null,
     string? WorkspacePath = null);
 
+/// <summary>Another name for a corpus. A request of its own, so no other change to a corpus can carry it.</summary>
+public sealed record RenameCorpusRequest(string Name);
+
 /// <param name="Defaults">
 /// Filters every source inherits. Sent, it REPLACES all four: they are edited together
 /// on one form, and a partial update would need a way to say "leave that one alone"
@@ -631,6 +634,8 @@ public sealed record UpdateTokenCorporaRequest(
 /// <c>propose</c> and <c>destroy</c>, at least one. Takes effect on the agent's next call.
 /// </summary>
 public sealed record UpdateTokenScopesRequest(IReadOnlyList<string> Scopes);
+
+public sealed record RenameTokenRequest(string Name);
 
 /// <param name="CorpusIds">
 /// The corpora the key is restricted to, empty when <paramref name="AllCorpora"/> is true. Empty
