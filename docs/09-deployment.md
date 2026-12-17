@@ -100,6 +100,7 @@ services:
       OLLAMA_HOST: 0.0.0.0
       DEXICON_EMBEDDING_MODEL: ${DEXICON_EMBEDDING_MODEL:-embeddinggemma}
       OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-4}   # see "Configuration"
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-5m}      # see "Sharing the GPU"
     healthcheck:
       # Readiness means the MODEL is present, not merely that the daemon answers.
       # Without this, Dexicon starts indexing against a model still downloading and
@@ -130,6 +131,37 @@ the shell) or `-p` overrides it. A second checkout on the same machine needs its
 | `docker-compose.external.yml` | Drops `dexicon-ollama` and points at an instance you already run. `DEXICON_QDRANT_ENDPOINT` redirects the vector store too, though the in-stack Qdrant is left running by default. |
 
 The base file stays boring and complete. Overlays carry everything that is a choice.
+
+### Sharing the GPU
+
+Ollama keeps the embedding model loaded for five minutes after its last request. If other
+work on the machine needs that memory, set a shorter time in `.env` and run
+`docker compose up -d`:
+
+```
+OLLAMA_KEEP_ALIVE=30s
+```
+
+Searches, uploads, every indexing pass and a few periodic checks load the model, including a
+scheduled refresh that finds nothing changed. It is unloaded once the set time passes with no
+request. The first request after that waits while the model loads again. Dexicon allows
+Ollama two minutes per request (`DEXICON__OLLAMA__TIMEOUT`).
+
+Measured with `embeddinggemma` and Ollama 0.40.23 on an RTX 5070 Ti that another job was also
+using: unloading freed about 500 MiB, and six embedding requests to the unloaded model took 4 to 15 seconds,
+four of them under 5, against about 10 ms loaded. CPU-only was not measured.
+
+With `DEXICON_INDEXING_REFRESHMINUTES` above `0` and shorter than the keep-alive, the model
+stays loaded. `0` for the keep-alive unloads as soon as a request is answered, so later
+requests load it again; `-1` never unloads.
+
+The Claude Code per-prompt hook waits 10 seconds by default (`DEXICON_TIMEOUT`, see
+[hooks/claude](../hooks/claude/README.md)), so a prompt whose search has to load the model can
+get no context. Raise it if you shorten the keep-alive.
+
+The setting reaches the in-stack Ollama only: with `docker-compose.external.yml`, set
+`OLLAMA_KEEP_ALIVE` on your own instance. Compose takes a value exported in the shell over
+the one in `.env`, which applies if you have one set for a native Ollama.
 
 ## Exposure
 
@@ -339,6 +371,7 @@ in `.env` has no effect. Every setting has a working default; `WORKSPACE_ROOT` d
 | `DEXICON_EMBEDDING_MODEL` | `DEXICON__EMBEDDING__MODEL` | `embeddinggemma` | Default for new corpora. Pinned per chunk set at creation, so changing it migrates nothing. The Ollama service pulls this model on start. |
 | `DEXICON_EMBEDDING_MAXCONCURRENCY` | `DEXICON__EMBEDDING__MAXCONCURRENCY` | `4` | Parallel embedding requests Dexicon issues, counted per provider across every indexing job. Keep it equal to `OLLAMA_NUM_PARALLEL`: sending more than Ollama admits only queues the difference. Raising `MAXCONCURRENTCORPORA` does not multiply it, and a corpus indexing alone still gets all of it. |
 | `OLLAMA_NUM_PARALLEL` | | `4` | How many requests Ollama admits at once. Reaches the in-stack Ollama container only: with `docker-compose.external.yml` that service is not started, so set it on your own Ollama instead. Measured against a live index, 50% embedder busy unset against 79% at 4, about 63% more embed calls in the same window. It is not parallel decoding: Ollama pins an embedding model to one sequence either way, so it costs no VRAM and does not change the context each request gets. |
+| `OLLAMA_KEEP_ALIVE` | | `5m` | How long Ollama keeps the embedding model loaded after its last request. Reaches the in-stack Ollama container only, as `OLLAMA_NUM_PARALLEL` does. See [Sharing the GPU](#sharing-the-gpu). |
 | `DEXICON_INDEXING_CHUNKSIZE` | `DEXICON__INDEXING__CHUNKSIZE` | `256` | Chunk size in tokens for a new corpus, from 64 to 8192. An existing chunk set stores its own, so this migrates nothing and costs no reindex. Measured; see D-31's amendment. A value outside the range is logged as an error at startup, and a corpus created without a size of its own is then refused with 503. |
 | `DEXICON_INDEXING_CHUNKOVERLAP` | `DEXICON__INDEXING__CHUNKOVERLAP` | `32` | Overlap in tokens, an eighth of the size, from 0 to one less than the size. Sweeping it found nothing to gain from more. Checked at startup like the size. |
 | `DEXICON_INDEXING_MAXFILEBYTES` | `DEXICON__INDEXING__MAXFILEBYTES` | `262144` | Default per-source size cap, for text and code. |
