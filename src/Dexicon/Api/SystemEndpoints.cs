@@ -870,7 +870,7 @@ public static class SystemEndpoints
                     .Select(s => new { s.EmbeddingProvider, s.EmbeddingModel })
                     .Distinct().ToListAsync(ct))
                 .Where(s => string.Equals(s.EmbeddingProvider, name, StringComparison.OrdinalIgnoreCase))
-                .Select(s => ModelNames.Normalise(s.EmbeddingModel))
+                .Select(s => ModelNames.Listed(s.EmbeddingModel))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var managed = catalog.IsManaged(name);
@@ -911,7 +911,7 @@ public static class SystemEndpoints
                     m.Name, m.SizeBytes,
                     // A measured dimensionality beats "unknown until first use".
                     m.Dimensions ?? facts?.Dimensions,
-                    inUse.Contains(ModelNames.Normalise(m.Name)),
+                    inUse.Contains(ModelNames.Listed(m.Name)),
                     templates.Document, templates.Query, templates.Origin.ToString().ToLowerInvariant(),
                     MeasurementOf(facts)));
             }
@@ -1010,7 +1010,7 @@ public static class SystemEndpoints
                     .Select(s => new { s.Name, Corpus = s.Corpus!.Name, s.EmbeddingProvider, s.EmbeddingModel })
                     .ToListAsync(ct))
                 .Where(s => string.Equals(s.EmbeddingProvider, name, StringComparison.OrdinalIgnoreCase)
-                            && ModelNames.SameModel(s.EmbeddingModel, model))
+                            && ModelNames.SameListedModel(s.EmbeddingModel, model))
                 .ToList();
 
             if (usedBy.Count > 0)
@@ -1021,7 +1021,7 @@ public static class SystemEndpoints
                             ". Migrate those chunk sets to another model first.",
                     statusCode: 409);
 
-            if (ModelNames.SameModel(model, opts.Value.Embedding.Model)
+            if (ModelNames.SameListedModel(model, opts.Value.Embedding.Model)
                 && string.Equals(name, opts.Value.Embedding.Provider, StringComparison.OrdinalIgnoreCase))
                 return Results.Problem(
                     title: "Model is the configured default",
@@ -1308,13 +1308,13 @@ public static class SystemEndpoints
 
     /// <summary>
     /// Why the default embedding model cannot be used, or null. <c>/healthz</c> is polled while the web UI is
-    /// open, so a provider whose models can be listed is asked for its list: an embed would load the model,
-    /// and hold its memory for the keep-alive. The list does not show that a listed model loads. Any other
-    /// provider has no local model to list and is asked for the dimensionality, which embeds once per cache
-    /// entry.
+    /// open, so a provider whose models Dexicon manages (Ollama) is asked for its list: an embed would load the model,
+    /// and hold its memory for the keep-alive. The list does not show that a listed model loads. A hosted
+    /// provider's list is the configured one and says nothing about the provider, so it is asked for the
+    /// dimensionality, which embeds once per cache entry.
     ///
-    /// The answer is cached for one poll interval and shared by every caller, so a request within that
-    /// interval of an answer makes no call, including to a provider that did not answer.
+    /// The answer is cached for one poll interval and shared by every caller, so this check makes no call within
+    /// that interval of an answer, including an answer that the provider did not respond.
     /// </summary>
     internal static async Task<string?> EmbeddingErrorAsync(
         EmbeddingTarget target, IEmbeddingService embedder, IModelCatalog catalog, IMemoryCache cache,
@@ -1328,9 +1328,9 @@ public static class SystemEndpoints
         {
             if (!catalog.IsManaged(target.Provider))
                 await embedder.ProbeDimensionsAsync(target, ct);
-            else if (!(await catalog.ListAsync(target.Provider, ct)).Any(m => ModelNames.SameModel(m.Name, target.Model)))
+            else if (!(await catalog.ListAsync(target.Provider, ct)).Any(m => ModelNames.SameListedModel(m.Name, target.Model)))
                 error = $"Provider '{target.Provider}' does not list the model '{target.Model}'. Pull it to " +
-                        "restore semantic search and indexing.";
+                        "restore semantic search and indexing for the chunk sets that use it.";
         }
         catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
         {
@@ -1357,7 +1357,7 @@ public static class SystemEndpoints
 
         return sets.FirstOrDefault(s =>
             string.Equals(s.EmbeddingProvider, target.Provider, StringComparison.OrdinalIgnoreCase)
-            && ModelNames.SameModel(s.EmbeddingModel, target.Model))?.EmbeddingDimensions ?? 0;
+            && ModelNames.SameListedModel(s.EmbeddingModel, target.Model))?.EmbeddingDimensions ?? 0;
     }
 
     /// <summary>
@@ -1368,7 +1368,9 @@ public static class SystemEndpoints
     ///
     /// Cached, because <c>/healthz</c> is polled every fifteen seconds per open tab and
     /// this costs a listing per provider. A minute is short enough that pulling a model
-    /// back clears the warning while you are still looking at the screen.
+    /// back clears the warning while you are still looking at the screen. While a listing
+    /// fails, each request asks again, and waits out the listing timeout if the provider
+    /// does not answer.
     /// </summary>
     internal static async Task<IReadOnlyList<MissingModel>> MissingModelsAsync(
         CatalogDbContext db, IModelCatalog catalog, IMemoryCache cache,
@@ -1383,6 +1385,7 @@ public static class SystemEndpoints
             .ToListAsync(ct);
 
         var missing = new List<MissingModel>();
+        var complete = true;
 
         foreach (var group in sets.GroupBy(s => s.EmbeddingProvider, StringComparer.OrdinalIgnoreCase))
         {
@@ -1398,13 +1401,16 @@ public static class SystemEndpoints
             // backend is down; claiming its models are gone as well is a second alarm for
             // one fault, and a wrong one.
             catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
-            { continue; }
+            {
+                complete = false;
+                continue;
+            }
 
-            var have = available.Select(m => ModelNames.Normalise(m.Name))
+            var have = available.Select(m => ModelNames.Listed(m.Name))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             missing.AddRange(group
-                .GroupBy(s => ModelNames.Normalise(s.EmbeddingModel), StringComparer.OrdinalIgnoreCase)
+                .GroupBy(s => ModelNames.Listed(s.EmbeddingModel), StringComparer.OrdinalIgnoreCase)
                 .Where(m => !have.Contains(m.Key))
                 .Select(m => new MissingModel(
                     group.Key, m.First().EmbeddingModel,
@@ -1412,7 +1418,8 @@ public static class SystemEndpoints
         }
 
         IReadOnlyList<MissingModel> result = missing;
-        cache.Set(key, result, TimeSpan.FromMinutes(1));
+        // Not cached after a failed listing: "nothing missing" would then be reported for a minute on no evidence.
+        if (complete) cache.Set(key, result, TimeSpan.FromMinutes(1));
         return result;
     }
 
@@ -1544,6 +1551,22 @@ public static class ModelNames
 
     internal static bool SameModel(string a, string b) =>
         string.Equals(Normalise(a), Normalise(b), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The name Ollama lists a model under. It reads <c>registry.ollama.ai/library/x</c> and <c>library/x</c> as
+    /// <c>x</c> and lists the short form, so a name from configuration or a chunk set is shortened the same way
+    /// before it is compared with the list. Profiles and measurements stay keyed on <see cref="Normalise"/>.
+    /// </summary>
+    internal static string Listed(string model)
+    {
+        var name = Normalise(model);
+        foreach (var prefix in (string[])["registry.ollama.ai/", "library/"])
+            if (name.StartsWith(prefix, StringComparison.Ordinal)) name = name[prefix.Length..];
+        return name;
+    }
+
+    internal static bool SameListedModel(string a, string b) =>
+        string.Equals(Listed(a), Listed(b), StringComparison.Ordinal);
 }
 
 public static class JsonOptions

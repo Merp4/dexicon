@@ -47,6 +47,19 @@ public sealed class ModelListTimeoutTests
                 .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task AFailureAfterACancelIsReportedAsTheCancel()
+    {
+        // An address the client cannot be built from, so the listing fails with something other than a cancel.
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var catalog = new ModelCatalog(new OneOllama("not an address"), Options.Create(new DexiconOptions()), cache,
+            NullLogger<ModelCatalog>.Instance);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        await cancel.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => catalog.ListAsync("ollama", cancel.Token));
+    }
+
     private static ModelCatalog Catalog(WebApplication ollama, IMemoryCache cache, TimeSpan timeout) =>
         new(new OneOllama(ollama.Urls.First()), Options.Create(new DexiconOptions()), cache,
             NullLogger<ModelCatalog>.Instance, timeout);

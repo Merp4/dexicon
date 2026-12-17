@@ -48,7 +48,8 @@ public sealed class HealthReportTests : IAsyncLifetime
         await _connection.DisposeAsync();
     }
 
-    private async Task AddSet(string id, string name, string model, string provider = "ollama", string corpusId = "c", int dimensions = 0)
+    private async Task AddSet(string id, string name, string model, string provider = "ollama", string corpusId = "c", int dimensions = 0,
+        DateTime? created = null)
     {
         _db.ChunkSets.Add(new ChunkSet
         {
@@ -60,7 +61,7 @@ public sealed class HealthReportTests : IAsyncLifetime
             EmbeddingDimensions = dimensions,
             CollectionName = $"dexicon_{id}",
             BoundaryMode = "blank-line",
-            CreatedUtc = DateTime.UtcNow,
+            CreatedUtc = created ?? DateTime.UtcNow,
         });
         await _db.SaveChangesAsync();
     }
@@ -286,9 +287,13 @@ public sealed class HealthReportTests : IAsyncLifetime
     [Fact]
     public async Task TheDimensionalityComesFromAChunkSetOnTheModel()
     {
-        await AddSet("s1", "other", "mxbai-embed-large", dimensions: 1024);
-        await AddSet("s2", "default", "embeddinggemma:latest", dimensions: 768);
-        await AddSet("s3", "hosted", "embeddinggemma", provider: "openai", dimensions: 1536);
+        // Inserted oldest first, so a query with no ordering meets the older size before the newer one.
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        await AddSet("s1", "older", "embeddinggemma", dimensions: 512, created: start);
+        await AddSet("s2", "newer", "embeddinggemma:latest", dimensions: 768, created: start.AddDays(1));
+        await AddSet("s3", "unsized", "embeddinggemma", dimensions: 0, created: start.AddDays(2));
+        await AddSet("s4", "hosted", "embeddinggemma", provider: "openai", dimensions: 1536, created: start.AddDays(3));
+        await AddSet("s5", "other", "mxbai-embed-large", dimensions: 1024, created: start.AddDays(4));
 
         (await SystemEndpoints.RecordedDimensionsAsync(
             _db, new EmbeddingTarget("ollama", "embeddinggemma"), TestContext.Current.CancellationToken))
@@ -301,7 +306,73 @@ public sealed class HealthReportTests : IAsyncLifetime
             _db, new EmbeddingTarget("ollama", "embeddinggemma"), TestContext.Current.CancellationToken))
             .ShouldBe(0);
 
+    [Theory]
+    [InlineData("library/embeddinggemma")]
+    [InlineData("registry.ollama.ai/library/embeddinggemma:latest")]
+    public async Task AQualifiedNameOfAListedModelIsNeitherAnErrorNorMissing(string configured)
+    {
+        // Ollama accepts these spellings and lists the short one.
+        await AddSet("s1", "default", configured, dimensions: 768);
+        var catalog = new StubCatalog("embeddinggemma:latest");
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        (await Check(new ProbeCounter(), catalog, cache, model: configured)).ShouldBeNull();
+        (await Missing(_db, catalog)).ShouldBeEmpty();
+        (await SystemEndpoints.RecordedDimensionsAsync(
+            _db, new EmbeddingTarget("ollama", "embeddinggemma"), TestContext.Current.CancellationToken))
+            .ShouldBe(768);
+    }
+
+    [Fact]
+    public async Task AFailedListingIsNotCachedAsNothingMissing()
+    {
+        await AddSet("s1", "default", "mxbai-embed-large");
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        Task<IReadOnlyList<MissingModel>> Ask(IModelCatalog catalog) =>
+            SystemEndpoints.MissingModelsAsync(
+                _db, catalog, cache, ["c"], "one-caller", TestContext.Current.CancellationToken);
+
+        (await Ask(new StubCatalog(throws: true))).ShouldBeEmpty();
+
+        (await Ask(new StubCatalog("embeddinggemma"))).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task TheAnswerExpiresAfterOnePollInterval()
+    {
+        var catalog = new StubCatalog("embeddinggemma");
+        var clock = new SettableClock();
+        using var cache = new MemoryCache(new MemoryCacheOptions { Clock = clock });
+
+        await Check(new ProbeCounter(), catalog, cache);
+        clock.UtcNow += TimeSpan.FromSeconds(14);
+        await Check(new ProbeCounter(), catalog, cache);
+        catalog.Listings.ShouldBe(1);
+
+        clock.UtcNow += TimeSpan.FromSeconds(2);
+        await Check(new ProbeCounter(), catalog, cache);
+        catalog.Listings.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task AFailureAfterTheRequestIsCancelledIsNotAnAnswer()
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var catalog = new StubCatalog(throws: true) { BeforeAnswer = cancel.Cancel };
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        await Should.ThrowAsync<OperationCanceledException>(() => SystemEndpoints.EmbeddingErrorAsync(
+            new EmbeddingTarget("ollama", "embeddinggemma"), new ProbeCounter(), catalog, cache, cancel.Token));
+
+        cache.Count.ShouldBe(0);
+    }
+
     // ── Stubs ────────────────────────────────────────────────────────────────
+
+    private sealed class SettableClock : Microsoft.Extensions.Internal.ISystemClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    }
 
     /// <summary>Counts the probes. Every other member throws, so the health check can reach no other call.</summary>
     private sealed class ProbeCounter(bool fails = false) : IEmbeddingService
@@ -353,11 +424,14 @@ public sealed class HealthReportTests : IAsyncLifetime
     {
         public int Listings { get; private set; }
 
+        public Action? BeforeAnswer { get; init; }
+
         public bool IsManaged(string provider) => managed;
 
         public Task<IReadOnlyList<AvailableModel>> ListAsync(string provider, CancellationToken ct = default)
         {
             Listings++;
+            BeforeAnswer?.Invoke();
             return throws
                 ? throw new EmbeddingUnavailableException("connection refused")
                 : Task.FromResult<IReadOnlyList<AvailableModel>>(

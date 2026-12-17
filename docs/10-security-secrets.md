@@ -217,9 +217,9 @@ reaches and the running job in one of them) is behind auth. The anonymous ones a
 a load balancer, and nothing about what is inside.
 
 Errors that name a real internal address, such as `Could not list models from provider
-'ollama': …`, are reachable only from authenticated admin endpoints that the same caller
-can read `/healthz` from anyway. That is where the line sits on purpose: an operator
-debugging a provider needs the endpoint in the message.
+'ollama': …`, reach any caller with `search`, through `/healthz` and `/api/embedding-models`.
+`/healthz` already gives that caller the endpoint. That is where the line sits on purpose: an
+operator debugging a provider needs the endpoint in the message.
 
 ## Container and network posture
 

@@ -562,7 +562,9 @@ gh attestation verify oci://ghcr.io/<owner>/dexicon:0.6.1 --owner <owner>
 - **`openai` and `azureopenai`:** it embeds a short probe, and reuses a success for an hour. If the
   provider's endpoint is a local server that loads models on demand, this loads the model.
 
-The answer is cached for 15 seconds and shared by every caller. `dimensions` comes from a cached
+The answer is cached for 15 seconds and shared by every caller. The check for chunk sets whose model
+is missing is cached for a minute when every listing answered; while one fails, each request lists
+again. `dimensions` comes from a cached
 probe or a chunk set on the model, and is 0 when there is neither.
 
 ## Backup and recovery
