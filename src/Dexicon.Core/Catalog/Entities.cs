@@ -737,7 +737,10 @@ public sealed class ConfigRequest
 
     public ConfigRequestKind Kind { get; set; }
 
-    /// <summary>The corpus to change. Null for <see cref="ConfigRequestKind.CreateCorpus"/>, which has none yet.</summary>
+    /// <summary>
+    /// The corpus to change. For <see cref="ConfigRequestKind.CreateCorpus"/>, null until the request is approved
+    /// and then the corpus it created.
+    /// </summary>
     public string? CorpusId { get; set; }
 
     /// <summary>The corpus's name, or the name a new one would have.</summary>

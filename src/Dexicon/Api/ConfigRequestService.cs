@@ -451,12 +451,19 @@ public sealed class ConfigRequestService(
             await RunAsync(run, r.Kind, r.CorpusId ?? r.CorpusName, Arguments(r), ct);
             return null;
         }
-        catch (Refusal ex) { return Told(ex.Refused.Detail); }
+        catch (Refusal ex) { return ForApprover(ex.Refused); }
         catch (McpException ex) { return Told(ex.Message); }
     }
 
-    /// <summary>A refusal is worded for the agent that would make the call, and is said to be.</summary>
+    /// <summary>A refusal worded for the agent that would make the call is said to be.</summary>
     private static string Told(string refusal) => $"The agent's call would be told: {refusal}";
+
+    /// <summary>
+    /// What the approver is shown. A refusal with separate wording for an agent has a detail written for whoever
+    /// administers the server; one without was worded for the caller.
+    /// </summary>
+    internal static string ForApprover(ConfigRefusal refused) =>
+        refused.AgentDetail is null ? Told(refused.Detail) : refused.Detail;
 
     private static ConfigRequestView View(
         ConfigRequest r, IReadOnlyList<ConfigChangeLine> changes, bool gone = false, string? blocker = null)
@@ -617,8 +624,10 @@ public sealed class ConfigRequestService(
         catch (Refusal ex)
         {
             Undecide(r);
-            var told = Told(ex.Refused.Detail);
-            return ex.Refused.Status == 404 ? await FailAsync(r, told, ct) : ex.Refused with { Detail = told };
+            // Kept on the request, the text is read back by the agent too, so it is the agent's wording, unlabelled.
+            return ex.Refused.Status == 404
+                ? await FailAsync(r, ex.Refused.AgentDetail ?? ex.Refused.Detail, ct)
+                : ex.Refused with { Detail = ForApprover(ex.Refused) };
         }
         catch (McpException ex)
         {

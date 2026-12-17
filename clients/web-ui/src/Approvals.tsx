@@ -34,7 +34,13 @@ function inOrder(tab: Tab, removals: Proposal[], changes: ConfigRequest[]): Item
 /** The folder as a sentence names it. An empty path is the workspace root: everything mounted. */
 const folderName = (folder: string) => (folder === '' ? 'the whole workspace' : folder);
 
-const quoted = (text: string) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+// The server's note naming characters outside ASCII is about the name, so it stays outside the quotes.
+const NOTE = / \[non-ASCII: [^\]]*\]$/;
+const quoted = (text: string) => {
+  const note = NOTE.exec(text)?.[0] ?? '';
+  const name = text.slice(0, text.length - note.length);
+  return `"${name.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"${note}`;
+};
 
 /** What a configuration change is, as a sentence. */
 export function changeHeadline(c: ConfigRequest): string {

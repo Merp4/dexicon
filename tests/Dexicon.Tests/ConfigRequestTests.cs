@@ -464,6 +464,42 @@ public sealed class ConfigRequestTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ANameTakenSinceTheRequestIsRefusedAsWhatTheAgentWouldBeTold()
+    {
+        await StartAsync();
+        await CorpusAsync("papers", create: true);
+        await using (var db = _harness.NewContext())
+            (await _harness.NewConfiguration(db).CreateCorpusAsync(new CreateCorpusRequest("papers"), Ct)).Refusal.ShouldBeNull();
+
+        var refused = (await ApproveAsync()).Refusal.ShouldNotBeNull();
+        refused.Status.ShouldBe(409);
+        refused.Detail.ShouldStartWith("The agent's call would be told: ");
+    }
+
+    [Fact]
+    public void ARefusalWordedForTheAdministratorIsShownToThemUnlabelled()
+    {
+        ConfigRequestService.ForApprover(new ConfigRefusal("t", "full detail", 503, AgentDetail: "short"))
+            .ShouldBe("full detail");
+        ConfigRequestService.ForApprover(new ConfigRefusal("t", "full detail", 409))
+            .ShouldBe("The agent's call would be told: full detail");
+    }
+
+    [Fact]
+    public async Task ACorpusCreatedBeforeALaterStepFailedIsStillRecordedOnItsRequest()
+    {
+        await StartAsync();
+        await CorpusAsync("papers", create: true);
+        _harness.Vectors.OnEnsureCollection = () => throw new InvalidOperationException("the vector store is away");
+
+        (await ApproveAsync()).Value.ShouldNotBeNull().Error.ShouldNotBeNull().ShouldContain("a step after it failed");
+
+        await using var db = _harness.NewContext();
+        var made = await db.Corpora.SingleAsync(c => c.Name == "papers", Ct);
+        (await db.ConfigRequests.SingleAsync(Ct)).CorpusId.ShouldBe(made.Id);
+    }
+
+    [Fact]
     public async Task AnApprovedCreationIsListedWithItsCorpus()
     {
         await StartAsync();

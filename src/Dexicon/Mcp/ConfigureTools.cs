@@ -812,8 +812,8 @@ internal sealed record ConfigRun(
     ILoggerFactory Logs, bool CheckOnly, Func<ConfigRefusal, Exception> Refuse)
 {
     /// <summary>
-    /// What the run resolved the request to. Filing reads it after a check that passes; an applied change may set
-    /// it too, and nothing reads it then.
+    /// What the run resolved the request to. Filing reads it after a check that passes, and approval reads the id
+    /// of a corpus the change created.
     /// </summary>
     public ConfigTarget? Target { get; set; }
 }

@@ -528,6 +528,8 @@ describe('configuration changes', () => {
     // A name worded as the rest of the sentence stays inside its quotes.
     expect(changeHeadline(change({ kind: 'create_corpus', corpusName: 'notes and index "docs"', folder: null })))
       .toBe('Create the corpus "notes and index \\"docs\\""');
+    expect(changeHeadline(change({ kind: 'create_corpus', corpusName: 'café [non-ASCII: U+00E9]', folder: null })))
+      .toBe('Create the corpus "café" [non-ASCII: U+00E9]');
     expect(changeHeadline(change({ kind: 'change_corpus', folder: null }))).toBe('Change the corpus notes');
     expect(changeHeadline(change({ kind: 'change_source', sourceKind: 'history', folder: 'repos/app' })))
       .toBe('Change how notes indexes the commit history of repos/app');
