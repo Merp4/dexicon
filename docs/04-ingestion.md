@@ -679,8 +679,7 @@ upload with the same fault records the verdict. A set that chunked the older tex
 fingerprint that names that text's extractor version, so it chunks the new text on the next pass.
 
 Nesting and size are bounded before a library loads a file, because the libraries recurse (a stack
-overflow ends the process) or take time that grows with the square of the depth. Each format has its
-own bound.
+overflow ends the process) and a large file costs time and memory. Each format has its own bound.
 
 - **DOCX, PPTX and EPUB.** Every entry of the package is tried as XML by a streaming reader, whatever
   it is called, because a relationship or manifest can name a part anything. An entry that is not XML
@@ -689,14 +688,17 @@ own bound.
   summed over the entries, and the reading is held to the extraction clock; past either it is an
   unreadable document or a timeout. A part that is not well formed, and bytes that are not a zip, are
   left to the reader that follows.
-- **HTML**, a file or an EPUB chapter, is bounded in time by the extraction clock and in memory by
-  the number of tags. The parser runs under a cancellation token that the clock cancels, and the
-  parse stops within about 50 ms of it: 100,000 nested divs with stray end tags took 319 s to parse
-  unbounded, and stop at the budget. A deep document that parses within the budget is extracted. The
-  text walk keeps an explicit stack. A document with more than 1,000,000 tags (counted as the
-  less-than signs) is an unreadable document ("has more than 1,000,000 tags"), because the
-  parser takes 290 to 560 bytes of memory per tag, 0.4 to 0.8 GB at the limit, and the clock alone
-  let 100 MB of paragraphs reach 10 GB.
+- **HTML**, a file or an EPUB chapter, is bounded in time by the extraction clock. The parser runs
+  under a cancellation token that the clock cancels, and the parse stopped within 10 ms of the
+  cancellation on markup opening 1,000,000 divs and on a 21 MB flat document. AngleSharp 1.11.1
+  nests elements at most 512 deep. Parsed directly on a loaded machine, markup opening 1,000,000
+  divs took 1.4 to 1.5 s and 1,000,000 flat paragraphs 1.8 to 2.2 s. A deep document that parses
+  within the budget is extracted. The text walk keeps an explicit stack. A document with more than
+  1,000,000 tags (counted as the less-than signs) is an unreadable document ("has more than
+  1,000,000 tags"). The limit does not bound memory for all markup. Parsing 1,000,000 tags of flat
+  paragraphs, spans, list items and anchors with four attributes peaked at 0.65 to 0.72 GB of
+  working set, markup included, and on an earlier AngleSharp the clock alone let 100 MB of
+  paragraphs reach 10 GB.
 - **PDF** is not bounded ([10](10-security-secrets.md#input-handling) says what that means).
 
 A body that ends before its closing boundary, or whose headers are over the reader's limits, is

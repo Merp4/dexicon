@@ -652,11 +652,14 @@ internal sealed class IndexingHarness : IAsyncDisposable
                     Section = p.Section,
                 })]);
 
-        public Task UpsertAsync(string collection, IReadOnlyList<Chunk> chunks,
+        /// <summary>Runs before an upsert takes effect, given what was to be written and the pass's token.</summary>
+        public Func<IReadOnlyList<Chunk>, IReadOnlyList<float[]>, CancellationToken, Task>? OnUpsertAsync { get; set; }
+
+        public async Task UpsertAsync(string collection, IReadOnlyList<Chunk> chunks,
             IReadOnlyList<float[]> vectors, CancellationToken ct = default)
         {
+            if (OnUpsertAsync is not null) await OnUpsertAsync(chunks, vectors, ct);
             _points.AddRange(chunks);
-            return Task.CompletedTask;
         }
 
         public async Task DeleteFileChunksAsync(string collection, string chunkSetId, string sourceId,

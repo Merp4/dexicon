@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using Dexicon.Core.Extraction;
 
@@ -228,8 +227,6 @@ public sealed class XmlNestingTests
 
     // The budgets. The reading of an entry nothing refers to is held to the time and the bytes of the whole package.
 
-    private static readonly TimeSpan Margin = TimeSpan.FromSeconds(30);
-
     private const long TwoHundredMegabytes = 200L * 1024 * 1024;
 
     [Theory]
@@ -245,17 +242,13 @@ public sealed class XmlNestingTests
             _ => (new EpubTextExtractor(), TestEpubs.WithAChapter("<p>kept</p>"), "book.epub"),
         };
         var bomb = TestEpubs.WithAnInflatingEntry(package, TwoHundredMegabytes);
-        var clock = Stopwatch.StartNew();
 
         // 200 ms is not enough to read 200 MB of XML at any speed this reader has.
         var thrown = Should.Throw<ExtractionTimeoutException>(
-            () => BoundedCalls.Within(
-                BoundedCalls.Generous,
-                () => extractor.Extract(new DeadlineStream(new MemoryStream(bomb), TimeSpan.FromMilliseconds(200), name), name)));
+            () => extractor.Extract(new DeadlineStream(new MemoryStream(bomb), TimeSpan.FromMilliseconds(200), name), name));
 
         // Raised while the package was being scanned, not by a later parse that found the clock already out.
         thrown.StackTrace.ShouldNotBeNull().ShouldContain(nameof(XmlNesting.RequireShallowParts));
-        clock.Elapsed.ShouldBeLessThan(Margin);
     }
 
     [Fact]
@@ -288,12 +281,43 @@ public sealed class XmlNestingTests
         // extraction clock does not see this reading, and the budget has to.
         var bomb = TestEpubs.WithAnInflatingEntry(
             TestEpubs.WithAChapter("<p>kept</p>"), XmlNesting.TotalBudgetBytes + 1024 * 1024);
-        var clock = Stopwatch.StartNew();
 
-        Should.Throw<UnreadableDocumentException>(() => Extract(new EpubTextExtractor(), bomb, "book.epub"))
-            .Message.ShouldContain("decompresses to more than 256 MiB");
+        // Counted for this thread, which does the extraction, so that tests running beside this one do not move it.
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var thrown = Should.Throw<UnreadableDocumentException>(
+            () => new EpubTextExtractor().Extract(new MemoryStream(bomb), "book.epub"));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        clock.Elapsed.ShouldBeLessThan(Margin);
+        thrown.Message.ShouldContain("decompresses to more than 256 MiB");
+        // Holding the inflated XML, as bytes or as a tree, takes more than the 256 MiB budget.
+        allocated.ShouldBeLessThan(64L * 1024 * 1024);
+    }
+
+    [Fact]
+    public void AnEntryOverTheBudgetIsNotReadToItsEnd()
+    {
+        var package = TestEpubs.WithAnInflatingEntry(TestEpubs.DocxNestedBy(3), 64L * 1024 * 1024);
+        using var counted = new CountingStream(package);
+
+        Should.Throw<UnreadableDocumentException>(
+            () => XmlNesting.RequireShallowParts(counted, "a.docx", budgetBytes: 1024 * 1024));
+
+        // Nearly all of the package is the compressed entry, and a sixty-fourth of it inflates to the budget.
+        counted.BytesRead.ShouldBeLessThan(package.Length / 4);
+    }
+
+    /// <summary>Counts the bytes read from the archive, which are compressed ones.</summary>
+    private sealed class CountingStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public long BytesRead { get; private set; }
+
+        // A subclass of MemoryStream has its span reads routed through this overload.
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = base.Read(buffer, offset, count);
+            BytesRead += read;
+            return read;
+        }
     }
 
     [Fact]

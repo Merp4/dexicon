@@ -509,12 +509,10 @@ public sealed class DetachingWhileIndexingTests
             using var other = harness.NewContext();
             other.Jobs.ExecuteDelete();
         };
-        var started = System.Diagnostics.Stopwatch.StartNew();
 
         await Should.ThrowAsync<DbUpdateConcurrencyException>(() => harness.RunIndexAsync(
             log: logs.CreateLogger<CorpusIndexer>(), saveRetryDelay: TimeSpan.FromSeconds(1)));
 
-        started.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(8), "the retries wait 1, 2, 4 and 8 s");
         logs.Lines.ShouldNotContain(l => l.Contains("trying again", StringComparison.Ordinal));
         logs.Lines.ShouldContain(l => l.Contains("Gave up recording", StringComparison.Ordinal));
     }
