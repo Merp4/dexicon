@@ -371,6 +371,8 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         )}
         {ready && view === 'corpora' && selected && (
           <CorpusDetail
+            // One instance to a name: no rows, dialog or loaded id carries from one corpus to another.
+            key={selected}
             name={selected}
             live={live}
             onBack={() => setSelected(null)}
@@ -1296,9 +1298,9 @@ export function CorpusDetail({
   // newer one's rows, or clear them.
   const generation = useRef(0);
 
-  // The corpus this page resolved its name to. Later reads ask by id: after a rename elsewhere the name in the
-  // address may belong to another corpus, and the writes on this page use the id of whatever was last read.
-  const held = useRef<{ name: string; id: string } | null>(null);
+  // The id this page's name resolved to. Later reads ask by id: after a rename elsewhere the name in the address
+  // may belong to another corpus, and the writes on this page use the id of whatever was last read.
+  const held = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     // Each set when it answers. Once the page knows the corpus's id the reads run side by side; the first read
@@ -1312,19 +1314,11 @@ export function CorpusDetail({
     const latest = () => generation.current === mine;
 
     setFilesFailed(false);
-    // The first read of a name is by name and the files follow by id, so both answer for one corpus.
-    const known = held.current?.name === name ? held.current.id : null;
-    // Another name, another corpus: nothing on screen is about it, and the page it was on is not this one's.
-    if (known === null) {
-      setCorpus(null);
-      setFiles(null);
-      setTotalFiles(0);
-      setGaps([]);
-      setOffset(0);
-    }
+    // The first read is by name and the files follow by id, so both answer for one corpus.
+    const known = held.current;
     const resolved = api.getCorpus(known ?? name).then((c) => {
       if (latest()) {
-        held.current = { name, id: c.id };
+        held.current = c.id;
         setCorpus(c);
       }
       return c.id;
@@ -1840,7 +1834,6 @@ export function CorpusDetail({
           onClose={() => setRenaming(false)}
           onSaved={async (to) => {
             setRenaming(false);
-            held.current = { name: to, id: corpus.id };
             onRenamed(to);
             await onRefresh();
           }}
