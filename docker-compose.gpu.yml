@@ -2,6 +2,9 @@
 #
 #   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 #
+# If other work shares the card, OLLAMA_KEEP_ALIVE in .env sets how long the model stays
+# loaded when idle.
+#
 # Requires the NVIDIA Container Toolkit on the host. Check it works at all with:
 #
 #   docker run --rm --gpus all nvidia/cuda:12.6.2-base-ubuntu24.04 nvidia-smi

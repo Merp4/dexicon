@@ -121,6 +121,11 @@ services:
       # VRAM or the 2,048-token context per slot. It removes the gap between requests,
       # which matters here because a single embed averages 25-27 ms.
       OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-4}
+      # How long the embedding model stays loaded after its last request. 5m is Ollama's
+      # own default. Set a shorter time in .env when other work needs the GPU memory: the
+      # first request after an unload waits for the model to load again.
+      # See docs/09-deployment.md, "Sharing the GPU".
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-5m}
     healthcheck:
       # Readiness means the MODEL is present, not merely that the daemon answers.
       # Without this, Dexicon starts indexing against a model still downloading and
