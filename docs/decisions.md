@@ -3203,7 +3203,7 @@ Access page, and the second needs chunk set creation out of its endpoint.
 
 ---
 
-### D-53 A corpus and a key can be renamed, by the administrator
+### D-55 A corpus and a key can be renamed, by the administrator
 
 **Decided 2026-12-17.** `PUT /api/corpora/{name}/name` and `PUT /api/tokens/{id}/name`, both admin only, with a
 **Rename** control on the corpus page and in the key list.
