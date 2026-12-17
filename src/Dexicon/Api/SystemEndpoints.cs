@@ -586,20 +586,25 @@ public static class SystemEndpoints
         if (KeyNameProblem(body.Name) is { } bad) return bad;
         var name = body.Name.Trim();
 
-        var row = await db.Tokens.Include(x => x.Corpora)
-            .FirstOrDefaultAsync(x => x.Id == id && x.RevokedUtc == null, ct);
-        if (row is null) return Results.NotFound();
-
-        var previous = row.Name;
+        ApiToken? row;
+        string previous;
 
         // As a corpus rename does: no removal filed between the two writes, and the waiting ones changed by
-        // filter, so one decided meanwhile is left out rather than failing the save.
+        // filter, so one decided meanwhile is left out rather than failing the save. The key is read under the
+        // lock, so a rename that waited here sees the name the one ahead of it wrote.
         await ProposalService.Proposing.WaitAsync(ct);
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            row.Name = name;
-            await db.SaveChangesAsync(ct);
+            row = await db.Tokens.AsNoTracking().Include(x => x.Corpora)
+                .FirstOrDefaultAsync(x => x.Id == id && x.RevokedUtc == null, ct);
+            if (row is null) return Results.NotFound();
+            previous = row.Name;
+
+            // By filter on the revocation too: revoking takes no lock, and a revoked key keeps its name.
+            var renamed = await db.Tokens.Where(t => t.Id == id && t.RevokedUtc == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.Name, name), ct);
+            if (renamed == 0) return Results.NotFound();
 
             // Not the caller's token from here, as in a corpus rename.
             await db.Proposals.Where(p => p.TokenId == id && p.Status == ProposalStatus.Pending)
@@ -607,6 +612,7 @@ public static class SystemEndpoints
             await db.ConfigRequests.Where(r => r.TokenId == id && r.Status == ProposalStatus.Pending)
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.TokenName, name), CancellationToken.None);
             await transaction.CommitAsync(CancellationToken.None);
+            row.Name = name;
         }
         finally
         {

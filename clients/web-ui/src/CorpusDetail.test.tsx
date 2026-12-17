@@ -22,6 +22,7 @@ const coverage = vi.fn();
 const updateSource = vi.fn();
 const updateCorpus = vi.fn();
 const renameCorpus = vi.fn();
+const deleteCorpus = vi.fn();
 const reindex = vi.fn();
 const repositoryRefs = vi.fn();
 
@@ -39,7 +40,7 @@ vi.mock('./api', async (importOriginal) => ({
     renameCorpus: (...a: unknown[]) => renameCorpus(...a),
     reindex: (...a: unknown[]) => reindex(...a),
     repositoryRefs: (...a: unknown[]) => repositoryRefs(...a),
-    deleteCorpus: vi.fn(),
+    deleteCorpus: (...a: unknown[]) => deleteCorpus(...a),
   },
 }));
 
@@ -1998,6 +1999,7 @@ describe('the corpus default filters', () => {
 
     await waitFor(() => expect(updateCorpus).toHaveBeenCalled());
     expect(updateCorpus.mock.calls[0][1].defaults).toMatchObject({ excludeGlobs: ['**/*.test.ts'] });
+    expect(updateCorpus.mock.calls[0][0]).toBe('c1');
   });
 
   it('sends default lists holding pathspec magic with a comma back as they were stored', async () => {
@@ -2789,7 +2791,7 @@ describe('the corpus description', () => {
     await user.click(within(dialog).getByRole('button', { name: /^Save$/ }));
 
     await waitFor(() => expect(updateCorpus).toHaveBeenCalled());
-    expect(updateCorpus.mock.calls[0][1]).toEqual({ description: '' });
+    expect(updateCorpus.mock.calls[0]).toEqual(['c1', { description: '' }]);
   });
 
   it('sends nothing when the text was not edited', async () => {
@@ -2826,6 +2828,43 @@ describe('the corpus description', () => {
 
     expect(within(dialog).getByText(/At most 500 characters; this one is 599/)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /^Save$/ })).toBeDisabled();
+  });
+});
+
+describe('a page opened by name', () => {
+  const ended = { c1: { jobId: 'j1', corpusId: 'c1', phase: 'Succeeded', filesTotal: 1, filesDone: 1, chunksWritten: 1 } };
+
+  it('reads by id once it knows it, so a name given to another corpus is not followed', async () => {
+    const view = render(<CorpusDetail {...props} />);
+    await screen.findByText('api-repo');
+    expect(getCorpus).toHaveBeenLastCalledWith('docs');
+    // The files of the first read follow the id too.
+    await waitFor(() => expect(listFiles.mock.calls.at(-1)?.[0]).toBe('c1'));
+
+    view.rerender(<CorpusDetail {...props} live={ended as never} />);
+
+    await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('c1'));
+    await waitFor(() => expect(listFiles).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(coverage).toHaveBeenCalledTimes(2));
+    expect(listFiles.mock.calls.at(-1)?.[0]).toBe('c1');
+    expect(coverage.mock.calls.at(-1)?.[0]).toBe('c1');
+  });
+
+  it('refreshes and deletes the corpus it loaded, by id', async () => {
+    const user = userEvent.setup();
+    reindex.mockResolvedValue({});
+    deleteCorpus.mockResolvedValue(undefined);
+    render(<CorpusDetail {...props} />);
+    await screen.findByText('api-repo');
+
+    await user.click(screen.getByRole('button', { name: /^Refresh$/ }));
+    expect(reindex).toHaveBeenCalledWith('c1');
+
+    await user.click(screen.getByRole('button', { name: /^Delete$/ }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), 'docs');
+    await user.click(within(dialog).getByRole('button', { name: /delete/i }));
+    await waitFor(() => expect(deleteCorpus).toHaveBeenCalledWith('c1'));
   });
 });
 

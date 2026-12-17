@@ -3212,11 +3212,12 @@ Access page, and the second needs chunk set creation out of its endpoint.
 **Rename** control on the corpus page and in the key list.
 
 A corpus is held by id everywhere it is stored: chunk payloads, chunk sets, sources, jobs and key mappings. Vector
-collections are named for the model. A rename therefore changes one row and re-embeds nothing. The new name passes
-the rules a new corpus's name does, and a change of case alone is accepted.
+collections are named for the model. A rename therefore re-embeds nothing: it updates the corpus row, and the
+removals waiting on it. The new name passes the rules a new corpus's name does, and a change of case alone is
+accepted.
 
-**What stops finding it.** A name is how a corpus is addressed, so whatever holds the old one gets "no such corpus",
-until the name is given to another corpus, which it then reaches without an error:
+**What stops finding it.** A name is how a corpus is addressed, so whatever holds the old one is told the corpus is
+unknown, until the name is given to another corpus, which it then reaches without an error:
 an agent's instructions, `DEXICON_CONTEXT_CORPUS` in a hook's settings, a script. A configuration export taken before
 the rename matches by name, so importing it makes a second corpus under the old name. The dialog says this before it
 saves. There is no alias for the old name, and it is not reserved.

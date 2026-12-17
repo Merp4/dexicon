@@ -229,6 +229,35 @@ describe('the document library', () => {
     );
   });
 
+  it('attaches to the corpus picked, by id', async () => {
+    const user = userEvent.setup();
+    attachDocument.mockResolvedValue({});
+    render(<DocumentsView corpora={[corpus('library'), corpus('fine'), corpus('archive')]} {...noop} />);
+
+    await user.click(await screen.findByRole('button', { name: /attach to another corpus/i }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByLabelText('Corpus'));
+    await user.click(await screen.findByRole('option', { name: 'archive' }));
+    await user.click(within(dialog).getByRole('button', { name: /^Attach$/ }));
+
+    await waitFor(() => expect(attachDocument).toHaveBeenCalled());
+    expect(attachDocument.mock.calls[0][0]).toBe('id-archive');
+  });
+
+  it.each(['id-archive', 'archive'])('picks the corpus remembered as "%s" for the next upload', async (stored) => {
+    localStorage.setItem('dexicon.uploadTarget', stored);
+    uploadDocuments.mockResolvedValue({ stored: [], failed: [] });
+    const u = userEvent.setup();
+    const { container } = render(<DocumentsView corpora={[corpus('library'), corpus('archive')]} {...noop} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /choose files/i })).toBeEnabled());
+    await u.upload(container.querySelector('input[type="file"]') as HTMLInputElement, [new File(['x'], 'a.txt')]);
+
+    await u.click(await screen.findByRole('button', { name: 'Upload 1 file' }));
+
+    await waitFor(() => expect(uploadDocuments).toHaveBeenCalled());
+    expect(uploadDocuments.mock.calls[0][0]).toBe('id-archive');
+  });
+
   it('explains an empty extraction where the question gets asked', async () => {
     // "Why isn't my scanned PDF searchable", answered on the document rather than in a log.
     listDocuments.mockResolvedValue([
