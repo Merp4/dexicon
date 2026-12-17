@@ -162,7 +162,7 @@ public sealed class QdrantIndexCreationTests
         invoker.FailIndex = _ =>
         {
             cancel.Cancel();
-            // This invoker stands in below the store's interceptor, so either exception can be given.
+            // No interceptor is over this invoker, so the store can be given either exception.
             return asRpcException
                 ? new RpcException(new Status(StatusCode.Cancelled, "Call canceled by the client."))
                 : new OperationCanceledException(cancel.Token);
