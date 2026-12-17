@@ -18,6 +18,13 @@ public static class Scopes
     public const string Configure = "configure";
 
     /// <summary>
+    /// The tools <see cref="Configure"/> gives, with each change waiting for the administrator: nothing is
+    /// created or changed until it is approved. <c>list_folders</c> answers at once. A key holds this or
+    /// <see cref="Configure"/>, not both. See docs/decisions.md D-54.
+    /// </summary>
+    public const string ConfigureWithApproval = "configure-with-approval";
+
+    /// <summary>
     /// Ask for a removal: a source, a chunk set, a document or a corpus. Nothing is removed until
     /// the administrator approves it, so this is weaker than any scope that can change the index.
     /// Independent of <see cref="Configure"/>: a key can hold either, both or neither. See
@@ -37,14 +44,14 @@ public static class Scopes
 
     public const string Admin = "admin";
 
-    public static readonly string[] All = [Search, Ingest, Configure, Propose, Destroy, Admin];
+    public static readonly string[] All = [Search, Ingest, Configure, ConfigureWithApproval, Propose, Destroy, Admin];
 
     /// <summary>
     /// What a key may be issued with. <see cref="Admin"/> is absent deliberately: it comes
     /// from the password alone, so no credential sitting in an agent's configuration can
     /// delete a corpus or mint another key. See docs/decisions.md D-28 and D-36.
     /// </summary>
-    public static readonly string[] Issuable = [Search, Ingest, Configure, Propose, Destroy];
+    public static readonly string[] Issuable = [Search, Ingest, Configure, ConfigureWithApproval, Propose, Destroy];
 
     /// <summary>
     /// What a key adopted from <c>DEXICON__BOOTSTRAP__TOKEN</c> holds, as docs/12 says. Not

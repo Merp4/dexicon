@@ -713,6 +713,51 @@ public sealed class Proposal
     public string? Error { get; set; }
 }
 
+public enum ConfigRequestKind { CreateCorpus = 0, ChangeCorpus = 1, AddSource = 2, ChangeSource = 3 }
+
+/// <summary>
+/// A configuration change an agent has asked for and a person has yet to decide, or the record of how it was
+/// decided (docs/decisions.md D-54). Kept apart from <see cref="Proposal"/>, whose kinds are removals.
+///
+/// What is stored is what the agent sent, not what it resolved to when it asked. Approving runs it against the
+/// corpus as it is then, under the rules an agent's direct change is held to, so a setting the request did not
+/// name keeps whatever it has by that time.
+///
+/// Without foreign keys, as <see cref="Proposal"/> is, and with <see cref="Status"/> as its concurrency token.
+/// </summary>
+public sealed class ConfigRequest
+{
+    public required string Id { get; set; }
+    public DateTime CreatedUtc { get; set; }
+
+    /// <summary>The key that asked: its id and, as it was then, its name.</summary>
+    public required string TokenId { get; set; }
+    public required string TokenName { get; set; }
+
+    public ConfigRequestKind Kind { get; set; }
+
+    /// <summary>The corpus to change. Null for <see cref="ConfigRequestKind.CreateCorpus"/>, which has none yet.</summary>
+    public string? CorpusId { get; set; }
+
+    /// <summary>The corpus's name, or the name a new one would have.</summary>
+    public required string CorpusName { get; set; }
+
+    /// <summary>The source to change, for <see cref="ConfigRequestKind.ChangeSource"/>.</summary>
+    public string? SourceId { get; set; }
+
+    /// <summary>The tool's arguments, as JSON.</summary>
+    public required string Arguments { get; set; }
+
+    /// <summary>The agent's own words, one line. Shown as text, and never used to describe the change.</summary>
+    public required string Reason { get; set; }
+
+    public ProposalStatus Status { get; set; }
+    public DateTime? DecidedUtc { get; set; }
+
+    /// <summary>Why the request failed, or what did not finish after it was applied.</summary>
+    public string? Error { get; set; }
+}
+
 /// <summary>Which interface a search came in by. <see cref="Other"/> is a caller that did not say, and reads as a defect in the log.</summary>
 public enum SearchSurface { Other = 0, Api = 1, Mcp = 2, Context = 3 }
 

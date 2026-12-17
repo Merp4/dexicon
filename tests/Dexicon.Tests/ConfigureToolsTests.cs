@@ -77,16 +77,17 @@ public sealed class ConfigureToolsTests : IAsyncLifetime
     public void OnlyAKeyHoldingTheScopeIsShownTheTools()
     {
         ToolVisibility.HiddenFrom(As("k", Scopes.Search).Principal!)
-            .ShouldBe(new[] { "index_refresh", "list_folders", "configure_corpus", "configure_source", "propose_removal", "removal_status" }, ignoreOrder: true);
+            .ShouldBe(new[] { "index_refresh", "list_folders", "configure_corpus", "configure_source", "configure_status", "propose_removal", "removal_status" }, ignoreOrder: true);
         ToolVisibility.HiddenFrom(As("k", Scopes.Search, Scopes.Configure).Principal!)
-            .ShouldBe(new[] { "index_refresh", "propose_removal", "removal_status" }, ignoreOrder: true);
+            .ShouldBe(new[] { "index_refresh", "configure_status", "propose_removal", "removal_status" }, ignoreOrder: true);
         ToolVisibility.HiddenFrom(As("k", Scopes.Search, Scopes.Ingest, Scopes.Configure).Principal!)
-            .ShouldBe(new[] { "propose_removal", "removal_status" }, ignoreOrder: true);
-        ToolVisibility.HiddenFrom(As("k", Scopes.Search, Scopes.Ingest, Scopes.Configure, Scopes.Propose).Principal!).ShouldBeEmpty();
+            .ShouldBe(new[] { "configure_status", "propose_removal", "removal_status" }, ignoreOrder: true);
+        ToolVisibility.HiddenFrom(As("k", Scopes.Search, Scopes.Ingest, Scopes.Configure, Scopes.Propose).Principal!)
+            .ShouldBe(new[] { "configure_status" }, ignoreOrder: true);
 
         // A key may hold configure alone, and each search tool would refuse it.
         ToolVisibility.HiddenFrom(As("k", Scopes.Configure).Principal!).ShouldBe(
-            new[] { "search_index", "list_corpora", "get_context", "index_status", "index_refresh", "propose_removal", "removal_status" }, ignoreOrder: true);
+            new[] { "search_index", "list_corpora", "get_context", "index_status", "index_refresh", "configure_status", "propose_removal", "removal_status" }, ignoreOrder: true);
     }
 
     [Fact]
@@ -120,7 +121,7 @@ public sealed class ConfigureToolsTests : IAsyncLifetime
             .Select(m => m.GetCustomAttribute<McpServerToolAttribute>()?.Name)
             .OfType<string>();
 
-        registered.ShouldBe(ConfigureTools.Names, ignoreOrder: true);
+        registered.ShouldBe([.. ConfigureTools.Names, .. ConfigureTools.ApprovalNames], ignoreOrder: true);
     }
 
     [Fact]

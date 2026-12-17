@@ -593,7 +593,12 @@ public sealed class ConfigExportHostTests : IDisposable
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin);
 
         var created = await client.PostAsJsonAsync("/api/tokens",
-            new { name = "everything-but-admin", scopes = Scopes.Issuable }, TestContext.Current.CancellationToken);
+            new
+            {
+                name = "everything-but-admin",
+                // Not configure-with-approval, which a key holds instead of configure and not beside it.
+                scopes = Scopes.Issuable.Where(s => s != Scopes.ConfigureWithApproval),
+            }, TestContext.Current.CancellationToken);
         created.EnsureSuccessStatusCode();
         var key = (await created.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("secret").GetString();
 

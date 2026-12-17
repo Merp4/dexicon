@@ -1,0 +1,349 @@
+using Dexicon.Api;
+using Dexicon.Core.Auth;
+using Dexicon.Core.Catalog;
+using Dexicon.Infrastructure;
+using Dexicon.Mcp;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using ModelContextProtocol;
+using Shouldly;
+
+namespace Dexicon.Tests;
+
+/// <summary>Configuration changes that wait for the administrator (docs/decisions.md D-54).</summary>
+public sealed class ConfigRequestTests : IAsyncDisposable
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private IndexingHarness _harness = null!;
+    private readonly List<string> _folders = [];
+
+    private async Task<IndexingHarness> StartAsync()
+    {
+        _harness = await IndexingHarness.StartAsync("notes", "docs");
+        await _harness.SeedCorpusAsync(SourceKind.Workspace);
+        Folder("extra");
+        return _harness;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_harness is not null) await _harness.DisposeAsync();
+    }
+
+    private void Folder(string relative) =>
+        Directory.CreateDirectory(Path.Combine(_harness.Settings.Value.Indexing.WorkspaceRoot, relative));
+
+    private static RequestContext Asking(string key = "k1") => new()
+    {
+        Principal = new Principal(key, key, new HashSet<string>(StringComparer.Ordinal) { Scopes.ConfigureWithApproval }),
+    };
+
+    private ConfigRequestService Requests(CatalogDbContext db) =>
+        new(db, _harness.NewConfiguration(db), new ScopeResolver(db), NullLoggerFactory.Instance, TimeProvider.System);
+
+    private async Task<string> CorpusAsync(
+        string corpus, bool create = false, string? description = null, IReadOnlyList<string>? exclude = null,
+        bool? gitignore = null, string? folder = null, string? reason = "wanted for the work", RequestContext? rc = null)
+    {
+        await using var db = _harness.NewContext();
+        return await ConfigureTools.ConfigureCorpusAsync(rc ?? Asking(), new ScopeResolver(db), db,
+            _harness.NewConfiguration(db), NullLoggerFactory.Instance, corpus, create, description, exclude: exclude,
+            gitignore: gitignore, folder: folder, reason: reason, requests: Requests(db), ct: Ct);
+    }
+
+    private async Task<string> SourceAsync(
+        string corpus, string folder, bool create = false, IReadOnlyList<string>? exclude = null,
+        string? reason = "wanted for the work", RequestContext? rc = null)
+    {
+        await using var db = _harness.NewContext();
+        return await ConfigureTools.ConfigureSourceAsync(rc ?? Asking(), new ScopeResolver(db), db,
+            _harness.NewConfiguration(db), _harness.Settings, NullLoggerFactory.Instance, corpus, folder, create: create,
+            exclude: exclude, reason: reason, requests: Requests(db), ct: Ct);
+    }
+
+    private async Task<ConfigRequest> OnlyRequestAsync()
+    {
+        await using var db = _harness.NewContext();
+        return await db.ConfigRequests.AsNoTracking().SingleAsync(Ct);
+    }
+
+    private async Task<ConfigOutcome<ConfigRequestView>> ApproveAsync(string? id = null)
+    {
+        id ??= (await OnlyRequestAsync()).Id;
+        await using var db = _harness.NewContext();
+        return await Requests(db).ApproveAsync(id, Ct);
+    }
+
+    private async Task<ConfigRequestView> OnlyViewAsync(bool decided = false)
+    {
+        await using var db = _harness.NewContext();
+        return (await Requests(db).ListAsync(decided, 10, Ct)).Single();
+    }
+
+    private async Task<(int Corpora, int Sources, int Jobs)> CountsAsync()
+    {
+        await using var db = _harness.NewContext();
+        return (await db.Corpora.CountAsync(Ct), await db.Sources.CountAsync(Ct), await db.Jobs.CountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task AChangeIsRecordedAndNothingElseIsWritten()
+    {
+        await StartAsync();
+        var before = await CountsAsync();
+
+        var reply = await SourceAsync("notes", "extra", create: true);
+        await CorpusAsync("papers", create: true);
+        await CorpusAsync("notes", description: "Working notes");
+
+        reply.ShouldContain("Nothing has been changed");
+        (await CountsAsync()).ShouldBe(before);
+        await using var db = _harness.NewContext();
+        (await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct)).Description.ShouldBeNull();
+        (await db.ConfigRequests.CountAsync(r => r.Status == ProposalStatus.Pending, Ct)).ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task ApprovingAnAddedFolderAddsItAndQueuesItsRefresh()
+    {
+        await StartAsync();
+        await SourceAsync("notes", "extra", create: true);
+
+        var approved = await ApproveAsync();
+
+        approved.Refusal.ShouldBeNull();
+        approved.Value!.Status.ShouldBe("approved");
+        await using var db = _harness.NewContext();
+        (await db.Sources.CountAsync(s => s.RootPath == "extra", Ct)).ShouldBe(1);
+        (await db.Jobs.CountAsync(j => j.Kind == JobKind.Refresh, Ct)).ShouldBe(1);
+        (await db.ConfigRequests.SingleAsync(Ct)).Status.ShouldBe(ProposalStatus.Approved);
+    }
+
+    [Fact]
+    public async Task ApprovingANewCorpusCreatesItWithItsFolderAndGrantsItToTheKey()
+    {
+        await StartAsync();
+        await using (var db = _harness.NewContext())
+        {
+            // A restricted key, so that the grant has something to show.
+            (await db.Tokens.SingleAsync(t => t.Id == "k1", Ct)).AllCorpora = false;
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await CorpusAsync("papers", create: true, description: "Conference papers", folder: "extra");
+        var approved = await ApproveAsync();
+
+        approved.Refusal.ShouldBeNull();
+        await using var check = _harness.NewContext();
+        var papers = await check.Corpora.SingleAsync(c => c.Name == "papers", Ct);
+        papers.Description.ShouldBe("Conference papers");
+        (await check.Sources.SingleAsync(s => s.CorpusId == papers.Id, Ct)).RootPath.ShouldBe("extra");
+        (await check.TokenCorpora.AnyAsync(t => t.TokenId == "k1" && t.CorpusId == papers.Id, Ct)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ASettingTheRequestDidNotNameKeepsWhatItHasWhenItIsApproved()
+    {
+        await StartAsync();
+        await CorpusAsync("notes", description: "Working notes");
+
+        // The administrator changes the filters while the request waits.
+        await using (var db = _harness.NewContext())
+        {
+            var corpus = await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+            await _harness.NewConfiguration(db).UpdateCorpusAsync(
+                corpus, new UpdateCorpusRequest(Defaults: new CorpusDefaults(null, null, null, ["**/draft/**"])), Ct);
+        }
+
+        (await ApproveAsync()).Refusal.ShouldBeNull();
+
+        await using var check = _harness.NewContext();
+        var after = await check.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+        (after.Description, after.DefaultExcludeGlobs).ShouldBe(("Working notes", """["**/draft/**"]"""));
+    }
+
+    [Fact]
+    public async Task ARuleThatHasStoppedHoldingByApprovalRefusesIt()
+    {
+        await StartAsync();
+        await SourceAsync("notes", "extra", create: true);
+
+        // With the default off, a new source that follows it would index what .gitignore keeps out.
+        await using (var db = _harness.NewContext())
+        {
+            (await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct)).DefaultUseGitignore = false;
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await OnlyViewAsync()).Blocker.ShouldNotBeNull().ShouldContain(".gitignore");
+        var approved = await ApproveAsync();
+
+        approved.Refusal.ShouldNotBeNull().Status.ShouldBe(409);
+        (await OnlyRequestAsync()).Status.ShouldBe(ProposalStatus.Pending);
+        await using var check = _harness.NewContext();
+        (await check.Sources.AnyAsync(s => s.RootPath == "extra", Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WhatWouldBeRefusedIsRefusedWhenItIsAsked()
+    {
+        await StartAsync();
+
+        (await Should.ThrowAsync<McpException>(() => CorpusAsync("notes", create: true))).Message.ShouldContain("already exists");
+        (await Should.ThrowAsync<McpException>(() => SourceAsync("notes", "nowhere", create: true))).Message.ShouldContain("no folder");
+        (await Should.ThrowAsync<McpException>(() => CorpusAsync("notes", gitignore: false))).Message.ShouldContain("cannot be turned off");
+        (await Should.ThrowAsync<McpException>(() => CorpusAsync("notes", description: "x", reason: null))).Message.ShouldContain("reason");
+
+        await using var db = _harness.NewContext();
+        (await db.ConfigRequests.AnyAsync(Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AKeyWhoseChangesApplyAtOnceSendsNoReason()
+    {
+        await StartAsync();
+        var direct = new RequestContext
+        {
+            Principal = new Principal("k1", "k1", new HashSet<string>(StringComparer.Ordinal) { Scopes.Configure }),
+        };
+
+        (await Should.ThrowAsync<McpException>(() => CorpusAsync("notes", description: "x", rc: direct)))
+            .Message.ShouldContain("apply at once");
+
+        await CorpusAsync("notes", description: "Working notes", reason: null, rc: direct);
+        await using var db = _harness.NewContext();
+        (await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct)).Description.ShouldBe("Working notes");
+        (await db.ConfigRequests.AnyAsync(Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task TheSameChangeAskedTwiceWaitsOnce()
+    {
+        await StartAsync();
+        await SourceAsync("notes", "extra", create: true);
+
+        (await SourceAsync("notes", "extra", create: true)).ShouldContain("Already waiting");
+
+        await OnlyRequestAsync();
+    }
+
+    [Fact]
+    public async Task AChangeThatWouldMoveNothingIsNotFiled()
+    {
+        await StartAsync();
+        await using (var db = _harness.NewContext())
+        {
+            (await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct)).Description = "Working notes";
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await CorpusAsync("notes", description: "Working notes")).ShouldContain("nothing was filed");
+
+        await using var check = _harness.NewContext();
+        (await check.ConfigRequests.AnyAsync(Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task TheViewSaysWhatIsThereAndWhatWouldBeThere()
+    {
+        await StartAsync();
+        await SourceAsync("notes", "notes", exclude: ["**/bin/**"]);
+
+        var view = await OnlyViewAsync();
+
+        (view.Kind, view.CorpusName, view.Folder, view.Blocker).ShouldBe(("change_source", "notes", "notes", null));
+        view.Changes.ShouldBe([new ConfigChangeLine("exclude", "**/bin/**", "follows the corpus")]);
+    }
+
+    [Fact]
+    public async Task ApprovingAChangeToARemovedSourceFailsTheRequest()
+    {
+        await StartAsync();
+        await SourceAsync("notes", "notes", exclude: ["**/bin/**"]);
+        await using (var db = _harness.NewContext())
+        {
+            var corpus = await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+            await _harness.NewConfiguration(db).RemoveSourceAsync(corpus, IndexingHarness.SourceId, Ct);
+        }
+
+        (await OnlyViewAsync()).Gone.ShouldBeTrue();
+        var approved = await ApproveAsync();
+
+        approved.Value!.Status.ShouldBe("failed");
+    }
+
+    [Fact]
+    public async Task ARejectedChangeIsNotAppliedAndCannotBeApprovedAfterwards()
+    {
+        await StartAsync();
+        await SourceAsync("notes", "extra", create: true);
+        var id = (await OnlyRequestAsync()).Id;
+
+        await using (var db = _harness.NewContext())
+            (await Requests(db).RejectAsync(id, Ct)).Refusal.ShouldBeNull();
+
+        (await ApproveAsync(id)).Refusal.ShouldNotBeNull().Status.ShouldBe(409);
+        await using var check = _harness.NewContext();
+        (await check.Sources.AnyAsync(s => s.RootPath == "extra", Ct)).ShouldBeFalse();
+        (await ConfigureTools.ConfigureStatusAsync(Asking(), check, Ct)).ShouldContain("nothing changed");
+    }
+
+    [Fact]
+    public async Task AKeyHasAtMostTenChangesWaiting()
+    {
+        await StartAsync();
+        for (var i = 0; i < ConfigRequestService.MaxPendingPerKey; i++)
+            await CorpusAsync($"new-{i}", create: true);
+
+        (await Should.ThrowAsync<McpException>(() => CorpusAsync("one-more", create: true))).Message.ShouldContain("10 changes waiting");
+    }
+
+    [Fact]
+    public async Task RenamingACorpusAndAKeyRenamesWhatIsWaiting()
+    {
+        await StartAsync();
+        await SourceAsync("notes", "extra", create: true);
+        await using (var db = _harness.NewContext())
+        {
+            var corpus = await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+            await _harness.NewConfiguration(db).RenameCorpusAsync(corpus, "handbook", Ct);
+        }
+
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var admin = new RequestContext
+        {
+            Principal = new Principal("admin", "admin", new HashSet<string>(StringComparer.Ordinal) { Scopes.Admin }),
+        };
+        await using (var db = _harness.NewContext())
+            await SystemEndpoints.RenameTokenAsync("k1", new RenameTokenRequest("laptop agent"), admin, db,
+                new MemoryCacheEvictor(cache), NullLogger.Instance, Ct);
+
+        var view = await OnlyViewAsync();
+        (view.CorpusName, view.KeyName).ShouldBe(("handbook", "laptop agent"));
+        (await ApproveAsync()).Refusal.ShouldBeNull();
+    }
+
+    [Fact]
+    public void AKeyIsRefusedBothConfigureScopes()
+    {
+        SystemEndpoints.UnissuableScopes([Scopes.Configure, Scopes.ConfigureWithApproval]).ShouldNotBeNull();
+        SystemEndpoints.UnissuableScopes([Scopes.ConfigureWithApproval, Scopes.Search]).ShouldBeNull();
+        Scopes.Bootstrap.ShouldNotContain(Scopes.ConfigureWithApproval, "a value sitting in .env must not carry a grant");
+    }
+
+    [Fact]
+    public void TheToolsAKeyIsShownFollowItsConfigureScope()
+    {
+        static IReadOnlySet<string> Hidden(string scope) => ToolVisibility.HiddenFrom(
+            new Principal("k", "k", new HashSet<string>(StringComparer.Ordinal) { scope }));
+
+        Hidden(Scopes.ConfigureWithApproval).ShouldNotContain("configure_source");
+        Hidden(Scopes.ConfigureWithApproval).ShouldNotContain("configure_status");
+        Hidden(Scopes.Configure).ShouldNotContain("configure_source");
+        Hidden(Scopes.Configure).ShouldContain("configure_status");
+        Hidden(Scopes.Search).ShouldContain("configure_source");
+    }
+}

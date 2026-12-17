@@ -36,7 +36,10 @@ public sealed record ConfigRefusal(string Title, string Detail, int Status, stri
 /// <summary>What a saved corpus change altered, passed to the caller's callback.</summary>
 public readonly record struct CorpusChange(bool Description, bool Filters);
 
-/// <summary>What a change produced, or why it was refused. Exactly one is set.</summary>
+/// <summary>
+/// What a change produced, or why it was refused. Exactly one is set, except from a call made with
+/// <c>checkOnly</c>, where neither is set when the change would be accepted.
+/// </summary>
 public sealed record ConfigOutcome<T>(T? Value, ConfigRefusal? Refusal)
 {
     public static implicit operator ConfigOutcome<T>(T value) => new(value, null);
@@ -60,7 +63,8 @@ public sealed class CorpusConfiguration(
     SweepQueue sweeps,
     ILogger<CorpusConfiguration> log)
 {
-    private IndexingOptions Indexing => opts.Value.Indexing;
+    /// <summary>Where the workspace is and what a source follows by default.</summary>
+    internal IndexingOptions Indexing => opts.Value.Indexing;
 
     /// <summary>
     /// A workspace path in the spelling a source's root is stored and compared in (<see cref="WorkspaceDiscovery.Canonical"/>
@@ -149,9 +153,13 @@ public sealed class CorpusConfiguration(
     /// creation had a window of its own, in which the corpus existed without them and a retry
     /// of the creation was refused as taken.
     /// </param>
+    /// <param name="checkOnly">
+    /// Judge the request and stop before anything is changed or the model is probed. A configuration request is
+    /// judged by this when it is filed and when it is shown (D-54), so there is one copy of the rules.
+    /// </param>
     public async Task<ConfigOutcome<Corpus>> CreateCorpusAsync(
         CreateCorpusRequest body, CancellationToken ct, string? grantToKeyId = null, Action<Corpus>? committed = null,
-        CorpusDefaults? defaults = null)
+        CorpusDefaults? defaults = null, bool checkOnly = false)
     {
         // Judged before anything is built, as UpdateCorpusAsync judges its own.
         if (defaults is { MaxFileBytes: <= 0 })
@@ -181,6 +189,7 @@ public sealed class CorpusConfiguration(
             return badChunking;
 
         if (await TakenAsync(name, ct) is { } early) return early;
+        if (checkOnly) return new ConfigOutcome<Corpus>(null, null);
 
         var model = string.IsNullOrWhiteSpace(body.EmbeddingModel)
             ? opts.Value.Embedding.Model
@@ -386,6 +395,8 @@ public sealed class CorpusConfiguration(
                         .SetProperty(p => p.CorpusName, name)
                         .SetProperty(p => p.TargetLabel, p => p.Kind == ProposalKind.Corpus ? name : p.TargetLabel),
                         CancellationToken.None);
+                await db.ConfigRequests.Where(r => r.CorpusId == corpus.Id && r.Status == ProposalStatus.Pending)
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.CorpusName, name), CancellationToken.None);
                 await transaction.CommitAsync(CancellationToken.None);
             }
             finally
@@ -410,7 +421,8 @@ public sealed class CorpusConfiguration(
     /// there leaves the change in place, and a caller recording changes needs to know at the save.
     /// </param>
     public async Task<ConfigOutcome<bool>> UpdateCorpusAsync(
-        Corpus corpus, UpdateCorpusRequest body, CancellationToken ct, Action<CorpusChange>? committed = null)
+        Corpus corpus, UpdateCorpusRequest body, CancellationToken ct, Action<CorpusChange>? committed = null,
+        bool checkOnly = false)
     {
         // Judged before anything is assigned: the corpus is tracked, so a field set ahead
         // of a refusal would be saved by the next change made through the same context.
@@ -422,6 +434,8 @@ public sealed class CorpusConfiguration(
             && CorpusEndpoints.UnusableGlobs(sent.IncludeGlobs, sent.ExcludeGlobs, SourceFilters.GlobReader.WalkAndGit)
                 is { } badGlob)
             return badGlob;
+
+        if (checkOnly) return new ConfigOutcome<bool>(false, null);
 
         // Chunk settings are NOT here any more. They belong to a chunk set, because a
         // corpus can carry several and "the corpus's chunk size" stopped meaning
@@ -468,7 +482,8 @@ public sealed class CorpusConfiguration(
     /// the change where it became true. A failure queuing the job leaves the source in place.
     /// </param>
     public async Task<ConfigOutcome<SourceAdded>> AddSourceAsync(
-        Corpus corpus, AddSourceRequest body, CancellationToken ct, Action<Source>? committed = null)
+        Corpus corpus, AddSourceRequest body, CancellationToken ct, Action<Source>? committed = null,
+        bool checkOnly = false)
     {
         // A path left out is refused, not read as the root: the root is the empty string, and a
         // request that misspells the field would index everything mounted.
@@ -536,6 +551,8 @@ public sealed class CorpusConfiguration(
             return new ConfigRefusal("Invalid workspace path", ex.Message, 400, AgentDetail: WorkspacePathAgentDetail);
         }
 
+        if (checkOnly) return new ConfigOutcome<SourceAdded>(null, null);
+
         var source = new Source
         {
             Id = Ulid.NewUlid().ToString(),
@@ -576,7 +593,8 @@ public sealed class CorpusConfiguration(
 
     /// <param name="committed">Called after a change is saved and before its refresh is queued, as for AddSourceAsync.</param>
     public async Task<ConfigOutcome<SourceUpdated>> UpdateSourceAsync(
-        Corpus corpus, string sourceId, UpdateSourceRequest body, CancellationToken ct, Action<Source>? committed = null)
+        Corpus corpus, string sourceId, UpdateSourceRequest body, CancellationToken ct, Action<Source>? committed = null,
+        bool checkOnly = false)
     {
         var source = await db.Sources.FirstOrDefaultAsync(s => s.Id == sourceId && s.CorpusId == corpus.Id, ct);
 
@@ -616,6 +634,8 @@ public sealed class CorpusConfiguration(
             return badGlob;
 
         if (CorpusEndpoints.UnusableHistorySettings(body.Git) is { } refused) return refused;
+
+        if (checkOnly) return new ConfigOutcome<SourceUpdated>(null, null);
 
         var changed = CorpusEndpoints.ApplyFilters(source, body);
 

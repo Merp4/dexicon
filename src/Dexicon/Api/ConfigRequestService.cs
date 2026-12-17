@@ -1,0 +1,531 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Dexicon.Core.Auth;
+using Dexicon.Core.Catalog;
+using Dexicon.Core.Indexing;
+using Dexicon.Infrastructure;
+using Dexicon.Mcp;
+using Microsoft.EntityFrameworkCore;
+using ModelContextProtocol;
+
+namespace Dexicon.Api;
+
+/// <summary>One setting a request would set.</summary>
+/// <param name="From">What it is now. Absent for something new, and once decided.</param>
+public sealed record ConfigChangeLine(string Setting, string To, string? From = null);
+
+/// <summary>The nullable members trail with a default, as <see cref="ProposalView"/>'s do.</summary>
+/// <param name="Folder">The folder a source reads, or a new corpus's first. Empty is the whole workspace.</param>
+/// <param name="Changes">Worked out when a person looks, from what was sent and what is there now.</param>
+/// <param name="Gone">The corpus or source is no longer there, so approving would record the request as failed.</param>
+/// <param name="Blocker">Why approving it would be refused now, or absent when nothing stands in the way.</param>
+public sealed record ConfigRequestView(
+    string Id, DateTime CreatedUtc, string KeyName, string CorpusName, string Kind, string Reason, string Status,
+    IReadOnlyList<ConfigChangeLine> Changes, bool Gone, string? Folder = null, string? SourceKind = null,
+    DateTime? DecidedUtc = null, string? Error = null, string? Blocker = null);
+
+/// <param name="Request">Absent when the values sent are the ones already there, so nothing was recorded.</param>
+public sealed record ConfigFiled(ConfigRequest? Request, bool AlreadyPending = false);
+
+/// <summary>The spellings the API uses for a request's kind.</summary>
+public static class ConfigRequestKinds
+{
+    public static string Name(ConfigRequestKind kind) => kind switch
+    {
+        ConfigRequestKind.CreateCorpus => "create_corpus",
+        ConfigRequestKind.ChangeCorpus => "change_corpus",
+        ConfigRequestKind.AddSource => "add_source",
+        ConfigRequestKind.ChangeSource => "change_source",
+        _ => "unknown",
+    };
+
+    internal static bool IsChange(ConfigRequestKind kind) =>
+        kind is ConfigRequestKind.ChangeCorpus or ConfigRequestKind.ChangeSource;
+}
+
+/// <summary>
+/// Configuration changes an agent asks for and a person decides, for a key holding
+/// <c>configure-with-approval</c> (docs/decisions.md D-54).
+///
+/// A request stores the tool's arguments. Filing it, showing it and approving it each run
+/// <see cref="ConfigureTools.CorpusChangeAsync"/> or <see cref="ConfigureTools.SourceChangeAsync"/>, the path
+/// a <c>configure</c> key's change takes: checked only for the first two, applied for the third. So an
+/// approved change is held to the rules as they stand when it is approved.
+///
+/// As with a removal (<see cref="ProposalService"/>), the request is marked decided on the tracked row before
+/// the change runs, and the change's own save writes both.
+///
+/// Lock order: <see cref="Deciding"/> here, then the locks a change takes itself (the tool's lock for adding a
+/// source, <see cref="CorpusConfiguration.Naming"/>). <see cref="ProposalService.Proposing"/> covers filing
+/// only, and nothing that takes <c>Naming</c> runs under it.
+/// </summary>
+public sealed class ConfigRequestService(
+    CatalogDbContext db,
+    CorpusConfiguration config,
+    ScopeResolver scopes,
+    ILoggerFactory logs,
+    TimeProvider clock)
+{
+    /// <summary>How many a key may have waiting, counted apart from its removal requests.</summary>
+    public const int MaxPendingPerKey = 10;
+
+    /// <summary>The most characters of arguments a request stores: a list of globs is the caller's to size.</summary>
+    public const int ArgumentsMax = 16_000;
+
+    private static readonly SemaphoreSlim Deciding = new(1, 1);
+
+    private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
+    private readonly ILogger log = logs.CreateLogger("Dexicon.Configure");
+
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
+    /// <summary>A refusal from <see cref="CorpusConfiguration"/> while a change is being approved, kept whole.</summary>
+    private sealed class Refusal(ConfigRefusal refused) : Exception(refused.Detail)
+    {
+        public ConfigRefusal Refused { get; } = refused;
+    }
+
+    // ---- asking -----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Records a change for a person to decide, or finds the same one already waiting. What the change tool
+    /// would refuse is refused now, by the exception it throws; <paramref name="refuse"/> words a refusal from
+    /// <see cref="CorpusConfiguration"/>.
+    /// </summary>
+    [SuppressMessage("Dexicon.Cancellation", "TokenAfterCommit", Justification =
+        "RunAsync is called with CheckOnly, which returns before any write. The one write here is the last save.")]
+    internal async Task<ConfigOutcome<ConfigFiled>> FileAsync(
+        Principal principal, ConfigRequestKind kind, string corpus, ConfigArguments args, string? reason,
+        Func<ConfigRefusal, Exception> refuse, CancellationToken ct)
+    {
+        var why = (reason ?? string.Empty).ReplaceLineEndings(" ").Trim();
+        if (why.Length == 0)
+            return new ConfigRefusal("A reason is required",
+                "Say in a line why this change is wanted, in reason: the person deciding reads it beside the change.", 400);
+        if (why.Length > ProposalService.ReasonMax)
+            return new ConfigRefusal("The reason is too long",
+                $"A reason is at most {ProposalService.ReasonMax} characters and this one is {why.Length}.", 400);
+
+        if (JsonSerializer.Serialize(args, Json).Length is var size && size > ArgumentsMax)
+            return new ConfigRefusal("The request is too large",
+                $"What was sent is {size:N0} characters and a request holds at most {ArgumentsMax:N0}. "
+                + "Send fewer or shorter patterns.", 400);
+
+        var run = new ConfigRun(principal, scopes, db, config, logs, CheckOnly: true, refuse);
+        await RunAsync(run, kind, corpus, args, ct);
+        var target = run.Target ?? throw new InvalidOperationException("The check did not say what the request is for.");
+
+        // The folder as it resolved, so one folder sent two ways is one request and reads as one.
+        args = args with { Folder = target.Folder };
+        var stored = JsonSerializer.Serialize(args, Json);
+
+        var request = new ConfigRequest
+        {
+            Id = Ulid.NewUlid().ToString(),
+            CreatedUtc = Now,
+            TokenId = principal.TokenId,
+            TokenName = principal.TokenName,
+            Kind = kind,
+            CorpusId = target.CorpusId,
+            CorpusName = target.CorpusName,
+            SourceId = target.SourceId,
+            Arguments = stored,
+            Reason = why,
+            Status = ProposalStatus.Pending,
+        };
+
+        if (ConfigRequestKinds.IsChange(kind))
+        {
+            var (corpusNow, sourceNow) = await TargetsAsync(request, ct);
+            if (Describe(kind, args, corpusNow, sourceNow).Count == 0) return new ConfigFiled(null);
+        }
+
+        await ProposalService.Proposing.WaitAsync(ct);
+        try
+        {
+            var waiting = await db.ConfigRequests.AsNoTracking()
+                .Where(r => r.TokenId == principal.TokenId && r.Status == ProposalStatus.Pending)
+                .ToListAsync(ct);
+            var same = waiting.Find(r => r.Kind == kind && r.CorpusId == request.CorpusId && r.SourceId == request.SourceId
+                                         && r.Arguments == stored
+                                         && string.Equals(r.CorpusName, request.CorpusName, StringComparison.OrdinalIgnoreCase));
+            if (same is not null) return new ConfigFiled(same, AlreadyPending: true);
+            if (waiting.Count >= MaxPendingPerKey)
+                return new ConfigRefusal("Too many requests waiting",
+                    $"This key has {waiting.Count} changes waiting for a decision, which is the most it may have. "
+                    + "Whoever runs Dexicon has to decide them first.", 429);
+
+            // Read under the lock a rename holds too: the copies above are from before it.
+            if (request.CorpusId is { } corpusId)
+                request.CorpusName = await db.Corpora.Where(c => c.Id == corpusId).Select(c => c.Name).FirstOrDefaultAsync(ct)
+                                     ?? request.CorpusName;
+            request.TokenName = await db.Tokens.Where(t => t.Id == principal.TokenId).Select(t => t.Name).FirstOrDefaultAsync(ct)
+                                ?? request.TokenName;
+
+            db.ConfigRequests.Add(request);
+            await db.SaveChangesAsync(ct);
+        }
+        finally { ProposalService.Proposing.Release(); }
+
+        log.LogInformation("Key {Key} asked to {Kind} for corpus {Corpus}: {Reason}",
+            LogText.OneLine(request.TokenName), ConfigRequestKinds.Name(kind), LogText.OneLine(request.CorpusName),
+            LogText.OneLine(why));
+        return new ConfigFiled(request);
+    }
+
+    private static Task<string> RunAsync(
+        ConfigRun run, ConfigRequestKind kind, string corpus, ConfigArguments args, CancellationToken ct) => kind switch
+        {
+            ConfigRequestKind.CreateCorpus => ConfigureTools.CorpusChangeAsync(run, corpus, create: true, args, ct),
+            ConfigRequestKind.ChangeCorpus => ConfigureTools.CorpusChangeAsync(run, corpus, create: false, args, ct),
+            ConfigRequestKind.AddSource => ConfigureTools.SourceChangeAsync(run, corpus, create: true, args, ct),
+            ConfigRequestKind.ChangeSource => ConfigureTools.SourceChangeAsync(run, corpus, create: false, args, ct),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown request kind."),
+        };
+
+    /// <summary>Who an approval or a check runs as: the key that asked, so its reach as it is now applies.</summary>
+    private static Principal Asker(ConfigRequest r) =>
+        new(r.TokenId, r.TokenName, new HashSet<string>(StringComparer.Ordinal) { Scopes.Configure });
+
+    private static ConfigArguments Arguments(ConfigRequest r) =>
+        JsonSerializer.Deserialize<ConfigArguments>(r.Arguments, Json)
+        ?? throw new InvalidOperationException($"Request {r.Id} has no arguments.");
+
+    private async Task<(Corpus? Corpus, Source? Source)> TargetsAsync(ConfigRequest r, CancellationToken ct)
+    {
+        var corpus = r.CorpusId is null ? null : await db.Corpora.AsNoTracking().FirstOrDefaultAsync(c => c.Id == r.CorpusId, ct);
+        var source = r.SourceId is null ? null
+            : await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == r.SourceId && s.CorpusId == r.CorpusId, ct);
+        return (corpus, source);
+    }
+
+    private static bool IsGone(ConfigRequest r, Corpus? corpus, Source? source) =>
+        (r.Kind != ConfigRequestKind.CreateCorpus && corpus is null) || (r.Kind == ConfigRequestKind.ChangeSource && source is null);
+
+    // ---- what a request would do ------------------------------------------------------------
+
+    /// <summary>
+    /// The settings a request sets, from what was sent. Given the corpus or source it changes, each line also
+    /// says what is there now, and a setting that would not move is left out.
+    /// </summary>
+    internal static List<ConfigChangeLine> Describe(
+        ConfigRequestKind kind, ConfigArguments a, Corpus? corpus, Source? source)
+    {
+        var lines = new List<ConfigChangeLine>();
+        var resets = new HashSet<string>((a.Reset ?? []).Where(n => n is not null).Select(n => n.Trim()), StringComparer.OrdinalIgnoreCase);
+        var onSource = kind is ConfigRequestKind.AddSource or ConfigRequestKind.ChangeSource;
+        var unset = onSource ? "follows the corpus" : "the server's setting";
+        var current = onSource ? source is not null : corpus is not null;
+
+        void Line(string setting, bool sent, string? to, string? from)
+        {
+            var reset = resets.Contains(setting);
+            if (!sent && !reset) return;
+            var after = reset ? unset : to ?? unset;
+            var before = current ? from ?? unset : null;
+            if (before != after) lines.Add(new ConfigChangeLine(setting, after, before));
+        }
+
+        if (a.Description is not null && a.Description != corpus?.Description)
+            lines.Add(new ConfigChangeLine("description", a.Description, corpus?.Description));
+
+        Line("include", a.Include is not null, List(a.Include),
+            List(SourceFilters.Globs(onSource ? source?.IncludeGlobs : corpus?.DefaultIncludeGlobs)));
+        Line("exclude", a.Exclude is not null, List(a.Exclude),
+            List(SourceFilters.Globs(onSource ? source?.ExcludeGlobs : corpus?.DefaultExcludeGlobs)));
+        Line("gitignore", a.Gitignore is not null, OnOff(a.Gitignore),
+            OnOff(onSource ? source?.UseGitignore : corpus?.DefaultUseGitignore));
+        Line("maxFileKb", a.MaxFileKb is not null, a.MaxFileKb?.ToString(CultureInfo.InvariantCulture),
+            Kb(onSource ? source?.MaxFileBytes : corpus?.DefaultMaxFileBytes));
+
+        if (onSource) History(lines, a, resets, source);
+        return lines;
+    }
+
+    private static void History(
+        List<ConfigChangeLine> lines, ConfigArguments a, HashSet<string> resets, Source? source)
+    {
+        var historyResets = resets.Where(n => Settings.Any(s => string.Equals(s.Name, n, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (a.History is null && historyResets.Count == 0) return;
+        if (!string.Equals(a.SourceKind?.Trim(), "history", StringComparison.OrdinalIgnoreCase)) return;
+
+        var before = source is null ? new GitHistoryOptions() : GitHistoryOptions.FromJson(source.GitOptions);
+        var after = ConfigureTools.Merge(before, a.History, historyResets);
+        foreach (var (name, read, sent) in Settings)
+        {
+            var reset = resets.Contains(name);
+            if (!reset && (a.History is null || !sent(a.History))) continue;
+            var (from, to) = (source is null ? null : read(before), read(after));
+            if (from != to) lines.Add(new ConfigChangeLine(name, to, from));
+        }
+    }
+
+    /// <summary>A history setting by the name configure_source uses, as text, and whether a request sent it.</summary>
+    private static readonly (string Name, Func<GitHistoryOptions, string> Read, Func<HistorySettings, bool> Sent)[] Settings =
+    [
+        ("follow", o => o.Ref, h => h.Follow is not null),
+        ("message", o => OnOff(o.IncludeMessage)!, h => h.Message is not null),
+        ("stat", o => OnOff(o.IncludeStat)!, h => h.Stat is not null),
+        ("diff", o => OnOff(o.IncludeDiff)!, h => h.Diff is not null),
+        ("maxDiffKb", o => Kb(o.MaxDiffBytes)!, h => h.MaxDiffKb is not null),
+        ("merges", o => OnOff(o.IncludeMerges)!, h => h.Merges is not null),
+        ("maxCommits", o => o.MaxCommits?.ToString(CultureInfo.InvariantCulture) ?? "all", h => h.MaxCommits is not null),
+        ("keepIndexed", o => OnOff(o.KeepIndexed)!, h => h.KeepIndexed is not null),
+        ("since", o => o.Since?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "any date", h => h.Since is not null),
+        ("stashes", o => OnOff(o.IncludeStashes)!, h => h.Stashes is not null),
+    ];
+
+    private static string? List(IReadOnlyList<string>? globs) =>
+        globs is null ? null : globs.Count == 0 ? "none" : string.Join(", ", globs);
+
+    private static string? OnOff(bool? value) => value is null ? null : value.Value ? "on" : "off";
+
+    private static string? Kb(int? bytes) => bytes is null ? null : (bytes.Value / 1024).ToString(CultureInfo.InvariantCulture);
+
+    // ---- reading ----------------------------------------------------------------------------
+
+    public Task<int> PendingCountAsync(CancellationToken ct) =>
+        db.ConfigRequests.CountAsync(r => r.Status == ProposalStatus.Pending, ct);
+
+    /// <summary>What is waiting, oldest first, or what has been decided, newest first.</summary>
+    [SuppressMessage("Dexicon.Cancellation", "TokenAfterCommit", Justification =
+        "BlockerAsync runs the change with CheckOnly, which returns before any write. Listing writes nothing.")]
+    public async Task<List<ConfigRequestView>> ListAsync(bool decided, int take, CancellationToken ct)
+    {
+        var rows = decided
+            ? await db.ConfigRequests.AsNoTracking().Where(r => r.Status != ProposalStatus.Pending)
+                .OrderByDescending(r => r.DecidedUtc).ThenByDescending(r => r.Id).Take(take).ToListAsync(ct)
+            : await db.ConfigRequests.AsNoTracking().Where(r => r.Status == ProposalStatus.Pending)
+                .OrderBy(r => r.CreatedUtc).ThenBy(r => r.Id).Take(take).ToListAsync(ct);
+
+        var views = new List<ConfigRequestView>(rows.Count);
+        foreach (var r in rows)
+        {
+            if (decided)
+            {
+                views.Add(View(r, Describe(r.Kind, Arguments(r), null, null)));
+                continue;
+            }
+
+            var (corpus, source) = await TargetsAsync(r, ct);
+            var gone = IsGone(r, corpus, source);
+            var blocker = gone ? null : await BlockerAsync(r, ct);
+            views.Add(View(r, Describe(r.Kind, Arguments(r), corpus, source), gone, blocker));
+        }
+
+        return views;
+    }
+
+    /// <summary>What approving would be refused with now, or null.</summary>
+    private async Task<string?> BlockerAsync(ConfigRequest r, CancellationToken ct)
+    {
+        try
+        {
+            var run = new ConfigRun(Asker(r), scopes, db, config, logs, CheckOnly: true, refused => new Refusal(refused));
+            await RunAsync(run, r.Kind, r.CorpusId ?? r.CorpusName, Arguments(r), ct);
+            return null;
+        }
+        catch (Refusal ex) { return ex.Refused.Detail; }
+        catch (McpException ex) { return ex.Message; }
+    }
+
+    private static ConfigRequestView View(
+        ConfigRequest r, IReadOnlyList<ConfigChangeLine> changes, bool gone = false, string? blocker = null)
+    {
+        var args = Arguments(r);
+        var onSource = r.Kind is ConfigRequestKind.AddSource or ConfigRequestKind.ChangeSource;
+        return new ConfigRequestView(
+            r.Id, r.CreatedUtc, r.TokenName, r.CorpusName, ConfigRequestKinds.Name(r.Kind), r.Reason,
+            r.Status.ToString().ToLowerInvariant(), changes, gone, args.Folder, onSource ? args.SourceKind : null,
+            r.DecidedUtc, r.Error, blocker);
+    }
+
+    /// <summary>
+    /// What this key has asked for and how each was decided, waiting ones first and newest first within each.
+    /// For one corpus when <paramref name="corpus"/> is given, and empty when there are none.
+    /// </summary>
+    internal static async Task<string> RenderOwnAsync(
+        CatalogDbContext db, Principal principal, Corpus? corpus, CancellationToken ct)
+    {
+        const int Shown = 20;
+        var query = db.ConfigRequests.AsNoTracking().Where(r => r.TokenId == principal.TokenId);
+        if (corpus is not null) query = query.Where(r => r.CorpusId == corpus.Id);
+
+        var own = await query
+            .OrderBy(r => r.Status == ProposalStatus.Pending ? 0 : 1)
+            .ThenByDescending(r => r.CreatedUtc).ThenByDescending(r => r.Id)
+            .Take(Shown + 1)
+            .ToListAsync(ct);
+        if (own.Count == 0) return string.Empty;
+
+        var indent = corpus is null ? string.Empty : "  ";
+        var sb = new StringBuilder($"{indent}configuration changes this key has asked for:\n");
+        foreach (var r in own.Take(Shown))
+        {
+            var folder = Arguments(r).Folder;
+            var where = folder is null ? "" : folder.Length == 0 ? " the workspace root" : $" {DexiconTools.OneLine(folder)}";
+            var name = DexiconTools.OneLine(r.CorpusName);
+            var what = r.Kind switch
+            {
+                ConfigRequestKind.CreateCorpus => $"create corpus {name}",
+                ConfigRequestKind.ChangeCorpus => $"change corpus {name}",
+                ConfigRequestKind.AddSource => $"add{where} to {name}",
+                _ => $"change{where} in {name}",
+            };
+
+            sb.Append($"{indent}  {r.Id}  {what}  ");
+            sb.Append(r.Status switch
+            {
+                ProposalStatus.Pending => $"waiting since {r.CreatedUtc:u}",
+                ProposalStatus.Approved => $"approved {r.DecidedUtc:u}: it has been applied"
+                                           + (r.Error is null ? "" : $" ({DexiconTools.OneLine(r.Error)})"),
+                ProposalStatus.Rejected => $"rejected {r.DecidedUtc:u}: nothing changed",
+                _ => $"could not be done ({DexiconTools.OneLine(r.Error ?? "no reason recorded")})",
+            });
+            sb.Append('\n');
+        }
+
+        if (own.Count > Shown) sb.Append($"{indent}  (older ones are not listed)\n");
+        return sb.ToString();
+    }
+
+    // ---- deciding ---------------------------------------------------------------------------
+
+    public async Task<ConfigOutcome<ConfigRequestView>> RejectAsync(string id, CancellationToken ct)
+    {
+        await Deciding.WaitAsync(ct);
+        try
+        {
+            var r = await db.ConfigRequests.FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (r is null) return NotFound(id);
+            if (r.Status != ProposalStatus.Pending) return AlreadyDecided(r);
+
+            r.Status = ProposalStatus.Rejected;
+            r.DecidedUtc = Now;
+            try { await db.SaveChangesAsync(ct); }
+            catch (DbUpdateConcurrencyException) { return DecidedElsewhere(); }
+
+            log.LogInformation("Request {Id} by key {Key} to {Kind} for corpus {Corpus} was rejected",
+                r.Id, LogText.OneLine(r.TokenName), ConfigRequestKinds.Name(r.Kind), LogText.OneLine(r.CorpusName));
+            return View(r, Describe(r.Kind, Arguments(r), null, null));
+        }
+        finally { Deciding.Release(); }
+    }
+
+    /// <summary>
+    /// Applies the change and records the approval in the change's own save. Refused, and left waiting, when
+    /// the change is (a name since taken, a folder that is away): that can be put right, and the person decides
+    /// again. A corpus or source that is no longer there fails the request.
+    /// </summary>
+    public async Task<ConfigOutcome<ConfigRequestView>> ApproveAsync(string id, CancellationToken ct)
+    {
+        await Deciding.WaitAsync(ct);
+        try { return await ApproveHeldAsync(id, ct); }
+        finally { Deciding.Release(); }
+    }
+
+    private async Task<ConfigOutcome<ConfigRequestView>> ApproveHeldAsync(string id, CancellationToken ct)
+    {
+        var r = await db.ConfigRequests.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (r is null) return NotFound(id);
+        if (r.Status != ProposalStatus.Pending) return AlreadyDecided(r);
+
+        var (corpus, source) = await TargetsAsync(r, ct);
+        if (IsGone(r, corpus, source))
+            return await FailAsync(r, r.CorpusId is not null && corpus is null
+                ? "The corpus is no longer there."
+                : "The source is no longer there.", ct);
+
+        var args = Arguments(r);
+        // What there is now, read before the change, for the answer.
+        var lines = Describe(r.Kind, args, corpus, source);
+
+        r.Status = ProposalStatus.Approved;
+        r.DecidedUtc = Now;
+        var entry = db.Entry(r);
+
+        try
+        {
+            var run = new ConfigRun(Asker(r), scopes, db, config, logs, CheckOnly: false, refused => new Refusal(refused));
+            await RunAsync(run, r.Kind, r.CorpusId ?? r.CorpusName, args, ct);
+
+            // A change that found nothing to move saves nothing, and the decision has still to be written.
+            if (entry.State != EntityState.Unchanged) await db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (DbUpdateConcurrencyException) { return await ConflictAsync(id, ct); }
+        catch (Exception ex) when (entry.State == EntityState.Unchanged)
+        {
+            // The change and the approval are saved; what failed came after them.
+            log.LogError(ex, "Request {Id} was applied, but a step after it failed", r.Id);
+            r.Error = "Applied, but a step after it failed. Dexicon's log has the cause.";
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Refusal ex)
+        {
+            Undecide(r);
+            return ex.Refused.Status == 404 ? await FailAsync(r, ex.Refused.Detail, ct) : ex.Refused;
+        }
+        catch (McpException ex)
+        {
+            Undecide(r);
+            return new ConfigRefusal("Cannot be applied", ex.Message, 409);
+        }
+        catch
+        {
+            Undecide(r);
+            throw;
+        }
+
+        log.LogInformation("Request {Id} by key {Key} to {Kind} for corpus {Corpus} was approved by the administrator",
+            r.Id, LogText.OneLine(r.TokenName), ConfigRequestKinds.Name(r.Kind), LogText.OneLine(r.CorpusName));
+        return View(r, lines);
+    }
+
+    /// <summary>
+    /// The change's save conflicted: the request was decided by someone else, or a row the change was writing
+    /// was removed. The stored status says which.
+    /// </summary>
+    private async Task<ConfigOutcome<ConfigRequestView>> ConflictAsync(string id, CancellationToken ct)
+    {
+        // The failed save left its pending changes on the context; none of them is wanted now.
+        db.ChangeTracker.Clear();
+
+        var stored = await db.ConfigRequests.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (stored is null) return NotFound(id);
+        if (stored.Status != ProposalStatus.Pending) return DecidedElsewhere();
+
+        return await FailAsync(stored, "What it would change was removed while this was being approved.", ct);
+    }
+
+    private static void Undecide(ConfigRequest r)
+    {
+        r.Status = ProposalStatus.Pending;
+        r.DecidedUtc = null;
+    }
+
+    private async Task<ConfigOutcome<ConfigRequestView>> FailAsync(ConfigRequest r, string reason, CancellationToken ct)
+    {
+        r.Status = ProposalStatus.Failed;
+        r.DecidedUtc = Now;
+        r.Error = reason.Length <= 500 ? reason : reason[..500];
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return DecidedElsewhere(); }
+
+        log.LogInformation("Request {Id} to {Kind} for corpus {Corpus} failed: {Reason}",
+            r.Id, ConfigRequestKinds.Name(r.Kind), LogText.OneLine(r.CorpusName), LogText.OneLine(reason));
+        return View(r, Describe(r.Kind, Arguments(r), null, null));
+    }
+
+    private static ConfigRefusal NotFound(string id) =>
+        new("No such request", $"There is no request '{LogText.Echo(id, ScopeResolver.ShownMax)}'.", 404);
+
+    private static ConfigRefusal AlreadyDecided(ConfigRequest r) =>
+        new("Already decided", $"This request was already {r.Status.ToString().ToLowerInvariant()}.", 409);
+
+    private static ConfigRefusal DecidedElsewhere() =>
+        new("Already decided", "This request was decided by someone else a moment ago. Reload to see how.", 409);
+}
