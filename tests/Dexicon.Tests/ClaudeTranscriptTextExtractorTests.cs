@@ -716,18 +716,40 @@ public sealed class ClaudeTranscriptTextExtractorTests
     public void ManyInjectedSpansInOneMessageAreRemovedInOnePass()
     {
         // Removing the spans one at a time copied the message for each: 100,000 of them took 71 s.
-        var spans = string.Concat(Enumerable.Repeat("<system-reminder>x</system-reminder>", 100_000));
-
-        var file = JsonSerializer.Serialize(User(spans + "The real message.")) + "\n";
+        static string Transcript(int spans) => JsonSerializer.Serialize(User(
+            string.Concat(Enumerable.Repeat("<system-reminder>x</system-reminder>", spans)) + "The real message.")) + "\n";
+        var few = Transcript(5_000);
+        var many = Transcript(40_000);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var text = ExtractText(file);
+        var text = ExtractText(many);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         text.ShouldContain("\nThe real message.\n");
         text.ShouldNotContain("system-reminder");
-        // A copy of the message for each span is hundreds of gigabytes.
+        // A copy of the message for each span is tens of gigabytes.
         allocated.ShouldBeLessThan(256L * 1024 * 1024);
+
+        // Removing in place moves the rest of the message for each span and allocates nothing, so only the
+        // time shows it. Eight times the spans takes about 8 times as long in one pass and about 60 times
+        // as long one at a time. The two are timed alternately, best of seven, so that a loaded host slows
+        // both, and the bound is a ratio and not a time.
+        ExtractText(few);
+        var bestFew = TimeSpan.MaxValue;
+        var bestMany = TimeSpan.MaxValue;
+        for (var run = 0; run < 7; run++)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            ExtractText(few);
+            if (clock.Elapsed < bestFew) bestFew = clock.Elapsed;
+
+            clock.Restart();
+            ExtractText(many);
+            if (clock.Elapsed < bestMany) bestMany = clock.Elapsed;
+        }
+
+        bestMany.ShouldBeLessThan(
+            bestFew * 20, $"40,000 spans {bestMany.TotalMilliseconds:F1} ms, 5,000 spans {bestFew.TotalMilliseconds:F1} ms");
     }
 
     [Fact]

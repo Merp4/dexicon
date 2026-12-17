@@ -13,18 +13,16 @@ namespace Dexicon.Tests;
 public sealed class HtmlNestingTests
 {
     /// <summary>
-    /// A budget the inputs below overrun: 200,000 levels took about 270 ms to parse with AngleSharp 1.11.1,
-    /// which stops nesting elements at 511 levels. Load only lengthens the parse.
+    /// A budget the inputs below overrun: <see cref="Levels"/> levels took 1.2 s to parse with AngleSharp
+    /// 1.11.1 on a loaded machine.
     /// </summary>
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(100);
-
-    /// <summary>For the timeout that has to come from the parse and not from reading the markup.</summary>
-    private static readonly TimeSpan Parse = TimeSpan.FromMilliseconds(500);
 
     /// <summary>A budget a document that parses in time cannot spend.</summary>
     private static readonly TimeSpan Roomy = TimeSpan.FromSeconds(10);
 
-    private const int Levels = 200_000;
+    /// <summary>As many as fit under the tag limit, at two tags a level in the stray end tag inputs.</summary>
+    private const int Levels = 490_000;
 
     private static ExtractedText Extract(
         string html, Encoding? encoding = null, TimeSpan? budget = null, HtmlTextExtractor? extractor = null)
@@ -42,8 +40,19 @@ public sealed class HtmlNestingTests
     [Fact]
     public void TheWalkOfADeepTreeDoesNotUseTheCallStack()
     {
-        // The walk recursed once per level and overflowed at about 3,100 levels.
-        using var document = new HtmlParser().ParseDocument($"<html><body>{Repeat("<div>", 6_000)}text</body></html>");
+        // The walk recursed once per level and overflowed at about 3,100 levels. The parser stops nesting long
+        // before that, so the tree is built by hand.
+        using var document = new HtmlParser().ParseDocument("<html><body></body></html>");
+        var top = document.CreateElement("div");
+        top.TextContent = "text";
+        for (var level = 1; level < 20_000; level++)
+        {
+            var outer = document.CreateElement("div");
+            outer.AppendChild(top);
+            top = outer;
+        }
+
+        document.Body!.AppendChild(top);
         var text = new StringBuilder();
 
         HtmlText.AppendBlocks(document.Body, text);
@@ -97,9 +106,12 @@ public sealed class HtmlNestingTests
     [Fact]
     public void ATimeoutFromTheParseCarriesTheCancellationThatEndedIt()
     {
+        // The budget has passed when the parse starts and nothing reads the stream, so only the parse can
+        // report it, however fast the machine.
+        var spent = new DeadlineStream(Stream.Null, TimeSpan.Zero, "page.html");
         var html = $"<html><body>{Repeat("<div>", 900_000)}</body></html>";
 
-        var thrown = Should.Throw<ExtractionTimeoutException>(() => Extract(html, budget: Parse));
+        var thrown = Should.Throw<ExtractionTimeoutException>(() => HtmlText.Parse(new HtmlParser(), html, spent));
 
         thrown.InnerException.ShouldNotBeNull().ShouldBeAssignableTo<OperationCanceledException>();
     }
