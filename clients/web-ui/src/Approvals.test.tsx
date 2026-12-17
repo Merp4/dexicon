@@ -1,8 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApprovalsView, headline, takes } from './Approvals';
-import { ApiError, type Proposal } from './api';
+import { ApprovalsView, changeHeadline, headline, takes } from './Approvals';
+import { ApiError, type ConfigRequest, type Proposal } from './api';
 
 /**
  * Removals agents have asked for, decided by a person.
@@ -15,6 +15,9 @@ import { ApiError, type Proposal } from './api';
 const listProposals = vi.fn();
 const approveProposal = vi.fn();
 const rejectProposal = vi.fn();
+const listConfigRequests = vi.fn();
+const approveConfigRequest = vi.fn();
+const rejectConfigRequest = vi.fn();
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
@@ -22,6 +25,9 @@ vi.mock('./api', async (importOriginal) => ({
     listProposals: (...a: unknown[]) => listProposals(...a),
     approveProposal: (...a: unknown[]) => approveProposal(...a),
     rejectProposal: (...a: unknown[]) => rejectProposal(...a),
+    listConfigRequests: (...a: unknown[]) => listConfigRequests(...a),
+    approveConfigRequest: (...a: unknown[]) => approveConfigRequest(...a),
+    rejectConfigRequest: (...a: unknown[]) => rejectConfigRequest(...a),
   },
 }));
 
@@ -55,6 +61,9 @@ beforeEach(() => {
   listProposals.mockResolvedValue([proposal()]);
   approveProposal.mockResolvedValue(proposal({ status: 'approved' }));
   rejectProposal.mockResolvedValue(proposal({ status: 'rejected' }));
+  listConfigRequests.mockResolvedValue([]);
+  approveConfigRequest.mockResolvedValue({});
+  rejectConfigRequest.mockResolvedValue({});
 });
 
 describe('what is waiting', () => {
@@ -89,7 +98,7 @@ describe('what is waiting', () => {
     show();
 
     expect(await screen.findByText('Nothing is waiting')).toBeInTheDocument();
-    expect(screen.getByText(/Grant the scope to a key on the Access page/)).toBeInTheDocument();
+    expect(screen.getByText(/Grant the scopes to a key on the Access page/)).toBeInTheDocument();
   });
 
   it('warns when the target has gone, and when something stands in the way', async () => {
@@ -302,6 +311,93 @@ describe('what has been decided', () => {
     await user.click(screen.getByRole('radio', { name: 'Decided' }));
 
     expect(await screen.findByText('Nothing has been decided yet')).toBeInTheDocument();
+  });
+});
+
+function change(over: Partial<ConfigRequest> = {}): ConfigRequest {
+  return {
+    id: 'c1',
+    createdUtc: new Date(Date.now() - 2 * 60_000).toISOString(),
+    keyName: 'laptop-agent',
+    corpusName: 'notes',
+    kind: 'add_source',
+    reason: 'the drafts are needed',
+    status: 'pending',
+    changes: [{ setting: 'exclude', from: '**/bin/**', to: '**/draft/**' }],
+    gone: false,
+    folder: 'drafts',
+    sourceKind: 'files',
+    ...over,
+  };
+}
+
+describe('configuration changes', () => {
+  beforeEach(() => {
+    listProposals.mockResolvedValue([]);
+    listConfigRequests.mockResolvedValue([change()]);
+  });
+
+  it('shows what would change, who asked, and what it opens up', async () => {
+    show();
+
+    expect(await screen.findByText('Add drafts to notes')).toBeInTheDocument();
+    expect(screen.getByText('**/bin/**')).toBeInTheDocument();
+    expect(screen.getByText('**/draft/**')).toBeInTheDocument();
+    expect(screen.getByText('the drafts are needed')).toBeInTheDocument();
+    expect(screen.getByText(/laptop-agent said/)).toBeInTheDocument();
+    expect(screen.getByText(/will be able to search what the folder holds/)).toBeInTheDocument();
+  });
+
+  it('asks before applying, and applies only on the second answer', async () => {
+    const user = userEvent.setup();
+    show();
+
+    await user.click(await screen.findByRole('button', { name: 'Approve: Add drafts to notes' }));
+    expect(approveConfigRequest).not.toHaveBeenCalled();
+
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve and apply' }));
+
+    expect(approveConfigRequest).toHaveBeenCalledWith('c1');
+    expect(approveProposal).not.toHaveBeenCalled();
+    expect(onDecided).toHaveBeenCalled();
+  });
+
+  it('rejects through the configuration route', async () => {
+    const user = userEvent.setup();
+    show();
+
+    await user.click(await screen.findByRole('button', { name: 'Reject: Add drafts to notes' }));
+
+    expect(rejectConfigRequest).toHaveBeenCalledWith('c1');
+    expect(rejectProposal).not.toHaveBeenCalled();
+  });
+
+  it('cannot be approved while something stands in the way', async () => {
+    listConfigRequests.mockResolvedValue([change({ blocker: 'The folder is already indexed.' })]);
+    show();
+
+    expect(await screen.findByRole('button', { name: 'Approve: Add drafts to notes' })).toBeDisabled();
+    expect(screen.getByText(/already indexed/)).toBeInTheDocument();
+  });
+
+  it('lists removals and changes together, oldest first', async () => {
+    listProposals.mockResolvedValue([proposal()]);
+    show();
+
+    await screen.findByText('Add drafts to notes');
+    const rows = screen.getAllByRole('listitem').filter((li) => li.querySelector('blockquote'));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('research-agent');
+    expect(rows[1]).toHaveTextContent('laptop-agent');
+  });
+
+  it('names each kind, and the whole workspace where the folder is the root', () => {
+    expect(changeHeadline(change({ kind: 'create_corpus', corpusName: 'papers', folder: null }))).toBe('Create the corpus papers');
+    expect(changeHeadline(change({ kind: 'create_corpus', corpusName: 'papers', folder: '' })))
+      .toBe('Create the corpus papers and index the whole workspace');
+    expect(changeHeadline(change({ kind: 'change_corpus', folder: null }))).toBe('Change the corpus notes');
+    expect(changeHeadline(change({ kind: 'change_source', sourceKind: 'history', folder: 'repos/app' })))
+      .toBe('Change how notes indexes the commit history of repos/app');
   });
 });
 

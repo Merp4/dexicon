@@ -167,6 +167,29 @@ describe("a key's scopes", () => {
     expect(createToken).toHaveBeenCalledWith('setup-agent', ['search', 'configure'], { all: true });
   });
 
+  it('hold one of configure and configure-with-approval, never both', async () => {
+    const user = userEvent.setup();
+    render(<AccessView onError={vi.fn()} />);
+
+    await user.click(await screen.findByRole('button', { name: /New key/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'New key' });
+    const configure = within(dialog).getByRole('button', { name: 'configure' });
+    const approval = within(dialog).getByRole('button', { name: 'configure-with-approval' });
+
+    await user.click(configure);
+    await user.click(approval);
+    expect(configure).toHaveAttribute('aria-pressed', 'false');
+    expect(within(dialog).getByText(/nothing changes until you approve it/)).toBeInTheDocument();
+
+    await user.click(configure);
+    expect(approval).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(approval);
+    await user.type(within(dialog).getByPlaceholderText('claude-code'), 'careful-agent');
+    await user.click(within(dialog).getByRole('button', { name: /Create/ }));
+    expect(createToken).toHaveBeenCalledWith('careful-agent', ['search', 'configure-with-approval'], { all: true });
+  });
+
   /**
    * Asking for a removal is its own scope, so an agent can be given it without being able to
    * configure anything, and the other way round. Nothing about it is ticked for a new key.

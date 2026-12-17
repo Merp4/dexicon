@@ -49,6 +49,7 @@ import {
   getApiEmbeddingModels,
   getApiEmbeddingProviders,
   getApiJobs,
+  getApiConfigRequests,
   getApiProposals,
   getApiSearches,
   getApiTokens,
@@ -64,6 +65,8 @@ import {
   postApiCorporaByNameOrIdReindex,
   postApiCorporaByNameOrIdSources,
   postApiEmbeddingModelsProbe,
+  postApiConfigRequestsByIdApprove,
+  postApiConfigRequestsByIdReject,
   postApiProposalsByIdApprove,
   postApiProposalsByIdReject,
   postApiSearch,
@@ -142,6 +145,7 @@ export type {
   IndexedFileText,
   JobSummary as Job,
   ProposalView as Proposal,
+  ConfigRequestView as ConfigRequest,
   LibraryAttachment,
   LibraryDocument,
   ModelCapabilities,
@@ -274,6 +278,13 @@ export const api = {
   approveProposal: (id: string) => call(() => postApiProposalsByIdApprove({ path: { id } })),
 
   rejectProposal: (id: string) => call(() => postApiProposalsByIdReject({ path: { id } })),
+
+  /** The configuration changes agents have asked for: those waiting, or with `decided`, the record. Admin only. */
+  listConfigRequests: (decided = false) => call(() => getApiConfigRequests({ query: { decided } })),
+
+  approveConfigRequest: (id: string) => call(() => postApiConfigRequestsByIdApprove({ path: { id } })),
+
+  rejectConfigRequest: (id: string) => call(() => postApiConfigRequestsByIdReject({ path: { id } })),
 
   /** The configuration of this instance as a file's content: names, settings and each key's reach, with no secret. Admin only. */
   exportConfig: () => call(() => getApiConfigExport()),

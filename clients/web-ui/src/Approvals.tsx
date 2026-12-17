@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Trash2, X } from 'lucide-react';
-import { api, type Proposal } from './api';
+import { api, type ConfigRequest, type Proposal } from './api';
 import {
   Badge, Button, Empty, ErrorBanner, Modal, Notice, Segmented, Spinner, localTime, relativeTime,
   type Tone,
@@ -8,15 +8,72 @@ import {
 import { count } from './lib/units';
 
 /**
- * Removals agents have asked for, to be decided here.
+ * What agents have asked for, to be decided here: removals from a key holding `propose`, and
+ * configuration changes from a key holding `configure-with-approval`.
  *
- * Each request is what a key holding `propose` asked for, with the reason it gave. What would go
- * is the server's figure, worked out when this list was read, and not the agent's description.
- * Approving removes the target for good and asks first, since nothing here can undo it;
- * rejecting leaves everything as it is and can be asked for again.
+ * Each shows the reason the agent gave. What would go or change is worked out by the server when
+ * this list was read, and is not the agent's description. Approving asks first; rejecting leaves
+ * everything as it is and can be asked for again.
  */
 
 type Tab = 'waiting' | 'decided';
+
+/** A removal or a configuration change, as one row of the list. */
+type Item = { removal: Proposal; change?: never } | { change: ConfigRequest; removal?: never };
+
+/** Waiting ones oldest first, so none is buried; decided ones newest first. */
+function inOrder(tab: Tab, removals: Proposal[], changes: ConfigRequest[]): Item[] {
+  const items: Item[] = [...removals.map((removal) => ({ removal })), ...changes.map((change) => ({ change }))];
+  const at = (i: Item) => {
+    const row = i.removal ?? i.change;
+    return Date.parse((tab === 'waiting' ? row.createdUtc : row.decidedUtc) ?? row.createdUtc);
+  };
+  return items.sort((a, b) => (tab === 'waiting' ? at(a) - at(b) : at(b) - at(a)));
+}
+
+/** The folder as a sentence names it. An empty path is the workspace root: everything mounted. */
+const folderName = (folder: string) => (folder === '' ? 'the whole workspace' : folder);
+
+/** What a configuration change is, as a sentence. */
+export function changeHeadline(c: ConfigRequest): string {
+  const folder = folderName(c.folder ?? '');
+  const what = c.sourceKind === 'history' ? `the commit history of ${folder}` : folder;
+  switch (c.kind) {
+    case 'create_corpus': return c.folder == null
+      ? `Create the corpus ${c.corpusName}`
+      : `Create the corpus ${c.corpusName} and index ${folder}`;
+    case 'change_corpus': return `Change the corpus ${c.corpusName}`;
+    case 'add_source': return `Add ${what} to ${c.corpusName}`;
+    case 'change_source': return `Change how ${c.corpusName} indexes ${what}`;
+    default: return `Change ${c.corpusName}`;
+  }
+}
+
+/** What a person should know a change opens up or takes away before approving it. */
+function consequence(c: ConfigRequest): string | null {
+  if (c.kind === 'add_source' || (c.kind === 'create_corpus' && c.folder != null))
+    return 'Anything that can search this corpus will be able to search what the folder holds.';
+  if (c.changes.some((l) => ['include', 'exclude', 'gitignore', 'maxFileKb', 'diff', 'maxDiffKb', 'maxCommits', 'since',
+    'message', 'stat', 'merges', 'stashes', 'follow', 'keepIndexed'].includes(l.setting)))
+    return 'What the new settings leave out is removed from the index when the refresh runs.';
+  return null;
+}
+
+/** The settings a change sets, each with what is there now where there is something to compare. */
+function Changes({ lines }: { lines: ConfigRequest['changes'] }) {
+  if (lines.length === 0) return null;
+  return (
+    <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm">
+      {lines.map((l) => (
+        <li key={l.setting} className="break-words">
+          <span className="text-muted-foreground">{l.setting}: </span>
+          {l.from != null && <><span className="text-muted-foreground line-through">{l.from}</span>{' → '}</>}
+          <span>{l.to}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 const POLL_MS = 30_000;
 
@@ -68,9 +125,9 @@ export function ApprovalsView({ onError, onDecided }: {
   const [tab, setTab] = useState<Tab>('waiting');
   // The rows are kept with the tab they were read for: the other tab's rows are not these, and
   // clearing them in an effect would draw them once under the wrong tab first.
-  const [loaded, setLoaded] = useState<{ tab: Tab; rows: Proposal[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ tab: Tab; rows: Item[] } | null>(null);
   const rows = loaded?.tab === tab ? loaded.rows : null;
-  const [confirming, setConfirming] = useState<Proposal | null>(null);
+  const [confirming, setConfirming] = useState<Item | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
   // A refusal belongs to the row it came from, not to a banner at the top of the page.
   const [refused, setRefused] = useState<Record<string, unknown>>({});
@@ -80,8 +137,9 @@ export function ApprovalsView({ onError, onDecided }: {
     let cancelled = false;
     const load = async () => {
       try {
-        const listed = await api.listProposals(tab === 'decided');
-        if (!cancelled) setLoaded({ tab, rows: listed });
+        const decided = tab === 'decided';
+        const [removals, changes] = await Promise.all([api.listProposals(decided), api.listConfigRequests(decided)]);
+        if (!cancelled) setLoaded({ tab, rows: inOrder(tab, removals, changes) });
       } catch (e) {
         if (!cancelled) onError(e);
       }
@@ -93,14 +151,14 @@ export function ApprovalsView({ onError, onDecided }: {
 
   const decided = () => { setReload((n) => n + 1); onDecided(); };
 
-  async function reject(p: Proposal) {
-    setRejecting(p.id);
-    setRefused(({ [p.id]: _gone, ...rest }) => rest);
+  async function reject(id: string, send: (id: string) => Promise<unknown>) {
+    setRejecting(id);
+    setRefused(({ [id]: _gone, ...rest }) => rest);
     try {
-      await api.rejectProposal(p.id);
+      await send(id);
       decided();
     } catch (e) {
-      setRefused((prev) => ({ ...prev, [p.id]: e }));
+      setRefused((prev) => ({ ...prev, [id]: e }));
     } finally {
       setRejecting(null);
     }
@@ -112,8 +170,9 @@ export function ApprovalsView({ onError, onDecided }: {
         <div>
           <h1 className="m-0 text-lg font-semibold">Approvals</h1>
           <p className="m-0 mt-1 max-w-[70ch] text-sm text-muted-foreground">
-            Removal requests from agents whose key has the propose scope. Approving removes the target
-            for good. Rejecting keeps it, and the agent can ask again.
+            What agents have asked for: removals (the propose scope) and configuration changes (the
+            configure-with-approval scope). Nothing happens until you approve it. A removal cannot be
+            undone. Rejecting leaves things as they are, and the agent can ask again.
           </p>
         </div>
         <Segmented<Tab>
@@ -135,7 +194,7 @@ export function ApprovalsView({ onError, onDecided }: {
         tab === 'waiting'
           ? <Empty
               title="Nothing is waiting"
-              hint="When an agent holding the propose scope asks for something to be removed, it appears here. Grant the scope to a key on the Access page."
+              hint="When an agent holding the propose or configure-with-approval scope asks for something, it appears here. Grant the scopes to a key on the Access page."
             />
           : <Empty title="Nothing has been decided yet" />
       )}
@@ -143,7 +202,76 @@ export function ApprovalsView({ onError, onDecided }: {
       {rows !== null && rows.length > 0 && (
         <ul aria-label={tab === 'waiting' ? 'Requests waiting for a decision' : 'Requests already decided'}
           className="m-0 flex list-none flex-col gap-3 p-0">
-          {rows.map((p) => (
+          {rows.map(({ removal: p, change: c }) => c ? (
+            <li key={c.id} className="flex flex-col gap-2.5 rounded-lg border border-border bg-card p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge>Configuration</Badge>
+                <strong className="min-w-0 break-words">{changeHeadline(c)}</strong>
+                {tab === 'decided' && (
+                  <Badge tone={OUTCOME_TONE[c.status] ?? 'neutral'}>{c.status}</Badge>
+                )}
+              </div>
+
+              <Changes lines={c.changes} />
+
+              {tab === 'waiting' && consequence(c) && (
+                <p className="m-0 text-sm text-muted-foreground">{consequence(c)}</p>
+              )}
+              {tab === 'waiting' && c.gone && (
+                <Notice tone="warn">
+                  What it would change no longer exists. Approving marks the request as failed.
+                </Notice>
+              )}
+              {tab === 'waiting' && c.blocker && (
+                <Notice tone="warn">It cannot be approved now: {c.blocker}</Notice>
+              )}
+
+              <blockquote className="m-0 border-l-2 border-border pl-3 text-sm">
+                <span className="block text-xs uppercase tracking-wide text-muted-foreground">
+                  {c.keyName} said
+                </span>
+                {c.reason}
+              </blockquote>
+
+              <p className="m-0 text-xs text-muted-foreground">
+                {tab === 'waiting'
+                  ? <>Asked <time title={localTime(c.createdUtc)}>{relativeTime(c.createdUtc)}</time></>
+                  : <>Decided <time title={localTime(c.decidedUtc)}>{relativeTime(c.decidedUtc)}</time>
+                    {c.status === 'approved' && ': it was applied'}
+                    {c.status === 'rejected' && ': nothing changed'}
+                    {c.error && `: ${c.error}`}</>}
+              </p>
+
+              {refused[c.id] != null && (
+                <ErrorBanner
+                  error={refused[c.id]}
+                  onDismiss={() => setRefused(({ [c.id]: _gone, ...rest }) => rest)}
+                />
+              )}
+
+              {tab === 'waiting' && (
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    aria-label={`Reject: ${changeHeadline(c)}`}
+                    disabled={rejecting === c.id}
+                    onClick={() => void reject(c.id, api.rejectConfigRequest)}
+                  >
+                    <X />
+                    {rejecting === c.id ? 'Rejecting…' : 'Reject'}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    aria-label={`Approve: ${changeHeadline(c)}`}
+                    disabled={Boolean(c.blocker)}
+                    onClick={() => setConfirming({ change: c })}
+                  >
+                    <Check />
+                    Approve
+                  </Button>
+                </div>
+              )}
+            </li>
+          ) : (
             <li key={p.id} className="flex flex-col gap-2.5 rounded-lg border border-border bg-card p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge>{KIND[p.kind] ?? p.kind}</Badge>
@@ -198,7 +326,7 @@ export function ApprovalsView({ onError, onDecided }: {
                   <Button
                     aria-label={`Reject: ${headline(p)}`}
                     disabled={rejecting === p.id}
-                    onClick={() => void reject(p)}
+                    onClick={() => void reject(p.id, api.rejectProposal)}
                   >
                     <X />
                     {rejecting === p.id ? 'Rejecting…' : 'Reject'}
@@ -207,7 +335,7 @@ export function ApprovalsView({ onError, onDecided }: {
                     variant="danger"
                     aria-label={`Approve: ${headline(p)}`}
                     disabled={Boolean(p.facts?.blocker)}
-                    onClick={() => setConfirming(p)}
+                    onClick={() => setConfirming({ removal: p })}
                   >
                     <Check />
                     Approve
@@ -219,14 +347,59 @@ export function ApprovalsView({ onError, onDecided }: {
         </ul>
       )}
 
-      {confirming && (
+      {confirming?.change && (
+        <ApproveChangeModal
+          change={confirming.change}
+          onClose={() => setConfirming(null)}
+          onApproved={() => { setConfirming(null); decided(); }}
+        />
+      )}
+      {confirming?.removal && (
         <ApproveModal
-          proposal={confirming}
+          proposal={confirming.removal}
           onClose={() => setConfirming(null)}
           onApproved={() => { setConfirming(null); decided(); }}
         />
       )}
     </div>
+  );
+}
+
+/** Approving a configuration change, asked first, with the settings said again where the decision is made. */
+function ApproveChangeModal({ change: c, onClose, onApproved }: {
+  change: ConfigRequest;
+  onClose: () => void;
+  onApproved: () => void;
+}) {
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <Modal title={c.gone ? 'Record this request as failed?' : `${changeHeadline(c)}?`} onClose={onClose}>
+      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      {c.gone
+        ? <p className="mt-0 text-sm">What it would change no longer exists, so nothing will change.</p>
+        : <>
+            <Changes lines={c.changes} />
+            {consequence(c) && <p className="text-sm">{consequence(c)}</p>}
+          </>}
+      <div className="mt-3 flex justify-end gap-2">
+        <Button onClick={onClose}>Cancel</Button>
+        <Button
+          variant="primary"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try { await api.approveConfigRequest(c.id); onApproved(); }
+            catch (e) { setError(e); setBusy(false); }
+          }}
+        >
+          <Check />
+          {busy ? 'Approving…' : c.gone ? 'Record as failed' : 'Approve and apply'}
+        </Button>
+      </div>
+    </Modal>
   );
 }
 

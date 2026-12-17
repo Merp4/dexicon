@@ -2921,6 +2921,11 @@ const KEY_SCOPES: { id: string; does: string }[] = [
       + 'history setting drops what it leaves out from the index, without asking you',
   },
   {
+    id: 'configure-with-approval',
+    does: 'ask for the same changes as configure. Each one waits for your decision under Approvals, and nothing changes '
+      + 'until you approve it. list_folders answers at once, so the agent sees the names of the mounted folders',
+  },
+  {
     id: 'propose',
     does: 'request removal of a source, chunk set, document or corpus (propose_removal). '
       + 'Each request waits for your decision under Approvals. Does not need configure',
@@ -2936,7 +2941,11 @@ const KEY_SCOPES: { id: string; does: string }[] = [
 ];
 
 function ScopeField({ value, onChange }: { value: string[]; onChange: (scopes: string[]) => void }) {
-  const toggle = (s: string) => onChange(value.includes(s) ? value.filter((x) => x !== s) : [...value, s]);
+  // A key holds one of the two configure scopes: picking one drops the other.
+  const other: Record<string, string> = { configure: 'configure-with-approval', 'configure-with-approval': 'configure' };
+  const toggle = (s: string) => onChange(value.includes(s)
+    ? value.filter((x) => x !== s)
+    : [...value.filter((x) => x !== other[s]), s]);
 
   return (
     <Field label="Scopes" hint="Administration needs the admin password and cannot be given to a key.">
