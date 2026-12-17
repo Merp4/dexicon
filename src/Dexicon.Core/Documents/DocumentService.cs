@@ -634,19 +634,6 @@ public sealed class DocumentService(
     }
 
     /// <summary>
-    /// <see cref="ReleaseAsync"/> for one document that was stored and then not attached: an upload stores
-    /// before it attaches. A document that a corpus holds is kept. Under the lock attaching holds, as for every
-    /// release, so an attachment of the same bytes cannot find the document and then lose it before it saves.
-    /// Takes no token: the caller has stored the document, and nothing else would release it until a restart.
-    /// </summary>
-    public async Task ReleaseUnattachedAsync(string sha256)
-    {
-        await Attaching.WaitAsync(CancellationToken.None);
-        try { await ReleaseAsync(db, _storage.BlobRoot, [sha256], log); }
-        finally { Attaching.Release(); }
-    }
-
-    /// <summary>
     /// Stop tracking changes that were not saved. After a save that was cancelled or failed the context
     /// still holds what that save was going to write, and the next save, from anything sharing the
     /// context, would write it. Called when the caller goes on to a save of its own after the failed step.

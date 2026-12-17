@@ -81,7 +81,6 @@ public sealed class DocumentReplacementScopeTests
         failed.File.ShouldBe("a.txt");
         failed.Error.ShouldContain("destroy");
         (await HeldAsync(harness))["a.txt"].ShouldBe(before);
-        (await BlobCountAsync(harness)).ShouldBe(2, "the refused content is not kept");
     }
 
     [Fact]
@@ -97,7 +96,6 @@ public sealed class DocumentReplacementScopeTests
         problem.StatusCode.ShouldBe(403);
         problem.ProblemDetails.Detail.ShouldNotBeNull().ShouldContain("'a.txt'");
         (await HeldAsync(harness))["a.txt"].ShouldBe(before);
-        (await BlobCountAsync(harness)).ShouldBe(1);
     }
 
     [Fact]

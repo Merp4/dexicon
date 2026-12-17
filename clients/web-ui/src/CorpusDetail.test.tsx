@@ -2798,6 +2798,24 @@ describe('the corpus description', () => {
     expect(updateCorpus).not.toHaveBeenCalled();
   });
 
+  it('sends nothing when the corpus changed under an untouched dialog', async () => {
+    const user = userEvent.setup();
+    getCorpus.mockResolvedValue({ ...corpus(), description: 'as the dialog opened' });
+    const view = render(<CorpusDetail {...props} />);
+    await user.click(await screen.findByRole('button', { name: 'Edit description' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Someone else changes it, and a finished job makes the page load the corpus again.
+    getCorpus.mockResolvedValue({ ...corpus(), description: 'set by an agent since' });
+    const ended = { jobId: 'j9', corpusId: corpus().id, phase: 'Succeeded', filesTotal: 1, filesDone: 1, chunksWritten: 1 };
+    view.rerender(<CorpusDetail {...props} live={{ [corpus().id]: ended } as never} />);
+    await screen.findByText('set by an agent since');
+    await user.click(within(dialog).getByRole('button', { name: /^Save$/ }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(updateCorpus).not.toHaveBeenCalled();
+  });
+
   it('will not save an edit to a stored description that is still over the limit', async () => {
     const { user, dialog } = await openDescription({ ...corpus(), description: 'x'.repeat(600) });
 

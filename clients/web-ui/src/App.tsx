@@ -1791,6 +1791,7 @@ export function CorpusDetail({
 
       {editingDescription && (
         <DescriptionModal
+          key={corpus.id}
           corpus={corpus}
           onClose={() => setEditingDescription(false)}
           onSaved={async () => { setEditingDescription(false); await load(); await onRefresh(); }}
@@ -2087,7 +2088,9 @@ function DescriptionModal({ corpus, onClose, onSaved }: {
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const stored = corpus.description ?? '';
+  // Taken once, when the dialog opens. The page reloads the corpus under an open dialog when a job ends, and
+  // comparing with the newer value would send the older text back over it on a Save with nothing typed.
+  const [stored] = useState(corpus.description ?? '');
   const [description, setDescription] = useState(stored);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);

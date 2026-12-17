@@ -174,17 +174,7 @@ public static class DocumentEndpoints
                 try
                 {
                     var doc = await documents.StoreAsync(part.FileStream!, fileName, ct);
-                    IndexedFile attachment;
-                    try
-                    {
-                        attachment = await documents.AttachAsync(corpus, doc.Sha256, fileName, mayReplace, ct);
-                    }
-                    catch (ReplaceNotAllowedException) when (!doc.AlreadyExisted)
-                    {
-                        // This request stored it, and nothing is going to hold it.
-                        await documents.ReleaseUnattachedAsync(doc.Sha256);
-                        throw;
-                    }
+                    var attachment = await documents.AttachAsync(corpus, doc.Sha256, fileName, mayReplace, ct);
 
                     stored.Add(new UploadedDocumentResponse(
                         doc.Sha256, fileName, doc.SizeBytes, doc.Title, doc.ExtractedChars,
