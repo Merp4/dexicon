@@ -55,6 +55,11 @@ updates:
       # (NU1107, #338). Remove this when the EF Core Design release in use accepts a newer Roslyn.
       - dependency-name: "Microsoft.CodeAnalysis.CSharp"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      # OllamaSharp 5.5.4 and later require Microsoft.Extensions.AI 11.1.0, a major held back by the
+      # Microsoft.Extensions rule above, so the restore fails (NU1109). Remove this when
+      # Microsoft.Extensions.AI moves to 11.
+      - dependency-name: "OllamaSharp"
+        versions: [">=5.5.4"]
 
   - package-ecosystem: npm
     directory: /clients/web-ui
