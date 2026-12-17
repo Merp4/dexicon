@@ -642,7 +642,7 @@ public sealed class DocumentExtractionTimeoutTests
             () => documents.StoreAsync(new MemoryStream(Bytes), "gone.txt"));
 
         thrown.ShouldNotBeOfType<UnreadableDocumentException>();
-        thrown.InnerException.ShouldBeAssignableTo<IOException>();
+        thrown.InnerException.ShouldNotBeNull().ShouldBeAssignableTo<IOException>();
         db.ChangeTracker.Entries().ShouldBeEmpty();
         (await db.Blobs.CountAsync(cancellationToken: TestContext.Current.CancellationToken)).ShouldBe(0);
     }

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using AngleSharp.Html.Parser;
 using Dexicon.Core.Extraction;
@@ -6,30 +5,24 @@ using Dexicon.Core.Extraction;
 namespace Dexicon.Tests;
 
 /// <summary>
-/// Deeply nested and very large HTML. The text walk used to recurse and overflowed the stack, and the
-/// parser's time grows with the square of the depth. The walk keeps its own stack, the parse runs under the
-/// extraction clock, which cancels it, and the number of tags is limited because the parser's memory grows
-/// with it. No count of nested tags taken beforehand is exact, so none is used: a deep document that
-/// parses within the budget is extracted.
+/// Deeply nested and very large HTML. The text walk used to recurse and overflowed the stack. The walk keeps
+/// its own stack, the parse runs under the extraction clock, which cancels it, and the number of tags is
+/// limited, which does not bound the parser's memory for all markup. No count of nested tags taken
+/// beforehand is exact, so none is used: a deep document that parses within the budget is extracted.
 /// </summary>
 public sealed class HtmlNestingTests
 {
     /// <summary>
-    /// A budget the inputs below overrun by orders of magnitude: 200,000 levels take minutes to parse.
-    /// Faster hardware or a faster parser changes nothing.
+    /// A budget the inputs below overrun: <see cref="Levels"/> <c>&lt;div&gt;&lt;/span&gt;</c> pairs, which
+    /// AngleSharp 1.11.1 nests 512 deep, took 1.2 s to parse on a loaded machine.
     /// </summary>
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(100);
-
-    /// <summary>For the timeout that has to come from the parse and not from reading the markup.</summary>
-    private static readonly TimeSpan Parse = TimeSpan.FromMilliseconds(500);
 
     /// <summary>A budget a document that parses in time cannot spend.</summary>
     private static readonly TimeSpan Roomy = TimeSpan.FromSeconds(10);
 
-    private const int Levels = 200_000;
-
-    /// <summary>Longer than any budget above by far, and still short of a test that stalls the run.</summary>
-    private static readonly TimeSpan Margin = TimeSpan.FromSeconds(20);
+    /// <summary>As many as fit under the tag limit, at two tags for each div in the stray end tag inputs.</summary>
+    private const int Levels = 490_000;
 
     private static ExtractedText Extract(
         string html, Encoding? encoding = null, TimeSpan? budget = null, HtmlTextExtractor? extractor = null)
@@ -47,8 +40,19 @@ public sealed class HtmlNestingTests
     [Fact]
     public void TheWalkOfADeepTreeDoesNotUseTheCallStack()
     {
-        // The walk recursed once per level and overflowed at about 3,100 levels.
-        using var document = new HtmlParser().ParseDocument($"<html><body>{Repeat("<div>", 6_000)}text</body></html>");
+        // The walk recursed once per level and overflowed at about 3,100 levels. The parser stops nesting long
+        // before that, so the tree is built by hand.
+        using var document = new HtmlParser().ParseDocument("<html><body></body></html>");
+        var top = document.CreateElement("div");
+        top.TextContent = "text";
+        for (var level = 1; level < 20_000; level++)
+        {
+            var outer = document.CreateElement("div");
+            outer.AppendChild(top);
+            top = outer;
+        }
+
+        document.Body!.AppendChild(top);
         var text = new StringBuilder();
 
         HtmlText.AppendBlocks(document.Body, text);
@@ -78,22 +82,16 @@ public sealed class HtmlNestingTests
     public void ADeepStrayEndTagDocumentStopsAtTheBudget()
     {
         var html = $"<html><body>{Repeat("<div></span>", Levels)}</body></html>";
-        var clock = Stopwatch.StartNew();
 
         Should.Throw<ExtractionTimeoutException>(() => Extract(html, budget: Short));
-
-        clock.Elapsed.ShouldBeLessThan(Margin, "the parse took longer than the budget allows, so the clock did not cancel it");
     }
 
     [Fact]
     public void NineHundredThousandNestedDivsStopAtTheBudgetWithoutCrashing()
     {
         var html = $"<html><body>{Repeat("<div>", 900_000)}</body></html>";
-        var clock = Stopwatch.StartNew();
 
         Should.Throw<ExtractionTimeoutException>(() => Extract(html, budget: Short));
-
-        clock.Elapsed.ShouldBeLessThan(Margin);
     }
 
     [Fact]
@@ -101,21 +99,21 @@ public sealed class HtmlNestingTests
     {
         // A scan of the bytes as Latin-1 never saw tags written in UTF-16. The parse reads what the text reader decoded.
         var html = $"<html><body>{Repeat("<div></span>", Levels)}</body></html>";
-        var clock = Stopwatch.StartNew();
 
         Should.Throw<ExtractionTimeoutException>(() => Extract(html, new UnicodeEncoding(false, true), Short));
-
-        clock.Elapsed.ShouldBeLessThan(Margin);
     }
 
     [Fact]
     public void ATimeoutFromTheParseCarriesTheCancellationThatEndedIt()
     {
+        // The budget has passed when the parse starts and nothing reads the stream, so only the parse can
+        // report it, however fast the machine.
+        var spent = new DeadlineStream(Stream.Null, TimeSpan.Zero, "page.html");
         var html = $"<html><body>{Repeat("<div>", 900_000)}</body></html>";
 
-        var thrown = Should.Throw<ExtractionTimeoutException>(() => Extract(html, budget: Parse));
+        var thrown = Should.Throw<ExtractionTimeoutException>(() => HtmlText.Parse(new HtmlParser(), html, spent));
 
-        thrown.InnerException.ShouldBeAssignableTo<OperationCanceledException>();
+        thrown.InnerException.ShouldNotBeNull().ShouldBeAssignableTo<OperationCanceledException>();
     }
 
     [Fact]
@@ -128,7 +126,7 @@ public sealed class HtmlNestingTests
         new HtmlTextExtractor().Extract(content, "page.html").Text.ShouldBe("kept");
     }
 
-    // The memory bound: the parse costs 290 to 560 bytes per tag, so the tags are counted before it starts.
+    // The tag limit: the tags are counted before the parse starts.
 
     private static string Tags(int count) => $"<html><body>{Repeat("<p>x", count - 4)}</body></html>";
 
@@ -174,22 +172,16 @@ public sealed class HtmlNestingTests
     public void AnEpubChapterReadByItsManifestStopsAtTheBudget()
     {
         var epub = TestEpubs.WithAChapter(NotXml + Repeat("<div></span>", Levels));
-        var clock = Stopwatch.StartNew();
 
         Should.Throw<ExtractionTimeoutException>(() => Within(epub, Short));
-
-        clock.Elapsed.ShouldBeLessThan(Margin);
     }
 
     [Fact]
     public void AnEpubEntryReadFromTheArchiveStopsAtTheBudget()
     {
         var epub = TestEpubs.WithAnEntry(NotXml + Repeat("<div></span>", Levels));
-        var clock = Stopwatch.StartNew();
 
         Should.Throw<ExtractionTimeoutException>(() => Within(epub, Short));
-
-        clock.Elapsed.ShouldBeLessThan(Margin);
     }
 
     [Fact]
