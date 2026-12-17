@@ -109,9 +109,10 @@ public sealed class CorpusConfiguration(
     /// An id is an address too: the resolver matches a name or an id, the id exactly, so a
     /// corpus named with another's id would resolve to either of the two.
     /// </summary>
-    private async Task<ConfigRefusal?> TakenAsync(string name, CancellationToken ct)
+    private async Task<ConfigRefusal?> TakenAsync(string name, CancellationToken ct, string? renaming = null)
     {
-        var corpora = await db.Corpora.Select(c => new { c.Id, c.Name }).ToListAsync(ct);
+        // The corpus being renamed is not in its own way: a change of case alone is a rename.
+        var corpora = await db.Corpora.Where(c => c.Id != renaming).Select(c => new { c.Id, c.Name }).ToListAsync(ct);
 
         // The refusals do not repeat the other corpus's stored name. The caller may be a key that does not
         // reach that corpus, and names are global, so that the name is taken is all it is told.
@@ -163,41 +164,12 @@ public sealed class CorpusConfiguration(
                 is { } badGlob)
             return badGlob;
 
-        if (string.IsNullOrWhiteSpace(body.Name))
-            return new ConfigRefusal("Name is required", "A corpus needs a name.", 400);
+        if (NameProblem(body.Name) is { } badName) return badName;
 
         // Compared as it will be stored, trimmed. Compared as sent, " notes " passed the check
         // and failed the unique index, which is a 500 where a 409 was promised. Checked here
         // so that a taken name does not wait on the model probe, and again at the insert.
         var name = body.Name.Trim();
-
-        // The model declares 200 and SQLite stores the column as unbounded TEXT, so nothing else
-        // enforces it. A name is repeated in every listing and log line, and a description,
-        // which an agent can also set, is capped at 500 for the same reason.
-        if (name.Length > NameMax)
-            return new ConfigRefusal(
-                "A corpus name is too long",
-                $"A corpus name is at most {NameMax} characters; this one is {name.Length}.",
-                400);
-
-        // Shown on a line of its own in every listing, logged, and typed as an argument, so
-        // a line break or an escape sequence in it breaks all three. U+2028 and U+2029 break
-        // a line too, and char.IsControl does not count them.
-        if (name.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029'))
-            return new ConfigRefusal(
-                "A corpus name cannot contain a control character",
-                "A line break, tab or other control character in a name breaks every listing and log line "
-                + "that shows it.",
-                400);
-
-        // ScopeResolver.Split reads everything after the first colon as a chunk set, so a
-        // corpus named with one could be listed and never searched by its name.
-        if (name.Contains(':'))
-            return new ConfigRefusal(
-                "A corpus name cannot contain ':'",
-                "Colon separates corpus from chunk set in `corpus:set`, so a corpus named with one "
-                + "could not be addressed by its name.",
-                400);
 
         // The settings the default set is stored with, request first and configuration after, judged by the
         // rules a chunk set added later is. After the four checks on the name above, which need no query, and
@@ -328,6 +300,94 @@ public sealed class CorpusConfiguration(
         }
 
         return corpus;
+    }
+
+    /// <summary>
+    /// What a corpus name must be, for a new corpus and a renamed one. It is judged trimmed, which is how it
+    /// is stored.
+    /// </summary>
+    internal static ConfigRefusal? NameProblem(string? requested)
+    {
+        if (string.IsNullOrWhiteSpace(requested))
+            return new ConfigRefusal("Name is required", "A corpus needs a name.", 400);
+
+        var name = requested.Trim();
+
+        // The model declares 200 and SQLite stores the column as unbounded TEXT, so nothing else
+        // enforces it. A name is repeated in every listing and log line, and a description,
+        // which an agent can also set, is capped at 500 for the same reason.
+        if (name.Length > NameMax)
+            return new ConfigRefusal(
+                "A corpus name is too long",
+                $"A corpus name is at most {NameMax} characters; this one is {name.Length}.",
+                400);
+
+        // Shown on a line of its own in every listing, logged, and typed as an argument, so
+        // a line break or an escape sequence in it breaks all three. U+2028 and U+2029 break
+        // a line too, and char.IsControl does not count them.
+        if (name.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029'))
+            return new ConfigRefusal(
+                "A corpus name cannot contain a control character",
+                "A line break, tab or other control character in a name breaks every listing and log line "
+                + "that shows it.",
+                400);
+
+        // ScopeResolver.Split reads everything after the first colon as a chunk set, so a
+        // corpus named with one could be listed and never searched by its name.
+        if (name.Contains(':'))
+            return new ConfigRefusal(
+                "A corpus name cannot contain ':'",
+                "Colon separates corpus from chunk set in `corpus:set`, so a corpus named with one "
+                + "could not be addressed by its name.",
+                400);
+
+        return null;
+    }
+
+    /// <summary>
+    /// Gives a corpus another name. Its content, key mappings and vectors are held by id and do not move; a
+    /// reference by the old name, such as an agent's instructions or a hook's setting, stops finding it. A
+    /// removal waiting for a decision is renamed with it, so the approval screen names the corpus it would act
+    /// on. The value says whether the name moved.
+    /// </summary>
+    public async Task<ConfigOutcome<bool>> RenameCorpusAsync(Corpus corpus, string? requested, CancellationToken ct)
+    {
+        if (NameProblem(requested) is { } bad) return bad;
+        var name = requested!.Trim();
+        string previous;
+
+        await Naming.WaitAsync(ct);
+        try
+        {
+            // Read again under the lock: the caller read the corpus before it, and another rename or a
+            // removal can have run since.
+            await db.Entry(corpus).ReloadAsync(ct);
+            if (db.Entry(corpus).State == EntityState.Detached)
+                return new ConfigRefusal("No such corpus", "The corpus was removed while this request waited.", 404);
+
+            previous = corpus.Name;
+            if (string.Equals(previous, name, StringComparison.Ordinal)) return false;
+            if (await TakenAsync(name, ct, corpus.Id) is { } taken) return taken;
+
+            var waiting = await db.Proposals
+                .Where(p => p.CorpusId == corpus.Id && p.Status == ProposalStatus.Pending).ToListAsync(ct);
+            foreach (var proposal in waiting)
+            {
+                proposal.CorpusName = name;
+                if (proposal.Kind == ProposalKind.Corpus) proposal.TargetLabel = name;
+            }
+
+            corpus.Name = name;
+            await db.SaveChangesAsync(ct);
+        }
+        finally
+        {
+            Naming.Release();
+        }
+
+        log.LogInformation("Corpus {Previous} renamed to {Name}",
+            DexiconAuthMiddleware.OneLine(previous), DexiconAuthMiddleware.OneLine(name));
+        return true;
     }
 
     /// <summary>Changes a corpus's description and default filters. The value says whether the filters moved.</summary>

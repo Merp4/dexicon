@@ -43,6 +43,8 @@ import {
   postApiSession,
   deleteApiSession,
   putApiTokensByIdCorpora,
+  putApiCorporaByNameOrIdName,
+  putApiTokensByIdName,
   putApiTokensByIdScopes,
   getApiEmbeddingModels,
   getApiEmbeddingProviders,
@@ -285,6 +287,9 @@ export const api = {
 
   updateCorpus: (nameOrId: string, body: UpdateCorpusRequest) =>
     call(() => patchApiCorporaByNameOrId({ path: { nameOrId }, body })),
+
+  renameCorpus: (nameOrId: string, name: string) =>
+    call(() => putApiCorporaByNameOrIdName({ path: { nameOrId }, body: { name } })),
 
   deleteCorpus: (nameOrId: string) =>
     call(() => deleteApiCorporaByNameOrId({ path: { nameOrId } })),
@@ -532,6 +537,10 @@ export const api = {
       path: { id },
       body: { scopes } satisfies UpdateTokenScopesRequest,
     })),
+
+  /** Rename a key. Its secret, scopes and reach are unchanged, so the agent holding it carries on. */
+  renameToken: (id: string, name: string) =>
+    call(() => putApiTokensByIdName({ path: { id }, body: { name } })),
 };
 
 function authHeaders(): HeadersInit {

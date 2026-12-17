@@ -370,7 +370,18 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           <CorporaView corpora={corpora} live={live} onRefresh={refreshCorpora} onOpen={setSelected} />
         )}
         {ready && view === 'corpora' && selected && (
-          <CorpusDetail name={selected} live={live} onBack={() => setSelected(null)} onRefresh={refreshCorpora} onError={setError} />
+          <CorpusDetail
+            name={selected}
+            live={live}
+            onBack={() => setSelected(null)}
+            onRenamed={(to) => {
+              // In place of the old address, which would answer Back with a corpus that is not there.
+              window.history.replaceState(null, '', toHash({ view: 'corpora', corpus: to }));
+              setSelected(to);
+            }}
+            onRefresh={refreshCorpora}
+            onError={setError}
+          />
         )}
         {ready && view === 'documents' && (
           <DocumentsView corpora={corpora} onError={setError} onRefresh={refreshCorpora} />
@@ -1228,11 +1239,14 @@ export function CorpusDetail({
   name,
   live,
   onBack,
+  onRenamed,
   onRefresh,
   onError,
 }: {
   name: string;
   live: Record<string, Progress>;
+  /** The corpus has a new name, which is its address on this page. */
+  onRenamed: (name: string) => void;
   onBack: () => void;
   onRefresh: () => Promise<void>;
   onError: (e: unknown) => void;
@@ -1275,6 +1289,7 @@ export function CorpusDetail({
   const [editingSource, setEditingSource] = useState<Corpus['sources'][number] | null>(null);
   const [editingDefaults, setEditingDefaults] = useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
+  const [renaming, setRenaming] = useState(false);
 
   // Which load is the latest. A filter, sort or page change starts a load while the last
   // may still be in flight, and an answer that arrives out of order must not overwrite the
@@ -1407,6 +1422,9 @@ export function CorpusDetail({
       <div className="flex gap-2.5 items-center flex-wrap">
         <Button onClick={onBack}><ArrowLeft />Corpora</Button>
         <h1 className="m-0 text-lg">{corpus.name}</h1>
+        <Button variant="ghost" className="px-2 py-0.5 text-xs" aria-label="Rename corpus" onClick={() => setRenaming(true)}>
+          Rename
+        </Button>
         <Badge tone={stateTone(corpus.state)}>{corpus.state}</Badge>
         <span className="flex-1" />
         <Button onClick={async () => { try { await api.reindex(corpus.name); } catch (e) { onError(e); } }}><RefreshCw />Refresh</Button>
@@ -1789,6 +1807,19 @@ export function CorpusDetail({
         />
       ))}
 
+      {renaming && (
+        <RenameModal
+          key={corpus.id}
+          title={`Rename ${corpus.name}`}
+          current={corpus.name}
+          warning={'Its content, chunk sets and key access stay as they are. Agents\' instructions, hook settings, '
+            + 'saved commands and earlier configuration exports that use the old name will no longer find it.'}
+          save={(to) => api.renameCorpus(corpus.id, to)}
+          onClose={() => setRenaming(false)}
+          onSaved={async (to) => { setRenaming(false); onRenamed(to); await onRefresh(); }}
+        />
+      )}
+
       {editingDescription && (
         <DescriptionModal
           key={corpus.id}
@@ -2139,6 +2170,55 @@ function DescriptionModal({ corpus, onClose, onSaved }: {
           <Button type="button" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button variant="primary" type="submit" disabled={busy || tooLong}>
             {busy ? <Spinner /> : null} Save
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** A new name for a corpus or a key. */
+function RenameModal({ title, current, warning, save, onClose, onSaved }: {
+  title: string;
+  current: string;
+  warning?: string;
+  save: (to: string) => Promise<unknown>;
+  onClose: () => void;
+  onSaved: (to: string) => Promise<void>;
+}) {
+  // Taken once: the list or page behind the dialog can reload while it is open.
+  const [stored] = useState(current);
+  const [name, setName] = useState(current);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const to = name.trim();
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!to || to === stored) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await save(to);
+      await onSaved(to);
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={title} onClose={onClose}>
+      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <form onSubmit={submit}>
+        <Field label="New name">
+          <Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} autoFocus />
+        </Field>
+        {warning && <Notice tone="warn" className="text-xs">{warning}</Notice>}
+        <div className="flex gap-2 justify-end mt-4">
+          <Button type="button" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="primary" type="submit" disabled={busy || !to || to === stored}>
+            {busy ? <Spinner /> : null} Rename
           </Button>
         </div>
       </form>
@@ -2655,6 +2735,7 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
   const [mapping, setMapping] = useState<TokenSummary | null>(null);
   const [scoping, setScoping] = useState<TokenSummary | null>(null);
   const [revoking, setRevoking] = useState<TokenSummary | null>(null);
+  const [renamingKey, setRenamingKey] = useState<TokenSummary | null>(null);
   const [issued, setIssued] = useState<Awaited<ReturnType<typeof api.createToken>> | null>(null);
 
   const load = useCallback(async () => {
@@ -2701,6 +2782,12 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
                 className={cn('flex flex-wrap items-center gap-2.5 px-3 py-2.5', i && 'border-t border-border')}
               >
                 <strong className="text-sm">{t.name}</strong>
+                {!t.revokedUtc && (
+                  <Button variant="ghost" className="px-2 py-0.5 text-xs" aria-label={`Rename the key ${t.name}`}
+                    onClick={() => setRenamingKey(t)}>
+                    Rename
+                  </Button>
+                )}
                 {t.revokedUtc && <Badge tone="danger">revoked</Badge>}
                 {t.expiresUtc && new Date(t.expiresUtc) < new Date() && <Badge tone="warn">expired</Badge>}
                 <span className="flex-1" />
@@ -2745,6 +2832,16 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
           client reconnects.
         </p>
       </section>
+
+      {renamingKey && (
+        <RenameModal
+          title={`Rename the key ${renamingKey.name}`}
+          current={renamingKey.name}
+          save={(to) => api.renameToken(renamingKey.id, to)}
+          onClose={() => setRenamingKey(null)}
+          onSaved={async () => { setRenamingKey(null); await load(); }}
+        />
+      )}
 
       {revoking && (
         <RevokeTokenModal

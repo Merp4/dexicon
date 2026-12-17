@@ -21,6 +21,7 @@ const removeSource = vi.fn();
 const coverage = vi.fn();
 const updateSource = vi.fn();
 const updateCorpus = vi.fn();
+const renameCorpus = vi.fn();
 const reindex = vi.fn();
 const repositoryRefs = vi.fn();
 
@@ -35,6 +36,7 @@ vi.mock('./api', async (importOriginal) => ({
     coverage: (...a: unknown[]) => coverage(...a),
     updateSource: (...a: unknown[]) => updateSource(...a),
     updateCorpus: (...a: unknown[]) => updateCorpus(...a),
+    renameCorpus: (...a: unknown[]) => renameCorpus(...a),
     reindex: (...a: unknown[]) => reindex(...a),
     repositoryRefs: (...a: unknown[]) => repositoryRefs(...a),
     deleteCorpus: vi.fn(),
@@ -186,6 +188,7 @@ const props = {
   name: 'docs',
   live: {},
   onBack: vi.fn(),
+  onRenamed: vi.fn(),
   onRefresh: async () => {},
   onError: vi.fn(),
 };
@@ -2823,5 +2826,41 @@ describe('the corpus description', () => {
 
     expect(within(dialog).getByText(/At most 500 characters; this one is 599/)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /^Save$/ })).toBeDisabled();
+  });
+});
+
+describe('renaming a corpus', () => {
+  async function openRename() {
+    const user = userEvent.setup();
+    getCorpus.mockResolvedValue(corpus());
+    renameCorpus.mockResolvedValue({});
+    render(<CorpusDetail {...props} />);
+    await user.click(await screen.findByRole('button', { name: 'Rename corpus' }));
+    return { user, dialog: await screen.findByRole('dialog') };
+  }
+
+  it('warns what stops finding it, sends the new name, and tells the page its new address', async () => {
+    const { user, dialog } = await openRename();
+    expect(within(dialog).getByText(/use the old name will no longer find it/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /^Rename$/ })).toBeDisabled();
+
+    const input = within(dialog).getByLabelText('New name');
+    await user.clear(input);
+    await user.type(input, '  handbook ');
+    await user.click(within(dialog).getByRole('button', { name: /^Rename$/ }));
+
+    await waitFor(() => expect(props.onRenamed).toHaveBeenCalledWith('handbook'));
+    expect(renameCorpus).toHaveBeenCalledWith(corpus().id, 'handbook');
+  });
+
+  it('stays open with the server\'s reason when the name is refused', async () => {
+    const { user, dialog } = await openRename();
+    renameCorpus.mockRejectedValue(new Error('A corpus with that name already exists.'));
+
+    await user.type(within(dialog).getByLabelText('New name'), '-2');
+    await user.click(within(dialog).getByRole('button', { name: /^Rename$/ }));
+
+    expect(await within(dialog).findByText(/already exists/)).toBeInTheDocument();
+    expect(props.onRenamed).not.toHaveBeenCalled();
   });
 });

@@ -91,6 +91,10 @@ belongs to the key.
   so a scope removed is refused on the agent's next call. A key holds at least one scope:
   `PUT` with none answers 400 `No scope`, and a `POST /api/tokens` that names none issues
   `search`.
+- A key can be renamed, on the Access page or with `PUT /api/tokens/{id}/name`
+  ([D-53](decisions.md#d-53-a-corpus-and-a-key-can-be-renamed-by-the-administrator)). Its secret,
+  scopes and reach do not change. A name, new or changed, is at most 200 characters with no control
+  character. A revoked key keeps its name.
 - Optional expiry, set with `expiresInDays` on `POST /api/tokens` (0 to 36,500, where 0 is none;
   anything else is `400`); the Access page does not offer it. Optional revocation, effective
   immediately: the principal cache holds

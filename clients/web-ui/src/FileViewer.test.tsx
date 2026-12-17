@@ -84,6 +84,7 @@ const props = {
   name: 'docs',
   live: {},
   onBack: vi.fn(),
+  onRenamed: vi.fn(),
   onRefresh: async () => {},
   onError: vi.fn(),
 };

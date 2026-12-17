@@ -540,6 +540,69 @@ public static class SystemEndpoints
             if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
             return await SetScopesAsync(id, body, tokens, db, evictor, logs.CreateLogger("Dexicon.Keys"), ct);
         }).Produces<TokenSummary>();
+
+        t.MapPut("/{id}/name", async (string id, RenameTokenRequest body, RequestContext rc,
+            CatalogDbContext db, IMemoryCacheEvictor evictor, ILoggerFactory logs, CancellationToken ct) =>
+            await RenameTokenAsync(id, body, rc, db, evictor, logs.CreateLogger("Dexicon.Keys"), ct))
+            .Produces<TokenSummary>();
+    }
+
+    /// <summary>The longest name a key can be given.</summary>
+    internal const int KeyNameMax = 200;
+
+    /// <summary>
+    /// What a key's name must be, for a new key and a renamed one, judged trimmed as it is stored; or null. A
+    /// name is shown in the key list, the approval screen, the search log and log lines.
+    /// </summary>
+    internal static IResult? KeyNameProblem(string? requested)
+    {
+        if (string.IsNullOrWhiteSpace(requested))
+            return Results.Problem(title: "Name is required", statusCode: 400);
+
+        var name = requested.Trim();
+        if (name.Length > KeyNameMax)
+            return Results.Problem(
+                title: "A key name is too long",
+                detail: $"A key name is at most {KeyNameMax} characters; this one is {name.Length}.",
+                statusCode: 400);
+
+        return name.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029')
+            ? Results.Problem(
+                title: "A key name cannot contain a control character",
+                detail: "A line break, tab or other control character in a name breaks every listing that shows it.",
+                statusCode: 400)
+            : null;
+    }
+
+    /// <summary>
+    /// The handler of <c>PUT /api/tokens/{id}/name</c>, a method so a test can put the principal cache on
+    /// either side of it. A revoked key keeps its name, as it keeps its scopes. A removal the key is waiting on
+    /// is renamed with it, so the approval screen names the key that asked.
+    /// </summary>
+    internal static async Task<IResult> RenameTokenAsync(string id, RenameTokenRequest body, RequestContext rc,
+        CatalogDbContext db, IMemoryCacheEvictor evictor, ILogger log, CancellationToken ct)
+    {
+        if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
+        if (KeyNameProblem(body.Name) is { } bad) return bad;
+        var name = body.Name.Trim();
+
+        var row = await db.Tokens.Include(x => x.Corpora)
+            .FirstOrDefaultAsync(x => x.Id == id && x.RevokedUtc == null, ct);
+        if (row is null) return Results.NotFound();
+
+        var previous = row.Name;
+        row.Name = name;
+        foreach (var proposal in await db.Proposals
+                     .Where(p => p.TokenId == id && p.Status == ProposalStatus.Pending).ToListAsync(ct))
+            proposal.TokenName = name;
+
+        await db.SaveChangesAsync(ct);
+
+        // The name travels on the cached principal, as the scopes do.
+        evictor.EvictPrincipals();
+        log.LogInformation("Key {Previous} renamed to {Name}",
+            DexiconAuthMiddleware.OneLine(previous), DexiconAuthMiddleware.OneLine(name));
+        return Results.Ok(row.ToSummary());
     }
 
     /// <summary>The longest expiry <c>POST /api/tokens</c> accepts, about 100 years.</summary>
@@ -551,8 +614,7 @@ public static class SystemEndpoints
     {
         if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
 
-        if (string.IsNullOrWhiteSpace(body.Name))
-            return Results.Problem(title: "Name is required", statusCode: 400);
+        if (KeyNameProblem(body.Name) is { } badName) return badName;
 
         if (body.ExpiresInDays is < 0 or > MaxExpiryDays)
             return Results.Problem(

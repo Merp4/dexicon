@@ -50,6 +50,10 @@ public sealed class AdminHandlerAuthorizationTests
                 new CreateCorpusRequest("papers"), rc, db, null!, null!, default),
             ["CorpusEndpoints.UpdateAsync"] = () => CorpusEndpoints.UpdateAsync(
                 IndexingHarness.CorpusId, new UpdateCorpusRequest("changed"), rc, scopes, db, null!, null!, default),
+            ["CorpusEndpoints.RenameAsync"] = () => CorpusEndpoints.RenameAsync(
+                IndexingHarness.CorpusId, new RenameCorpusRequest("changed"), rc, scopes, db, null!, null!, default),
+            ["SystemEndpoints.RenameTokenAsync"] = () => SystemEndpoints.RenameTokenAsync(
+                "any", new RenameTokenRequest("changed"), rc, db, null!, null!, default),
             ["ChunkSetEndpoints.CreateAsync"] = () => ChunkSetEndpoints.CreateAsync(
                 IndexingHarness.CorpusId, new CreateChunkSetRequest("fine"), rc, scopes, db, null!, null!, null!, null!, default),
             ["ChunkSetEndpoints.UpdateAsync"] = () => ChunkSetEndpoints.UpdateAsync(
