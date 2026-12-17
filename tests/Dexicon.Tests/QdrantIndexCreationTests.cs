@@ -152,20 +152,26 @@ public sealed class QdrantIndexCreationTests
         log.Entries.ShouldNotContain(e => e.Level >= LogLevel.Warning);
     }
 
-    [Fact]
-    public async Task ACancelledIndexCreationIsNotSwallowed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACancelledIndexCreationIsNotSwallowed(bool asRpcException)
     {
-        var (store, invoker, _, _) = Store();
+        var (store, invoker, log, _) = Store();
         using var cancel = new CancellationTokenSource();
         invoker.FailIndex = _ =>
         {
             cancel.Cancel();
-            return new OperationCanceledException(cancel.Token);
+            // The gRPC client Qdrant.Client uses throws an RpcException for a call its caller cancelled.
+            return asRpcException
+                ? new RpcException(new Status(StatusCode.Cancelled, "Call canceled by the client."))
+                : new OperationCanceledException(cancel.Token);
         };
 
         await Should.ThrowAsync<OperationCanceledException>(() =>
             store.EnsureCollectionAsync(Collection, 768, cancel.Token));
 
         invoker.IndexRequests.ShouldBe(1, "creation stops at the cancelled call and does not go on to the other fields");
+        log.Entries.ShouldNotContain(e => e.Level >= LogLevel.Warning);
     }
 }

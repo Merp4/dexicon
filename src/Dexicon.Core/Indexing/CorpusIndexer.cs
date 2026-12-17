@@ -71,6 +71,9 @@ public sealed class CorpusIndexer(
     // per chunk set, and the same skipped line is one finding.
     private readonly HashSet<string> _warned = new(StringComparer.Ordinal);
 
+    // Chunk sets whose model canary this pass has checked (CheckModelOnceAsync).
+    private readonly HashSet<string> _modelChecked = new(StringComparer.Ordinal);
+
     // Blobs whose re-extraction failed in this pass. A job indexes an upload source once per chunk
     // set, and a document that times out would otherwise cost the whole budget once per set. Per
     // indexer, which is one per job, and cleared when a run starts so that a reused indexer retries.
@@ -84,11 +87,16 @@ public sealed class CorpusIndexer(
         "One or more files could not be embedded and were skipped. They will be retried on the next run.";
 
     /// <summary>
-    /// Records or checks the set's model canary (<see cref="ModelCanary"/>). Advisory: a failure is
-    /// logged and the pass goes on, since a check that cannot run is no reason to stop indexing.
+    /// Records or checks the set's model canary (<see cref="ModelCanary"/>), the first time a pass asks
+    /// for a set. Called before anything is embedded into the set, so a set recorded here has only
+    /// vectors from the model that answers now, and one that changed is reported before more are added.
+    /// Advisory: a failure is logged and the pass goes on, since a check that cannot run is no reason
+    /// to stop indexing.
     /// </summary>
-    private async Task CheckModelAsync(ChunkSet set, CancellationToken ct)
+    private async Task CheckModelOnceAsync(ChunkSet set, CancellationToken ct)
     {
+        if (!_modelChecked.Add(set.Id)) return;
+
         try { await ModelCanary.CheckAsync(db, embedder, set, log, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -99,7 +107,7 @@ public sealed class CorpusIndexer(
 
     /// <summary>
     /// Records the document template for a set that has none (<see cref="ModelFraming"/>). Advisory, as
-    /// <see cref="CheckModelAsync"/> is.
+    /// <see cref="CheckModelOnceAsync"/> is.
     /// </summary>
     private async Task EnsureFramingRecordedAsync(ChunkSet set, ModelTemplates templates, CancellationToken ct)
     {
@@ -113,7 +121,7 @@ public sealed class CorpusIndexer(
 
     /// <summary>
     /// Replaces the set's canary and its document template after a full pass, when the vector store holds points
-    /// only for files that pass indexed. Advisory, like <see cref="CheckModelAsync"/>; a failure leaves the earlier
+    /// only for files that pass indexed. Advisory, like <see cref="CheckModelOnceAsync"/>; a failure leaves the earlier
     /// records, which the next check reports against if the model or its framing changed.
     /// </summary>
     private async Task RecordModelAsync(
@@ -232,6 +240,7 @@ public sealed class CorpusIndexer(
         _unreachable = false;
         _tracked.Clear();
         _warned.Clear();
+        _modelChecked.Clear();
         _reextractionFailed.Clear();
 
         // A source this pass could not reach: a mount that is away, a folder with no
@@ -317,9 +326,11 @@ public sealed class CorpusIndexer(
             // whole discovery in memory, which a large monorepo makes a worse trade.
             foreach (var set in targets)
             {
-                // Before this set's first write, so a set recorded here has only vectors from the model
-                // that answers now, and one that changed is reported before more are added to it.
-                await CheckModelAsync(set, ct);
+                // A full pass embeds every file, so the model is loaded for it in any case. Checking here
+                // also reports a change when no file gets as far as being embedded. A refresh may have
+                // nothing to write, and the check is an embed call, so it waits for the first one (see
+                // EmbedAndUpsertAsync).
+                if (job.Kind is JobKind.Full or JobKind.Rebuild) await CheckModelOnceAsync(set, ct);
 
                 await vectors.EnsureCollectionAsync(set.CollectionName, set.EmbeddingDimensions, ct);
 
@@ -327,8 +338,8 @@ public sealed class CorpusIndexer(
                 // file in it, and they are part of the staleness key for all of them.
                 var templates = await profiles.ForAsync(set.Target(), ct);
 
-                // Before this set's first write, as the model check is: the record is the template the set
-                // starts with, and a change to it afterwards is reported against that.
+                // Before this set's first write: the record is the template the set starts with, and a
+                // change to it afterwards is reported against that.
                 await EnsureFramingRecordedAsync(set, templates, ct);
 
                 // The same, for what the model measured about itself. The chunk budget is
@@ -899,6 +910,8 @@ public sealed class CorpusIndexer(
             ct.ThrowIfCancellationRequested();
             var batch = chunks.GetRange(offset, Math.Min(batchSize, chunks.Count - offset));
             var through = offset + batch.Count;
+
+            await CheckModelOnceAsync(set, ct);
 
             job.Phase = "embed";
             Report(progress, job, $"{label} - chunk {through}/{chunks.Count}");
