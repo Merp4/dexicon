@@ -16,7 +16,7 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
-## 0.8.5 — 2026-12-17
+## 0.9.0 — 2026-12-17
 
 ### ⚠️ Upgrading
 
@@ -32,14 +32,22 @@ with no section here fails its release rather than publishing an undescribed one
   lowest cosine over 9 texts was 0.999664 for `embeddinggemma` and 0.999997 for `nomic-embed-text`, both above the model canary's 0.999. CPU-only, other GPUs and code
   files were not measured. Ollama 0.40.18 removed JetPack 5 support ([ollama/ollama#19865](https://github.com/ollama/ollama/pull/19865)), so a JetPack 5 host that does
   not set `OLLAMA_TAG` gets an image without its GPU libraries; this was read from the upstream change and not run on such a host.
-- **Nothing is read or embedded again.** No migration, chunker version or extractor version changed. The OpenAPI documents, the hooks and the skill
-  (`dexicon-skill-version: 11`) are unchanged.
+- **One migration, `AddConfigRequests`,** adds a table. Nothing is read or embedded again: no chunker or extractor version changed. The `dexicon-search` skill is version 12,
+  where it was 11, so update installed copies. The hooks are unchanged.
 - **The in-stack Ollama container is recreated once** at the next `docker compose up -d` with the new compose file, even with `OLLAMA_TAG` set, because its environment
   gained `OLLAMA_KEEP_ALIVE`. Run it while nothing is indexing.
-- **Rolling back the app to 0.8.4** needs nothing undone in the catalogue, and lets `ingest` keys replace documents again.
+- **Before rolling back to 0.8.4,** take `configure-with-approval` off any key that holds it. 0.8.4 does not know the scope, and its Access page sends it back with a scope
+  change and is refused. A rollback also lets `ingest` keys replace documents again.
 
 ### Added
 
+- **A key scope whose configuration changes wait for approval, `configure-with-approval` (#423).** The key has the configure tools. A call to `configure_corpus` or
+  `configure_source` is checked, recorded with a required `reason`, and applied when the administrator approves it on the Approvals screen. `configure_status` reports the
+  requests, and the admin endpoints are under `/api/config-requests`. A key holds `configure` or `configure-with-approval`, not both (400 `Conflicting scopes`), and the
+  bootstrap key is not given the new one. For both scopes, `configure_corpus` now takes `folder` with `create`.
+- **Renaming a corpus or an API key (#415),** by the administrator: `PUT /api/corpora/{name}/name`, `PUT /api/tokens/{id}/name`, and **Rename** in the web UI. Nothing is
+  embedded again. There is no alias, so anything that addresses a corpus by its old name stops finding it: agent instructions, `DEXICON_CONTEXT_CORPUS`, scripts, and a
+  configuration export taken before the rename, which imports as a second corpus. Renaming is not offered over MCP.
 - **`OLLAMA_KEEP_ALIVE` (#419)** sets how long the in-stack Ollama keeps the embedding model loaded after its last request. The default is `5m`, which is Ollama's own.
   A shorter time returns GPU memory to other work on the same card, and the first request after an unload waits while the model loads: 4 to 15 seconds over six
   measurements with Ollama 0.40.23 on an RTX 5070 Ti that another job was using. A scheduled refresh with nothing to embed does not load it (#421). The Claude Code
@@ -51,17 +59,27 @@ with no section here fails its release rather than publishing an undescribed one
 
 - **Replacing a document needs `destroy` (#414),** as under Upgrading. The `destroy` scope text covers replacement, and the `configure` scope and the
   `configure_corpus` and `configure_source` descriptions now say that a narrower filter, limit or history setting drops content from the index.
+- **For Ollama, `/healthz` reports `reachable` when Ollama answers and lists the default model (#424).** It no longer embeds to find out. A listed model that fails to load
+  shows as reachable; search reports it as degraded and indexing records the failure. The answer is cached for 15 seconds, so **Check connectivity** can be that old.
+  Listing models is limited to 5 seconds, and `/api/embedding-models` answers 503 past that.
+- **Key names, new or changed, are limited to 200 characters with no control characters (#415).** Names already issued are kept.
 
 ### Fixed
 
+- **An open web UI tab no longer loads the embedding model about once an hour (#424).** The page polls `/healthz`, which embedded a probe whenever its one-hour cache had
+  expired.
 - **A scheduled refresh no longer loads the embedding model when there is nothing to embed (#421).** The model check embedded a sentence at the start of every chunk set in
-  every pass. A refresh now checks a set before it first embeds into it; a full or rebuild pass still checks at the start. A model replaced under a set that nothing embeds
-  into is now reported by the six-hourly check, where the next refresh reported it before.
+  every pass. A refresh now checks a set before it first embeds into it; a full or rebuild pass still checks at the start. A model replaced under a set that no refresh embeds
+  into is now reported by the six-hourly check, unless a full or rebuild pass runs first.
 - **A failed model pull says why (#422).** A model Ollama does not have, or an Ollama out of reach, ended the response early, and the web UI showed no reason even when
   the server sent one. A pull whose stream ends before reporting success is now an error too.
 - **A cancelled model pull is reported as cancelled (#418),** including while Ollama is sending nothing.
-- **Stopping the app while it creates a collection's payload indexes no longer logs `Payload index ... was not created` for each (#421).** The Qdrant client throws
-  `RpcException` for a cancelled call, which the handler took for a failure.
+- **A cancelled Qdrant call is treated as cancelled (#425, #421).** A job cancelled during a vector store call was recorded as `Failed`, a file whose upsert was cancelled
+  was counted as failed, and stopping the app while it created a collection's payload indexes logged `Payload index ... was not created` for each.
+- **Model names such as `library/embeddinggemma` match the short name Ollama lists (#424),** in the health check, the missing-model check, the in-use flag and both delete
+  guards.
+- **A chunk set naming a provider that is no longer configured no longer makes `/healthz` fail (#424),** and deleting a model from an unknown provider answers 400, where
+  it answered 500.
 - **Building no longer starts the background services (#416).** Generating the OpenAPI document started the workers and scheduled jobs, which could fail the build
   with `unable to open database file`.
 
@@ -74,24 +92,7 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Verified against 0.8.4
 
-On an image of the source at `3b779a8`, except where a bullet names `3da7990`. The commits after `3b779a8` change only this file.
-
-- **Tests on a clean checkout of `3b779a8`.** `dotnet test --configuration Release`: 3,951 passed, 11 skipped, 0 failed (7 min 29 s). The web UI: 608 tests in 26 files passed.
-- **Upgrade rehearsal** on a copy of the catalogue taken on 2026-12-15, when live ran 0.8.3: 166 checks passed and none failed (the authenticated smoke test, the detach probes, the checks
-  after a restart with seeded stray files, and the evidence checks). The catalogue held 26 migrations before and after, with `PRAGMA integrity_check` ok and 0 foreign key violations.
-  32 probes sent `{}` and `null` to 16 JSON-body operations, and none returned a 5xx. The 0.8.4 image on the same copy gave the same 166 results. Each logged three error-level entries at
-  restart, and warnings of the same classes (76 for this image, 93 for 0.8.4; the difference is in failed embedding attempts, with no embedding provider reachable).
-- **A refresh with nothing changed** made no embedding request, counted at a proxy in front of Ollama, where the image of `3da7990` made one. A refresh with one new file made the model
-  check and then embedded the file.
-- **A pull of a model that does not exist** ended in an error event and wrote no error in the log, where the image of `3da7990` ended the response early. The Models tab in Settings
-  showed the message and kept the typed name.
-- **Web UI walk**, on an image of `3da7990`: each of the seven views at 1024 x 768 and at 375 x 812. 0 uncaught errors, 0 requests answered 400 or more during the walk, no horizontal
-  overflow, and the same count of drawn icons per view as in the 0.8.4 notes. A description edited on a corpus page was still there after a reload.
-- **The new refusal**, on an image of `3da7990`: a key with `ingest` alone got 202 for a new file and for the identical file again, and 403 `Insufficient scope` for changed content under
-  the same name. A key with `destroy` as well got 202.
-- **With Qdrant v1.20.4 and Ollama 0.40.23** on a throwaway instance: a file was uploaded, found by a search by meaning, and its vector read back from Qdrant, with no error in the app's log.
-  The compose healthcheck command exits 0 in the image of `3da7990`.
-- **Not run.** A rollback to 0.8.4, and the MCP wire and HTML extraction comparisons of 0.8.3.
+Not yet run on the final tree.
 
 ## 0.8.4 — 2026-12-15
 
