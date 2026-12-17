@@ -576,8 +576,8 @@ public static class SystemEndpoints
 
     /// <summary>
     /// The handler of <c>PUT /api/tokens/{id}/name</c>, a method so a test can put the principal cache on
-    /// either side of it. A revoked key keeps its name, as it keeps its scopes. A removal the key is waiting on
-    /// is renamed with it, so the approval screen names the key that asked.
+    /// either side of it. A revoked key keeps its name, as it keeps its scopes. A request the key is waiting on,
+    /// a removal or a configuration change, is renamed with it, so the approval screen names the key that asked.
     /// </summary>
     internal static async Task<IResult> RenameTokenAsync(string id, RenameTokenRequest body, RequestContext rc,
         CatalogDbContext db, IMemoryCacheEvictor evictor, ILogger log, CancellationToken ct)

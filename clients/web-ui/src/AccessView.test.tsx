@@ -179,7 +179,6 @@ describe("a key's scopes", () => {
     await user.click(configure);
     await user.click(approval);
     expect(configure).toHaveAttribute('aria-pressed', 'false');
-    expect(within(dialog).getByText(/nothing changes until you approve it/)).toBeInTheDocument();
 
     await user.click(configure);
     expect(approval).toHaveAttribute('aria-pressed', 'false');

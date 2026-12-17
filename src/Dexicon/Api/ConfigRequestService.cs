@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Dexicon.Core.Auth;
@@ -14,7 +15,7 @@ using ModelContextProtocol;
 namespace Dexicon.Api;
 
 /// <summary>One setting a request would set.</summary>
-/// <param name="From">What it is now. Absent for something new, and once decided.</param>
+/// <param name="From">What it is now. Absent for something new, and for a decided request in a list.</param>
 public sealed record ConfigChangeLine(string Setting, string To, string? From = null);
 
 /// <summary>The nullable members trail with a default, as <see cref="ProposalView"/>'s do.</summary>
@@ -77,7 +78,13 @@ public sealed class ConfigRequestService(
 
     private static readonly SemaphoreSlim Deciding = new(1, 1);
 
-    private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+    // Relaxed, so that the size limit counts what was sent rather than six characters for each non-ASCII one. The
+    // text is stored in the catalogue and read back here; it is not written into a page.
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     private readonly ILogger log = logs.CreateLogger("Dexicon.Configure");
 
@@ -242,8 +249,10 @@ public sealed class ConfigRequestService(
         if (a.Description is not null)
             lines.Add(new ConfigChangeLine("description", a.Description, corpus?.Description));
 
-        Line("include", a.Include is not null, List(a.Include),
-            List(SourceFilters.Globs(onSource ? source?.IncludeGlobs : corpus?.DefaultIncludeGlobs)));
+        // An empty include list is no include filter, which lets every file in.
+        const string Unfiltered = "none, so every file is included";
+        Line("include", a.Include is not null, List(a.Include, Unfiltered),
+            List(SourceFilters.Globs(onSource ? source?.IncludeGlobs : corpus?.DefaultIncludeGlobs), Unfiltered));
         Line("exclude", a.Exclude is not null, List(a.Exclude),
             List(SourceFilters.Globs(onSource ? source?.ExcludeGlobs : corpus?.DefaultExcludeGlobs)));
         Line("gitignore", a.Gitignore is not null, OnOff(a.Gitignore),
@@ -298,7 +307,8 @@ public sealed class ConfigRequestService(
             Diff = moving.Contains("diff") ? h.Diff : null,
             MaxDiffKb = moving.Contains("maxDiffKb") ? h.MaxDiffKb : null,
             Merges = moving.Contains("merges") ? h.Merges : null,
-            MaxCommits = moving.Contains("maxCommits") ? h.MaxCommits : null,
+            // keepIndexed applies only with maxCommits, so the two stay together.
+            MaxCommits = moving.Contains("maxCommits") || moving.Contains("keepIndexed") ? h.MaxCommits : null,
             KeepIndexed = moving.Contains("keepIndexed") ? h.KeepIndexed : null,
             Since = moving.Contains("since") ? h.Since : null,
             Stashes = moving.Contains("stashes") ? h.Stashes : null,
@@ -321,14 +331,57 @@ public sealed class ConfigRequestService(
     /// Each pattern quoted, so that one holding a comma does not read as two, and none reads as the words for
     /// an unset list. Two lists that differ give two texts, which is what <see cref="Only"/> compares.
     /// </summary>
-    private static string? List(IReadOnlyList<string>? globs) =>
-        globs is null ? null : globs.Count == 0 ? "none"
+    private static string? List(IReadOnlyList<string>? globs, string empty = "none") =>
+        globs is null ? null : globs.Count == 0 ? empty
             : string.Join(", ", globs.Select(g => "\"" + g.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""));
 
     private static string? OnOff(bool? value) => value is null ? null : value.Value ? "on" : "off";
 
     /// <summary>To four places, which tells any two byte counts apart: a limit set in the UI in MB is rarely whole KB.</summary>
     private static string? Kb(int? bytes) => bytes is null ? null : (bytes.Value / 1024.0).ToString("0.####", CultureInfo.InvariantCulture);
+
+    // ---- showing ----------------------------------------------------------------------------
+
+    /// <summary>
+    /// A value as the approval screen shows it. A character that displays as nothing, reorders the text around it
+    /// or passes for an ordinary space is written as its code point, so that the screen shows what is applied.
+    /// <paramref name="prose"/> keeps line breaks and tabs, for a description.
+    /// </summary>
+    internal static string Visible(string value, bool prose = false)
+    {
+        var shown = new StringBuilder(value.Length);
+        foreach (var rune in value.EnumerateRunes())
+        {
+            if (Hidden(rune) && !(prose && rune.Value is '\n' or '\r' or '\t'))
+                shown.Append(CultureInfo.InvariantCulture, $"⟨U+{rune.Value:X4}⟩");
+            else
+                shown.Append(rune);
+        }
+
+        return shown.ToString();
+    }
+
+    /// <summary>
+    /// A pattern or a folder: <see cref="Visible"/>, with any letter or digit outside ASCII named after it,
+    /// since some look the same as ASCII ones.
+    /// </summary>
+    internal static string Identifier(string value)
+    {
+        var others = value.EnumerateRunes()
+            .Where(r => !r.IsAscii && !Hidden(r) && Rune.IsLetterOrDigit(r))
+            .Select(r => $"U+{r.Value:X4}").Distinct().Take(8).ToList();
+        return others.Count == 0 ? Visible(value) : $"{Visible(value)} [non-ASCII: {string.Join(", ", others)}]";
+    }
+
+    private static bool Hidden(Rune rune) =>
+        rune.Value != ' '
+        && (LogText.IsHostile(rune, includeC0: true)
+            || Rune.GetUnicodeCategory(rune) is UnicodeCategory.SpaceSeparator or UnicodeCategory.PrivateUse
+                or UnicodeCategory.OtherNotAssigned
+            // Displayed as nothing, and in none of those categories: joiners, fillers, variation selectors and
+            // the blank braille pattern.
+            || rune.Value is 0x034F or 0x115F or 0x1160 or 0x17B4 or 0x17B5 or 0x2800 or 0x3164 or 0xFFA0
+                or (>= 0x180B and <= 0x180F) or (>= 0xFE00 and <= 0xFE0F) or (>= 0xE0000 and <= 0xE0FFF));
 
     // ---- reading ----------------------------------------------------------------------------
 
@@ -365,15 +418,21 @@ public sealed class ConfigRequestService(
     }
 
     /// <summary>
-    /// Why the key that asked can no longer act, or null. Approving runs as that key, and a revoked or expired
-    /// key reaches nothing; a corpus it asked to create would be granted to it.
+    /// Why the key that asked can no longer act, or null. Approving runs as that key: a revoked or expired key,
+    /// or one whose configure scopes have been taken away, has its requests refused, and a corpus it asked to
+    /// create would otherwise be granted to it.
     /// </summary>
     private async Task<string?> DeadKeyAsync(ConfigRequest r, CancellationToken ct)
     {
         var key = await db.Tokens.AsNoTracking().Where(t => t.Id == r.TokenId)
-            .Select(t => new { t.RevokedUtc, t.ExpiresUtc }).FirstOrDefaultAsync(ct);
+            .Select(t => new { t.RevokedUtc, t.ExpiresUtc, t.Scopes }).FirstOrDefaultAsync(ct);
         if (key is null || key.RevokedUtc is not null) return "The key that asked has been revoked.";
-        return key.ExpiresUtc <= Now ? "The key that asked has expired." : null;
+        if (key.ExpiresUtc <= Now) return "The key that asked has expired.";
+
+        var held = key.Scopes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return held.Contains(Scopes.ConfigureWithApproval) || held.Contains(Scopes.Configure)
+            ? null
+            : "The key that asked may no longer configure.";
     }
 
     /// <summary>What approving would be refused with now, or null.</summary>
@@ -385,8 +444,9 @@ public sealed class ConfigRequestService(
             await RunAsync(run, r.Kind, r.CorpusId ?? r.CorpusName, Arguments(r), ct);
             return null;
         }
-        catch (Refusal ex) { return ex.Refused.Detail; }
-        catch (McpException ex) { return ex.Message; }
+        // Worded for the agent that would make the call, and said to be.
+        catch (Refusal ex) { return $"The agent's call would be told: {ex.Refused.Detail}"; }
+        catch (McpException ex) { return $"The agent's call would be told: {ex.Message}"; }
     }
 
     private static ConfigRequestView View(
@@ -394,10 +454,19 @@ public sealed class ConfigRequestService(
     {
         var args = Arguments(r);
         var onSource = r.Kind is ConfigRequestKind.AddSource or ConfigRequestKind.ChangeSource;
+        var shown = changes.Select(c => c.Setting switch
+        {
+            "description" => new ConfigChangeLine(c.Setting, Visible(c.To, prose: true), c.From is null ? null : Visible(c.From, prose: true)),
+            "include" or "exclude" => new ConfigChangeLine(c.Setting, Identifier(c.To), c.From is null ? null : Identifier(c.From)),
+            _ => new ConfigChangeLine(c.Setting, Visible(c.To), c.From is null ? null : Visible(c.From)),
+        }).ToList();
         return new ConfigRequestView(
-            r.Id, r.CreatedUtc, r.TokenName, r.CorpusName, ConfigRequestKinds.Name(r.Kind), r.Reason,
-            r.Status.ToString().ToLowerInvariant(), changes, gone, args.Folder, onSource ? args.SourceKind : null,
-            r.DecidedUtc, r.Error, blocker);
+            r.Id, r.CreatedUtc, Visible(r.TokenName),
+            r.Kind == ConfigRequestKind.CreateCorpus ? Identifier(r.CorpusName) : Visible(r.CorpusName),
+            ConfigRequestKinds.Name(r.Kind), Visible(r.Reason),
+            r.Status.ToString().ToLowerInvariant(), shown, gone,
+            args.Folder is null ? null : Identifier(args.Folder), onSource ? args.SourceKind : null,
+            r.DecidedUtc, r.Error is null ? null : Visible(r.Error), blocker is null ? null : Visible(blocker));
     }
 
     /// <summary>
@@ -409,7 +478,11 @@ public sealed class ConfigRequestService(
     {
         const int Shown = 20;
         var query = db.ConfigRequests.AsNoTracking().Where(r => r.TokenId == principal.TokenId);
-        if (corpus is not null) query = query.Where(r => r.CorpusId == corpus.Id);
+        // A creation had no corpus id to hold when it was filed, so it is found by the name it made.
+        if (corpus is not null)
+            query = query.Where(r => r.CorpusId == corpus.Id
+                                     || (r.Kind == ConfigRequestKind.CreateCorpus && r.Status == ProposalStatus.Approved
+                                         && r.CorpusName == corpus.Name));
 
         var own = await query
             .OrderBy(r => r.Status == ProposalStatus.Pending ? 0 : 1)

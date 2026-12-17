@@ -1,6 +1,7 @@
 using Dexicon.Api;
 using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
+using Dexicon.Core.Indexing;
 using Dexicon.Infrastructure;
 using Dexicon.Mcp;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,10 @@ public sealed class ConfigRequestTests : IAsyncDisposable
         _harness = await IndexingHarness.StartAsync("notes", "docs");
         await _harness.SeedCorpusAsync(SourceKind.Workspace);
         Folder("extra");
+        await using var db = _harness.NewContext();
+        // The stored key holds what the principal asking with it holds: approval reads it.
+        foreach (var key in await db.Tokens.ToListAsync(Ct)) key.Scopes = Scopes.ConfigureWithApproval;
+        await db.SaveChangesAsync(Ct);
         return _harness;
     }
 
@@ -353,6 +358,141 @@ public sealed class ConfigRequestTests : IAsyncDisposable
 
         await using var check = _harness.NewContext();
         (await check.Corpora.AnyAsync(c => c.Name == "papers", Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ARequestFromAKeyThatHasSinceLostItsConfigureScopeIsNotApplied()
+    {
+        await StartAsync();
+        await CorpusAsync("papers", create: true);
+        await using (var db = _harness.NewContext())
+        {
+            (await db.Tokens.SingleAsync(t => t.Id == "k1", Ct)).Scopes = Scopes.Search;
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await OnlyViewAsync()).Blocker.ShouldNotBeNull().ShouldContain("may no longer configure");
+        (await ApproveAsync()).Refusal.ShouldNotBeNull().Status.ShouldBe(409);
+
+        await using var check = _harness.NewContext();
+        (await check.Corpora.AnyAsync(c => c.Name == "papers", Ct)).ShouldBeFalse();
+        (await check.ConfigRequests.SingleAsync(Ct)).Status.ShouldBe(ProposalStatus.Pending);
+    }
+
+    [Theory]
+    [InlineData("**/secr\u200Bets/**", "**/secr⟨U+200B⟩ets/**")]
+    [InlineData("a\u202Eb", "a⟨U+202E⟩b")]
+    [InlineData("my\u00A0notes", "my⟨U+00A0⟩notes")]
+    [InlineData("tab\there", "tab⟨U+0009⟩here")]
+    [InlineData("hidden\uFE0F", "hidden⟨U+FE0F⟩")]
+    [InlineData("tagged\U000E0041", "tagged⟨U+E0041⟩")]
+    [InlineData("filler\u3164", "filler⟨U+3164⟩")]
+    [InlineData("plain name, with spaces é 資", "plain name, with spaces é 資")]
+    public void ACharacterThatDoesNotShowIsWrittenAsItsCodePoint(string value, string shown) =>
+        ConfigRequestService.Visible(value).ShouldBe(shown);
+
+    [Fact]
+    public void ADescriptionKeepsItsLineBreaksAndAPatternNamesLetterOutsideAscii()
+    {
+        ConfigRequestService.Visible("one\r\ntwo\tthree", prose: true).ShouldBe("one\r\ntwo\tthree");
+        // A Cyrillic letter that looks like a Latin one.
+        ConfigRequestService.Identifier("**/s\u0435crets/**").ShouldBe("**/s\u0435crets/** [non-ASCII: U+0435]");
+        ConfigRequestService.Identifier("**/secrets/**").ShouldBe("**/secrets/**");
+    }
+
+    [Fact]
+    public async Task TheViewShowsWhatAPatternHoldsAndThatAnEmptyIncludeListLetsEveryFileIn()
+    {
+        await StartAsync();
+        await using (var db = _harness.NewContext())
+        {
+            (await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct)).DefaultIncludeGlobs = """["docs/**"]""";
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await using (var db = _harness.NewContext())
+            await ConfigureTools.ConfigureCorpusAsync(Asking(), new ScopeResolver(db), db, _harness.NewConfiguration(db),
+                NullLoggerFactory.Instance, "notes", include: [], exclude: ["**/secr\u200Bets/**"],
+                reason: "tidy\u202E", requests: Requests(db), ct: Ct);
+
+        var view = await OnlyViewAsync();
+        view.Changes.Single(l => l.Setting == "include").To.ShouldBe("none, so every file is included");
+        view.Changes.Single(l => l.Setting == "exclude").To.ShouldBe("\"**/secr⟨U+200B⟩ets/**\"");
+        view.Reason.ShouldBe("tidy⟨U+202E⟩");
+    }
+
+    [Fact]
+    public async Task TheSizeLimitCountsWhatWasSent()
+    {
+        await StartAsync();
+        // About 5,000 characters, which the default JSON encoder writes as about 25,000.
+        var patterns = Enumerable.Range(0, 180).Select(i => $"**/{new string('資', 20)}{i}/**").ToList();
+
+        await CorpusAsync("notes", exclude: patterns);
+
+        (await OnlyViewAsync()).Changes.Single().Setting.ShouldBe("exclude");
+    }
+
+    [Fact]
+    public async Task AnApprovedCreationIsListedWithItsCorpus()
+    {
+        await StartAsync();
+        await CorpusAsync("papers", create: true);
+        (await ApproveAsync()).Refusal.ShouldBeNull();
+
+        await using var db = _harness.NewContext();
+        var corpus = await db.Corpora.SingleAsync(c => c.Name == "papers", Ct);
+        (await ConfigRequestService.RenderOwnAsync(db, Asking().Principal!, corpus, Ct)).ShouldContain("create corpus papers");
+    }
+
+    [Fact]
+    public async Task WhatIsDecidedIsListedApartFromWhatIsWaiting()
+    {
+        await StartAsync();
+        await SourceAsync("notes", "extra", create: true);
+        var id = (await OnlyRequestAsync()).Id;
+        await CorpusAsync("papers", create: true);
+        await using (var db = _harness.NewContext())
+            await Requests(db).RejectAsync(id, Ct);
+
+        (await OnlyViewAsync()).CorpusName.ShouldBe("papers");
+        var decided = await OnlyViewAsync(decided: true);
+        (decided.Id, decided.Status).ShouldBe((id, "rejected"));
+        await using var check = _harness.NewContext();
+        (await Requests(check).PendingCountAsync(Ct)).ShouldBe(1);
+        var own = await ConfigureTools.ConfigureStatusAsync(Asking(), check, Ct);
+        own.ShouldContain("waiting since");
+        own.ShouldContain("rejected");
+    }
+
+    [Fact]
+    public async Task AHistorySettingSentWithKeepIndexedKeepsMaxCommitsBesideIt()
+    {
+        await StartAsync();
+        Folder("app");
+        var app = Path.Combine(_harness.Settings.Value.Indexing.WorkspaceRoot, "app");
+        using (var init = System.Diagnostics.Process.Start("git", ["init", "--quiet", app]))
+            await init.WaitForExitAsync(Ct);
+        await using (var db = _harness.NewContext())
+        {
+            var corpus = await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+            var added = await _harness.NewConfiguration(db).AddSourceAsync(corpus,
+                new AddSourceRequest("app", GitHistory: true, Git: new GitHistoryOptions { MaxCommits = 500 }), Ct);
+            added.Refusal.ShouldBeNull();
+        }
+
+        await using (var db = _harness.NewContext())
+            await ConfigureTools.ConfigureSourceAsync(Asking(), new ScopeResolver(db), db, _harness.NewConfiguration(db),
+                _harness.Settings, NullLoggerFactory.Instance, "notes", "app", kind: "history",
+                history: new HistorySettings(MaxCommits: 500, KeepIndexed: true), reason: "keep them",
+                requests: Requests(db), ct: Ct);
+
+        (await OnlyViewAsync()).Changes.Select(l => (l.Setting, l.From, l.To))
+            .ShouldBe([("maxCommits", "500", "500"), ("keepIndexed", "off", "on")]);
+        (await ApproveAsync()).Refusal.ShouldBeNull();
+        await using var check = _harness.NewContext();
+        var source = await check.Sources.SingleAsync(s => s.RootPath == "app", Ct);
+        GitHistoryOptions.FromJson(source.GitOptions).KeepIndexed.ShouldBeTrue();
     }
 
     [Fact]

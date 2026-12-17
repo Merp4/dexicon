@@ -356,8 +356,8 @@ public sealed class CorpusConfiguration(
     /// <summary>
     /// Gives a corpus another name. Its content, key mappings and vectors are held by id and do not move; a
     /// reference by the old name, such as an agent's instructions or a hook's setting, stops finding it. A
-    /// removal waiting for a decision is renamed with it, so the approval screen names the corpus it would act
-    /// on. The value says whether the name moved.
+    /// request waiting for a decision, a removal or a configuration change, is renamed with it, so the approval
+    /// screen names the corpus it would act on. The value says whether the name moved.
     /// </summary>
     public async Task<ConfigOutcome<bool>> RenameCorpusAsync(Corpus corpus, string? requested, CancellationToken ct)
     {

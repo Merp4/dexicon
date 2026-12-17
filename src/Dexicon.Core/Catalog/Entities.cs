@@ -15,7 +15,7 @@ public sealed class ApiToken
     public required string Name { get; set; }
     public required byte[] TokenHash { get; set; }
     public required byte[] TokenSalt { get; set; }
-    public required string Scopes { get; set; }          // csv: search, ingest, configure, propose, destroy
+    public required string Scopes { get; set; }          // csv: search, ingest, configure, configure-with-approval, propose, destroy
     public DateTime CreatedUtc { get; set; }
     public DateTime? LastUsedUtc { get; set; }
     public DateTime? ExpiresUtc { get; set; }
@@ -719,7 +719,8 @@ public enum ConfigRequestKind { CreateCorpus = 0, ChangeCorpus = 1, AddSource = 
 /// A configuration change an agent has asked for and a person has yet to decide, or the record of how it was
 /// decided (docs/decisions.md D-56). Kept apart from <see cref="Proposal"/>, whose kinds are removals.
 ///
-/// What is stored is what the agent sent, not what it resolved to when it asked. Approving runs it against the
+/// What is stored is what the agent sent, with the folder and source kind in their canonical spelling and, for a
+/// change, only the settings it would move. Approving runs it against the
 /// corpus as it is then, under the rules an agent's direct change is held to, so a setting the request did not
 /// name keeps whatever it has by that time.
 ///

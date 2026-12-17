@@ -51,11 +51,17 @@ export function changeHeadline(c: ConfigRequest): string {
 
 /** What a person should know a change opens up or takes away before approving it. */
 function consequence(c: ConfigRequest): string | null {
-  if (c.kind === 'add_source' || (c.kind === 'create_corpus' && c.folder != null))
-    return 'Anything that can search this corpus will be able to search what the folder holds.';
-  if (c.changes.some((l) => ['include', 'exclude', 'gitignore', 'maxFileKb', 'diff', 'maxDiffKb', 'maxCommits', 'since',
-    'message', 'stat', 'merges', 'stashes', 'follow', 'keepIndexed'].includes(l.setting)))
-    return 'What the new settings leave out is removed from the index when the refresh runs.';
+  if (c.kind === 'add_source' || (c.kind === 'create_corpus' && c.folder != null)) {
+    return c.sourceKind === 'history'
+      ? 'Anything that can search this corpus will be able to search this commit history, which can hold '
+        + 'what has since been removed from the folder.'
+      : 'Anything that can search this corpus will be able to search what the folder holds.';
+  }
+  // A change to what is indexed can go either way: a looser filter lets files in that were left out.
+  if (c.kind !== 'create_corpus' && c.changes.some((l) => ['include', 'exclude', 'gitignore', 'maxFileKb', 'diff',
+    'maxDiffKb', 'maxCommits', 'since', 'message', 'stat', 'merges', 'stashes', 'follow', 'keepIndexed'].includes(l.setting)))
+    return 'The refresh that follows can add content to the index as well as remove it. Anything that can search '
+      + 'this corpus can search what is added.';
   return null;
 }
 
@@ -67,8 +73,8 @@ function Changes({ lines }: { lines: ConfigRequest['changes'] }) {
       {lines.map((l) => (
         <li key={l.setting} className="break-words">
           <span className="text-muted-foreground">{l.setting}: </span>
-          {l.from != null && <><span className="text-muted-foreground line-through">{l.from}</span>{' → '}</>}
-          <span>{l.to}</span>
+          {l.from != null && <><span className="whitespace-pre-wrap text-muted-foreground line-through">{l.from}</span>{' → '}</>}
+          <span className="whitespace-pre-wrap">{l.to}</span>
         </li>
       ))}
     </ul>
@@ -115,6 +121,15 @@ export function takes(p: Proposal): string | null {
   }
 }
 
+/**
+ * What an answered approval leaves to be said before its dialog closes: that the request failed, or what failed
+ * after it was applied. Null when there is nothing, including for one already known to have no target.
+ */
+function toShow(done: { status: string; error?: string | null }, gone: boolean): string | null {
+  if (done.status === 'failed') return gone ? null : `The request failed: ${done.error ?? 'no reason was recorded'}`;
+  return done.error || null;
+}
+
 const OUTCOME_TONE: Record<string, Tone> = { approved: 'ok', rejected: 'neutral', failed: 'warn' };
 
 export function ApprovalsView({ onError, onDecided }: {
@@ -150,6 +165,11 @@ export function ApprovalsView({ onError, onDecided }: {
   }, [tab, reload, onError]);
 
   const decided = () => { setReload((n) => n + 1); onDecided(); };
+
+  // The row as last read, so that a dialog left open names what approving would act on now: a corpus renamed
+  // since it opened, for one. A row no longer listed is shown as it was.
+  const idOf = (i: Item) => (i.removal ?? i.change).id;
+  const shownInDialog = confirming && (rows?.find((i) => idOf(i) === idOf(confirming)) ?? confirming);
 
   async function reject(id: string, send: (id: string) => Promise<unknown>) {
     setRejecting(id);
@@ -206,7 +226,7 @@ export function ApprovalsView({ onError, onDecided }: {
             <li key={c.id} className="flex flex-col gap-2.5 rounded-lg border border-border bg-card p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge>Configuration</Badge>
-                <strong className="min-w-0 break-words">{changeHeadline(c)}</strong>
+                <strong className="min-w-0 whitespace-pre-wrap break-words">{changeHeadline(c)}</strong>
                 {tab === 'decided' && (
                   <Badge tone={OUTCOME_TONE[c.status] ?? 'neutral'}>{c.status}</Badge>
                 )}
@@ -347,16 +367,16 @@ export function ApprovalsView({ onError, onDecided }: {
         </ul>
       )}
 
-      {confirming?.change && (
+      {shownInDialog?.change && (
         <ApproveChangeModal
-          change={confirming.change}
+          change={shownInDialog.change}
           onClose={() => setConfirming(null)}
           onApproved={() => { setConfirming(null); decided(); }}
         />
       )}
-      {confirming?.removal && (
+      {shownInDialog?.removal && (
         <ApproveModal
-          proposal={confirming.removal}
+          proposal={shownInDialog.removal}
           onClose={() => setConfirming(null)}
           onApproved={() => { setConfirming(null); decided(); }}
         />
@@ -373,15 +393,16 @@ function ApproveChangeModal({ change: c, onClose, onApproved }: {
 }) {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<string | null>(null);
 
   return (
     <Modal
       title={c.gone ? 'Record this request as failed?' : `${changeHeadline(c)}?`}
-      onClose={failed === null ? onClose : onApproved}
+      // Not while the approval is in flight: its answer has to have somewhere to be shown.
+      onClose={outcome !== null ? onApproved : busy ? () => {} : onClose}
     >
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
-      {failed !== null && <Notice tone="warn">The request failed: {failed}</Notice>}
+      {outcome !== null && <Notice tone="warn">{outcome}</Notice>}
       {c.gone
         ? <p className="mt-0 text-sm">What it would change no longer exists, so nothing will change.</p>
         : <>
@@ -389,8 +410,8 @@ function ApproveChangeModal({ change: c, onClose, onApproved }: {
             {consequence(c) && <p className="text-sm">{consequence(c)}</p>}
           </>}
       <div className="mt-3 flex justify-end gap-2">
-        {failed !== null ? <Button onClick={onApproved}>Close</Button> : <>
-          <Button onClick={onClose}>Cancel</Button>
+        {outcome !== null ? <Button onClick={onApproved}>Close</Button> : <>
+          <Button disabled={busy} onClick={onClose}>Cancel</Button>
           <Button
             variant="primary"
             disabled={busy}
@@ -398,9 +419,9 @@ function ApproveChangeModal({ change: c, onClose, onApproved }: {
               setBusy(true);
               setError(null);
               try {
-                const done = await api.approveConfigRequest(c.id);
-                if (done.status === 'failed' && !c.gone) setFailed(done.error ?? 'no reason was recorded');
-                else onApproved();
+                const note = toShow(await api.approveConfigRequest(c.id), c.gone);
+                if (note === null) onApproved();
+                else setOutcome(note);
               } catch (e) { setError(e); setBusy(false); }
             }}
           >
@@ -425,16 +446,16 @@ function ApproveModal({ proposal: p, onClose, onApproved }: {
 }) {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<string | null>(null);
   const amount = takes(p);
 
   return (
     <Modal
       title={p.gone ? 'Record this request as failed?' : `${headline(p)}?`}
-      onClose={failed === null ? onClose : onApproved}
+      onClose={outcome !== null ? onApproved : busy ? () => {} : onClose}
     >
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
-      {failed !== null && <Notice tone="warn">The request failed: {failed}</Notice>}
+      {outcome !== null && <Notice tone="warn">{outcome}</Notice>}
       <p className="mt-0 text-sm">
         {p.gone
           ? 'The target no longer exists, so nothing will be removed. The request is marked as failed.'
@@ -452,8 +473,8 @@ function ApproveModal({ proposal: p, onClose, onApproved }: {
             </>}
       </p>
       <div className="flex justify-end gap-2">
-        {failed !== null ? <Button onClick={onApproved}>Close</Button> : <>
-          <Button onClick={onClose}>Cancel</Button>
+        {outcome !== null ? <Button onClick={onApproved}>Close</Button> : <>
+          <Button disabled={busy} onClick={onClose}>Cancel</Button>
           <Button
             variant="danger"
             disabled={busy}
@@ -461,9 +482,9 @@ function ApproveModal({ proposal: p, onClose, onApproved }: {
               setBusy(true);
               setError(null);
               try {
-                const done = await api.approveProposal(p.id);
-                if (done.status === 'failed' && !p.gone) setFailed(done.error ?? 'no reason was recorded');
-                else onApproved();
+                const note = toShow(await api.approveProposal(p.id), p.gone);
+                if (note === null) onApproved();
+                else setOutcome(note);
               } catch (e) { setError(e); setBusy(false); }
             }}
           >

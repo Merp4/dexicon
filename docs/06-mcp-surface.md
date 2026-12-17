@@ -392,7 +392,8 @@ The request holds the arguments, at most 16,000 characters as sent, with the fol
 resolved spelling and without any setting already at the value asked for. Approving runs the same code a `configure` key's call runs, as the key
 that asked, so the checks and the key's corpus mapping are those at approval, and a setting the
 request did not name keeps the value it has then. A change refused at that point (a name since
-taken, a folder that is away, the asking key revoked or expired) stays waiting, with the reason shown; one whose corpus or source
+taken, a folder that is away, the asking key revoked, expired or no longer holding a configure scope) stays waiting,
+with the reason shown; one whose corpus or source
 has been removed is recorded as failed. A key may have ten waiting, counted apart from removal
 requests, and asking for the same change again returns the one waiting.
 

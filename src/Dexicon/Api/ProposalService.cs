@@ -306,8 +306,10 @@ public sealed class ProposalService(
     }
 
     private static ProposalView View(Proposal p, bool gone = false, ProposalFacts? facts = null) => new(
-        p.Id, p.CreatedUtc, p.TokenName, p.CorpusName, ProposalKinds.Name(p.Kind), p.TargetLabel, p.Reason,
-        p.Status.ToString().ToLowerInvariant(), gone, p.DecidedUtc, p.Error, facts);
+        p.Id, p.CreatedUtc, ConfigRequestService.Visible(p.TokenName), ConfigRequestService.Visible(p.CorpusName),
+        ProposalKinds.Name(p.Kind), ConfigRequestService.Visible(p.TargetLabel), ConfigRequestService.Visible(p.Reason),
+        p.Status.ToString().ToLowerInvariant(), gone, p.DecidedUtc,
+        p.Error is null ? null : ConfigRequestService.Visible(p.Error), facts);
 
     /// <summary>
     /// What each of these would take, or that its target has gone. The figures are read once for the

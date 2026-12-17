@@ -631,7 +631,8 @@ public sealed record UpdateTokenCorporaRequest(
 
 /// <summary>
 /// Replaces a key's scopes outright: any of <c>search</c>, <c>ingest</c>, <c>configure</c>,
-/// <c>propose</c> and <c>destroy</c>, at least one. Takes effect on the agent's next call.
+/// <c>configure-with-approval</c>, <c>propose</c> and <c>destroy</c>, at least one, and not both configure scopes.
+/// Takes effect on the agent's next call.
 /// </summary>
 public sealed record UpdateTokenScopesRequest(IReadOnlyList<string> Scopes);
 

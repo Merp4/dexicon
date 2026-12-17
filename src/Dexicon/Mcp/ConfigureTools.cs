@@ -796,7 +796,7 @@ public sealed class ConfigureTools
 
 /// <summary>
 /// What configure_corpus or configure_source was called with, apart from the corpus and whether it is to be
-/// created. Stored as sent with a request that waits for approval.
+/// created. Stored with a request that waits for approval, as <see cref="ConfigRequestService"/> narrows it.
 /// </summary>
 public sealed record ConfigArguments(
     string? Description = null, IReadOnlyList<string>? Include = null, IReadOnlyList<string>? Exclude = null,
@@ -810,7 +810,10 @@ internal sealed record ConfigRun(
     Principal Principal, ScopeResolver Scopes, CatalogDbContext Db, CorpusConfiguration Config,
     ILoggerFactory Logs, bool CheckOnly, Func<ConfigRefusal, Exception> Refuse)
 {
-    /// <summary>What a check resolved the request to. Set by a check that passes, and not by an applied change.</summary>
+    /// <summary>
+    /// What the run resolved the request to. Filing reads it after a check that passes; an applied change may set
+    /// it too, and nothing reads it then.
+    /// </summary>
     public ConfigTarget? Target { get; set; }
 }
 

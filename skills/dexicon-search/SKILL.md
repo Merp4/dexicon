@@ -195,8 +195,8 @@ refusal: the call may or may not have run on the server.
     are already applied get a reply that nothing changed.
   - A failed `create` may have saved. `list_corpora` (a corpus and its description) and
     `index_status(corpus)` (its sources) need the search scope. A key with only the configure
-    tools has `list_folders`, which shows which corpus reads a folder and as which kind, and
-    nothing else.
+    tools has `list_folders`, which shows which corpus reads a folder and as which kind, and,
+    where its changes wait for approval, `configure_status`, and nothing else.
   - To check without writing, send `configure_corpus(corpus)` with no other argument, which
     replies `Nothing to change ...` for a corpus that exists and is refused for one that does
     not exist or that the key does not reach. Or send `configure_source` with only `corpus`,
@@ -235,7 +235,7 @@ git, with a few differences (`**` that is not a whole path segment crosses `/`, 
 outside a class is a plain character): the list is in `docs/04-ingestion.md`.
 
 If your key lists `configure_corpus` and `configure_source`, you can make the other changes
-yourself. `list_folders` shows what is mounted, which folders are git repositories, and
+yourself, or, where it also lists `configure_status`, ask for them (see below). `list_folders` shows what is mounted, which folders are git repositories, and
 which of your corpora read each one. `configure_source(corpus, folder, create: true)` adds a
 folder, and without `create` changes that folder's source: `exclude`, `include`,
 `gitignore`, `maxFileKb`, or for a history source (`kind: "history"`) the `history`
@@ -246,8 +246,8 @@ emoji, counts two), with
 no line break or other control character; a longer one is refused with a message ending
 `description is at most 500 characters; this one is <n>.` Settings you
 leave out keep their value; `reset` returns one to its default. A new or widened source
-starts indexing at once, which for a large tree takes a long time, so tell the user what you
-added. These tools cannot remove a corpus or a source, though narrowing a filter removes
+starts indexing when the change is applied, which for a large tree takes a long time, so tell
+the user what you added. These tools cannot remove a corpus or a source, though narrowing a filter removes
 the files it no longer selects from the index at the next refresh, and widening it again
 indexes them again. `gitignore` can be set to true but not turned off. Prefer a
 `.dexiconignore` for files that should never be indexed from a repository, since the file is

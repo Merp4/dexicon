@@ -205,6 +205,21 @@ describe('approving', () => {
     expect(onDecided).not.toHaveBeenCalled();
   });
 
+  it('stays open to say why, when approving a removal records it as failed', async () => {
+    const user = userEvent.setup();
+    approveProposal.mockResolvedValue(proposal({ status: 'failed', error: 'It was removed meanwhile.' }));
+    show();
+
+    await user.click(await screen.findByRole('button', { name: /Approve: Remove the source/ }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Approve and remove' }));
+
+    expect(await within(dialog).findByText(/It was removed meanwhile/)).toBeInTheDocument();
+    expect(onDecided).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByText('Close', { selector: 'button' }));
+    expect(onDecided).toHaveBeenCalled();
+  });
+
   it('records a request whose target has gone as failed, and says that before it does', async () => {
     const user = userEvent.setup();
     listProposals.mockResolvedValue([proposal({ gone: true, facts: null })]);
@@ -398,13 +413,78 @@ describe('configuration changes', () => {
 
   it('lists removals and changes together, oldest first', async () => {
     listProposals.mockResolvedValue([proposal()]);
+    // Older than the removal, so that the order is not the order the two lists are joined in.
+    listConfigRequests.mockResolvedValue([change({ createdUtc: new Date(Date.now() - 24 * 60 * 60_000).toISOString() })]);
     show();
 
     await screen.findByText('Add drafts to notes');
     const rows = screen.getAllByRole('listitem').filter((li) => li.querySelector('blockquote'));
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent('research-agent');
-    expect(rows[1]).toHaveTextContent('laptop-agent');
+    expect(rows[0]).toHaveTextContent('laptop-agent');
+    expect(rows[1]).toHaveTextContent('research-agent');
+  });
+
+  it('says a changed filter can add to the index as well as remove from it', async () => {
+    listConfigRequests.mockResolvedValue([change({ kind: 'change_source' })]);
+    show();
+
+    expect(await screen.findByText(/can add content to the index as well as remove it/)).toBeInTheDocument();
+  });
+
+  it('says a commit history holds what the folder no longer does', async () => {
+    listConfigRequests.mockResolvedValue([change({ sourceKind: 'history' })]);
+    show();
+
+    expect(await screen.findByText(/search this commit history/)).toBeInTheDocument();
+  });
+
+  it('stays open to say what failed after a change was applied', async () => {
+    const user = userEvent.setup();
+    approveConfigRequest.mockResolvedValue(change({ status: 'approved', error: 'Applied, but a step after it failed.' }));
+    show();
+
+    await user.click(await screen.findByRole('button', { name: 'Approve: Add drafts to notes' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve and apply' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/a step after it failed/)).toBeInTheDocument();
+    expect(onDecided).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByText('Close', { selector: 'button' }));
+    expect(onDecided).toHaveBeenCalled();
+  });
+
+  it('cannot be closed while the approval is in flight, so the answer has somewhere to go', async () => {
+    const user = userEvent.setup();
+    let answer: (value: unknown) => void = () => {};
+    approveConfigRequest.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    show();
+
+    await user.click(await screen.findByRole('button', { name: 'Approve: Add drafts to notes' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve and apply' }));
+
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    answer(change({ status: 'failed', error: 'The source is no longer there.' }));
+    expect(await screen.findByText(/The source is no longer there/)).toBeInTheDocument();
+  });
+
+  it('keeps the open dialog on what the request says now', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      show();
+      await user.click(await screen.findByRole('button', { name: 'Approve: Add drafts to notes' }));
+
+      // Renamed elsewhere; the next poll reads it.
+      listConfigRequests.mockResolvedValue([change({ corpusName: 'handbook' })]);
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(await screen.findByRole('dialog', { name: 'Add drafts to handbook?' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('names each kind, and the whole workspace where the folder is the root', () => {
