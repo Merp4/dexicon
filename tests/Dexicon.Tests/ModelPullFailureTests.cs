@@ -13,8 +13,8 @@ using Xunit;
 namespace Dexicon.Tests;
 
 /// <summary>
-/// A pull that does not succeed is an <see cref="EmbeddingUnavailableException"/>, which the pull
-/// endpoint sends to the caller as an error event. Anything else thrown there ends the response early.
+/// A pull that does not succeed is an <see cref="EmbeddingUnavailableException"/>, one of the types the pull
+/// endpoint sends to the caller as an error event.
 /// </summary>
 public sealed class ModelPullFailureTests
 {
