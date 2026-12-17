@@ -96,6 +96,10 @@ public sealed class ModelCatalog(
             if (status is null) continue;
             yield return new ModelPullProgress(status.Status ?? "", status.Completed, status.Total);
         }
+
+        // OllamaSharp ends the stream without an exception when the token is cancelled during a read, and the
+        // caller would take that for a completed pull.
+        ct.ThrowIfCancellationRequested();
     }
 
     public async Task DeleteAsync(string provider, string model, CancellationToken ct = default)
