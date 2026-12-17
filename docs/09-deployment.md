@@ -142,11 +142,13 @@ work on the machine needs that memory, set a shorter time in `.env` and run
 OLLAMA_KEEP_ALIVE=30s
 ```
 
-Searches, uploads, an indexing pass with something to embed, a full reindex, and the model
-check (a minute after start, then every six hours) load the model. A scheduled refresh with
-nothing to embed does not. It is unloaded once the set time passes with no request. The first
-request after that waits while the model loads again. Dexicon allows Ollama two minutes per
-request (`DEXICON__OLLAMA__TIMEOUT`).
+Searches, uploads, an indexing pass with something to embed and a full reindex load the model,
+as do setting up a corpus or chunk set and testing a model's limits. Dexicon also loads it by
+itself: at start-up, at its six-hourly model check, and about once an hour while the web UI is
+open, when the health report asks the model for its dimensions. A scheduled refresh with
+nothing to embed does not. The model is unloaded once the set time passes with no request. The
+first request after that waits while the model loads again. Dexicon allows Ollama two minutes
+per request (`DEXICON__OLLAMA__TIMEOUT`).
 
 Measured with `embeddinggemma` and Ollama 0.40.23 on an RTX 5070 Ti that another job was also
 using: unloading freed about 500 MiB, and six embedding requests to the unloaded model took 4 to 15 seconds,

@@ -161,7 +161,7 @@ public static class ModelCanary
         if (compared == 0) return CanaryOutcome.Superseded;
         if (similarity >= SameModel) return CanaryOutcome.Unchanged;
 
-        // On the way in only. The check runs every few hours and again before a pass writes to the set,
+        // On the way in only. The check runs every few hours and again before a pass embeds into the set,
         // and a set that stays changed would repeat this line until a full pass records it again.
         if (set.CanarySimilarity is null or >= SameModel)
             log.LogWarning(

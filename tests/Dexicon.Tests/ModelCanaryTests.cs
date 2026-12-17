@@ -1015,8 +1015,10 @@ public sealed class ModelCanaryIndexing
         (await StoredSet(harness)).CanaryVector.ShouldBe(ModelCanary.Pack(Original));
     }
 
-    [Fact]
-    public async Task AFullPassThatLeftAFileOnItsEarlierVectorsDoesNotTakeTheNewModel()
+    [Theory]
+    [InlineData(JobKind.Full)]
+    [InlineData(JobKind.Rebuild)]
+    public async Task AFullPassThatLeftAFileOnItsEarlierVectorsDoesNotTakeTheNewModel(JobKind kind)
     {
         var (harness, embedder) = await StartAsync();
         await using var _ = harness;
@@ -1026,7 +1028,7 @@ public sealed class ModelCanaryIndexing
         // old points of a file the pass re-embeds, the file fails, and its old points stay.
         harness.Vectors.DeleteFailsForPath = "one.txt";
 
-        var job = await harness.RunIndexAsync(JobKind.Full, cancel: TestContext.Current.CancellationToken);
+        var job = await harness.RunIndexAsync(kind, cancel: TestContext.Current.CancellationToken);
 
         job.FilesFailed.ShouldBe(1);
         var set = await StoredSet(harness);

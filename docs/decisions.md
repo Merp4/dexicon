@@ -2571,14 +2571,14 @@ embedding call on that path has timed out under indexing load before, which `Emb
 - A change that leaves the vector within 0.999 of the old one is not reported, whatever it does to retrieval.
 - Not measured: the repeatability of a hosted provider, and one model on CPU against GPU. A false report there is a
   notice that a full reindex clears.
-- Each set costs one short embedding every six hours, and one in each full or rebuild pass and each refresh that
-  embeds into it. In the timer's check a model that does not
+- Each set costs one short embedding every six hours, one in each refresh that embeds into it, and two in a full or
+  rebuild pass that records the model (the check and the record). In the timer's check a model that does not
   answer is asked once, however many sets use it. Each check loads the set's model into the provider if it is not
   resident, which can evict another model, so a search soon after a check may wait for a model load.
 - With the provider unreachable, a pass waits for the embedding service's retries (two, about two seconds of backoff
   in all) before each set's check returns.
 - A refresh that embeds nothing does not check, so it leaves the model unloaded. A model replaced under a set that
-  no pass embeds into is reported by the timer alone, within six hours. Before 2026-12-17 every pass checked each set
+  no pass embeds into is reported by the timer alone, at its next six-hourly check that the provider answers. Before 2026-12-17 every pass checked each set
   at its start, which loaded the model on every scheduled refresh: 19 to 20 embed requests per 10-minute tick with no
   file changed, on one install.
 - A refresh after a change keeps writing vectors from the new model into the set. Only a full pass clears the report,
