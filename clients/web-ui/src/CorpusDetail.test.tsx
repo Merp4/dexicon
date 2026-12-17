@@ -2850,6 +2850,39 @@ describe('a page opened by name', () => {
     expect(coverage.mock.calls.at(-1)?.[0]).toBe('c1');
   });
 
+  it('reads another name by that name, and does not show the last corpus\'s files under it', async () => {
+    listFiles.mockResolvedValue({
+      files: [{ id: 'f1', relativePath: 'old.md', status: 'indexed', chunkCount: 1, sizeBytes: 1 }], total: 1,
+    });
+    const view = render(<CorpusDetail {...props} />);
+    await screen.findByText('old.md');
+
+    getCorpus.mockReturnValue(new Promise(() => {}));
+    view.rerender(<CorpusDetail {...props} name="handbook" />);
+
+    await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('handbook'));
+    expect(screen.queryByText('old.md')).not.toBeInTheDocument();
+  });
+
+  it('goes on reading by id after renaming the corpus itself', async () => {
+    const user = userEvent.setup();
+    renameCorpus.mockResolvedValue({});
+    const view = render(<CorpusDetail {...props} />);
+    await user.click(await screen.findByRole('button', { name: 'Rename corpus' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.clear(within(dialog).getByLabelText('New name'));
+    await user.type(within(dialog).getByLabelText('New name'), 'handbook');
+    await user.click(within(dialog).getByRole('button', { name: /^Rename$/ }));
+    await waitFor(() => expect(props.onRenamed).toHaveBeenCalledWith('handbook'));
+
+    // What the page's owner does with the new name.
+    getCorpus.mockClear();
+    view.rerender(<CorpusDetail {...props} name="handbook" />);
+
+    await waitFor(() => expect(getCorpus).toHaveBeenCalled());
+    expect(getCorpus).toHaveBeenLastCalledWith('c1');
+  });
+
   it('refreshes and deletes the corpus it loaded, by id', async () => {
     const user = userEvent.setup();
     reindex.mockResolvedValue({});
