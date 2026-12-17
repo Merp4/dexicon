@@ -1314,8 +1314,14 @@ export function CorpusDetail({
     setFilesFailed(false);
     // The first read of a name is by name and the files follow by id, so both answer for one corpus.
     const known = held.current?.name === name ? held.current.id : null;
-    // Another name, another corpus: the rows on screen are not its files.
-    if (known === null) setFiles(null);
+    // Another name, another corpus: nothing on screen is about it, and the page it was on is not this one's.
+    if (known === null) {
+      setCorpus(null);
+      setFiles(null);
+      setTotalFiles(0);
+      setGaps([]);
+      setOffset(0);
+    }
     const resolved = api.getCorpus(known ?? name).then((c) => {
       if (latest()) {
         held.current = { name, id: c.id };

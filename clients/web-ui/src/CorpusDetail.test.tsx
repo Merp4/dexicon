@@ -2850,7 +2850,7 @@ describe('a page opened by name', () => {
     expect(coverage.mock.calls.at(-1)?.[0]).toBe('c1');
   });
 
-  it('reads another name by that name, and does not show the last corpus\'s files under it', async () => {
+  it('reads another name by that name, and shows nothing of the last corpus under it', async () => {
     listFiles.mockResolvedValue({
       files: [{ id: 'f1', relativePath: 'old.md', status: 'indexed', chunkCount: 1, sizeBytes: 1 }], total: 1,
     });
@@ -2862,6 +2862,24 @@ describe('a page opened by name', () => {
 
     await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('handbook'));
     expect(screen.queryByText('old.md')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rename corpus' })).not.toBeInTheDocument();
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+  });
+
+  it('keeps the rows it has while the same corpus reloads', async () => {
+    const user = userEvent.setup();
+    listFiles.mockResolvedValue({
+      files: [{ id: 'f1', relativePath: 'old.md', status: 'indexed', chunkCount: 1, sizeBytes: 1 }], total: 1,
+    });
+    render(<CorpusDetail {...props} />);
+    await screen.findByText('old.md');
+
+    listFiles.mockReturnValue(new Promise(() => {}));
+    const asked = listFiles.mock.calls.length;
+    await user.click(screen.getByRole('radio', { name: 'size' }));
+
+    await waitFor(() => expect(listFiles.mock.calls.length).toBeGreaterThan(asked));
+    expect(screen.getByText('old.md')).toBeInTheDocument();
   });
 
   it('goes on reading by id after renaming the corpus itself', async () => {
