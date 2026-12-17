@@ -143,6 +143,7 @@ public sealed class RenameTests
     [Theory]
     [InlineData(" ", false, 400)]
     [InlineData("two\nlines", false, 400)]
+    [InlineData("two\u2028lines", false, 400)]
     [InlineData("other", true, 404)]
     public async Task ARefusedKeyRenameLeavesTheNameAsItWas(string to, bool revoked, int status)
     {
@@ -158,6 +159,59 @@ public sealed class RenameTests
             renaming, new MemoryCacheEvictor(cache), NullLogger.Instance, Ct);
 
         ((IStatusCodeHttpResult)result).StatusCode.ShouldBe(status);
+        await using var check = harness.NewContext();
+        (await check.Tokens.SingleAsync(t => t.Id == row.Id, Ct)).Name.ShouldBe("agent");
+    }
+
+    [Fact]
+    public void AKeyNameOverTheLimitIsRefused()
+    {
+        SystemEndpoints.KeyNameProblem(new string('k', SystemEndpoints.KeyNameMax)).ShouldBeNull();
+
+        SystemEndpoints.KeyNameProblem(new string('k', SystemEndpoints.KeyNameMax + 1))
+            .ShouldBeOfType<ProblemHttpResult>().ProblemDetails.Title.ShouldBe("A key name is too long");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("tab\there")]
+    public async Task ANewKeyIsHeldToTheSameNameRules(string name)
+    {
+        await using var harness = await StartAsync();
+        await using var db = harness.NewContext();
+        var keys = await db.Tokens.CountAsync(Ct);
+
+        var result = await SystemEndpoints.CreateTokenAsync(new CreateTokenRequest(name, null, null, null),
+            Admin(), new TokenService(db, TimeProvider.System), db, Ct);
+
+        ((IStatusCodeHttpResult)result).StatusCode.ShouldBe(400);
+        (await db.Tokens.CountAsync(Ct)).ShouldBe(keys);
+    }
+
+    [Fact]
+    public async Task AKeyRevokedWhileTheRenameWaitsKeepsItsName()
+    {
+        await using var harness = await StartAsync();
+        await using var db = harness.NewContext();
+        var tokens = new TokenService(db, TimeProvider.System);
+        var (row, _) = await tokens.CreateAsync("agent", [Scopes.Search], null, ct: Ct);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        await using var renaming = harness.NewContext();
+
+        Task<IResult> rename;
+        await ProposalService.Proposing.WaitAsync(Ct);
+        try
+        {
+            rename = SystemEndpoints.RenameTokenAsync(row.Id, new RenameTokenRequest("laptop agent"), Admin(),
+                renaming, new MemoryCacheEvictor(cache), NullLogger.Instance, Ct);
+            await tokens.RevokeAsync(row.Id, Ct);
+        }
+        finally
+        {
+            ProposalService.Proposing.Release();
+        }
+
+        ((IStatusCodeHttpResult)await rename).StatusCode.ShouldBe(404);
         await using var check = harness.NewContext();
         (await check.Tokens.SingleAsync(t => t.Id == row.Id, Ct)).Name.ShouldBe("agent");
     }

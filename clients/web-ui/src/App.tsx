@@ -1296,6 +1296,10 @@ export function CorpusDetail({
   // newer one's rows, or clear them.
   const generation = useRef(0);
 
+  // The corpus this page resolved its name to. Later reads ask by id: after a rename elsewhere the name in the
+  // address may belong to another corpus, and the writes on this page use the id of whatever was last read.
+  const held = useRef<{ name: string; id: string } | null>(null);
+
   const load = useCallback(async () => {
     // Side by side, and each set when it answers. The files were fetched after the corpus
     // and started as an empty list, so every visit drew the page with no files for one
@@ -1309,15 +1313,25 @@ export function CorpusDetail({
     const latest = () => generation.current === mine;
 
     setFilesFailed(false);
-    const corpusLoad = api.getCorpus(name).then((c) => { if (latest()) setCorpus(c); });
-    const filesLoad = api
-      .listFiles(name, {
+    // The first read of a name is by name and the files follow by id, so both answer for one corpus.
+    const known = held.current?.name === name ? held.current.id : null;
+    const resolved = api.getCorpus(known ?? name).then((c) => {
+      if (latest()) {
+        held.current = { name, id: c.id };
+        setCorpus(c);
+      }
+      return c.id;
+    });
+    const corpusLoad = resolved.then(() => undefined);
+    const idLoad = known ? Promise.resolve(known) : resolved;
+    const filesLoad = idLoad.then((id) => api
+      .listFiles(id, {
         status: filter || undefined,
         name: nameQuery || undefined,
         sort,
         limit: FilePageSize,
         offset,
-      })
+      }))
       .then(
         (f) => {
           if (!latest()) return;
@@ -1345,7 +1359,7 @@ export function CorpusDetail({
     // in the dev loop has no such endpoint at all. The page is worth more than the
     // notice.
     try {
-      const gaps = (await api.coverage(name)).gaps ?? [];
+      const gaps = (await api.coverage(await idLoad)).gaps ?? [];
       if (latest()) setGaps(gaps);
     } catch {
       if (latest()) setGaps([]);
@@ -1817,7 +1831,12 @@ export function CorpusDetail({
             + 'A corpus given that name later receives them.'}
           save={(to) => api.renameCorpus(corpus.id, to)}
           onClose={() => setRenaming(false)}
-          onSaved={async (to) => { setRenaming(false); onRenamed(to); await onRefresh(); }}
+          onSaved={async (to) => {
+            setRenaming(false);
+            held.current = { name: to, id: corpus.id };
+            onRenamed(to);
+            await onRefresh();
+          }}
         />
       )}
 
@@ -1832,6 +1851,7 @@ export function CorpusDetail({
 
       {editingDefaults && (
         <CorpusDefaultsModal
+          key={corpus.id}
           corpus={corpus}
           onClose={() => setEditingDefaults(false)}
           onSaved={async () => { setEditingDefaults(false); await load(); }}

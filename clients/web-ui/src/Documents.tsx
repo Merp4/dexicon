@@ -124,7 +124,10 @@ export function DocumentsView({
     }
     if (uploadTo) return;
     const remembered = rememberedTarget();
-    const pick = writable.find((c) => c.id === remembered) ?? (writable.length === 1 ? writable[0] : undefined);
+    // By name too: a choice stored before 0.9.0 is the corpus's name.
+    const pick = writable.find((c) => c.id === remembered)
+      ?? writable.find((c) => c.name === remembered)
+      ?? (writable.length === 1 ? writable[0] : undefined);
     if (pick) setUploadTo(pick.id);
   }, [writable, uploadTo]);
 
