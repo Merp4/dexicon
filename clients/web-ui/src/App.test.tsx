@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -280,5 +280,21 @@ describe('going from one corpus page to another', () => {
 
     await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('handbook'));
     expect(screen.queryByRole('button', { name: 'Rename corpus' })).not.toBeInTheDocument();
+  });
+
+  it('does not show the error of a page that has been left', async () => {
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
+    health.mockResolvedValue(healthy);
+    let fail: (reason: Error) => void = () => {};
+    getCorpus.mockImplementation((name: string) => new Promise((_, reject) => { if (name === 'docs') fail = reject; }));
+    window.location.hash = toHash({ view: 'corpora', corpus: 'docs' });
+    render(<App />);
+    await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('docs'));
+
+    window.location.hash = toHash({ view: 'corpora', corpus: 'handbook' });
+    await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('handbook'));
+    await act(async () => { fail(new Error('the first corpus could not be read')); });
+
+    expect(screen.queryByText(/the first corpus could not be read/)).not.toBeInTheDocument();
   });
 });
