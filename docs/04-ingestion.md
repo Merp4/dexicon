@@ -696,8 +696,9 @@ overflow ends the process) and a large file costs time and memory. Each format h
   within the budget is extracted. The text walk keeps an explicit stack. A document with more than
   1,000,000 tags (counted as the less-than signs) is an unreadable document ("has more than
   1,000,000 tags"). The limit does not bound memory for all markup. Parsing 1,000,000 tags of flat
-  paragraphs, spans, list items and anchors peaked at 0.65 to 0.72 GB of working set, and on an
-  earlier AngleSharp the clock alone let 100 MB of paragraphs reach 10 GB.
+  paragraphs, spans, list items and anchors with four attributes peaked at 0.65 to 0.72 GB of
+  working set, markup included, and on an earlier AngleSharp the clock alone let 100 MB of
+  paragraphs reach 10 GB.
 - **PDF** is not bounded ([10](10-security-secrets.md#input-handling) says what that means).
 
 A body that ends before its closing boundary, or whose headers are over the reader's limits, is
