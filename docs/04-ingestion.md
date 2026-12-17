@@ -588,7 +588,8 @@ attached to the corpus under another name, sent under the name of a third docume
 attach endpoint answers `409` "Name already used" for the same case. Bytes that are not attached
 to the corpus yet, sent under a name it holds, replace that document, for an administrator or a key
 with `destroy`. A key without it is refused and the document stays: the attach endpoint answers `403`,
-and an upload lists the file under `failed`, or answers `403` when every file in it was refused this way.
+and an upload that stores other files lists it under `failed`. An upload that stores nothing answers `403` when every failure was this refusal, and `400` or `503`
+otherwise.
 Every such replacement is refused, including one whose old bytes another corpus holds. The same bytes
 sent again under the same name replace nothing and need only `ingest`.
 

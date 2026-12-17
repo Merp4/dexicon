@@ -155,8 +155,8 @@ using: unloading freed about 500 MiB, and six embedding requests to the unloaded
 four of them under 5, against about 10 ms loaded. CPU-only was not measured.
 
 With a refresh interval (`DEXICON_INDEXING_REFRESHMINUTES`) above `0` and shorter than the
-keep-alive, the model stays loaded only while refreshes that have something to embed come less
-than the keep-alive apart. `0` for the keep-alive
+keep-alive, refreshes alone keep the model loaded only while those with something to embed come
+less than the keep-alive apart. `0` for the keep-alive
 unloads as soon as a request is answered, so later requests load it again; `-1` never unloads.
 
 The Claude Code per-prompt hook waits 10 seconds by default (`DEXICON_TIMEOUT`, see
