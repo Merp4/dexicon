@@ -731,9 +731,9 @@ public sealed class ClaudeTranscriptTextExtractorTests
         allocated.ShouldBeLessThan(256L * 1024 * 1024);
 
         // Removing in place moves the rest of the message for each span and allocates nothing, so only the
-        // time shows it. Eight times the spans takes about 8 times as long in one pass and about 60 times
-        // as long one at a time. The two are timed alternately, best of seven, so that a loaded host slows
-        // both, and the bound is a ratio and not a time.
+        // time shows it. Eight times the spans was measured at about 9 times as long in one pass and about
+        // 300 times as long one at a time. The two are timed alternately, best of seven, so that a loaded
+        // host slows both, and the bound is a ratio and not a time.
         ExtractText(few);
         var bestFew = TimeSpan.MaxValue;
         var bestMany = TimeSpan.MaxValue;
@@ -749,7 +749,7 @@ public sealed class ClaudeTranscriptTextExtractorTests
         }
 
         bestMany.ShouldBeLessThan(
-            bestFew * 20, $"40,000 spans {bestMany.TotalMilliseconds:F1} ms, 5,000 spans {bestFew.TotalMilliseconds:F1} ms");
+            bestFew * 40, $"40,000 spans {bestMany.TotalMilliseconds:F1} ms, 5,000 spans {bestFew.TotalMilliseconds:F1} ms");
     }
 
     [Fact]

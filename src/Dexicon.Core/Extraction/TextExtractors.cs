@@ -895,9 +895,9 @@ internal static class HtmlText
 
     /// <summary>
     /// Parses under the extraction clock, which is the bound on the parse time. AngleSharp 1.11.1 nests elements at
-    /// most 512 deep, and deep markup parses no slower than flat: 900,000 nested divs took 1.4 to 1.5 s
-    /// and 1,000,000 paragraphs 1.8 to 2.2 s on a loaded machine. The parser stopped within 10 ms of the
-    /// token being cancelled, measured on 100,000 and 1,000,000 levels of nesting and on a 21 MB flat
+    /// most 512 deep, and deep markup parses no slower than flat: markup opening 1,000,000 divs took 1.4 to
+    /// 1.5 s and 1,000,000 paragraphs 1.8 to 2.2 s on a loaded machine. The parser stopped within 10 ms of
+    /// the token being cancelled, measured on markup opening 100,000 and 1,000,000 divs and on a 21 MB flat
     /// document.
     /// </summary>
     /// <param name="deadline">

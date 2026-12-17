@@ -13,15 +13,15 @@ namespace Dexicon.Tests;
 public sealed class HtmlNestingTests
 {
     /// <summary>
-    /// A budget the inputs below overrun: <see cref="Levels"/> levels took 1.2 s to parse with AngleSharp
-    /// 1.11.1 on a loaded machine.
+    /// A budget the inputs below overrun: <see cref="Levels"/> <c>&lt;div&gt;&lt;/span&gt;</c> pairs, which
+    /// AngleSharp 1.11.1 nests 512 deep, took 1.2 s to parse on a loaded machine.
     /// </summary>
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(100);
 
     /// <summary>A budget a document that parses in time cannot spend.</summary>
     private static readonly TimeSpan Roomy = TimeSpan.FromSeconds(10);
 
-    /// <summary>As many as fit under the tag limit, at two tags a level in the stray end tag inputs.</summary>
+    /// <summary>As many as fit under the tag limit, at two tags for each div in the stray end tag inputs.</summary>
     private const int Levels = 490_000;
 
     private static ExtractedText Extract(
