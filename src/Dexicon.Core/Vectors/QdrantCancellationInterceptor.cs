@@ -10,7 +10,8 @@ namespace Dexicon.Core.Vectors;
 ///
 /// <c>GrpcChannelOptions.ThrowOperationCanceledOnCancellation</c> is not used: <c>QdrantChannel</c> takes no
 /// channel options, and the option also turns a server's DEADLINE_EXCEEDED into a cancellation. Here a
-/// status is converted only when the call's own token is cancelled. Qdrant.Client makes unary calls only.
+/// status is converted only when the call's own token is cancelled. Only asynchronous unary
+/// calls are converted, which is what the store makes.
 /// </summary>
 internal sealed class QdrantCancellationInterceptor : Interceptor
 {
