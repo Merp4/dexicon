@@ -17,7 +17,7 @@
 # Node 26 is the line CI tests with, and its npm 11 is the one package-lock.json is written
 # by. Another major here builds a bundle that CI never built. Dependabot skips Node majors
 # (.github/dependabot.yml), so a move to a newer LTS is made here and in CI together.
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:c6ad9e9c1d80f6eb607c26b4b0a132ff7a2344fad1c78ea3baa2a7d4c8de6d94 AS ui
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS ui
 WORKDIR /ui
 
 # Dependencies first, so a source-only change does not re-run npm ci.
@@ -68,7 +68,12 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine@sha256:9dd98219c969bce690111b00
 # git, for a source that indexes a repository's history. The binary rather than a native
 # library: this image is musl, so LibGit2Sharp would need musl builds to keep working,
 # and two processes per refresh is not a cost worth that. About 10 MB.
-RUN apk add --no-cache git
+#
+# The busybox packages are upgraded here because Alpine 3.24 has fixes (CVE-2026-140044,
+# -38754, -38753) that the pinned base image predates. Remove the upgrade once the base
+# digest carries 1.37.0-r34 or later.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client \
+ && apk add --no-cache git
 
 # Non-root. The UID is fixed so a bind-mounted /data keeps working across rebuilds.
 RUN addgroup -g 10001 dexicon \
