@@ -154,8 +154,9 @@ Measured with `embeddinggemma` and Ollama 0.40.23 on an RTX 5070 Ti that another
 using: unloading freed about 500 MiB, and six embedding requests to the unloaded model took 4 to 15 seconds,
 four of them under 5, against about 10 ms loaded. CPU-only was not measured.
 
-With a refresh interval (`DEXICON_INDEXING_REFRESHMINUTES`) shorter than the keep-alive and
-files that change between most refreshes, the model stays loaded. `0` for the keep-alive
+With a refresh interval (`DEXICON_INDEXING_REFRESHMINUTES`) above `0` and shorter than the
+keep-alive, refreshes alone keep the model loaded only while those with something to embed come
+less than the keep-alive apart. `0` for the keep-alive
 unloads as soon as a request is answered, so later requests load it again; `-1` never unloads.
 
 The Claude Code per-prompt hook waits 10 seconds by default (`DEXICON_TIMEOUT`, see

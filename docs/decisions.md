@@ -2581,9 +2581,9 @@ embedding call on that path has timed out under indexing load before, which `Emb
 - With the provider unreachable, a pass waits for the embedding service's retries (two, about two seconds of backoff
   in all) before each set's check returns.
 - A refresh that embeds nothing does not check, so it leaves the model unloaded. A model replaced under a set that
-  no pass embeds into is reported by the timer alone, at its next six-hourly check that the provider answers. Before 2026-12-17 every pass checked each set
-  at its start, which loaded the model on every scheduled refresh: 19 to 20 embed requests per 10-minute tick with no
-  file changed, on one install.
+  no refresh embeds into, and that no full or rebuild pass runs on, is reported by the timer alone, at its next
+  six-hourly check that the provider answers. Before 2026-12-17 every pass checked each set at its start, which loaded
+  the model on every scheduled refresh, with one embed request for each chunk set.
 - A refresh after a change keeps writing vectors from the new model into the set. Only a full pass clears the report,
   which in the web UI is **Full reindex** on the corpus. A pass that leaves points of an earlier pass in the store does
   not, whatever left them: a file that failed to embed, a read that timed out, a file that became empty or excluded or
