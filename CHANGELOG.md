@@ -92,7 +92,24 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Verified against 0.8.4
 
-Not yet run on the final tree.
+On the source at `8561b40`, and on an image built from it with the OpenAPI version set to 0.9.
+
+- **Tests.** `dotnet test --configuration Release`: 4,055 passed, 11 skipped, 0 failed (7 min 6 s). The web UI: 646 tests in 27 files passed, and the typecheck is clean.
+- **Upgrade rehearsal** on a copy of the catalogue taken on 2026-12-15, when live ran 0.8.3: 166 checks passed and none failed. The catalogue went from 26 migrations to 27,
+  with `PRAGMA integrity_check` ok and 0 foreign key violations. 36 probes sent `{}` and `null` to 18 JSON-body operations, and none returned a 5xx. It logged three
+  error-level entries at restart, as 0.8.4 did on the same copy.
+- **Rollback.** 0.8.4 started on the catalogue this image had migrated, signed in, reported ready and listed the same corpora. A key holding `configure-with-approval` could
+  still read. A scope change that kept that scope answered 400, and one that dropped it was accepted.
+- **With Qdrant v1.20.4 and Ollama 0.40.23 on CPU:** an uploaded file was found by a search by meaning and its vector read back from Qdrant. A refresh with nothing changed
+  made no embedding request, counted at a proxy in front of Ollama, and a refresh with one new file made the model check and then embedded the file. A pull of a model that
+  does not exist ended in an error event and wrote no error in the log.
+- **Approvals and rename.** A key with `configure-with-approval` asked over MCP to create a corpus, and nothing changed until it was approved on the Approvals screen. The
+  corpus was renamed from its page. An indexed corpus renamed through the API was found by search under its new name, and its old name answered 400.
+- **Web UI walk:** the seven views and a corpus page at 1024 x 768 and at 375 x 812, with no uncaught error, no failed request and no horizontal overflow.
+- **Replacing a document:** a key with `ingest` alone got 202 for a new file and for the identical file again, and 403 `Insufficient scope` for changed content under the
+  same name. A key with `destroy` as well got 202.
+- **The compose healthcheck command** exits 0 in the image.
+- **Not run.** Embedding on a GPU, and the MCP wire and HTML extraction comparisons of 0.8.3.
 
 ## 0.8.4 — 2026-12-15
 
