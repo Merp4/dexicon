@@ -670,7 +670,8 @@ from it pins the tags the template named at the time.
   index job runs, because an embed call during the restart fails. For the same model files,
   0.40.12 returns vectors that differ from 0.40.4 by a cosine similarity of at least 0.99997
   over 24 texts, so a query vector and a stored vector made by different versions are close but
-  not identical.
+  not identical. From 0.40.16 to 0.40.23 the figure is at least 0.99966 for `embeddinggemma` and
+  0.999997 for `nomic-embed-text`, over 9 texts on one NVIDIA GPU.
 
 ## Sizing
 
