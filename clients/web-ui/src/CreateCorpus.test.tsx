@@ -90,6 +90,21 @@ describe('creating a corpus', () => {
       .toHaveTextContent('embeddinggemma:latest');
   });
 
+  it('starts on a configured default written with its Ollama namespace', async () => {
+    listEmbeddingModels.mockResolvedValueOnce({
+      provider: 'ollama',
+      managed: true,
+      configured: 'library/embeddinggemma',
+      note: null,
+      models: [model('mxbai-embed-large:latest'), model('embeddinggemma:latest')],
+    });
+
+    const { dialog } = await openCreate();
+
+    expect(within(dialog).getByLabelText('Embedding model'))
+      .toHaveTextContent('embeddinggemma:latest');
+  });
+
   it('sends the chosen model', async () => {
     const { user, dialog } = await openCreate();
 

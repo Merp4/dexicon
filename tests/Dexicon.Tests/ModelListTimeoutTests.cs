@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Dexicon.Core.Configuration;
 using Dexicon.Core.Embedding;
 using Microsoft.AspNetCore.Builder;
@@ -58,6 +59,30 @@ public sealed class ModelListTimeoutTests
         await cancel.CancelAsync();
 
         await Should.ThrowAsync<OperationCanceledException>(() => catalog.ListAsync("ollama", cancel.Token));
+    }
+
+    [Fact]
+    public async Task ListingsShareOneConnection()
+    {
+        // The catalogue is created per request and /healthz lists on its polls. A client for each would open a
+        // connection each time and leave it open.
+        var connections = new ConcurrentBag<string>();
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var ollama = builder.Build();
+        ollama.MapGet("/api/tags", (HttpContext http) =>
+        {
+            connections.Add(http.Connection.Id);
+            return Results.Json(new { models = Array.Empty<object>() });
+        });
+        await ollama.StartAsync(TestContext.Current.CancellationToken);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        for (var i = 0; i < 3; i++)
+            await Catalog(ollama, cache, TimeSpan.FromSeconds(30)).ListAsync("ollama", TestContext.Current.CancellationToken);
+
+        connections.Count.ShouldBe(3);
+        connections.Distinct().ShouldHaveSingleItem();
     }
 
     private static ModelCatalog Catalog(WebApplication ollama, IMemoryCache cache, TimeSpan timeout) =>

@@ -1034,6 +1034,10 @@ public static class SystemEndpoints
                 await catalog.DeleteAsync(name, model, ct);
                 return Results.NoContent();
             }
+            catch (UnknownEmbeddingProviderException ex)
+            {
+                return Results.Problem(title: "Unknown embedding provider", detail: ex.Message, statusCode: 400);
+            }
             catch (InvalidOperationException ex)
             {
                 return Results.Problem(title: "Provider does not manage models", detail: ex.Message, statusCode: 400);
@@ -1393,14 +1397,19 @@ public static class SystemEndpoints
             // configured list rather than what the backend holds, so a model absent from it
             // may be perfectly valid — and a warning that fires on a working deployment
             // costs more than the one it catches.
-            if (!catalog.IsManaged(group.Key)) continue;
-
             IReadOnlyList<AvailableModel> available;
-            try { available = await catalog.ListAsync(group.Key, ct); }
+            try
+            {
+                if (!catalog.IsManaged(group.Key)) continue;
+                available = await catalog.ListAsync(group.Key, ct);
+            }
+            // A set can name a provider that is no longer configured. There is nothing to list, and the answer
+            // holds until a restart, so it does not stop the result being cached.
+            catch (UnknownEmbeddingProviderException) { continue; }
             // Unreachable is not missing. The embedding health above already says the
             // backend is down; claiming its models are gone as well is a second alarm for
             // one fault, and a wrong one.
-            catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
+            catch (EmbeddingUnavailableException)
             {
                 complete = false;
                 continue;

@@ -324,6 +324,28 @@ public sealed class HealthReportTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AnotherNamespaceIsAnotherModel()
+    {
+        await AddSet("s1", "default", "org/embeddinggemma");
+        var catalog = new StubCatalog("embeddinggemma:latest");
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        (await Check(new ProbeCounter(), catalog, cache, model: "org/embeddinggemma")).ShouldNotBeNull();
+        (await Missing(_db, catalog)).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task ASetOnAnUnconfiguredProviderDoesNotStopTheReport()
+    {
+        await AddSet("s1", "orphan", "embeddinggemma", provider: "removed");
+        await AddSet("s2", "default", "mxbai-embed-large");
+
+        var missing = await Missing(_db, new StubCatalog("embeddinggemma") { Unconfigured = "removed" });
+
+        missing.ShouldHaveSingleItem().Sets.ShouldBe(["books:default"]);
+    }
+
+    [Fact]
     public async Task AFailedListingIsNotCachedAsNothingMissing()
     {
         await AddSet("s1", "default", "mxbai-embed-large");
@@ -426,7 +448,10 @@ public sealed class HealthReportTests : IAsyncLifetime
 
         public Action? BeforeAnswer { get; init; }
 
-        public bool IsManaged(string provider) => managed;
+        public string? Unconfigured { get; init; }
+
+        public bool IsManaged(string provider) =>
+            provider == Unconfigured ? throw new UnknownEmbeddingProviderException(provider, ["ollama"]) : managed;
 
         public Task<IReadOnlyList<AvailableModel>> ListAsync(string provider, CancellationToken ct = default)
         {

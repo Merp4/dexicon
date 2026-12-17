@@ -218,8 +218,9 @@ a load balancer, and nothing about what is inside.
 
 Errors that name a real internal address, such as `Could not list models from provider
 'ollama': …`, reach any caller with `search`, through `/healthz` and `/api/embedding-models`.
-`/healthz` already gives that caller the endpoint. That is where the line sits on purpose: an
-operator debugging a provider needs the endpoint in the message.
+`/healthz` already gives that caller the default provider's endpoint, and
+`/api/embedding-models?provider=` can show the address of another configured one. That is where the
+line sits on purpose: an operator debugging a provider needs the endpoint in the message.
 
 ## Container and network posture
 

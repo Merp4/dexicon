@@ -32,13 +32,10 @@ import { historyContent, sourceName } from './lib/sources';
 import { distance, isStale, refLabel } from './lib/refs';
 import { count, unitFor, unitOf } from './lib/units';
 import { splitOnTerms } from './lib/terms';
+import { sameModelName } from './lib/modelNames';
 import { parseHash, toHash, type View as RouteView } from './route';
 import { WorkspacePicker } from './WorkspacePicker';
 import { AddSourceModal, CorpusDefaultsModal, EditHistorySourceModal, EditSourceModal } from './SourceDialogs';
-
-/** `nomic-embed-text` and `nomic-embed-text:latest` are the same model. */
-const sameModelName = (a: string, b: string) =>
-  a.replace(/:latest$/i, '').toLowerCase() === b.replace(/:latest$/i, '').toLowerCase();
 
 import { DocumentsView } from './Documents';
 import { ChunkSetsPanel, ModelsView } from './ChunkSets';
