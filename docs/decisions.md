@@ -3276,46 +3276,64 @@ scopes and is refused. Take it off those keys first; a `PUT` of a list without i
 
 ---
 
-### D-57 An upgrade does not add to what a key can do
+### D-57 A migration grants no scope, and a release names the keys its scope changes affect
 
 **Status.** Accepted, 2026-12-23. Applies to releases after 0.9.0.
 
-**Decision.** A migration does not add a scope to a key or widen the corpora a key reaches. When a release moves
-something a key could do into a scope the key does not hold, or makes a scope allow more than it did, existing keys are
-left as they are. The release's **Upgrading** block in `CHANGELOG.md` then says:
+**Decision.** Two rules, for what a release does to existing keys.
 
-- which keys are affected, as a condition on scopes or reach that an operator can check on the Access page or in
-  `GET /api/tokens`, for example "a key that holds `ingest` without `destroy`";
-- what those keys can no longer do, or can now do;
-- what to grant or take away to keep the earlier behaviour.
+1. A migration, or code that runs at startup, does not add a scope to a key's stored list or widen the corpora a key
+   reaches. When a release moves something a key could do into a scope the key does not hold, existing keys are left
+   as they are and lose it.
+2. A release that changes what an existing key can do says so under **Upgrading** in `CHANGELOG.md`. This covers a
+   capability moved into another scope, a scope that allows more than it did, a new tool or endpoint under an existing
+   scope, and a change to the corpora a key reaches. The entry says:
+   - which keys are affected, as a condition on scopes or reach that an operator can check on the Access page or in
+     `GET /api/tokens`, for example "a key that holds `ingest` without `destroy`" (revoked and expired keys are listed
+     there too);
+   - what those keys can no longer do, or can now do;
+   - what to grant or take away to keep the earlier behaviour;
+   - what changes for those keys if the release is rolled back.
 
-The 0.9.0 entry on replacing a document has this form. It names keys that hold `ingest` without `destroy`, says they can
-no longer replace a document, and says to grant `destroy` on the Access page.
+The 0.9.0 entry on replacing a document has this form. It names keys without `destroy`, says they can no longer replace a
+document, says to grant `destroy` on the Access page, and says a rollback lets `ingest` keys replace documents again.
 
-**Why.** A migration cannot record what it granted. After `GrantDestroyToIngestKeys` (0.6.7) appended `destroy` to every
-key that held `ingest`, a key given the scope there cannot be told from one given it on the Access page, as the
-migration's summary says, and its `Down` restores nothing. A scope granted that way also carries every later change to
-the scope. [D-43](#d-43-detaching-a-document-deletes-it-when-no-corpus-holds-it) (0.6.10) made a detach delete the
-document when no other corpus holds it, so the keys given `destroy` at 0.6.7 to keep detaching could delete documents
-from then on. The 0.6.10 entry described the deletion and did not say which keys could now cause it.
+The first rule prevents a grant. The second only discloses: when a release widens what a scope allows, every key that
+holds the scope gains the capability at the upgrade, and the entry is how the operator learns which keys those are.
 
-Leaving keys unchanged has a cost: a script or agent that relied on the moved capability is refused after the upgrade
+**Why.** A grant by migration leaves no trace. After `GrantDestroyToIngestKeys` (0.6.7) appended `destroy` to every key
+that held `ingest`, a key given the scope there cannot be told from one given it on the Access page, as the migration's
+summary says, and its `Down` restores nothing. So an operator cannot find the keys that hold a scope nobody chose, and
+cannot take it back from them alone. [D-43](#d-43-detaching-a-document-deletes-it-when-no-corpus-holds-it) (0.6.10) then
+made a detach delete the document when no other corpus holds it. The keys given `destroy` at 0.6.7 to keep detaching
+could delete documents from then on, and the 0.6.10 entry described the deletion without saying which keys could cause
+it.
+
+Leaving keys unchanged has a cost: a script or agent that relied on a moved capability is refused after the upgrade
 until someone grants the scope. The Upgrading entry is what tells the operator to expect that.
 
-**What it covers.** A key's scopes (`tokens.Scopes`) and its reach (`tokens.AllCorpora` and `token_corpora`), changed
-by a migration or by startup code. `Scopes.Bootstrap` is applied only to a key adopted from `DEXICON__BOOTSTRAP__TOKEN`
-for the first time: re-adopting an id that exists sets its secret and clears its revocation and expiry, and leaves its
-scopes and reach as they were (`TokenService.AdoptAsync`). Editing `Scopes.Bootstrap` therefore changes no existing key,
-and a release that edits it says so under Upgrading as for any other scope change.
+**What it covers.** A key's scopes (`tokens.Scopes`) and its reach (`tokens.AllCorpora` and `token_corpora`). The first
+rule is about what writes them at upgrade; the second is about the effect of a release, whatever code causes it,
+including a change to request-time code such as the D-36 rule that adds a corpus a key creates to its mapping.
+`Scopes.Bootstrap` is applied only to a key adopted from `DEXICON__BOOTSTRAP__TOKEN` for the first time: re-adopting an
+id that exists sets its secret and clears its revocation and expiry, and leaves its scopes and reach as they were
+(`TokenService.AdoptAsync`). Editing `Scopes.Bootstrap` therefore changes no existing key; the entry says what a key
+adopted afterwards holds.
 
-**Where it does not apply.** A migration that takes away a scope or narrows reach is outside this record, and its
-Upgrading entry names it as for any migration that cannot be undone. `StripAdminFromExistingKeys` is the one so far:
-it removed `admin` from keys, which `TokenService` already refused to honour for a key, so the stored scopes came to
-match what each key could do.
+**Where it does not apply.** A migration that removes a scope from a key's stored list, or that renames a scope in every
+key without changing what it allows, is outside the first rule. Its Upgrading entry names it, as for any migration that
+cannot be undone, and says what an older release does with the stored names. `StripAdminFromExistingKeys` is the only
+migration so far that removed a scope: it removed `admin` from keys, which `TokenService` already refused to honour for a key, so the stored
+scopes came to match what each key could do. Clearing a revocation on re-adoption is documented under
+[D-40](#d-40-detaching-a-document-has-a-scope-of-its-own) and is not a scope or reach change.
 
 **Earlier migrations.** `GrantDestroyToIngestKeys` stays as it ran. `KeyReachIsExplicit` (0.6.10) kept every key's reach:
 a key with no corpus rows reached every corpus before it ran, including one that a corpus removal had emptied, and
 was set to reach every corpus. The 0.6.10 entry named that case and said how to find such keys with `GET /api/tokens`.
+
+**Rejected.** Shipping every widening under a new scope, so that a key gains nothing at an upgrade. Scopes would
+multiply with each release, and each new scope makes a rollback harder: an older build refuses a scope change that keeps
+a scope it does not know, as 0.8.4 does with `configure-with-approval`.
 
 **Revisit if.** A release has to move a capability that a key adopted from the environment uses by default, so that
 every install relying on that key would stop indexing at the upgrade until someone opens the Access page.

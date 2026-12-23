@@ -97,10 +97,10 @@ Each of these has been decided, with the reasoning recorded in
   finding in the function, not one call. The test does not see everything: its summary lists the
   shapes it misses, among them a token held in a field, a `catch` reached after a write and a lambda
   that writes, passed to a call that runs it.
-- **A migration that grants a scope or widens a key's reach.** A release that moves a capability
-  into another scope, or makes a scope allow more, leaves existing keys as they are and says under
-  **Upgrading** in `CHANGELOG.md` which keys are affected and what to grant
-  ([D-57](docs/decisions.md#d-57-an-upgrade-does-not-add-to-what-a-key-can-do)).
+- **A migration that grants a scope or widens a key's reach.** Existing keys stay as they are, and a
+  release that changes what a key can do (a capability moved to another scope, a scope that allows
+  more) says under **Upgrading** in `CHANGELOG.md` which keys are affected and what to grant
+  ([D-57](docs/decisions.md#d-57-a-migration-grants-no-scope-and-a-release-names-the-keys-its-scope-changes-affect)).
 - **A number without a measurement.** Chunk sizes, overlaps and model choices are
   estimates until `scripts/retrieval-bench.py` establishes otherwise, and the documentation
   labels them as such. Changes are welcome; changes accompanied by the measurements are
