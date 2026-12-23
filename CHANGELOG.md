@@ -24,9 +24,10 @@ with no section here fails its release rather than publishing an undescribed one
   default (0.40.23) and the skill (`dexicon-skill-version: 12`) are unchanged, and no key's scopes or reach change.
 - **The Qdrant default moves from v1.20.4 to v1.21.0** in `docker-compose.yml`, `.env.example`, the CI service container and the release verification.
   **An install with no `QDRANT_TAG` in `.env` has its Qdrant recreated on v1.21.0 by the `docker compose pull` and `docker compose up -d` of the ordinary upgrade,** and the data
-  directory is then upgraded in place, with no archive taken and no point counts compared. A Qdrant data directory is not downgraded in place, so the archive is the only way back.
-  To choose when the server moves, set `QDRANT_TAG=v1.20.4` in `.env` before upgrading, and later follow the one-minor-version procedure in [docs/09](docs/09-deployment.md).
-  A `.env` copied from an earlier `.env.example` already pins `v1.20.4` and does not move. Before upgrading an unpinned install, run `./scripts/backup.sh backup`.
+  directory is then upgraded in place. The backup in step 2 of the upgrade procedure in [docs/09](docs/09-deployment.md) (`./scripts/backup.sh backup`, which stops the app and
+  Qdrant while it archives the volumes) is the way back; the point-count comparison of the one-minor-version Qdrant procedure is not part of `up -d`. To choose when the server
+  moves, set `QDRANT_TAG=v1.20.4` in `.env` before upgrading, and later follow that procedure. A `.env` copied from an earlier `.env.example` pins the tag that template named
+  (v1.20.4 in 0.9.0 and 0.9.1) and does not move.
 - **The new client was run against both servers in one smoke test.** It passed against a throwaway v1.20.4 and a throwaway v1.21.0 (below). The release 0.9.1 app (client 1.20.1)
   against a server moved to v1.21.0, and the new client against an external Qdrant older than 1.20.4, were not run.
 - **The image runs .NET 10.0.16,** as 0.9.1 does.
