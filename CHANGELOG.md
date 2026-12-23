@@ -31,7 +31,10 @@ with no section here fails its release rather than publishing an undescribed one
 - **The new client was run against both servers in one smoke test.** It passed against a throwaway v1.20.4 and a throwaway v1.21.0 (below). The release 0.9.1 app (client 1.20.1)
   against a server moved to v1.21.0, and the new client against an external Qdrant older than 1.20.4, were not run.
 - **The image runs .NET 10.0.16,** as 0.9.1 does.
-- **Rolling back the app to 0.9.1** needs nothing undone in the catalogue: no migration changed.
+- **Rolling back the app to 0.9.1** needs nothing undone in the catalogue: no migration changed. The 0.9.1 compose file defaults to Qdrant v1.20.4, so on an install that
+  followed the default, the rollback also recreates Qdrant on v1.20.4 over the volume v1.21.0 has used. v1.20.4 started on a volume written by v1.21.0 in a throwaway test with one
+  collection of 500 points and returned the same count; a collection with a built HNSW index of Dexicon's size was not tried. The backup from step 2 restores the volume
+  (`./scripts/backup.sh restore`), and `QDRANT_TAG=v1.21.0` in `.env` keeps the server where it is.
 
 ### Dependencies
 
@@ -64,7 +67,7 @@ The tests, the extraction comparison and the image below were run on the commit 
   were green with the same point counts, configuration and payload indexes. 18 recorded queries returned the same top-10 ids on v1.21.0 as on v1.20.4 on the same copy, and the
   approximate-search overlap was 10 of 10 for every dense, tenant-filtered and sparse query.
 - **Not run.** The upgrade rehearsal of the catalogue and the web UI walk of 0.9.1: no migration or `src/` file changed, and the UI changes are build tool and icon patch versions. A search
-  against a populated Qdrant through the published image before the tag, including phrase and hybrid searches with client 1.21.0 against a v1.20.x server. The HTML parser memory figures in docs/04 and docs/10 on 1.11.3. A move of the live Qdrant server to v1.21.0.
+  against a populated Qdrant through the published image before the tag, including phrase and hybrid searches with client 1.21.0 against a v1.20.x server. The HTML parser memory figures in docs/04 and docs/10 on 1.11.3. A move of the live Qdrant server to v1.21.0, and a v1.20.4 start on a v1.21.0 volume holding a built index.
 
 ## 0.9.1 — 2026-12-23
 
