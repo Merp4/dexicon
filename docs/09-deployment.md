@@ -710,7 +710,7 @@ Qdrant and Ollama are upgraded on their own. A Dexicon release changes the defau
 `.env` keeps what it pins until the pin is edited. `.env.example` sets both, so an `.env` copied
 from it pins the tags the template named at the time.
 
-- **Qdrant:** move one minor version at a time (for example 1.16, 1.17, 1.18, 1.19, 1.20),
+- **Qdrant:** move one minor version at a time (for example 1.17, 1.18, 1.19, 1.20, 1.21),
   each time to the latest patch of that minor. Archive the `qdrant_data` volume and the Dexicon
   data volume together first, stop the app, edit `QDRANT_TAG`, run
   `docker compose up -d --no-deps dexicon-qdrant`, wait for the container to be healthy and
