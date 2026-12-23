@@ -85,12 +85,11 @@ belongs to the key.
   `configure` nor required for it, and `ingest` does not carry `destroy`. A key adopted from the
   environment starts with `search` and `ingest` only, and the others can be added afterwards.
   The migration `GrantDestroyToIngestKeys` gave `destroy` once to every key that held `ingest`
-  at the 0.6.7 upgrade, so none of them lost the ability to detach a document. Releases after
-  0.9.0 grant no scope by migration, and say under **Upgrading** in `CHANGELOG.md` which keys a
-  change to what a key can do affects
-  ([D-57](decisions.md#d-57-a-migration-grants-no-scope-and-a-release-names-the-keys-its-scope-changes-affect)). A key issued
-  afterwards holds what is ticked when it is created, and the Access page ticks `search`
-  alone by default. **`admin` is not issuable to a key.** `POST /api/tokens` and
+  at the 0.6.7 upgrade, so none of them lost the ability to detach a document; a key issued
+  after that upgrade holds what is ticked when it is created, and the Access page ticks `search`
+  alone by default. Releases after 0.9.0 grant no scope by migration, and say under
+  **Upgrading** in `CHANGELOG.md` which keys a change to their scopes or reach affects
+  ([D-57](decisions.md#d-57-a-migration-grants-no-scope-and-a-release-names-the-keys-its-scope-changes-affect)). **`admin` is not issuable to a key.** `POST /api/tokens` and
   `PUT /api/tokens/{id}/scopes` answer 400 `Unknown scope` when it is requested, and the
   token service drops it from any key that reaches it another way.
 - Scopes can be changed after issue, on the Access page or with

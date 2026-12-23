@@ -3285,9 +3285,9 @@ scopes and is refused. Take it off those keys first; a `PUT` of a list without i
 1. A migration, or code that runs at startup, does not add a scope to a key's stored list or widen the corpora a key
    reaches. When a release moves something a key could do into a scope the key does not hold, existing keys are left
    as they are and lose it.
-2. A release that changes what an existing key can do says so under **Upgrading** in `CHANGELOG.md`. This covers a
-   capability moved into another scope, a scope that allows more than it did, a new tool or endpoint under an existing
-   scope, and a change to the corpora a key reaches. The entry says:
+2. A release that changes what an existing key can do through its scopes or reach says so under **Upgrading** in
+   `CHANGELOG.md`. This covers a capability moved into another scope, a scope that allows more than it did, a new tool
+   or endpoint under an existing scope, and a change to the corpora a key reaches. The entry says:
    - which keys are affected, as a condition on scopes or reach that an operator can check on the Access page or in
      `GET /api/tokens`, for example "a key that holds `ingest` without `destroy`" (revoked and expired keys are listed
      there too);
@@ -3295,8 +3295,9 @@ scopes and is refused. Take it off those keys first; a `PUT` of a list without i
    - what to grant or take away to keep the earlier behaviour;
    - what changes for those keys if the release is rolled back.
 
-The 0.9.0 entry on replacing a document has this form. It names keys without `destroy`, says they can no longer replace a
-document, says to grant `destroy` on the Access page, and says a rollback lets `ingest` keys replace documents again.
+The 0.9.0 entries on replacing a document and on rolling back to 0.8.4 have this form. The first names keys without
+`destroy`, says they can no longer replace a document and says to grant `destroy` on the Access page; the second says
+a rollback lets `ingest` keys replace documents again.
 
 The first rule prevents a grant. The second only discloses: when a release widens what a scope allows, every key that
 holds the scope gains the capability at the upgrade, and the entry is how the operator learns which keys those are.
