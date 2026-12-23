@@ -66,8 +66,8 @@ into its own container later without touching the API.
 |---|---|---|
 | Runtime | .NET | 10 LTS (`global.json` pins the 10.0 SDK; stay on LTS) |
 | Web | ASP.NET Core minimal APIs | 10 |
-| MCP | `ModelContextProtocol.AspNetCore` | 2.4.0 |
-| Vectors | `Qdrant.Client` (gRPC) | 1.20.0 |
+| MCP | `ModelContextProtocol.AspNetCore` | 2.4.1 |
+| Vectors | `Qdrant.Client` (gRPC) | 1.21.0 |
 | Catalog | EF Core + `Microsoft.Data.Sqlite` | 10 |
 | Embeddings | Ollama over HTTP by default; OpenAI and Azure OpenAI as configured providers (`Microsoft.Extensions.AI` abstractions) | — |
 | SPA | React 19 + Vite + Tailwind v4 | — |

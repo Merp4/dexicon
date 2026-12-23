@@ -16,6 +16,59 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## 0.9.2 — 2026-12-23
+
+### ⚠️ Upgrading
+
+- **Nothing is read or embedded again.** No migration, chunker version or extractor version changed, and no file under `src/` changed. The OpenAPI documents, the hooks, the Ollama
+  default (0.40.23) and the skill (`dexicon-skill-version: 12`) are unchanged, and no key's scopes or reach change.
+- **The Qdrant default moves from v1.20.4 to v1.21.0** in `docker-compose.yml`, `.env.example`, the CI service container and the release verification.
+  **An install with no `QDRANT_TAG` in `.env` has its Qdrant recreated on v1.21.0 by the `docker compose pull` and `docker compose up -d` of the ordinary upgrade,** and the data
+  directory is then upgraded in place. The backup in step 2 of the upgrade procedure in [docs/09](docs/09-deployment.md) (`./scripts/backup.sh backup`, which stops the app and
+  Qdrant while it archives the volumes) is the way back; the point-count comparison of the one-minor-version Qdrant procedure is not part of `up -d`. To choose when the server
+  moves, set `QDRANT_TAG=v1.20.4` in `.env` before upgrading, and later follow that procedure. A `.env` copied from an earlier `.env.example` pins the tag that template named
+  (v1.20.4 in 0.9.0 and 0.9.1) and does not move.
+- **The new client was run against both servers in one smoke test.** It passed against a throwaway v1.20.4 and a throwaway v1.21.0 (below). The release 0.9.1 app (client 1.20.1)
+  against a server moved to v1.21.0, and the new client against an external Qdrant older than 1.20.4, were not run.
+- **The image runs .NET 10.0.16,** as 0.9.1 does.
+- **Rolling back the app to 0.9.1** needs nothing undone in the catalogue: no migration changed. The 0.9.1 compose file defaults to Qdrant v1.20.4, so on an install that
+  followed the default, the rollback also recreates Qdrant on v1.20.4 over the volume v1.21.0 has used. v1.20.4 started on a volume written by v1.21.0 in a throwaway test with one
+  collection of 500 points and returned the same count; a collection with a built HNSW index of Dexicon's size was not tried. The backup from step 2 restores the volume
+  (`./scripts/backup.sh restore`), and `QDRANT_TAG=v1.21.0` in `.env` keeps the server where it is.
+
+### Dependencies
+
+- Qdrant.Client 1.20.1 to 1.21.0. The upstream note reads "Support for Qdrant v1.21.x".
+- AngleSharp 1.11.2 to 1.11.3, which parses HTML documents and EPUB chapters. The upstream notes list faster CSS selector parsing and faster parsing from streams and bytes, lower memory for
+  elements without attributes, fixes to parsing differences between streams, strings and bytes, and fixes to `:scope` and nested `:not()` selectors.
+- Web UI build and icons: vite 8.4.4 to 8.4.5, @vitejs/plugin-react 6.3.1 to 6.4.0, lucide-react 1.94.0 to 1.95.0.
+- Qdrant server image v1.20.4 to v1.21.0 as the default (above). The upstream notes list, among others, a new default HNSW build algorithm (PiPNN), per-shard rescoring, and one upgrade
+  note: storage from before Qdrant 0.6.0 is no longer migrated. The effect of the new index algorithm on Dexicon's collections was not measured beyond the rehearsal below.
+
+### Documentation
+
+- docs/02 and docs/06 name `ModelContextProtocol.AspNetCore` 2.4.1, the version the code has used since 0.8.3; they said 2.4.0. docs/02 names Qdrant.Client 1.21.0.
+- docs/09 records the 1.20.4 to 1.21.0 rehearsal under the Qdrant upgrade procedure.
+
+### Verified against 0.9.1
+
+The tests, the extraction comparison and the image below were run on the commit that bumps the packages (`1446540`). The commit after it changes the Qdrant default in
+`docker-compose.yml`, `.env.example` and two workflows, the documents above, and this file; the CI run on the pull request exercises the new default.
+
+- **Tests.** .NET suite on SDK 10.0.405 in a container: 4,061 passed, 5 skipped (3 permission tests, which the container user bypasses, and 2 that run on Windows only), 0 failed (5 min 41 s).
+  `dotnet format --verify-no-changes` printed nothing, and `dotnet list package --vulnerable --include-transitive` and `npm audit` reported no vulnerability. Web UI: `npm run typecheck`
+  passed, and 646 tests in 27 files passed.
+- **HTML and EPUB extraction.** 116 files through the production extractor with AngleSharp 1.11.2 and with 1.11.3: 39 EPUBs and 10 HTML pages from a document shelf, 46 generated
+  cases from earlier releases, and 21 generated for parser areas. 36.0 million characters of text, the chapter units, the titles and the statuses are identical, and so are two repeat
+  runs of each version. All 116 extracted. Extraction took 19.5 s and 20.9 s on 1.11.3 against 27.1 s and 37.1 s on 1.11.2 (one run each on a shared host).
+- **Smoke test of the built image** (sign-in, upload, search by meaning, vector stored, no ERR or FTL line, a pull of a missing model reports an error): 0 failures against a throwaway
+  Qdrant v1.20.4 and 0 failures against v1.21.0, each with the Qdrant.Client 1.21.0 image.
+- **Qdrant 1.20.4 to 1.21.0 rehearsal** on a copy of the live volume (2 collections, 684,916 points, 6.1 GB; the live server was not touched): v1.21.0 was ready in 2.1 s and both collections
+  were green with the same point counts, configuration and payload indexes. 18 recorded queries returned the same top-10 ids on v1.21.0 as on v1.20.4 on the same copy, and the
+  approximate-search overlap was 10 of 10 for every dense, tenant-filtered and sparse query.
+- **Not run.** The upgrade rehearsal of the catalogue and the web UI walk of 0.9.1: no migration or `src/` file changed, and the UI changes are build tool and icon patch versions. A search
+  against a populated Qdrant through the published image before the tag, including phrase and hybrid searches with client 1.21.0 against a v1.20.x server. The HTML parser memory figures in docs/04 and docs/10 on 1.11.3. A move of the live Qdrant server to v1.21.0, and a v1.20.4 start on a v1.21.0 volume holding a built index.
+
 ## 0.9.1 — 2026-12-23
 
 ### ⚠️ Upgrading
