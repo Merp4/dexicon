@@ -68,7 +68,7 @@ into its own container later without touching the API.
 | Web | ASP.NET Core minimal APIs | 11 |
 | MCP | `ModelContextProtocol.AspNetCore` | 2.5.0 |
 | Vectors | `Qdrant.Client` (gRPC) | 1.21.0 |
-| Catalog | EF Core + `Microsoft.Data.Sqlite` | 10 |
+| Catalog | EF Core + `Microsoft.Data.Sqlite` | 11 |
 | Embeddings | Ollama over HTTP by default; OpenAI and Azure OpenAI as configured providers (`Microsoft.Extensions.AI` abstractions) | — |
 | SPA | React 19 + Vite + Tailwind v4 | — |
 | Logging | Serilog → console, structured | — |

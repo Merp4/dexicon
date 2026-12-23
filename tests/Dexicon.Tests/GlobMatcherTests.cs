@@ -493,7 +493,8 @@ public sealed class CaseFoldTests
         disagreements.Except(newerThanTheRegexTable).Take(10).ShouldBeEmpty($"of {cased.Count} cased code points");
 
         // The number of code points with a case is the runtime's: 2,373 under the invariant globalization mode this
-        // repository's projects set, measured on .NET 11.0.1 (2,366 on .NET 10).
+        // repository's projects set, measured on .NET 11.0.1 (2,366 on .NET 10). The count was not measured with ICU, so a
+        // run without the invariant mode is expected to fail here.
         cased.Count.ShouldBe(2_373);
     }
 
