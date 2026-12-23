@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | Transport | **Streamable HTTP** at `POST /mcp`. Legacy HTTP+SSE is deprecated in the spec and not implemented. GET, HEAD, PUT and DELETE answer 405 with `Allow: POST`: the transport is stateless, so there is no stream to open and no session to end. |
-| Handshake revisions | `2024-11-05`, `2025-03-26`, `2025-06-18`, **`2025-11-25`** — what SDK 2.2.0 negotiated through `initialize` when measured (not measured again for these four; a probe of 42 requests answered identically on SDK 2.4.1 and 2.5.0, see the 0.10.0 notes in the changelog). |
+| Handshake revisions | `2024-11-05`, `2025-03-26`, `2025-06-18`, **`2025-11-25`** — what SDK 2.2.0 negotiated through `initialize` when measured (not measured again for the other three; a probe of 42 requests, including `initialize` at 2025-06-18, answered the same on SDK 2.4.1 and 2.5.0 apart from the server version and trace ids, see the 0.10.0 notes in the changelog). |
 | Handshake-free | **`2026-07-28`** clients send no `initialize` at all. Measured: `tools/list` and `tools/call` both succeed cold, with no prior handshake. |
 | Session mode | **Stateless.** Measured: no `Mcp-Session-Id` response header is ever emitted. |
 | SDK | `ModelContextProtocol.AspNetCore` **2.5.0**. The option is `WithHttpTransport(o => o.Stateless = true)`. |
