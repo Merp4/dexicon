@@ -16,6 +16,50 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## 0.9.1 — 2026-12-23
+
+### ⚠️ Upgrading
+
+- **Nothing is read or embedded again.** No migration, chunker version or extractor version changed, and no file under `src/` changed: the release is two dependency
+  updates and a design record. The OpenAPI documents, the hooks, the Qdrant default (v1.20.4), the Ollama default (0.40.23) and the skill (`dexicon-skill-version: 12`)
+  are unchanged, and no key's scopes or reach change.
+- **The image runs .NET 10.0.16,** as 0.9.0 does.
+- **Rolling back the app to 0.9.0** needs nothing undone in the catalogue: both images held the same 27 migrations in the rehearsal below.
+
+### Dependencies
+
+- AngleSharp 1.11.1 to 1.11.2 (#429), which parses HTML documents and EPUB chapters. The upstream notes list faster parsing of several markup patterns, fixes to
+  exceptions when parsing certain fragments, and fixes to CSS selector and tokenizer overflows. Extraction results are identical on the files measured below.
+- radix-ui 1.9.0 to 1.9.1 in the web UI bundle (#428). The upstream notes list fixes to `Collapsible`, `DismissableLayer` and `Popover`, to nested modal layers, to
+  `aria-hidden` handling and to `Presence` refs. The UI imports `Checkbox`, `Dialog`, `Label`, `Select` and `Slot`, and neither `Collapsible` nor `Popover`.
+
+### Documentation
+
+- **D-57 in [docs/decisions.md](docs/decisions.md) (#431).** A migration, or code that runs at startup, does not add a scope to a key or widen the corpora it reaches. A
+  release that changes what a key can do names the affected keys under **Upgrading**, with what to grant or take away and what a rollback does to them.
+
+### Verified against 0.9.0
+
+On the image built for `3bb76c7`, the code of this release; the release commit changes only this file. No file under `src/` or `clients/web-ui/src` differs from v0.9.0.
+
+- **Tests.** CI on `3bb76c7` (CI, CodeQL and Release) succeeded: 4,066 .NET tests and 646 web UI tests in 27 files, with no failure. The same .NET suite on SDK 10.0.405 in a
+  container: 4,061 passed, 5 skipped, 0 failed (4 min 10 s). The format check passed, and `npm audit` and `dotnet list package --vulnerable --include-transitive` reported
+  no vulnerability.
+- **Upgrade rehearsal** on a copy of the catalogue taken on 2026-12-18 at the 0.9.0 deploy (26 migrations): 166 checks passed and none failed for this image (the
+  authenticated smoke test, the detach probes, the checks after a restart with seeded stray files, and the evidence checks). The catalogue held 27 migrations afterwards,
+  with `PRAGMA integrity_check` ok and no foreign key violations. 36 probes sent `{}` and `null` to 18 JSON-body operations, and none returned a 5xx. The 0.9.0 image on
+  the same copy gave the same 166 results and the same count of probes. Both logged error-level entries only for the unreachable embedder (a failed name lookup or a
+  temporarily unavailable resource, with their stack frames): 58 lines for this image and 50 for 0.9.0, a difference in how often each connection error was retried.
+- **HTML and EPUB extraction.** 116 files through the production extractor with AngleSharp 1.11.1 and with 1.11.2: 39 EPUBs and 10 HTML pages from a document shelf, 46
+  generated cases from earlier releases, and 21 generated for the parser areas the 1.11.2 notes list. 36.0 million characters of text, the chapter units, the titles and
+  the statuses are identical, and so are two repeat runs of each version. All 116 extracted.
+- **Web UI walk** on a throwaway instance of this image, signed in. Each of the seven views at 1024 and at 375 px: no horizontal overflow, no uncaught error. In the
+  New corpus dialog, focus moved inside on opening, `Escape` and a click on the overlay closed it, focus returned to the button that opened it, and the page was left
+  with no `aria-hidden` siblings and no `pointer-events` lock. The Search view's corpus `Select` opened, listed its option, and `Escape` closed it with focus back on its
+  trigger. The instance had no Ollama, so the four requests it answered with 503 were the model list (three) and the create-corpus POST, and no search result was drawn.
+- **Not run.** A search against a populated Qdrant before the tag: the rehearsal's embedder is unreachable, so it wrote and searched no vectors. An MCP comparison with
+  0.9.0 was not run, because `ModelContextProtocol.AspNetCore` did not change.
+
 ## 0.9.0 — 2026-12-17
 
 ### ⚠️ Upgrading
