@@ -132,7 +132,8 @@ pattern differently, each with the line that shows it:
   In git 2.54 it acts as `*`, and none of these match. Three or more stars that are a whole segment (`***/foo`,
   `a/****`) are one `**`, as in git.
 - Case is always ignored, by comparing characters' invariant lower cases (the Kelvin sign is `k`, capital sharp s is
-  sharp s, the long s is not `s`, final sigma is not sigma). Git ignores case only with `core.ignorecase`, and never
+  sharp s, the long s is not `s`, final sigma is not sigma). The runtime's table decides: on .NET 11.0.1 U+A7CE, U+A7D2
+  and U+A7D4 also fold with U+A7CF, U+A7D3 and U+A7D5. Git ignores case only with `core.ignorecase`, and never
   folds the non-ASCII letters.
 - Patterns and paths are UTF-16 text and a character is one unit. Git compares bytes, so `?` and a class match a
   multibyte character as a whole here (`?` matches a Japanese character, `[é]` matches `é`) and a part of it in git. `?`

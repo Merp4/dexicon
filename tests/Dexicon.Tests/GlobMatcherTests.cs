@@ -458,7 +458,7 @@ public sealed class GlobMatcherTests
 /// <summary>
 /// <see cref="Fold"/> against the case equivalence of <c>RegexOptions.IgnoreCase</c>, over every code point of the BMP
 /// that has a case, so the matcher and the regular expression's case-insensitive comparison agree on what ignoring case
-/// means.
+/// means, apart from the three pairs the test lists.
 /// </summary>
 public sealed class CaseFoldTests
 {
@@ -482,9 +482,10 @@ public sealed class CaseFoldTests
                     disagreements.Add($"U+{(int)a:X4} and U+{(int)b:X4}");
         }
 
-        // On .NET 11.0.1 the lower-casing table has the Latin letters Unicode 17 added at U+A7CE to U+A7D5 (three pairs) and
-        // the regular expression's case equivalence table does not, so the matcher folds those three pairs and the regular
-        // expression leaves them apart. They are the only disagreements, and the list is closed: a pair outside it fails.
+        // On .NET 11.0.1 `char.ToLowerInvariant` maps U+A7CE, U+A7D2 and U+A7D4 to U+A7CF, U+A7D3 and U+A7D5, and the regular
+        // expression's case equivalence does not match those pairs, so the matcher folds them and the regular expression leaves
+        // them apart (`GetUnicodeCategory` reports the three upper-case code points as unassigned on this runtime). They are
+        // the only disagreements, and the list is closed: a pair outside it fails.
         string[] newerThanTheRegexTable =
         [
             "U+A7CE and U+A7CF", "U+A7CF and U+A7CE", "U+A7D2 and U+A7D3", "U+A7D3 and U+A7D2", "U+A7D4 and U+A7D5", "U+A7D5 and U+A7D4",

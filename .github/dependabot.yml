@@ -48,6 +48,12 @@ updates:
       # hand. Minor and patch updates still arrive.
       - dependency-name: "Serilog.AspNetCore"
         update-types: ["version-update:semver-major"]
+      # Microsoft.CodeAnalysis.CSharp 5.10 and later conflict with Microsoft.EntityFrameworkCore.Design,
+      # which pulls Microsoft.CodeAnalysis.CSharp.Workspaces 5.9.0 and requires exactly 5.9.0
+      # (NU1608 and NU1107 with 5.13.0 on 2026-12-23, #338 with 5.0.0 before the move to .NET 11).
+      # Remove this when the EF Core Design release in use accepts a newer Roslyn.
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /clients/web-ui
