@@ -43,7 +43,7 @@ with no section here fails its release rather than publishing an undescribed one
 On the image built for `3bb76c7`, the code of this release; the release commit changes only this file. No file under `src/` or `clients/web-ui/src` differs from v0.9.0.
 
 - **Tests.** CI on `3bb76c7` (CI, CodeQL and Release) succeeded: 4,066 .NET tests (4,064 passed, 2 skipped) and 646 web UI tests in 27 files, with no failure. The same .NET suite on SDK 10.0.405 in a
-  container: 4,061 passed, 5 skipped (permission tests, which the container user bypasses), 0 failed (4 min 10 s). In the CI run the format check passed, and `npm audit` and
+  container: 4,061 passed, 5 skipped (3 permission tests, which the container user bypasses, and 2 that run on Windows only), 0 failed (4 min 10 s). In the CI run the format check passed, and `npm audit` and
   `dotnet list package --vulnerable --include-transitive` reported no vulnerability.
 - **Upgrade rehearsal** on a copy of the catalogue taken on 2026-12-18 at the 0.9.0 deploy (26 migrations): 166 checks passed and none failed for this image (the
   authenticated smoke test, the detach probes, the checks after a restart with seeded stray files, and the evidence checks). The catalogue held 27 migrations afterwards,
@@ -58,8 +58,8 @@ On the image built for `3bb76c7`, the code of this release; the release commit c
   with no `aria-hidden` siblings and no `pointer-events` lock. The Search view's corpus `Select` opened, listed its option, and `Escape` closed it with focus back on its
   trigger. The instance had no Ollama, so the four requests it answered with 503 were the model list (three) and the create-corpus POST, and no search result was drawn.
 - **Not run.** A search against a populated Qdrant before the tag: the rehearsal's embedder is unreachable, so it wrote and searched no vectors. An MCP comparison with
-  0.9.0 was not run, because `ModelContextProtocol.AspNetCore` did not change. The HTML nesting, memory and timing figures in docs/04 and docs/10 were measured with
-  AngleSharp 1.11.1 and were not repeated with 1.11.2.
+  0.9.0 was not run, because `ModelContextProtocol.AspNetCore` did not change. The HTML figures in docs/04 and docs/10 (the nesting depth of 512 stated for
+  AngleSharp 1.11.1, the 10 ms cancellation, the parse times and the working set) were not re-measured with 1.11.2.
 
 ## 0.9.0 — 2026-12-17
 
