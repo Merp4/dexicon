@@ -1,9 +1,9 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.2.0",
   "info": {
     "title": "Dexicon integration API",
     "description": "The endpoints meant for other software: search, assembled context, the corpora a key can reach, their indexing state, and reindexing. A key with the `search` scope reaches all of these except the reindex endpoint, which needs `ingest`. The rest of the REST surface serves the web UI and is described by the full document rather than this one.",
-    "version": "0.9"
+    "version": "0.10"
   },
   "paths": {
     "/api/search": {
@@ -1160,10 +1160,7 @@
             "format": "float"
           },
           "location": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": "string"
           }
         }
       },
@@ -1355,13 +1352,13 @@
   ],
   "tags": [
     {
-      "name": "Search"
-    },
-    {
       "name": "Corpora"
     },
     {
       "name": "Jobs"
+    },
+    {
+      "name": "Search"
     }
   ]
 }

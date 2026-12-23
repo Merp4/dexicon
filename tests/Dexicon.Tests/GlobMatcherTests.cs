@@ -482,11 +482,18 @@ public sealed class CaseFoldTests
                     disagreements.Add($"U+{(int)a:X4} and U+{(int)b:X4}");
         }
 
-        // The number of code points with a case is the runtime's: 2,357 with ICU, 2,366 under the invariant globalization
-        // mode this repository's projects set. Either way there is no pair the two disagree on.
-        var invariant = AppContext.TryGetSwitch("System.Globalization.Invariant", out var on) && on;
-        disagreements.Take(10).ShouldBeEmpty($"of {cased.Count} cased code points");
-        cased.Count.ShouldBe(invariant ? 2_366 : 2_357);
+        // On .NET 11.0.1 the lower-casing table has the Latin letters Unicode 17 added at U+A7CE to U+A7D5 (three pairs) and
+        // the regular expression's case equivalence table does not, so the matcher folds those three pairs and the regular
+        // expression leaves them apart. They are the only disagreements, and the list is closed: a pair outside it fails.
+        string[] newerThanTheRegexTable =
+        [
+            "U+A7CE and U+A7CF", "U+A7CF and U+A7CE", "U+A7D2 and U+A7D3", "U+A7D3 and U+A7D2", "U+A7D4 and U+A7D5", "U+A7D5 and U+A7D4",
+        ];
+        disagreements.Except(newerThanTheRegexTable).Take(10).ShouldBeEmpty($"of {cased.Count} cased code points");
+
+        // The number of code points with a case is the runtime's: 2,373 under the invariant globalization mode this
+        // repository's projects set, measured on .NET 11.0.1 (2,366 on .NET 10).
+        cased.Count.ShouldBe(2_373);
     }
 
     [Fact]

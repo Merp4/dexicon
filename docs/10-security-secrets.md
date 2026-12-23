@@ -261,8 +261,8 @@ Covered operationally in [09](09-deployment.md); the security-relevant points:
   `dotnet/aspnet`)
   and of `node`, minor and major versions of `Microsoft.CodeAnalysis.CSharp`, and TypeScript 7
   and later, each with the reason in `.github/dependabot.yml`; those move by hand.
-- `global.json` holds the build to the newest installed 10.0 SDK, and the CI build job fails
-  when `dotnet --version` is not 10.
+- `global.json` holds the build to the newest installed 11.0 SDK, and the CI build job fails
+  when `dotnet --version` is not 11.
 - A Dependabot pull request with a patch or minor update, or a Docker digest refresh, gets
   GitHub auto-merge from `.github/workflows/dependabot-automerge.yml` and merges when the
   required checks pass. A major update, or a bump of an action that workflow uses, stays
