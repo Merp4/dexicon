@@ -75,7 +75,7 @@ services:
     cap_drop: [ALL]
 
   dexicon-qdrant:
-    image: qdrant/qdrant:${QDRANT_TAG:-v1.20.4}     # pinned, not :latest
+    image: qdrant/qdrant:${QDRANT_TAG:-v1.21.0}     # pinned, not :latest
     restart: unless-stopped
     volumes:
       - qdrant_data:/qdrant/storage
@@ -394,7 +394,7 @@ in `.env` has no effect. Every setting has a working default; `WORKSPACE_ROOT` d
 | `DEXICON_SEARCHLOG_STOREQUERYTEXT` | `DEXICON__SEARCHLOG__STOREQUERYTEXT` | `true` | `false` keeps each query's length and drops its text. The per-prompt hook, when installed, sends every prompt it handles in full, and an agent's MCP queries are stored too, so with `true` the catalogue and its backups hold them ([10](10-security-secrets.md#what-the-search-log-holds)). |
 | `DEXICON_SEARCHLOG_RETENTIONDAYS` | `DEXICON__SEARCHLOG__RETENTIONDAYS` | `30` | Days a row is kept, deleted daily. `0`, or a negative number, keeps every row, and the table then grows without bound. A value above 36,500 counts as 36,500. |
 | `DEXICON_TAG`, `DEXICON_OWNER` | | `latest`, `merp4` | Which Dexicon image: `ghcr.io/<owner>/dexicon:<tag>`. See "Image tags". |
-| `QDRANT_TAG`, `OLLAMA_TAG` | | `v1.20.4`, `0.40.23` | Which Qdrant and Ollama images. |
+| `QDRANT_TAG`, `OLLAMA_TAG` | | `v1.21.0`, `0.40.23` | Which Qdrant and Ollama images. |
 | `DEXICON_GPU_DEVICE_IDS` | | `0` | Which GPU the embedder uses, as `nvidia-smi -L` numbers them. Read only when `docker-compose.gpu.yml` is applied. |
 
 The table lists what `docker-compose.yml` and its overlays pass. Any other option binds the
@@ -718,7 +718,11 @@ from it pins the tags the template named at the time.
   Measured on 2026-10-29 on 2 collections holding 253,101 points (3.7 GB): the hops to 1.17.1,
   1.18.3, 1.19.2 and 1.20.0 each became healthy within about 10 s, and every collection kept its
   point count, vector configuration and payload indexes. The data directory did not change in
-  size.
+  size. The hop from 1.20.4 to 1.21.0 was rehearsed on 2026-12-23 on a copy of a live volume
+  (2 collections, 684,916 points, 6.1 GB): 1.21.0 was ready in 2.1 s, every collection kept its
+  point count, configuration and payload indexes, and 18 recorded queries returned the same top
+  10 ids as 1.20.4 on the same copy. The upstream notes for 1.21.0 list one upgrade note, that
+  storage from before Qdrant 0.6.0 is no longer migrated.
 - **Ollama:** edit `OLLAMA_TAG` and run `docker compose up -d --no-deps dexicon-ollama` while no
   index job runs, because an embed call during the restart fails. For the same model files,
   0.40.12 returns vectors that differ from 0.40.4 by a cosine similarity of at least 0.99997
