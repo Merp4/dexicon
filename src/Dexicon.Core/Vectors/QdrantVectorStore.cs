@@ -608,8 +608,8 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
                     catch (RpcException ex) when (ex.StatusCode == GrpcStatusCode.NotFound && send < SparseBackfillSends)
                     {
                         // A point of the page was deleted since the scroll (the indexer replaced its file's chunks).
-                        // Qdrant refuses the whole batch, having rewritten the points before the missing one and not
-                        // set the marker. Writing the same values to a point again changes nothing, so the points
+                        // Qdrant refuses the whole batch, having rewritten the other points of the page (measured on
+                        // 1.21) and not set the marker. Writing the same values to a point again changes nothing, so the points
                         // that remain are sent again with those values.
                         var remaining = await _client.RetrieveAsync(collection, [.. entries.Select(e => e.Id)],
                             withPayload: false, withVectors: false, cancellationToken: ct);

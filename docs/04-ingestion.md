@@ -1884,8 +1884,8 @@ were all 1 is the same saturated or raw: if a start ends after the vector write 
 before its field write, the next start saturates such a vector again and changes nothing. Both
 writes of a page go in one Qdrant batch, and both apply only to points still without the field.
 If a point of the page was deleted since the scroll (the indexer replaced its file's chunks),
-Qdrant answers NotFound for the whole batch, having rewritten the points before the missing
-one and not set the field. The backfill then reads back which ids of the page still exist and
+Qdrant answers NotFound for the whole batch, having rewritten the other points of the page
+(measured on Qdrant 1.21) and not set the field. The backfill then reads back which ids of the page still exist and
 sends the page again for those, with the same saturated values, up to three sends in all.
 
 Term hashing is a stable 32-bit hash of the term; collisions are rare enough to
