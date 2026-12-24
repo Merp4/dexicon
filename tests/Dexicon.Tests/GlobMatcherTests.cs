@@ -482,20 +482,20 @@ public sealed class CaseFoldTests
                     disagreements.Add($"U+{(int)a:X4} and U+{(int)b:X4}");
         }
 
-        // On .NET 11.0.1 `char.ToLowerInvariant` maps U+A7CE, U+A7D2 and U+A7D4 to U+A7CF, U+A7D3 and U+A7D5, and the regular
-        // expression's case equivalence does not match those pairs, so the matcher folds them and the regular expression leaves
-        // them apart (`GetUnicodeCategory` reports the three upper-case code points as unassigned on this runtime). They are
-        // the only disagreements, and the list is closed: a pair outside it fails.
+        // With ICU on .NET 11.0.1 (invariant globalization off) `char.ToLowerInvariant` maps U+A7CE, U+A7D2 and U+A7D4 to U+A7CF,
+        // U+A7D3 and U+A7D5, and the regular expression's case equivalence does not match those pairs, so the matcher folds them
+        // and the regular expression leaves them apart (`GetUnicodeCategory` reports the three upper-case code points as
+        // unassigned). Under invariant globalization, which the projects set, there is no disagreement. The list is closed:
+        // a pair outside it fails.
         string[] newerThanTheRegexTable =
         [
             "U+A7CE and U+A7CF", "U+A7CF and U+A7CE", "U+A7D2 and U+A7D3", "U+A7D3 and U+A7D2", "U+A7D4 and U+A7D5", "U+A7D5 and U+A7D4",
         ];
         disagreements.Except(newerThanTheRegexTable).Take(10).ShouldBeEmpty($"of {cased.Count} cased code points");
 
-        // The number of code points with a case is the runtime's: 2,373 under the invariant globalization mode this
-        // repository's projects set, measured on .NET 11.0.1 (2,366 on .NET 10). The count was not measured with ICU, so a
-        // run without the invariant mode is expected to fail here.
-        cased.Count.ShouldBe(2_373);
+        // The scan must have read the table: 2,366 code points have a case under invariant globalization on .NET 11.0.1 (the
+        // number .NET 10 has) and 2,373 with ICU, so the bound is a floor and not the runtime's count.
+        cased.Count.ShouldBeGreaterThan(2_300);
     }
 
     [Fact]

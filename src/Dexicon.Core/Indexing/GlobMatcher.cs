@@ -648,7 +648,7 @@ internal sealed class GlobMatcher
 /// <summary>
 /// Case equivalence for ignore patterns: two characters are the same if their invariant lower cases are. That puts
 /// <c>k</c>, <c>K</c> and the Kelvin sign together, and leaves <c>s</c> and the long s, and <c>&#x3C3;</c> and
-/// <c>&#x3C2;</c>, apart, as <c>RegexOptions.IgnoreCase</c> does. On .NET 11.0.1 it also folds three pairs the regular
+/// <c>&#x3C2;</c>, apart, as <c>RegexOptions.IgnoreCase</c> does. With ICU on .NET 11.0.1 (invariant globalization off) it also folds three pairs the regular
 /// expression does not: U+A7CE with U+A7CF, U+A7D2 with U+A7D3 and U+A7D4 with U+A7D5.
 /// </summary>
 internal static class Fold
