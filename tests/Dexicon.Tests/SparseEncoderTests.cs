@@ -58,6 +58,64 @@ public class SparseEncoderTests
         v.Values[idx].ShouldBe(3f, "Qdrant applies IDF; we supply raw term frequency");
     }
 
+    [Theory]
+    [InlineData(1f, 1f)]
+    [InlineData(2f, 1.375f)]
+    [InlineData(12f, 2f)]
+    public void SaturateMapsACountToTheBm25TermFrequencyCurveAtK1Of1Point2(float count, float expected)
+    {
+        var saturated = SparseEncoder.Saturate(new SparseVector([7u], [count]));
+
+        saturated.Values.ShouldHaveSingleItem().ShouldBe(expected, 1e-5f);
+        saturated.Indices.ShouldBe([7u]);
+    }
+
+    [Fact]
+    public void ASaturatedCountStaysBelowK1PlusOneHoweverLargeTheCount()
+    {
+        var saturated = SparseEncoder.Saturate(new SparseVector([7u, 8u], [1000f, 100000f]));
+
+        saturated.Values.ShouldAllBe(v => v > 2.19f && v < 2.2f + 1e-5f);
+    }
+
+    [Fact]
+    public void SaturatingAnEmptyVectorLeavesItEmpty()
+    {
+        SparseEncoder.Saturate(SparseVector.Empty).IsEmpty.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void EncodeDocumentSaturatesTheCountsThatEncodeReturnsForTheSameText()
+    {
+        const string text = "alpha alpha alpha beta";
+        var query = SparseEncoder.Encode(text);
+        var document = SparseEncoder.EncodeDocument(text);
+
+        document.Indices.ShouldBe(query.Indices);
+        var alpha = Array.IndexOf(document.Indices, SparseEncoder.Hash("alpha"));
+        var beta = Array.IndexOf(document.Indices, SparseEncoder.Hash("beta"));
+        query.Values[alpha].ShouldBe(3f, "a query keeps raw counts");
+        document.Values[alpha].ShouldBe(3f * 2.2f / 4.2f, 1e-5f);
+        document.Values[beta].ShouldBe(1f, 1e-5f);
+    }
+
+    [Fact]
+    public void EncodeDocumentOfTextWithNoTermsIsEmpty()
+    {
+        SparseEncoder.EncodeDocument("the is of a").IsEmpty.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(new[] { 1f, 2f, 5f }, false)]
+    [InlineData(new[] { 1f, 1.375f }, true)]
+    [InlineData(new[] { 1.8461539f }, true)]
+    public void AVectorIsSaturatedWhenAnyValueIsNotAWholeNumber(float[] values, bool expected)
+    {
+        var indices = Enumerable.Range(1, values.Length).Select(i => (uint)i).ToArray();
+
+        SparseEncoder.IsSaturated(new SparseVector(indices, values)).ShouldBe(expected);
+    }
+
     [Fact]
     public void EncodeEmptyInputIsEmptyNotNull()
     {

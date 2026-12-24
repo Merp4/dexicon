@@ -77,6 +77,16 @@ public interface IVectorStore
     /// batch, and the next run no longer lists it).
     /// </summary>
     Task<long> BackfillPathPrefixesAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Saturate the sparse vector of every chunk written before <c>sparse_weighting</c> existed, and mark it, in place:
+    /// only the sparse vector and the marker are written, so no dense vector is read or embedded again. Both writes of a
+    /// page are conditional on the marker still being absent, so a chunk that the indexer wrote since the scroll is left
+    /// as it is. A chunk whose sparse values are not all whole numbers was saturated by an earlier run that stopped
+    /// between its two writes, and is only marked. Returns how many points it selected; throws when a collection's index
+    /// on the field cannot be created or Qdrant refuses a write, so that a caller can try again.
+    /// </summary>
+    Task<long> BackfillSparseWeightingAsync(CancellationToken ct = default);
     Task DeleteCorpusAsync(string collection, string corpusId, CancellationToken ct = default);
 
     /// <summary>
@@ -100,6 +110,15 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
 {
     public const string DenseVector = "dense";
     public const string SparseVectorName = "sparse";
+
+    /// <summary>
+    /// The payload field that records how a chunk's sparse vector was weighted, a keyword index on one string. A chunk
+    /// without it holds raw term counts.
+    /// </summary>
+    public const string SparseWeightingField = "sparse_weighting";
+
+    /// <summary>The value of <see cref="SparseWeightingField"/>: counts saturated by <see cref="SparseEncoder.Saturate"/>.</summary>
+    public const string SparseWeightingSaturated = "saturated";
 
     private readonly QdrantClient _client;
     // Null under a client the caller made, which the caller's side disposes of.
@@ -209,8 +228,9 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
                     },
                     sparseVectorsConfig: new SparseVectorConfig
                     {
-                        // Qdrant applies the IDF component, so we push raw term frequencies
-                        // and never maintain corpus statistics ourselves.
+                        // Qdrant applies the IDF component, so we push term frequencies
+                        // (saturated for a document, raw for a query) and never maintain
+                        // corpus statistics ourselves.
                         Map = { [SparseVectorName] = new SparseVectorParams { Modifier = Modifier.Idf } }
                     },
                     // m=0 disables the global HNSW graph; payload_m builds one per corpus.
@@ -298,7 +318,7 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
         for (var i = 0; i < chunks.Count; i++)
         {
             var c = chunks[i];
-            var sparse = SparseEncoder.Encode(c.TextToEmbed);
+            var sparse = SparseEncoder.EncodeDocument(c.TextToEmbed);
 
             var named = new NamedVectors();
             named.Vectors[DenseVector] = vectors[i];
@@ -315,6 +335,8 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
                 Vectors = new QdrantVectors { Vectors_ = named },
             };
             p.Payload.Add("kind", "chunk");
+            // On every chunk, whether or not it has sparse terms: the backfill selects on its absence.
+            p.Payload.Add(SparseWeightingField, SparseWeightingSaturated);
             p.Payload.Add("corpus_id", c.CorpusId);
             p.Payload.Add("chunk_set_id", c.ChunkSetId);
             p.Payload.Add("source_id", c.SourceId);
@@ -527,6 +549,96 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
         }
 
         return updated;
+    }
+
+    /// <summary>
+    /// Points read and written per round of <see cref="BackfillSparseWeightingAsync"/>. Smaller than
+    /// <see cref="BackfillPage"/> because each point carries its sparse vector, which is an array per term.
+    /// </summary>
+    private const uint SparseBackfillPage = 256;
+
+    public async Task<long> BackfillSparseWeightingAsync(CancellationToken ct = default)
+    {
+        long selected = 0;
+        var collections = await _client.ListCollectionsAsync(ct);
+
+        foreach (var collection in collections.Where(c => c.StartsWith("dexicon__", StringComparison.Ordinal)))
+        {
+            // The index first: the scroll and both write filters select on the field being empty.
+            if (!await EnsureIndexAsync(collection, SparseWeightingField, PayloadSchemaType.Keyword, null, ct))
+                throw new InvalidOperationException($"The index on {SparseWeightingField} of {collection} could not be created.");
+
+            var filter = new Filter();
+            filter.Must.Add(Keyword("kind", "chunk"));
+            filter.Must.Add(Unmarked());
+            var vectorSelector = new WithVectorsSelector { Include = new VectorsSelector { Names = { SparseVectorName } } };
+
+            long inCollection = 0, saturated = 0;
+            PointId? offset = null;
+            while (true)
+            {
+                var page = await _client.ScrollAsync(collection, filter, limit: SparseBackfillPage, offset: offset,
+                    payloadSelector: false, vectorsSelector: vectorSelector, cancellationToken: ct);
+                if (page.Result.Count == 0) break;
+
+                var rewrite = new PointsUpdateOperation.Types.UpdateVectors { UpdateFilter = new Filter { Must = { Unmarked() } } };
+                var mark = new Filter();
+                var ids = new HasIdCondition();
+                foreach (var point in page.Result)
+                {
+                    ids.HasId.Add(point.Id);
+                    if (SparseCountsOf(point) is { } counts)
+                    {
+                        var named = new NamedVectors();
+                        named.Vectors[SparseVectorName] = (counts.Values, counts.Indices);
+                        rewrite.Points.Add(new PointVectors { Id = point.Id, Vectors = new QdrantVectors { Vectors_ = named } });
+                    }
+                }
+
+                // The vectors first. A run that stops between the two writes leaves points with saturated values and
+                // no marker, which the next run recognises by their fractional values and only marks.
+                var operations = new List<PointsUpdateOperation>();
+                if (rewrite.Points.Count > 0) operations.Add(new PointsUpdateOperation { UpdateVectors = rewrite });
+
+                mark.Must.Add(new Condition { HasId = ids });
+                mark.Must.Add(Unmarked());
+                var set = new PointsUpdateOperation.Types.SetPayload { PointsSelector = new PointsSelector { Filter = mark } };
+                set.Payload.Add(SparseWeightingField, SparseWeightingSaturated);
+                operations.Add(new PointsUpdateOperation { SetPayload = set });
+
+                await _client.UpdateBatchAsync(collection, operations, cancellationToken: ct);
+
+                inCollection += page.Result.Count;
+                saturated += rewrite.Points.Count;
+
+                if (page.NextPageOffset is null) break;
+                offset = page.NextPageOffset;
+            }
+
+            if (inCollection > 0)
+                _log.LogInformation("Marked {Field} on {Points} point(s) of {Collection}, saturating the sparse vector of {Saturated}",
+                    SparseWeightingField, inCollection, collection, saturated);
+            selected += inCollection;
+        }
+
+        return selected;
+    }
+
+    /// <summary>A chunk that carries no <see cref="SparseWeightingField"/>.</summary>
+    private static Condition Unmarked() => new() { IsEmpty = new IsEmptyCondition { Key = SparseWeightingField } };
+
+    /// <summary>
+    /// The saturated values to write for a point read by the backfill, or null when it needs none: it has no sparse
+    /// vector, or a value that is not a whole number, which a raw count never is (see <see cref="SparseEncoder.IsSaturated"/>).
+    /// </summary>
+    private static SparseVector? SparseCountsOf(RetrievedPoint point)
+    {
+        if (point.Vectors?.Vectors?.Vectors is not { } map || !map.TryGetValue(SparseVectorName, out var vector)) return null;
+        if (vector.VectorCase != VectorOutput.VectorOneofCase.Sparse)
+            throw new InvalidOperationException($"Point {point.Id} returned its {SparseVectorName} vector in a form other than a sparse vector.");
+
+        var counts = new SparseVector([.. vector.Sparse.Indices], [.. vector.Sparse.Values]);
+        return counts.IsEmpty || SparseEncoder.IsSaturated(counts) ? null : SparseEncoder.Saturate(counts);
     }
 
     public Task DeleteCorpusAsync(string collection, string corpusId, CancellationToken ct = default)

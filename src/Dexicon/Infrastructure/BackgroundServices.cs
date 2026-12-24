@@ -23,6 +23,7 @@ internal static class BackgroundServices
         // is reported without waiting for the next pass to find it.
         services.AddHostedService<ModelCanaryService>();
         services.AddHostedService<PathPrefixBackfillService>();
+        services.AddHostedService<SparseWeightingBackfillService>();
         return services;
     }
 }

@@ -160,6 +160,7 @@ public sealed class CommittedChangeTests
 
         public Task<int> PurgeUnsetChunksAsync(CancellationToken ct = default) => inner.PurgeUnsetChunksAsync(ct);
         public Task<long> BackfillPathPrefixesAsync(CancellationToken ct = default) => inner.BackfillPathPrefixesAsync(ct);
+        public Task<long> BackfillSparseWeightingAsync(CancellationToken ct = default) => inner.BackfillSparseWeightingAsync(ct);
 
         public Task DeleteCorpusAsync(string collection, string corpusId, CancellationToken ct = default) =>
             inner.DeleteCorpusAsync(collection, corpusId, ct);
