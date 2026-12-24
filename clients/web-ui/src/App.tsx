@@ -41,6 +41,10 @@ import { DocumentsView } from './Documents';
 import { ChunkSetsPanel, ModelsView } from './ChunkSets';
 import { suggestedOverlap, usableChunkTokens } from './chunkLimits';
 import { ApprovalsView } from './Approvals';
+import { SearchFilterPanel } from './SearchFilters';
+import {
+  ANY_SECTION, canSearch, emptyDraft, knownScope, scopeHasHistory, scopeOptions, toRequest, type SearchDraft,
+} from './searchState';
 import { SearchesView } from './Searches';
 import { ConfigDownload } from './ConfigDownload';
 import { ConfigUpload } from './ConfigUpload';
@@ -59,8 +63,8 @@ type View = RouteView;
  */
 const ALL_CORPORA = ':all';
 
-/** No section filter. A Select item cannot have an empty value, so "any" is a value that no section name is. */
-const ANY_SECTION = ':any';
+/** The scope control's reading of a choice of more than one corpus, which no corpus name can collide with. */
+const SEVERAL_CORPORA = ':several';
 
 /**
  * The sections of a git-history document, as the `section` filter of a search takes them: the message with the commit's
@@ -702,21 +706,20 @@ const SCORING: Record<string, string> = {
 };
 
 export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (e: unknown) => void }) {
-  const [query, setQuery] = useState('');
-  const [mode, setMode] = useState<'hybrid' | 'semantic' | 'keyword'>('hybrid');
-  const [scope, setScope] = useState<string[]>([]);
-  const [limit, setLimit] = useState(10);
-  const [section, setSection] = useState(ANY_SECTION);
+  const [draft, setDraft] = useState<SearchDraft>(emptyDraft);
   const [result, setResult] = useState<SearchResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [explain, setExplain] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewing, setViewing] = useState<{ corpus: string; path: string; line?: number; through?: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // The section filter is offered where a corpus in scope has a commit history, which is the one kind of document with
-  // sections to choose between. With one corpus named it is that corpus, and otherwise every corpus listed.
-  const inScope = scope.length ? corpora.filter((c) => scope.includes(c.name)) : corpora;
-  const hasHistory = inScope.some((c) => c.sources?.some((s) => s.kind === 'githistory'));
+  const { query, mode, limit, section } = draft;
+  const patch = (changes: Partial<SearchDraft>) => setDraft((d) => ({ ...d, ...changes }));
+
+  // A scope entry whose corpus has gone is dropped from what is shown and sent.
+  const scope = knownScope(draft.scope, corpora);
+  const hasHistory = scopeHasHistory(draft, corpora);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -731,17 +734,10 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
 
   async function run(e?: React.FormEvent) {
     e?.preventDefault();
-    if (!query.trim()) return;
+    if (!canSearch(draft)) return;
     setBusy(true);
     try {
-      // Sent only while the filter is on screen, so a section chosen for one corpus does not follow the search to another.
-      setResult(await api.search({
-        query,
-        mode,
-        limit,
-        corpus: scope.length ? scope : undefined,
-        section: hasHistory && section !== ANY_SECTION ? section : undefined,
-      }));
+      setResult(await api.search(toRequest(draft, corpora)));
     } catch (err) {
       onError(err);
     } finally {
@@ -763,7 +759,7 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
           className="h-11 text-base"
           placeholder="Ask a question, or paste a code fragment…   (press / to focus)"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => patch({ query: e.target.value })}
           // Explicit rather than trusting the form's implicit submission. The box asks a
           // question, so Enter has to answer it; preventDefault keeps this the only
           // submit even where the browser would also have done it.
@@ -778,7 +774,7 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
           <Segmented
             label="Search mode"
             value={mode}
-            onChange={setMode}
+            onChange={(m) => patch({ mode: m })}
             options={[
               { value: 'hybrid', label: 'hybrid', title: 'Meaning and exact terms together' },
               { value: 'semantic', label: 'semantic', title: 'Meaning only' },
@@ -788,21 +784,23 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
 
           <Select
             className="w-auto min-w-[170px]"
-            value={scope.length === 1 ? scope[0] : ALL_CORPORA}
-            onValueChange={(v) => setScope(v === ALL_CORPORA ? [] : [v])}
+            value={scope.length === 0 ? ALL_CORPORA : scope.length === 1 ? scope[0] : SEVERAL_CORPORA}
+            onValueChange={(v) => patch({ scope: v === ALL_CORPORA ? [] : [v] })}
             aria-label="Corpus scope"
           >
             <SelectItem value={ALL_CORPORA}>All corpora</SelectItem>
-            {corpora.map((c) => (
-              <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
+            {scopeOptions(corpora).map((o) => (
+              <SelectItem key={o.value} value={o.value}>{o.value}</SelectItem>
             ))}
+            {/* The tick boxes under Filters choose several; this is only how the choice reads here. */}
+            {scope.length > 1 && <SelectItem value={SEVERAL_CORPORA}>{scope.length} corpora</SelectItem>}
           </Select>
 
           {hasHistory && (
             <Select
               className="w-auto"
               value={section}
-              onValueChange={setSection}
+              onValueChange={(v) => patch({ section: v })}
               aria-label="Commit section"
             >
               <SelectItem value={ANY_SECTION}>Any section</SelectItem>
@@ -815,7 +813,7 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
           <Select
             className="w-auto"
             value={String(limit)}
-            onValueChange={(v) => setLimit(Number(v))}
+            onValueChange={(v) => patch({ limit: Number(v) })}
             aria-label="Result limit"
           >
             {[5, 10, 20, 50].map((n) => (
@@ -827,11 +825,19 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
               Selects on this row. Button defaults to the app's compact h-8, which left
               the one control that commits the search sitting 4px shorter than everything
               beside it. */}
-          <Button variant="primary" size="default" type="submit" disabled={busy || !query.trim()}>
+          <Button variant="primary" size="default" type="submit" disabled={busy || !canSearch(draft)}>
             {busy ? <Spinner /> : <Search />}
             Search
           </Button>
         </div>
+
+        <SearchFilterPanel
+          draft={draft}
+          onChange={patch}
+          corpora={corpora}
+          open={filtersOpen}
+          onOpenChange={setFiltersOpen}
+        />
       </form>
 
       {result?.degraded && (

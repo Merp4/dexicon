@@ -149,6 +149,7 @@ export type {
   LibraryAttachment,
   LibraryDocument,
   ModelCapabilities,
+  SearchApiRequest,
   SearchHit,
   SearchLogItem,
   SearchLogPage,
