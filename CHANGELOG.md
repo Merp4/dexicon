@@ -20,6 +20,8 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### ⚠️ Upgrading
 
+- **Search results change for files that are not documents.** With `distinctTitles` (default on), hits no longer merge when they are different formats that share a source, folder and name, such as `run.ps1` and `run.sh`. Nothing is
+  reindexed; see Fixes (#439).
 - **Nothing is read or embedded again.** No migration, chunker version or extractor version changed. The OpenAPI documents, the hooks and the skill (`dexicon-skill-version: 12`) are
   unchanged, no key's scopes or reach change, and the image runs the same .NET 11.0.1 as 0.10.0.
 - **The Ollama default moves from 0.40.23 to 0.40.25** in `docker-compose.yml`, `.env.example` and [docs/09](docs/09-deployment.md). **An install with no `OLLAMA_TAG` in `.env` has its Ollama
@@ -39,8 +41,8 @@ with no section here fails its release rather than publishing an undescribed one
 
 - **`distinctTitles` no longer merges files of different formats that share a folder and a name (#439).** Two hits were one result when they came from the same source and folder and their names
   were equal once the extension was removed, so `run.ps1` and `run.sh`, or `Button.tsx` and `Button.css`, came back as one result. The extension is now removed only for the formats whose extractor
-  claims a file by its extension (`.pdf`, `.docx`, `.pptx`, `.epub`, `.html`, `.htm`), the case the setting exists for: one title held in two document formats. A query over a library of code can
-  therefore return more results than before. In one instance's catalogue of 36,254 files, 137 groups shared a source, folder and stem on 2026-12-24: 99 held no document format and are now separate
+  claims a file by its extension (`.pdf`, `.docx`, `.pptx`, `.epub`, `.html`, `.htm`), the case the setting exists for: one title held in two document formats. A library of code therefore has fewer hits
+  merged into one result than before. In one instance's catalogue of 36,254 files (measured with maintainer tooling outside this repository), 137 groups shared a source, folder and stem on 2026-12-24: 99 held no document format and are now separate
   results, 38 held only document formats and still collapse, and none mixed the two. Stored data does not change.
 
 ### Dependencies
@@ -70,7 +72,7 @@ The rollback test and the rehearsal were run again on an image built from main w
 - **Rollback.** On an image built from that commit, the rollback test opened a copy of the live catalogue, stored and indexed an upload, searched it and created a key (0 failures, 0 ERR/FTL lines); the 0.10.0 image then opened the
   same volume, listed the corpora and the new key, found the document, and `integrity_check` was ok.
 - **Upgrade rehearsal.** The same image on a restored backup, with the smoke, sweep, detach and restart steps: 0 evidence failures and 0 detach smoke failures. The run logged 30 warning lines in the application log. The rehearsal of the 0.10.0 tag commit logged 35, an earlier 0.10.0 build 58, and the 0.9.2 control 32. The restart log of each run has the same 3 ERR/FTL lines.
-- **Main with #439 (`a32a067`).** CI: 4,072 .NET tests (4,070 passed, 2 skipped, 0 failed) and 27 web UI test files passed. Rollback test to the 0.10.0 image: 0 failures, 0 ERR/FTL lines on both images, `integrity_check` ok.
+- **Main with #439 (`a32a067`).** CI: 4,072 .NET tests (4,070 passed, 2 skipped, 0 failed) and 27 web UI test files passed. The CI run does not skip the 3 permission tests that the container run skips, and skips the same 2 Windows-only tests. Rollback test to the 0.10.0 image: 0 failures, 0 ERR/FTL lines on both images, `integrity_check` ok.
   Rehearsal: 0 evidence failures and 0 detach smoke failures, 28 warning lines in the application log and the same 3 ERR/FTL lines in the restart log.
 - **Not run.** The MCP wire probe of 0.10.0 (nothing in the MCP path changed except the Ollama client packages); a web UI walk; the Ollama move on hardware other than the maintainer's.
 
