@@ -462,6 +462,25 @@ public sealed class ConfigExportTests : IAsyncLifetime
     }
 }
 
+/// <summary>Runs an action before the first statement that reads the table named in the constructor, which a split query issues after the corpora.</summary>
+internal sealed class BeforeTable(string table) : DbCommandInterceptor
+{
+    public Func<Task>? Action { get; set; }
+
+    public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+    {
+        var action = Action;
+        if (action is not null && command.CommandText.Contains(table, StringComparison.Ordinal))
+        {
+            Action = null;
+            await action();
+        }
+
+        return await base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+    }
+}
+
 /// <summary>
 /// How the corpora are read. One joined statement over a corpus's sources and chunk sets returns each source once for every
 /// chunk set, and Entity Framework Core warns about it once per query shape per process, so a test that waits for the
@@ -478,25 +497,6 @@ public sealed class ConfigExportQueryTests
         {
             lock (Text) Text.Add(command.CommandText);
             return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
-        }
-    }
-
-    /// <summary>Runs an action before the first statement that reads <see cref="Table"/>, which a split query issues after the corpora.</summary>
-    private sealed class BeforeTable(string table) : DbCommandInterceptor
-    {
-        public Func<Task>? Action { get; set; }
-
-        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-        {
-            var action = Action;
-            if (action is not null && command.CommandText.Contains(table, StringComparison.Ordinal))
-            {
-                Action = null;
-                await action();
-            }
-
-            return await base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
 
