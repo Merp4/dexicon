@@ -1887,6 +1887,9 @@ If a point of the page was deleted since the scroll (the indexer replaced its fi
 Qdrant answers NotFound for the whole batch, having rewritten the other points of the page
 (measured on Qdrant 1.21) and not set the field. The backfill then reads back which ids of the page still exist and
 sends the page again for those, with the same saturated values, up to three sends in all.
+On a copy of one instance's Qdrant data (688,523 chunks in two collections, Qdrant 1.21, no indexer
+running) the backfill took 50.2 minutes, about 13,700 chunks a minute
+([benchmarks](benchmarks.md#keyword-weighting-title-framing-and-a-reranker-2026-12-24)).
 
 Term hashing is a stable 32-bit hash of the term; collisions are rare enough to
 be noise and the alternative is a vocabulary to version.

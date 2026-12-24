@@ -66,7 +66,8 @@ The keyword side scores a chunk's saturated term weights against the query's raw
 weights are `tf * (k1 + 1) / (tf + k1)` with `k1 = 1.2`; [04](04-ingestion.md#sparse-encoding)),
 with Qdrant applying the IDF. Each chunk carries `sparse_weighting: saturated`. A chunk stored before
 that field existed holds raw counts until `SparseWeightingBackfillService` has converted it at
-start, in pages of 256 points, reading only the sparse vector. Until the service has finished
+start, in pages of 256 points, reading only the sparse vector (about 50 minutes for 690,000 chunks;
+[04](04-ingestion.md#sparse-encoding)). Until the service has finished
 (or after it has given up, which it logs as a warning), an unmarked chunk can score higher on the
 keyword side than a marked one with the same text (a term that occurs once scores the same either
 way), so keyword and hybrid rankings between old and new chunks can be skewed in favour of the
