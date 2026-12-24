@@ -3407,16 +3407,17 @@ commit history, 17 on a book library and 10 on this documentation. Each arm retu
 query (dense and sparse prefetch, DBSF fusion, distinct titles), run with exact search in Qdrant so that index
 approximation did not differ between arms. The pooled results of all arms were graded 0, 1 or 2
 without the arm's name by Claude (Sonnet 5.5); a second grader re-graded a 15% sample (586 items), with exact agreement
-0.749 and quadratic-weighted kappa 0.772.
+0.749 and quadratic-weighted kappa 0.772. The ideal ranking of each query is built from every graded result of the five
+arms registered (4,317 results).
 
 | | nDCG@10 | success@3 |
 |---|---|---|
-| raw counts (production before this change) | 0.576 | 0.637 |
-| saturated, `k1 = 1.2` | 0.745 | 0.789 |
+| raw counts (production before this change) | 0.565 | 0.637 |
+| saturated, `k1 = 1.2` | 0.730 | 0.789 |
 
-The paired difference in nDCG@10 is +0.169 (95% bootstrap interval +0.142 to +0.196). 153 queries improved by more than
-0.01, 37 got worse by more than 0.01 and 14 changed by 0.01 or less. By corpus: +0.184 and +0.143 on the code repositories, +0.128 on the
-commit history, +0.170 on the books and +0.144 on the documentation. The rule asked for at least +0.02 with an interval
+The paired difference in nDCG@10 is +0.165 (95% bootstrap interval +0.139 to +0.192). 153 queries improved by more than
+0.01, 36 got worse by more than 0.01 and 15 changed by 0.01 or less. By corpus: +0.180 and +0.142 on the code repositories, +0.122 on the
+commit history, +0.170 on the books and +0.138 on the documentation. The rule asked for at least +0.02 with an interval
 above 0 and no corpus of 20 or more queries below -0.02. The registered prediction was -0.01 to +0.02. Of the 1,079 hits that
 left a top 10, 693 were graded 0, and 272 of those were C# chunks. That they repeat a query term often was not checked.
 
