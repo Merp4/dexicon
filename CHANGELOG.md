@@ -20,7 +20,7 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### ⚠️ Upgrading
 
-- **Search results change for files that are not documents.** With `distinctTitles` (default on), hits no longer merge when they are different formats that share a source, folder and name, such as `run.ps1` and `run.sh`. Nothing is
+- **Search results change where one folder holds files of different formats with one name.** With `distinctTitles` (default on), hits no longer merge for `run.ps1` and `run.sh`, `Button.tsx` and `Button.css`, or `Setup.pdf` and `Setup.md`. Nothing is
   reindexed; see Fixes (#439).
 - **Nothing is read or embedded again.** No migration, chunker version or extractor version changed. The OpenAPI documents, the hooks and the skill (`dexicon-skill-version: 12`) are
   unchanged, no key's scopes or reach change, and the image runs the same .NET 11.0.1 as 0.10.0.
@@ -65,7 +65,7 @@ with no section here fails its release rather than publishing an undescribed one
 ### Verified against 0.10.0
 
 The tests, the rollback test and the first rehearsal ran on the tree of commit `7db2733`. Main then took #439 (`distinctTitles`, in `src/Dexicon.Core/Search/SearchPresentation.cs`, with its docs and tests).
-The rollback test and the rehearsal were run again on an image built from main with #439 (`a32a067`), and the CI run on that commit ran the whole suite.
+The rollback test and the rehearsal were run again on an image built from main with #439 (`a32a067`), and the CI run on that commit ran the whole suite. Main then took #440, which changes `docs/11-roadmap.md` only.
 
 - **Tests.** The .NET suite in a container (SDK 11.0.101, invariant globalization): 4,063 passed, 5 skipped (3 permission tests, which the container user bypasses, and 2 that run on Windows only), 0 failed, 7 min 41 s.
   The web UI built (`npm run build`) and type-checked, and `npm audit` reported 0 vulnerabilities. The web UI tests did not give a result in a container on a host at full CPU load (workers timed out starting), so the CI run on the pull request is their run.
