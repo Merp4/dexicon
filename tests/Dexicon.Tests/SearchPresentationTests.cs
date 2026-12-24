@@ -166,6 +166,59 @@ public sealed class SearchPresentationDistinctTests
     }
 
     [Fact]
+    public void CodeFilesThatShareAStemAreSeparateResults()
+    {
+        // Only a format with a document extractor stands for a title held twice. Two scripts or
+        // a component and its stylesheet in one folder are different files with different text.
+        var hits = new[]
+        {
+            Hit("tools/run.ps1", 0.9f),
+            Hit("tools/run.sh", 0.8f),
+            Hit("ui/Button.tsx", 0.7f),
+            Hit("ui/Button.css", 0.6f),
+        };
+
+        SearchPresentation.DistinctByTitle(hits, 5).Select(h => h.FilePath).ShouldBe(
+            ["tools/run.ps1", "tools/run.sh", "ui/Button.tsx", "ui/Button.css"]);
+    }
+
+    [Fact]
+    public void ACodeFileIsNotCollapsedWithADocumentOfTheSameStem()
+    {
+        var hits = new[]
+        {
+            Hit("guide/Setup.pdf", 0.9f),
+            Hit("guide/Setup.md", 0.8f),
+        };
+
+        SearchPresentation.DistinctByTitle(hits, 5).Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void ADocumentFormatCollapsesWhateverTheCaseOfItsNameAndExtension()
+    {
+        var hits = new[]
+        {
+            Hit("Book.PDF", 0.9f),
+            Hit("book.epub", 0.8f),
+        };
+
+        SearchPresentation.DistinctByTitle(hits, 5).Single().FilePath.ShouldBe("Book.PDF");
+    }
+
+    [Fact]
+    public void ChunksOfOneCodeFileAreOneResult()
+    {
+        var hits = new[]
+        {
+            Hit("src/TokenService.cs", 0.9f),
+            Hit("src/TokenService.cs", 0.8f),
+        };
+
+        SearchPresentation.DistinctByTitle(hits, 5).Count.ShouldBe(1);
+    }
+
+    [Fact]
     public void TheBestScoringCopyIsTheOneKept()
     {
         // Hits arrive ordered, so the first of a title is its best. Keeping the later one
