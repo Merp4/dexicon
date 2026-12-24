@@ -45,7 +45,8 @@ import { citationOf, contextBlock } from './hitContext';
 import { slashFocusesSearch } from './shortcut';
 import { useSearchStore, type SearchStore } from './searchStore';
 import {
-  ANY_SECTION, canSearch, draftFromLog, knownScope, scopeHasHistory, scopeOptions, toRequest, type SearchDraft,
+  ANY_SECTION, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, scopeHasHistory, scopeOptions, toRequest,
+  type SearchDraft,
 } from './searchState';
 import { SearchesView } from './Searches';
 import { ConfigDownload } from './ConfigDownload';
@@ -181,6 +182,9 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const [corpora, setCorpora] = useState<Corpus[]>([]);
   // False until the first answer or failure, so a screen is not drawn from an empty list that only means "not loaded yet".
   const [corporaLoaded, setCorporaLoaded] = useState(false);
+  // True once a list has been read. A failed read leaves `corpora` empty, which means "unknown" and not "no corpora", so a
+  // kept scope is not pruned against it.
+  const [corporaListed, setCorporaListed] = useState(false);
   // The search screen draws from this, so its query, filters and results outlive the screen (docs/08-ui.md, Search).
   const search = useSearchStore();
   const [live, setLive] = useState<Record<string, Progress>>({});
@@ -212,6 +216,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const refreshCorpora = useCallback(async () => {
     try {
       setCorpora(await api.listCorpora());
+      setCorporaListed(true);
     } catch (e) {
       setError(e);
     } finally {
@@ -370,7 +375,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         {!ready && (
           <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
         )}
-        {ready && view === 'search' && <SearchView corpora={corpora} onError={setError} store={search} />}
+        {ready && view === 'search' && <SearchView corpora={corpora} corporaListed={corporaListed} onError={setError} store={search} />}
         {ready && view === 'corpora' && !selected && (
           <CorporaView corpora={corpora} live={live} onRefresh={refreshCorpora} onOpen={setSelected} />
         )}
@@ -405,7 +410,12 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         {ready && view === 'searches' && (
           <SearchesView
             onError={setError}
-            onSearchAgain={(row) => { search.searchAgain(draftFromLog(row, corpora)); setView('search'); setSelected(null); }}
+            onSearchAgain={(row) => {
+              const { draft, scopeNotice } = draftFromLog(row, corpora, corporaListed);
+              search.searchAgain(draft, scopeNotice);
+              setView('search');
+              setSelected(null);
+            }}
           />
         )}
         {view === 'approvals' && (
@@ -716,27 +726,35 @@ const SCORING: Record<string, string> = {
 
 export function SearchView({
   corpora,
+  corporaListed = true,
   onError,
   store,
 }: {
   corpora: Corpus[];
+  /** Whether `corpora` was read from the server. A scope is checked against the list only when it was. */
+  corporaListed?: boolean;
   onError: (e: unknown) => void;
   /** The shell's store, which keeps the form and the results across screens. A screen without one keeps its own. */
   store?: SearchStore;
 }) {
   const own = useSearchStore();
   const { state, setState, begin, isLatest } = store ?? own;
-  const { draft, result, explain, filtersOpen, pendingRun } = state;
-  const [busy, setBusy] = useState(false);
+  const { draft, result, explain, filtersOpen, busy, scopeNotice, pendingRun } = state;
   const [viewing, setViewing] = useState<{ corpus: string; path: string; line?: number; through?: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const { query, mode, limit, section } = draft;
-  const patch = (changes: Partial<SearchDraft>) => setState((s) => ({ ...s, draft: { ...s.draft, ...changes } }));
+  // A change of scope is the person checking it, which ends the notice about what Search again could not restore.
+  const patch = (changes: Partial<SearchDraft>) => setState((s) => ({
+    ...s,
+    draft: { ...s.draft, ...changes },
+    scopeNotice: 'scope' in changes ? null : s.scopeNotice,
+  }));
 
-  // A scope entry whose corpus has gone is dropped from what is shown and sent.
-  const scope = knownScope(draft.scope, corpora);
-  const hasHistory = scopeHasHistory(draft, corpora);
+  // A scope entry whose corpus has gone is dropped from what is shown and sent, and the screen says so.
+  const scope = knownScope(draft.scope, corpora, corporaListed);
+  const dropped = droppedScope(draft.scope, corpora, corporaListed);
+  const hasHistory = scopeHasHistory(draft, corpora, corporaListed);
 
   // Another screen asks for the form to be run by setting `pendingRun`. The request is cleared as it is taken, and the ref
   // keeps the repeat that StrictMode makes of an effect in development from running it twice before that clear is drawn.
@@ -765,18 +783,22 @@ export function SearchView({
 
   async function run(e?: React.FormEvent) {
     e?.preventDefault();
-    if (!canSearch(draft)) return;
     // Enter submits while a search is running, and a search can finish after the screen was left and come back to. An
-    // answer is kept only if no later search has started, so the screen shows the answer to what was asked last.
+    // answer is kept only if no later search has started, so the screen shows the answer to what was asked last. Starting
+    // one before the check below also ends the wait for an earlier one: its answer would land under a form that was not run.
     const mine = begin();
-    setBusy(true);
+    if (!canSearch(draft)) {
+      setState((s) => ({ ...s, busy: false }));
+      return;
+    }
+    setState((s) => ({ ...s, busy: true, scopeNotice: null }));
     try {
-      const answer = await api.search(toRequest(draft, corpora));
+      const answer = await api.search(toRequest(draft, corpora, corporaListed));
       if (isLatest(mine)) setState((s) => ({ ...s, result: answer }));
     } catch (err) {
       if (isLatest(mine)) onError(err);
     } finally {
-      if (isLatest(mine)) setBusy(false);
+      if (isLatest(mine)) setState((s) => ({ ...s, busy: false }));
     }
   }
 
@@ -870,10 +892,14 @@ export function SearchView({
           draft={draft}
           onChange={patch}
           corpora={corpora}
+          listed={corporaListed}
           open={filtersOpen}
           onOpenChange={(open) => setState((st) => ({ ...st, filtersOpen: open }))}
         />
       </form>
+
+      {scopeNotice && <Notice tone="warn">{scopeNotice}</Notice>}
+      {dropped.length > 0 && <Notice tone="warn">{droppedScopeNotice(dropped, scope.length)}</Notice>}
 
       {result?.degraded && (
         <Notice tone="warn">

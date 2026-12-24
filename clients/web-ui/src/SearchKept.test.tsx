@@ -45,14 +45,14 @@ function answer(query: string, path: string): SearchResult {
 }
 
 /** The shell's part: a store that outlives the screen, and a button that stands for going to another screen. */
-function Shell({ list = corpora }: { list?: Corpus[] }) {
+function Shell({ list = corpora, listed = true }: { list?: Corpus[]; listed?: boolean }) {
   const store = useSearchStore();
   const [onSearch, setOnSearch] = useState(true);
 
   return (
     <>
       <button onClick={() => setOnSearch((v) => !v)}>{onSearch ? 'Leave' : 'Return'}</button>
-      {onSearch && <SearchView corpora={list} onError={vi.fn()} store={store} />}
+      {onSearch && <SearchView corpora={list} corporaListed={listed} onError={vi.fn()} store={store} />}
     </>
   );
 }
@@ -125,6 +125,34 @@ describe('leaving the search screen and coming back', () => {
     expect('corpus' in search.mock.calls[0][0]).toBe(false);
     expect(screen.getByRole('combobox', { name: 'Corpus scope' })).toHaveTextContent('All corpora');
   });
+
+  it('says which kept corpus was dropped, and that the search then covers every corpus', async () => {
+    const user = userEvent.setup();
+    const view = render(<Shell />);
+    await user.click(screen.getByRole('button', { name: /^Filters/ }));
+    await user.click(screen.getByRole('checkbox', { name: 'notes' }));
+
+    view.rerender(<Shell list={[corpora[0]]} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'notes is no longer in the corpus list and was left out of the scope. The search covers every corpus.',
+    );
+  });
+
+  it('keeps the scope while the corpus list has not loaded, because an empty list then means unknown', async () => {
+    const user = userEvent.setup();
+    const view = render(<Shell />);
+    await user.click(screen.getByRole('button', { name: /^Filters/ }));
+    await user.click(screen.getByRole('checkbox', { name: 'notes' }));
+
+    view.rerender(<Shell list={[]} listed={false} />);
+    await user.type(screen.getByPlaceholderText(/Ask a question/), 'chunk sets');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+
+    await waitFor(() => expect(search).toHaveBeenCalled());
+    expect(search.mock.calls[0][0].corpus).toEqual(['notes']);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
 });
 
 describe('two searches in flight', () => {
@@ -147,5 +175,44 @@ describe('two searches in flight', () => {
 
     await waitFor(() => expect(screen.queryByText('first.md:1-2')).not.toBeInTheDocument());
     expect(screen.getByText('second.md:1-2')).toBeInTheDocument();
+  });
+});
+
+describe('a search in flight when the screen is left', () => {
+  it('shows the wait again on return, until the answer lands', async () => {
+    let answerIt: (r: SearchResult) => void = () => undefined;
+    search.mockImplementation(() => new Promise<SearchResult>((resolve) => { answerIt = resolve; }));
+    const user = userEvent.setup();
+    render(<Shell />);
+    await user.type(screen.getByPlaceholderText(/Ask a question/), 'chunk sets{Enter}');
+    await waitFor(() => expect(search).toHaveBeenCalled());
+
+    await user.click(screen.getByRole('button', { name: 'Leave' }));
+    await user.click(screen.getByRole('button', { name: 'Return' }));
+
+    expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+    expect(document.querySelector('.animate-pulse')).not.toBeNull();
+
+    answerIt(answer('chunk sets', 'late.md'));
+    expect(await screen.findByText('late.md:1-2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled();
+  });
+
+  it('does not leave an old answer to land under a form that was not searched', async () => {
+    const answers: ((r: SearchResult) => void)[] = [];
+    search.mockImplementation(() => new Promise<SearchResult>((resolve) => { answers.push(resolve); }));
+    const user = userEvent.setup();
+    render(<Shell />);
+    const box = screen.getByPlaceholderText(/Ask a question/);
+    await user.type(box, 'first{Enter}');
+    await waitFor(() => expect(answers).toHaveLength(1));
+
+    // Enter on a form that cannot be searched starts nothing, and the earlier answer is no longer wanted.
+    await user.clear(box);
+    await user.type(box, '{Enter}');
+    answers[0](answer('first', 'first.md'));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled());
+    expect(screen.queryByText('first.md:1-2')).not.toBeInTheDocument();
   });
 });

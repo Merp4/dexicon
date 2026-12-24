@@ -256,3 +256,37 @@ describe('choosing several corpora', () => {
     expect((await ask(user)).corpus).toEqual(['api-repo']);
   });
 });
+
+describe('characters per hit that the server would read as something else', () => {
+  it.each(['-5', '0.9', '-0.5', '100001'])('shows a message for %s and does not search', async (text) => {
+    const user = open();
+    await showFilters(user);
+    await user.type(screen.getByPlaceholderText(/Ask a question/), 'chunk sets');
+    await user.type(screen.getByLabelText('Characters per hit'), text);
+
+    expect(screen.getByLabelText('Characters per hit')).toBeInvalid();
+    expect(screen.getByRole('alert')).toHaveTextContent('Use a whole number from 0 to 100,000');
+    expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+    await user.type(screen.getByPlaceholderText(/Ask a question/), '{Enter}');
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('searches again once the entry is cleared', async () => {
+    const user = open();
+    await showFilters(user);
+    await user.type(screen.getByLabelText('Characters per hit'), '-5');
+    await user.clear(screen.getByLabelText('Characters per hit'));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect('maxCharsPerHit' in await ask(user)).toBe(false);
+  });
+
+  it('shows the message beside a closed panel, because the field is hidden and Search is disabled', async () => {
+    const user = open();
+    await showFilters(user);
+    await user.type(screen.getByLabelText('Characters per hit'), '-5');
+    await showFilters(user);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Characters per hit: Use a whole number from 0 to 100,000');
+  });
+});

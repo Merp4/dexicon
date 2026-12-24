@@ -4,11 +4,11 @@ import { cn } from 'cn';
 import type { Corpus } from './api';
 import { Checkbox, CheckField, Field, Input } from './ui';
 import {
-  activeFilterCount, knownScope, scopeOptions, toggleScope, type SearchDraft,
+  MAX_CHARS_PER_HIT, activeFilterCount, charsPerHitProblem, knownScope, scopeOptions, toggleScope, type SearchDraft,
 } from './searchState';
 
 /**
- * The search form's less-used filters, behind a disclosure that says how many are set while it is closed.
+ * The search form's less-used filters, behind a disclosure that says how many are set, whether it is open or closed.
  *
  * Each field is a parameter of `POST /api/search`. The text fields are trimmed and sent only when they hold something, and
  * "one hit per title" and "characters per hit" take the server's default until they are changed.
@@ -17,19 +17,23 @@ export function SearchFilterPanel({
   draft,
   onChange,
   corpora,
+  listed = true,
   open,
   onOpenChange,
 }: {
   draft: SearchDraft;
   onChange: (patch: Partial<SearchDraft>) => void;
   corpora: Corpus[];
+  /** Whether `corpora` was read from the server. A scope is checked against it only when it was. */
+  listed?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const panelId = useId();
-  const active = activeFilterCount(draft, corpora);
+  const active = activeFilterCount(draft, corpora, listed);
   const options = scopeOptions(corpora);
-  const scope = knownScope(draft.scope, corpora);
+  const scope = knownScope(draft.scope, corpora, listed);
+  const charsProblem = charsPerHitProblem(draft.maxChars);
 
   return (
     <div className="grid gap-3">
@@ -45,6 +49,11 @@ export function SearchFilterPanel({
         {/* The space is for the accessible name: the gap between flex items is visual only. */}
         {active > 0 && <>{' '}<span className="dim text-xs font-normal">{active} active</span></>}
       </button>
+
+      {/* The Search button is disabled while the field is invalid, so the reason is not left behind a closed panel. */}
+      {!open && charsProblem && (
+        <p role="alert" className="m-0 text-xs text-[var(--danger-text)]">Characters per hit: {charsProblem}.</p>
+      )}
 
       {open && (
         <div id={panelId} className="grid gap-x-4 gap-y-0 sm:grid-cols-2">
@@ -63,11 +72,18 @@ export function SearchFilterPanel({
           <Field label="Exact phrase" hint="Words in this order. Searched on its own when the query is empty.">
             <Input value={draft.phrase} onChange={(e) => onChange({ phrase: e.target.value })} />
           </Field>
-          <Field label="Characters per hit" hint="Empty uses the server default. 0 returns whole chunks.">
+          <Field
+            label="Characters per hit"
+            hint={charsProblem
+              ? <span role="alert" className="text-[var(--danger-text)]">{charsProblem}.</span>
+              : 'Empty uses the server default. 0 returns whole chunks.'}
+          >
             <Input
               type="number"
               min={0}
+              max={MAX_CHARS_PER_HIT}
               inputMode="numeric"
+              aria-invalid={charsProblem !== null || undefined}
               value={draft.maxChars}
               onChange={(e) => onChange({ maxChars: e.target.value })}
             />
@@ -92,7 +108,7 @@ export function SearchFilterPanel({
                     key={o.value}
                     label={o.value}
                     checked={scope.includes(o.value)}
-                    onChange={(on) => onChange({ scope: toggleScope(draft.scope, o.value, on, corpora) })}
+                    onChange={(on) => onChange({ scope: toggleScope(draft.scope, o.value, on, corpora, listed) })}
                   />
                 ))}
               </div>

@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { setToken, type Health, type SearchLogPage, type SearchResult } from './api';
+import { api, setToken, type Health, type SearchLogPage, type SearchResult } from './api';
 
 /**
  * The shell's half of keeping the search screen: the store it hands to the screen, and the hand-over from a history row.
@@ -97,6 +97,21 @@ describe('the search screen inside the app', () => {
     expect(search).toHaveBeenCalledTimes(1);
     expect(search).toHaveBeenCalledWith({ query: 'from the log', mode: 'keyword', limit: 10, corpus: ['docs'] });
     expect(window.location.hash).toBe('#/search');
+  });
+
+  it('does not run a history row when the corpus list did not load, and says so', async () => {
+    vi.mocked(api.listCorpora).mockRejectedValueOnce(new Error('listing failed'));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('tab', { name: 'Search history' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Search again: from the log' }));
+
+    expect(await screen.findByPlaceholderText(/Ask a question/)).toHaveValue('from the log');
+    expect(screen.getByText(/did not load, so the scope of the original search could not be restored/)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(search).not.toHaveBeenCalled();
   });
 
   it('focuses the query box on a slash from another control of the app', async () => {
