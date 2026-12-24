@@ -1017,7 +1017,8 @@ public sealed class ConfigImportQueryTests
         var result = await DryRunAsync(harness);
 
         interceptor.Action.ShouldBeNull("the corpus was deleted before the statement that reads the sources");
-        result.Items.Where(i => i.Kind == "corpus").Select(i => $"{i.Name}={i.Outcome}").ShouldNotContain("notes=create");
+        result.Items.Where(i => i.Kind == "corpus").Select(i => $"{i.Name}={i.Outcome}").ShouldBe(["notes=unchanged"]);
+        result.Items.Count(i => i.Kind == "source" && i.Outcome == "extra").ShouldBe(2, "both sources were read with the corpus");
         result.Items.ShouldNotContain(i => i.Outcome == "failed");
     }
 
