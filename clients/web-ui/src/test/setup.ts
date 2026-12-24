@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, vi } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
+
+// findBy and waitFor give up after 1 s by default. On a loaded host a mocked answer and the renders after it can take
+// longer, and a test then fails without a defect (reproduced with the answer delayed 1.2 s). A failure still shows in 5 s.
+configure({ asyncUtilTimeout: 5000 });
 
 // Each test gets a clean document. Without this a modal from the previous test is still
 // mounted and `getByLabelText` finds two of everything.
