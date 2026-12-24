@@ -694,6 +694,18 @@ nDCG@10 and 0.794 success@3 against 0.687 and 0.789 for `sat`. Its rankings are 
 sparse query scores the same points 0.03% to 0.2% differently on the two copies (30.163 against 30.145 for the first), as Qdrant's IDF statistics
 follow each copy's segments, and near-ties in the fusion change order.
 
+**Rerunning it.** `scripts/bench/rankbench` holds the tool and the scripts; its `README.md` lists the input layout. `rankbench`
+builds the extra vectors on a scratch copy of a collection (`build-sat`, `build-title`), runs an arm (`run`), runs the start-up
+backfill (`backfill-sparse`, which rewrites `sparse` and sets the `sparse_weighting` payload) and compares the result
+(`compare-sparse`, or `compare_backfill.py` between two copies). `check-sparse` re-encodes stored chunks and `check-dense`
+re-embeds them, each exiting 1 on a difference or when it compared nothing. `build-title` exits 1 when more than 1% of the chunks it
+wrote kept the stored vector because Ollama refused them for length. `pool.py`, `rebatch.py` and `judge/BRIEF.md` make and brief the grading batches,
+`check_grades.py` validates them, `second.py` draws the second grader's sample, `score.py` scores the arms and `rerank.py` runs
+the reranker. Queries and grades are not in the repository.
+
+For `title`, 360 of the 159,736 chunks of the five sets (0.23%) were over the model's context with the title added and kept
+their untitled vector; each of the 360, sent again, drew Ollama's 400 "the input length exceeds the context length".
+
 **What it cannot show.** One instance's queries, most of them on two code repositories; ten queries on books and on the
 documentation each. One grader model, with a second pass on 15%. One value of `k1`, no length normalisation, and the keyword-only
 search mode was not measured. The `nomic-embed-text` chunk sets were not measured.
