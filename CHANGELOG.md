@@ -16,6 +16,45 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## 0.11.0 — 2026-12-24
+
+### ⚠️ Upgrading
+
+- **Keyword ranking changes.** A chunk's keyword (sparse) vector now stores saturated term frequency, `tf × (k1 + 1) / (tf + k1)` with `k1 = 1.2`, the BM25 term-frequency curve with no length normalisation (`b = 0`). Queries keep raw counts and Qdrant still applies IDF (D-59, #444). On 204 logged queries replayed against a copy of one instance's data and graded blind, nDCG@10 went from 0.565 to 0.730 (+0.165, 95% interval +0.139 to +0.192) and success@3 from 0.637 to 0.789; every corpus gained between +0.122 and +0.180. The method and the three arms that were measured and not built are in [docs/benchmarks.md](docs/benchmarks.md).
+- **The first start after the upgrade rewrites the keyword vector of every chunk in place** from the counts already stored. No file is read and nothing is embedded. On a restored copy of the maintainer's data (688,523 chunks in two collections, Qdrant v1.21.0) it took 50.2 minutes, about 13,700 chunks a minute; the comparison afterwards found every one of the 683,420 chunks with a keyword vector holding the measured values and none left unmarked (the other 2,792 have no keyword vector). The rewrite runs as a background service, so the app serves requests while it runs (search during the rehearsed rewrite was not measured). Until it finishes, a chunk not yet rewritten can score higher on the keyword side than one that was. Each collection it rewrote logs `Marked sparse_weighting on N point(s) of <collection>, saturating the sparse vector of M`, and the whole rewrite `Set the keyword weighting of N point(s) written before it was recorded`. If Qdrant cannot be reached, the rewrite is tried again 1 minute apart, 10 times, then logged as a warning, and the next start finishes it. A chunk indexed during the rewrite is written saturated, and the update filter leaves it alone; that was tested against a scripted Qdrant client, not with a running indexer.
+- **Nothing is reindexed.** No migration, chunker version or extractor version changed. The OpenAPI documents, the hooks and the skill (`dexicon-skill-version: 12`) are unchanged, no key's scopes or reach change, no dependency changed, and the image runs the same .NET 11.0.1 as 0.10.1.
+- **Rolling back to 0.10.1** needs nothing undone in the catalogue. The saturated vectors and the `sparse_weighting` payload and its index stay in Qdrant; 0.10.1 searches them as before and writes raw counts, without the marker, for any chunk it indexes, so rankings mix the two weightings until the next upgrade, whose start rewrites the unmarked chunks again.
+
+### Changes
+
+- **Keyword vectors store saturated term frequency (#444).** `SparseEncoder.EncodeDocument` saturates a chunk's counts and `Encode` (queries) is unchanged. Every chunk point is written with `sparse_weighting: saturated`, and the start-up rewrite (`SparseWeightingBackfillService`) converts the chunks written before it, 256 points per batch, with an update filter on the missing marker so a chunk the indexer rewrote in the meantime is left alone. The retry loop it shares with the `pathPrefix` backfill moved to `StartupBackfill`.
+- **Search screen in the web UI (#445).** No server change: every filter is a parameter `POST /api/search` already accepts.
+  - A **Filters** disclosure with path prefix, source, language, symbol, exact phrase, characters per hit (a whole number from 0 to 100,000), one hit per title, and a choice of several corpora or a corpus's non-default chunk set (`name:set`). Collapsed, it shows how many are set. A phrase alone is enough to search.
+  - The query, filters, results and Explain are **kept when another screen is opened**, so returning to Search shows the last search without running it again. A reload or sign-out clears them. A kept scope entry whose corpus was deleted is dropped and named in a notice. Opening Search or Search history reads the corpus list again, so a corpus deleted through MCP, the API or another tab is dropped too.
+  - **Search again** on Search history rows whose whole query text is stored opens Search with the logged query, scope and mode and runs it once. The click reads the corpus list and decides from that answer. It does not run, and shows a notice instead, when the log cut the scope, an entry names no listed corpus, or the corpus list could not be read. Filters the log does not record (including `phrase`) reset to their defaults.
+  - Hit cards show the chunk index and the hit's symbols. **Copy all as context** copies the hits on screen as one Markdown block, a heading and a code fence per hit.
+  - The `/` shortcut no longer fires from a field, while a dialog, listbox or menu is open, or with Ctrl, Meta or Alt held.
+
+### Documentation
+
+- docs/04 describes the keyword weights as the BM25 term-frequency curve with `b = 0` and the start-up rewrite, replacing the 0.10.1 description of raw term counts with no saturation; docs/05 gives the formula, the rewrite and its effect on rankings until it finishes. D-06 refers to that text, D-07 carries a revision note and D-59 records the decision.
+- docs/benchmarks.md has the measurement of 2026-12-24 (keyword weighting, title framing, a symbol boost and a reranker), and docs/08 the Search screen.
+- `scripts/bench/rankbench` (#446) holds the tool and grading scripts the measurement used, with a README on rerunning it.
+
+### Verified against 0.10.1
+
+The rollback test and the rehearsal ran on an image built from main at `adbe1cd`, which holds #444, #445 and #446.
+
+- **Tests.** CI on main at `adbe1cd`: 4,103 .NET tests (4,101 passed, 2 skipped, 0 failed) and 34 web UI test files passed. The web UI suite also passed 777 tests in 34 files locally on the last commit of #445, and `npm run typecheck` and `npm run build` succeeded.
+- **Rollback.** The rollback test opened a copy of the live catalogue, stored and indexed an upload, searched it and created a key (0 failures, 0 ERR/FTL lines); the 0.10.1 image then opened the same volume, listed the corpora and the 11 keys including the new one, found the document, and `integrity_check` was ok.
+- **Upgrade rehearsal.** The same image on the backup taken before the 0.10.1 deploy (2026-12-24 12:48Z), Qdrant v1.21.0, with the smoke, sweep, detach and restart steps: 0 evidence failures and 0 detach smoke failures. The application log has the same 3 ERR lines as the 0.10.1 rehearsal and 33 warning lines against its 28; the extra warnings are embedding retries for a second model the newer backup holds, with the embedding service unreachable by design. This rehearsal starts with empty collections, so the keyword rewrite had nothing to do there.
+- **Keyword rewrite.** Rehearsed on a restored copy of the vector store (the figures under Upgrading), with a comparison of every rewritten chunk against the measured vectors.
+- **Web UI.** An image built from #445 on a throwaway instance with three small corpora: filters and their validation, a two-corpus scope, Copy all as context, the kept state and busy state across screens, the `/` shortcut, a degraded search, and Search again from an ordinary row and from a row naming a corpus deleted through the API (notice shown, no request sent).
+
+### Not run
+
+- A search load during the keyword rewrite, and the rewrite alongside a running indexer.
+
 ## 0.10.1 — 2026-12-24
 
 ### ⚠️ Upgrading
