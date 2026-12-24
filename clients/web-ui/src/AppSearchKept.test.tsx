@@ -51,6 +51,11 @@ function answer(query: string): SearchResult {
 beforeEach(() => {
   window.location.hash = '';
   vi.clearAllMocks();
+  // A queued answer a failed test did not use would otherwise reach the next test.
+  vi.mocked(api.listCorpora).mockReset().mockResolvedValue([
+    { id: 'c1', name: 'docs', sources: [], chunkSets: [] },
+    { id: 'c2', name: 'books', sources: [], chunkSets: [] },
+  ] as never);
   health.mockResolvedValue(healthy);
   search.mockImplementation(async (body: { query: string }) => answer(body.query));
   const page: SearchLogPage = {
@@ -100,8 +105,9 @@ describe('the search screen inside the app', () => {
   });
 
   it('does not run a history row when the corpus list did not load, and says so', async () => {
-    // The load at sign-in and the read on opening Search history both fail.
-    vi.mocked(api.listCorpora).mockRejectedValueOnce(new Error('listing failed')).mockRejectedValueOnce(new Error('listing failed'));
+    // The load at sign-in, the read on opening Search history and the read at the click all fail.
+    const failed = new Error('listing failed');
+    vi.mocked(api.listCorpora).mockRejectedValueOnce(failed).mockRejectedValueOnce(failed).mockRejectedValueOnce(failed);
     const user = userEvent.setup();
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Activity' }));
@@ -115,20 +121,63 @@ describe('the search screen inside the app', () => {
     expect(search).not.toHaveBeenCalled();
   });
 
-  it('reads the corpus list again on opening Search history, so a row naming a corpus deleted since is not run', async () => {
+  it('decides Search again from a list read at the click, while the read on opening Search history is still out', async () => {
     const both = [{ id: 'c1', name: 'docs', sources: [], chunkSets: [] }, { id: 'c2', name: 'books', sources: [], chunkSets: [] }];
-    vi.mocked(api.listCorpora).mockResolvedValueOnce(both as never).mockResolvedValueOnce([both[1]] as never);
+    vi.mocked(api.listCorpora)
+      .mockResolvedValueOnce(both as never)
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce([both[1]] as never);
     const user = userEvent.setup();
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Activity' }));
     await user.click(await screen.findByRole('tab', { name: 'Search history' }));
-    await waitFor(() => expect(api.listCorpora).toHaveBeenCalledTimes(2));
 
     await user.click(await screen.findByRole('button', { name: 'Search again: from the log' }));
 
     expect(await screen.findByText('docs is not in the corpus list. The scope is every corpus. Check the scope, then search.')).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(search).not.toHaveBeenCalled();
+  });
+
+  it('does not run a history row when the list read at the click fails, and says so', async () => {
+    vi.mocked(api.listCorpora)
+      .mockResolvedValueOnce([{ id: 'c1', name: 'docs', sources: [], chunkSets: [] }] as never)
+      .mockResolvedValueOnce([{ id: 'c1', name: 'docs', sources: [], chunkSets: [] }] as never)
+      .mockRejectedValueOnce(new Error('listing failed'));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('tab', { name: 'Search history' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Search again: from the log' }));
+
+    expect(await screen.findByText(/did not load, so the scope of the original search could not be restored/)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('keeps the newer corpus list when an older read answers after it', async () => {
+    const both = [{ id: 'c1', name: 'docs', sources: [], chunkSets: [] }, { id: 'c2', name: 'books', sources: [], chunkSets: [] }];
+    let answerFirst: (v: unknown) => void = () => {};
+    vi.mocked(api.listCorpora)
+      .mockImplementationOnce(() => new Promise((resolve) => { answerFirst = resolve; }) as never)
+      .mockResolvedValueOnce([both[1]] as never)
+      .mockImplementationOnce(() => new Promise(() => {}));
+    const user = userEvent.setup();
+    render(<App />);
+    const nav = () => within(screen.getByRole('navigation'));
+    // The load at sign-in is still out when Search history opens and its read answers.
+    window.location.hash = '#/searches';
+    await screen.findByRole('button', { name: 'Search again: from the log' });
+    expect(api.listCorpora).toHaveBeenCalledTimes(2);
+    answerFirst(both);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    await user.click(nav().getByRole('button', { name: 'Search' }));
+    await user.click(await screen.findByRole('button', { name: /^Filters/ }));
+
+    expect(screen.getByRole('checkbox', { name: 'books' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'docs' })).not.toBeInTheDocument();
   });
 
   it('drops a kept scope entry for a corpus deleted while another screen was open', async () => {

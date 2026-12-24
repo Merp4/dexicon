@@ -46,7 +46,7 @@ import { slashFocusesSearch } from './shortcut';
 import { useSearchStore, type SearchStore } from './searchStore';
 import {
   ANY_SECTION, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, scopeHasHistory, scopeOptions, toRequest,
-  type SearchDraft,
+  type LoggedSearch, type SearchDraft,
 } from './searchState';
 import { SearchesView } from './Searches';
 import { ConfigDownload } from './ConfigDownload';
@@ -213,16 +213,49 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  // Reads of the corpus list can overlap (sign-in, opening a screen, a finished job, an approval, Search again), and only
+  // the one started last is applied, so an older answer cannot bring back a corpus that a newer one no longer lists.
+  const listRead = useRef(0);
+  const readCorpora = useCallback(async (): Promise<Corpus[] | null> => {
+    const mine = ++listRead.current;
+    const list = await api.listCorpora();
+    if (mine !== listRead.current) return null;
+    setCorpora(list);
+    setCorporaListed(true);
+    return list;
+  }, []);
+
   const refreshCorpora = useCallback(async () => {
     try {
-      setCorpora(await api.listCorpora());
-      setCorporaListed(true);
+      await readCorpora();
     } catch (e) {
       setError(e);
     } finally {
       setCorporaLoaded(true);
     }
-  }, []);
+  }, [readCorpora]);
+
+  // Search again decides the scope from a list read at the click, so a corpus deleted elsewhere since the screen opened
+  // is not searched. A failed read restores no scope and says so. Only the last click is acted on.
+  const againClick = useRef(0);
+  const searchAgain = useCallback(async (row: LoggedSearch) => {
+    const mine = ++againClick.current;
+    let list: Corpus[] = [];
+    let listed = true;
+    try {
+      // Its own answer decides, even when a later read of the list is applied to the shell instead.
+      const read = ++listRead.current;
+      list = await api.listCorpora();
+      if (read === listRead.current) { setCorpora(list); setCorporaListed(true); }
+    } catch {
+      listed = false;
+    }
+    if (mine !== againClick.current) return;
+    const { draft, scopeNotice } = draftFromLog(row, list, listed);
+    search.searchAgain(draft, scopeNotice);
+    setView('search');
+    setSelected(null);
+  }, [search]);
 
   // Its own callback, so a decision on the Approvals screen can refresh the count it moved
   // without waiting for the next poll.
@@ -421,12 +454,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         {ready && view === 'searches' && (
           <SearchesView
             onError={setError}
-            onSearchAgain={(row) => {
-              const { draft, scopeNotice } = draftFromLog(row, corpora, corporaListed);
-              search.searchAgain(draft, scopeNotice);
-              setView('search');
-              setSelected(null);
-            }}
+            onSearchAgain={(row) => { void searchAgain(row); }}
           />
         )}
         {view === 'approvals' && (
