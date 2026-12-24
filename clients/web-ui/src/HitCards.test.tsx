@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchView } from './App';
-import { contextBlock } from './hitContext';
+import { citationOf, contextBlock } from './hitContext';
 import type { Corpus, SearchResult } from './api';
 
 /** What a hit card shows beyond its text, and the block "Copy all as context" puts on the clipboard. */
@@ -135,5 +135,25 @@ describe('the context block', () => {
 
     expect(block.split('### ')).toHaveLength(3);
     expect(block).toContain('```\n\n### ');
+  });
+});
+
+describe('the citation of a hit without a location', () => {
+  const base = { filePath: 'src/a.cs', startLine: 5, endLine: 9 };
+
+  it.each([
+    ['the lines, when they differ', { ...base }, 'src/a.cs:5-9'],
+    ['one number, when the first and last line are the same', { ...base, endLine: 5 }, 'src/a.cs:5'],
+    ['the file, when it has no lines', { filePath: 'src/a.cs', startLine: null, endLine: null }, 'src/a.cs'],
+    ['the page of a document, by its kind', { filePath: 'books/x.pdf', startLine: 1, endLine: 1, page: 12 }, 'books/x.pdf#page=12'],
+    ['the chapter of an epub', { filePath: 'books/X.EPUB', startLine: 1, endLine: 1, page: 3 }, 'books/X.EPUB#chapter=3'],
+    ['the slide of a presentation', { filePath: 'talks/y.pptx', startLine: 1, endLine: 1, page: 7 }, 'talks/y.pptx#slide=7'],
+    ['page 0', { filePath: 'books/x.pdf', startLine: 1, endLine: 1, page: 0 }, 'books/x.pdf#page=0'],
+  ])('is %s', (_name, over, expected) => {
+    expect(citationOf({ location: undefined, ...over } as unknown as Parameters<typeof citationOf>[0])).toBe(expected);
+  });
+
+  it('is the location when the server gives one', () => {
+    expect(citationOf({ ...base, location: 'src/a.cs:5-9' } as unknown as Parameters<typeof citationOf>[0])).toBe('src/a.cs:5-9');
   });
 });
