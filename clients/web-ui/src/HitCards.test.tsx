@@ -148,6 +148,8 @@ describe('the citation of a hit without a location', () => {
     ['the page of a document, by its kind', { filePath: 'books/x.pdf', startLine: 1, endLine: 1, page: 12 }, 'books/x.pdf#page=12'],
     ['the chapter of an epub', { filePath: 'books/X.EPUB', startLine: 1, endLine: 1, page: 3 }, 'books/X.EPUB#chapter=3'],
     ['the slide of a presentation', { filePath: 'talks/y.pptx', startLine: 1, endLine: 1, page: 7 }, 'talks/y.pptx#slide=7'],
+    ['the slide of a legacy presentation', { filePath: 'talks/old.ppt', startLine: 1, endLine: 1, page: 2 }, 'talks/old.ppt#slide=2'],
+    ['the chapter of an epub on a Windows path', { filePath: 'C:\\x\\a.epub', startLine: 1, endLine: 1, page: 4 }, 'C:\\x\\a.epub#chapter=4'],
     ['page 0', { filePath: 'books/x.pdf', startLine: 1, endLine: 1, page: 0 }, 'books/x.pdf#page=0'],
   ])('is %s', (_name, over, expected) => {
     expect(citationOf({ location: undefined, ...over } as unknown as Parameters<typeof citationOf>[0])).toBe(expected);
