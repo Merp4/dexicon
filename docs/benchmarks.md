@@ -703,6 +703,9 @@ wrote kept the stored vector because Ollama refused them for length. `pool.py`, 
 `check_grades.py` validates them, `second.py` draws the second grader's sample, `score.py` scores the arms and `rerank.py` runs
 the reranker. Queries and grades are not in the repository.
 
+For `title`, 360 of the 159,736 chunks of the five sets (0.23%) were over the model's context with the title added and kept
+their untitled vector; each of the 360, sent again, drew Ollama's 400 "the input length exceeds the context length".
+
 **What it cannot show.** One instance's queries, most of them on two code repositories; ten queries on books and on the
 documentation each. One grader model, with a second pass on 15%. One value of `k1`, no length normalisation, and the keyword-only
 search mode was not measured. The `nomic-embed-text` chunk sets were not measured.
