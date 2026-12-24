@@ -1861,7 +1861,10 @@ the original token**, drop stopwords, then emit `{ term_hash: term_frequency }`.
 The identifier splitting matters for code: a query for "token refresh" should reach
 `TokenService.RefreshAsync`. Qdrant applies the IDF component itself because the sparse
 vector index is declared `modifier: idf`, so Dexicon never has to maintain corpus
-statistics. Term hashing is a stable 32-bit hash of the term; collisions are rare enough to
+statistics. The query is encoded the same way, so a chunk's keyword score is the sum, over
+the terms it shares with the query, of the query's count of the term, the term's IDF and the
+chunk's count of the term. That is TF-IDF. The IDF is the one BM25 uses, but the chunk's count
+is neither saturated nor normalised by the chunk's length, so the score is not BM25. Term hashing is a stable 32-bit hash of the term; collisions are rare enough to
 be noise and the alternative is a vocabulary to version.
 
 ## Incremental refresh
