@@ -43,7 +43,7 @@ import { ApprovalsView } from './Approvals';
 import { SearchFilterPanel } from './SearchFilters';
 import { useSearchStore, type SearchStore } from './searchStore';
 import {
-  ANY_SECTION, canSearch, knownScope, scopeHasHistory, scopeOptions, toRequest, type SearchDraft,
+  ANY_SECTION, canSearch, draftFromLog, knownScope, scopeHasHistory, scopeOptions, toRequest, type SearchDraft,
 } from './searchState';
 import { SearchesView } from './Searches';
 import { ConfigDownload } from './ConfigDownload';
@@ -400,7 +400,12 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           />
         )}
         {ready && view === 'jobs' && <JobsView corpora={corpora} live={live} onError={setError} />}
-        {ready && view === 'searches' && <SearchesView onError={setError} />}
+        {ready && view === 'searches' && (
+          <SearchesView
+            onError={setError}
+            onSearchAgain={(row) => { search.searchAgain(draftFromLog(row, corpora)); setView('search'); setSelected(null); }}
+          />
+        )}
         {view === 'approvals' && (
           <ApprovalsView
             onError={setError}
@@ -719,7 +724,7 @@ export function SearchView({
 }) {
   const own = useSearchStore();
   const { state, setState, begin, isLatest } = store ?? own;
-  const { draft, result, explain, filtersOpen } = state;
+  const { draft, result, explain, filtersOpen, pendingRun } = state;
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState<{ corpus: string; path: string; line?: number; through?: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -730,6 +735,20 @@ export function SearchView({
   // A scope entry whose corpus has gone is dropped from what is shown and sent.
   const scope = knownScope(draft.scope, corpora);
   const hasHistory = scopeHasHistory(draft, corpora);
+
+  // Another screen asks for the form to be run by setting `pendingRun`. The request is cleared as it is taken, and the ref
+  // keeps the repeat that StrictMode makes of an effect in development from running it twice before that clear is drawn.
+  const taken = useRef(false);
+  useEffect(() => {
+    if (!pendingRun) {
+      taken.current = false;
+      return;
+    }
+    if (taken.current) return;
+    taken.current = true;
+    setState((s) => ({ ...s, pendingRun: false }));
+    void run();
+  }, [pendingRun]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

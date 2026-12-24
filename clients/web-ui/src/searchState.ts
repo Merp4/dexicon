@@ -150,3 +150,40 @@ export function toggleScope(scope: string[], value: string, on: boolean, corpora
   if (on) next.add(value); else next.delete(value);
   return scopeOptions(corpora).map((o) => o.value).filter((v) => next.has(v));
 }
+
+/** The part of a search log row that "Search again" reads. */
+export interface LoggedSearch {
+  query: string | null;
+  queryChars: number;
+  /** The qualified names of the scope the search resolved to, joined by commas; the log cuts a long list and ends it with "…". */
+  corpora: string;
+  mode: string;
+  degraded: boolean;
+}
+
+/** Whether the log kept all of the query's text. A cut query would run as a different question, so it gets no action. */
+export function canSearchAgain(row: Pick<LoggedSearch, 'query' | 'queryChars'>): boolean {
+  return row.query != null && row.query.trim() !== '' && row.query.length >= row.queryChars;
+}
+
+/**
+ * The form a log row stands for. The log records the text, the scope that resolved and the mode that ran, and no other
+ * filter, so every other field is at its default and is not carried over from what the form held before.
+ * A scope that was cut, or that names no corpus that still exists, runs against every corpus. A degraded search logs the
+ * mode it fell back to, which is not the one that was asked for, so the default mode applies.
+ */
+export function draftFromLog(row: LoggedSearch, corpora: Corpus[]): SearchDraft {
+  const known = new Set(scopeOptions(corpora).map((o) => o.value));
+  const logged = row.corpora.includes('…') ? [] : row.corpora.split(',').map((n) => n.trim()).filter((n) => known.has(n));
+  // Every corpus at its default chunk set is what a search with no scope resolves to, so it is left unnamed.
+  const everyCorpus = corpora.length > 0 && corpora.every((c) => logged.includes(c.name)) && logged.length === corpora.length;
+  const mode = !row.degraded && (row.mode === 'hybrid' || row.mode === 'semantic' || row.mode === 'keyword')
+    ? row.mode
+    : emptyDraft.mode;
+  return { ...emptyDraft, query: row.query ?? '', mode, scope: everyCorpus ? [] : inScopeOrder(logged, corpora) };
+}
+
+function inScopeOrder(entries: string[], corpora: Corpus[]): string[] {
+  const order = scopeOptions(corpora).map((o) => o.value);
+  return [...entries].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+}

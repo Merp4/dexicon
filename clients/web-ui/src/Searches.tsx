@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Search } from 'lucide-react';
 import { api, type SearchLogItem, type SearchLogPage } from './api';
 import {
   Badge, Button, Empty, Input, Notice, Segmented, Select, SelectItem, Spinner, localTime, relativeTime,
 } from './ui';
 import { count } from './lib/units';
+import { canSearchAgain } from './searchState';
 
 /**
  * The searches that ran, newest first: which key, through which interface, what was asked and the result. A search
@@ -48,7 +49,14 @@ export function score(item: Pick<SearchLogItem, 'topScore'>): string {
   return item.topScore == null ? '' : item.topScore.toFixed(3);
 }
 
-export function SearchesView({ onError }: { onError: (e: unknown) => void }) {
+export function SearchesView({
+  onError,
+  onSearchAgain,
+}: {
+  onError: (e: unknown) => void;
+  /** Opens Search with a row's query and runs it. A row without its whole text has no such action. */
+  onSearchAgain?: (row: SearchLogItem) => void;
+}) {
   const [which, setWhich] = useState<Which>('all');
   const [surface, setSurface] = useState(ANY);
 
@@ -211,6 +219,7 @@ export function SearchesView({ onError }: { onError: (e: unknown) => void }) {
                   <th scope="col" className="px-3 py-2 text-right font-medium">Hits</th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">Top score</th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">Took</th>
+                  {onSearchAgain && <th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -237,6 +246,15 @@ export function SearchesView({ onError }: { onError: (e: unknown) => void }) {
                       {r.tookMs} ms
                       {r.degraded && <Badge tone="warn" className="ml-1.5">keyword only</Badge>}
                     </td>
+                    {onSearchAgain && (
+                      <td className="whitespace-nowrap px-3 py-2 text-right">
+                        {canSearchAgain(r) && (
+                          <Button variant="ghost" onClick={() => onSearchAgain(r)} aria-label={`Search again: ${r.query}`}>
+                            <Search /> Search again
+                          </Button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

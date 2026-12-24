@@ -391,3 +391,38 @@ describe('the count line under a filter', () => {
     expect(await screen.findByText(new RegExp(`^${said}`))).toBeInTheDocument();
   });
 });
+
+describe('searching again from a row', () => {
+  it('offers the action on a row whose whole text was kept, and hands the row over', async () => {
+    const row = item({ query: 'how are keys stored', queryChars: 19 });
+    listSearches.mockResolvedValue(page([row]));
+    const onSearchAgain = vi.fn();
+    const user = userEvent.setup();
+    render(<SearchesView onError={vi.fn()} onSearchAgain={onSearchAgain} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Search again: how are keys stored' }));
+
+    expect(onSearchAgain).toHaveBeenCalledWith(row);
+  });
+
+  it('offers nothing on a row with no stored text', async () => {
+    listSearches.mockResolvedValue(page([item({ query: null })], {
+      settings: { enabled: true, storesQueryText: false, retentionDays: 7, dropped: 0 },
+    }));
+
+    render(<SearchesView onError={vi.fn()} onSearchAgain={vi.fn()} />);
+
+    await screen.findByRole('table');
+    expect(screen.queryByRole('button', { name: /Search again/ })).not.toBeInTheDocument();
+  });
+
+  it('offers nothing on a row whose text was cut', async () => {
+    listSearches.mockResolvedValue(page([item({ query: 'alpha', queryChars: 600 })]));
+
+    render(<SearchesView onError={vi.fn()} onSearchAgain={vi.fn()} />);
+
+    await screen.findByRole('table');
+    expect(screen.queryByRole('button', { name: /Search again/ })).not.toBeInTheDocument();
+  });
+});
+

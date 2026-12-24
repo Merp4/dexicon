@@ -15,9 +15,11 @@ export interface SearchState {
   result: SearchResult | null;
   explain: boolean;
   filtersOpen: boolean;
+  /** Set by another screen to have the Search screen run the form as it stands. The Search screen clears it as it runs. */
+  pendingRun: boolean;
 }
 
-export const emptySearch: SearchState = { draft: emptyDraft, result: null, explain: false, filtersOpen: false };
+export const emptySearch: SearchState = { draft: emptyDraft, result: null, explain: false, filtersOpen: false, pendingRun: false };
 
 export interface SearchStore {
   state: SearchState;
@@ -26,6 +28,8 @@ export interface SearchStore {
   begin: () => number;
   /** Whether no search has started since the one with this number. */
   isLatest: (n: number) => boolean;
+  /** Replaces the form with this one, drops the answer to the old one, and asks the Search screen to run it. */
+  searchAgain: (draft: SearchDraft) => void;
 }
 
 export function useSearchStore(): SearchStore {
@@ -37,5 +41,7 @@ export function useSearchStore(): SearchStore {
     setState,
     begin: () => ++started.current,
     isLatest: (n: number) => n === started.current,
+    searchAgain: (draft: SearchDraft) =>
+      setState((s) => ({ ...s, draft, result: null, pendingRun: true })),
   }), [state]);
 }
