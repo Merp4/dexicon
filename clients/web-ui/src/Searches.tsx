@@ -44,6 +44,15 @@ export function whatWasAsked(item: Pick<SearchLogItem, 'query' | 'queryChars'>):
   return item.query.length < item.queryChars ? `${item.query}…` : item.query;
 }
 
+/** The most characters of a query that an action's accessible name repeats. */
+const NAME_QUERY_CHARS = 80;
+
+/** The start of a query for an accessible name, at most 80 characters and never cutting a character in two. */
+export function shortened(query: string): string {
+  const characters = Array.from(query);
+  return characters.length <= NAME_QUERY_CHARS ? query : `${characters.slice(0, NAME_QUERY_CHARS).join('')}…`;
+}
+
 /** Scores are in the units of the mode that ran, so a figure is shown and never compared across rows. */
 export function score(item: Pick<SearchLogItem, 'topScore'>): string {
   return item.topScore == null ? '' : item.topScore.toFixed(3);
@@ -249,7 +258,7 @@ export function SearchesView({
                     {onSearchAgain && (
                       <td className="whitespace-nowrap px-3 py-2 text-right">
                         {canSearchAgain(r) && (
-                          <Button variant="ghost" onClick={() => onSearchAgain(r)} aria-label={`Search again: ${r.query}`}>
+                          <Button variant="ghost" onClick={() => onSearchAgain(r)} aria-label={`Search again: ${shortened(r.query ?? '')}`}>
                             <Search /> Search again
                           </Button>
                         )}

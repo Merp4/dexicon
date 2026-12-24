@@ -405,6 +405,14 @@ describe('searching again from a row', () => {
     expect(onSearchAgain).toHaveBeenCalledWith(row);
   });
 
+  it('names the action with at most 80 characters of a long query', async () => {
+    const query = 'x'.repeat(200);
+    listSearches.mockResolvedValue(page([item({ query, queryChars: 200 })]));
+    render(<SearchesView onError={vi.fn()} onSearchAgain={vi.fn()} />);
+
+    expect(await screen.findByRole('button', { name: `Search again: ${'x'.repeat(80)}…` })).toBeInTheDocument();
+  });
+
   it('offers nothing on a row with no stored text', async () => {
     listSearches.mockResolvedValue(page([item({ query: null })], {
       settings: { enabled: true, storesQueryText: false, retentionDays: 7, dropped: 0 },
