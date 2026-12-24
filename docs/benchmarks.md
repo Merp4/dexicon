@@ -687,8 +687,9 @@ again. The bench embedded 118,392 chunks in 151.4 minutes, which puts the copy's
 built in this change.
 
 **Backfill.** The start-up pass that saturates older chunks ran against a second restore of the same data, with
-`indexing_threshold` 10,000 as on the instance: 688,523 chunks in two collections, in 50.2 minutes. A sample of 3,000 points
-holds exactly the values the `sat` arm was measured on. Production search over the result, without exact search, scored 0.687
+`indexing_threshold` 10,000 as on the instance: 688,523 chunks in two collections, in 50.2 minutes. Each of the 683,420
+chunks with a sparse vector holds exactly the values the `sat` arm was measured on, and none was left without the
+field; the other 2,792 chunks have no sparse vector. Production search over the result, without exact search, scored 0.687
 nDCG@10 and 0.794 success@3 against 0.687 and 0.789 for `sat`. Its rankings are not identical to the bench copy's: the same
 sparse query scores the same points 0.03% to 0.2% differently on the two copies (30.163 against 30.145 for the first), as Qdrant's IDF statistics
 follow each copy's segments, and near-ties in the fusion change order.
