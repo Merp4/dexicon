@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchView } from './App';
 import type { Corpus, SearchResult } from './api';
+import { pickScope, scopeControl } from './test/scope';
 
 /**
  * The search form's filters. Each is a parameter the API already takes, and each is sent only when the person set it,
@@ -193,67 +194,75 @@ describe('an exact phrase', () => {
 });
 
 describe('choosing several corpora', () => {
-  async function choose(user: User, name: string) {
-    await user.click(within(screen.getByRole('group', { name: 'Corpora to search' })).getByRole('checkbox', { name }));
-  }
-
   it('sends every corpus ticked, in the order the corpora are listed', async () => {
     const user = open();
-    await showFilters(user);
-    await choose(user, 'notes');
-    await choose(user, 'docs');
+    await pickScope(user, 'notes', 'docs');
 
     expect((await ask(user)).corpus).toEqual(['docs', 'notes']);
   });
 
-  it('names the choice on the scope control', async () => {
+  it('keeps the dropdown open while items are ticked', async () => {
     const user = open();
-    await showFilters(user);
-    await choose(user, 'notes');
-    await choose(user, 'docs');
+    await user.click(scopeControl());
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'notes' }));
 
-    expect(screen.getByRole('combobox', { name: 'Corpus scope' })).toHaveTextContent('2 corpora');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'notes' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'docs' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'All corpora' })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('names the choice on the dropdown', async () => {
+    const user = open();
+    await pickScope(user, 'notes');
+    expect(scopeControl()).toHaveTextContent('notes');
+
+    await pickScope(user, 'docs');
+    expect(scopeControl()).toHaveTextContent('2 corpora');
+  });
+
+  it('removes a corpus whose tick is cleared', async () => {
+    const user = open();
+    await pickScope(user, 'notes', 'docs', 'notes');
+
+    expect((await ask(user)).corpus).toEqual(['docs']);
+  });
+
+  it('clears every tick when All corpora is chosen, and then sends no scope', async () => {
+    const user = open();
+    await pickScope(user, 'notes', 'docs', 'All corpora');
+
+    expect(scopeControl()).toHaveTextContent('All corpora');
+    expect('corpus' in (await ask(user))).toBe(false);
   });
 
   it('offers a chunk set other than the default as corpus:set', async () => {
     const user = open();
-    await showFilters(user);
-
-    await choose(user, 'api-repo:fine');
+    await pickScope(user, 'api-repo:fine');
 
     expect((await ask(user)).corpus).toEqual(['api-repo:fine']);
-    expect(screen.getByRole('combobox', { name: 'Corpus scope' })).toHaveTextContent('api-repo:fine');
+    expect(scopeControl()).toHaveTextContent('api-repo:fine');
   });
 
   it('does not offer a set for a corpus that has only the default', async () => {
     const user = open();
-    await showFilters(user);
+    await user.click(scopeControl());
 
-    const group = screen.getByRole('group', { name: 'Corpora to search' });
-    expect(within(group).getAllByRole('checkbox')).toHaveLength(4);
-    expect(within(group).queryByRole('checkbox', { name: 'docs:default' })).not.toBeInTheDocument();
+    expect(await screen.findAllByRole('menuitemcheckbox')).toHaveLength(5);
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'docs:default' })).not.toBeInTheDocument();
   });
 
-  it('counts a multi-corpus scope as an active filter', async () => {
+  it('does not count the scope as a filter', async () => {
     const user = open();
-    await showFilters(user);
-    await choose(user, 'notes');
-    await choose(user, 'docs');
-    await showFilters(user);
+    await pickScope(user, 'notes', 'docs');
 
-    expect(screen.getByRole('button', { name: 'Filters 1 active' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /active/ })).not.toBeInTheDocument();
   });
 
-  it('replaces the choice when one corpus is picked on the scope control', async () => {
+  it('has no corpus tick boxes under Filters', async () => {
     const user = open();
     await showFilters(user);
-    await choose(user, 'notes');
-    await choose(user, 'docs');
 
-    await user.click(screen.getByRole('combobox', { name: 'Corpus scope' }));
-    await user.click(await screen.findByRole('option', { name: 'api-repo' }));
-
-    expect((await ask(user)).corpus).toEqual(['api-repo']);
+    expect(screen.queryByRole('group', { name: 'Corpora to search' })).not.toBeInTheDocument();
   });
 });
 

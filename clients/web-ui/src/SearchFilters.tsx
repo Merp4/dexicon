@@ -1,10 +1,9 @@
 import { useId } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn } from 'cn';
-import type { Corpus } from './api';
-import { Checkbox, CheckField, Field, Input } from './ui';
+import { CheckField, Field, Input } from './ui';
 import {
-  MAX_CHARS_PER_HIT, activeFilterCount, charsPerHitProblem, knownScope, scopeOptions, toggleScope, type SearchDraft,
+  MAX_CHARS_PER_HIT, activeFilterCount, charsPerHitProblem, type SearchDraft,
 } from './searchState';
 
 /**
@@ -16,23 +15,16 @@ import {
 export function SearchFilterPanel({
   draft,
   onChange,
-  corpora,
-  listed = true,
   open,
   onOpenChange,
 }: {
   draft: SearchDraft;
   onChange: (patch: Partial<SearchDraft>) => void;
-  corpora: Corpus[];
-  /** Whether `corpora` was read from the server. A scope is checked against it only when it was. */
-  listed?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const panelId = useId();
-  const active = activeFilterCount(draft, corpora, listed);
-  const options = scopeOptions(corpora);
-  const scope = knownScope(draft.scope, corpora, listed);
+  const active = activeFilterCount(draft);
   const charsProblem = charsPerHitProblem(draft.maxChars);
 
   return (
@@ -99,37 +91,8 @@ export function SearchFilterPanel({
             />
           </div>
 
-          {options.length > 0 && (
-            <fieldset className="m-0 min-w-0 border-0 p-0 sm:col-span-2">
-              <legend className="mb-1.5 p-0 text-xs font-semibold">Corpora to search</legend>
-              <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-                {options.map((o) => (
-                  <ScopeBox
-                    key={o.value}
-                    label={o.value}
-                    checked={scope.includes(o.value)}
-                    onChange={(on) => onChange({ scope: toggleScope(draft.scope, o.value, on, corpora, listed) })}
-                  />
-                ))}
-              </div>
-              <p className="m-0 mt-1.5 text-xs text-muted-foreground">
-                None ticked searches every corpus. A name with a colon is a chunk set other than the default.
-              </p>
-            </fieldset>
-          )}
         </div>
       )}
-    </div>
-  );
-}
-
-function ScopeBox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
-  const id = useId();
-
-  return (
-    <div className="flex items-center gap-2">
-      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} />
-      <label htmlFor={id} className="text-sm">{label}</label>
     </div>
   );
 }

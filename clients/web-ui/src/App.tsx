@@ -20,7 +20,7 @@ import {
 } from './api';
 import {
   Badge, Button, CardButton, Checkbox, Chip, CopyButton, Empty, ErrorBanner, Field, Input, Modal,
-  Notice, Segmented, Select, SelectItem, Spinner, Tabs, fileStatusLabel, formatBytes, localTime, relativeTime, stateTone,
+  MultiSelect, Notice, Segmented, Select, SelectItem, Spinner, Tabs, fileStatusLabel, formatBytes, localTime, relativeTime, stateTone,
 } from './ui';
 import {
   Activity, ArrowLeft, Check, Database, FileText, Key, LogOut, Plus, RefreshCw, RotateCcw,
@@ -45,7 +45,7 @@ import { citationOf, contextBlock } from './hitContext';
 import { slashFocusesSearch } from './shortcut';
 import { useSearchStore, type SearchStore } from './searchStore';
 import {
-  ANY_SECTION, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, scopeHasHistory, scopeOptions, toRequest,
+  ANY_SECTION, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, scopeHasHistory, scopeOptions, toggleScope, toRequest,
   type LoggedSearch, type SearchDraft,
 } from './searchState';
 import { SearchesView } from './Searches';
@@ -55,19 +55,6 @@ import { ConfigUpload } from './ConfigUpload';
 // The list and the parsing live in route.ts, so the URL and the switch below cannot
 // drift apart.
 type View = RouteView;
-
-/**
- * Sentinels for "no particular one".
- *
- * A select option has to carry a value, and the empty string is not one: that is how the
- * control says nothing is chosen. The leading colon makes this impossible to collide
- * with a real corpus name, because a colon is what separates corpus from chunk set. It
- * never leaves the component that uses it; the state it maps to is still `[]`.
- */
-const ALL_CORPORA = ':all';
-
-/** The scope control's reading of a choice of more than one corpus, which no corpus name can collide with. */
-const SEVERAL_CORPORA = ':several';
 
 /**
  * The sections of a git-history document, as the `section` filter of a search takes them: the message with the commit's
@@ -882,19 +869,17 @@ export function SearchView({
             ]}
           />
 
-          <Select
-            className="w-auto min-w-[170px]"
-            value={scope.length === 0 ? ALL_CORPORA : scope.length === 1 ? scope[0] : SEVERAL_CORPORA}
-            onValueChange={(v) => patch({ scope: v === ALL_CORPORA ? [] : [v] })}
+          <MultiSelect
+            className="min-w-[170px]"
             aria-label="Corpus scope"
-          >
-            <SelectItem value={ALL_CORPORA}>All corpora</SelectItem>
-            {scopeOptions(corpora).map((o) => (
-              <SelectItem key={o.value} value={o.value}>{o.value}</SelectItem>
-            ))}
-            {/* The tick boxes under Filters choose several; this is only how the choice reads here. */}
-            {scope.length > 1 && <SelectItem value={SEVERAL_CORPORA}>{scope.length} corpora</SelectItem>}
-          </Select>
+            noneLabel="All corpora"
+            summary={(n) => `${n} corpora`}
+            options={scopeOptions(corpora).map((o) => o.value)}
+            value={scope}
+            onToggle={(o, on) => patch({ scope: toggleScope(draft.scope, o, on, corpora, corporaListed) })}
+            onClear={() => patch({ scope: [] })}
+            footer="A name with a colon is a chunk set other than the default."
+          />
 
           {hasHistory && (
             <Select
@@ -934,8 +919,6 @@ export function SearchView({
         <SearchFilterPanel
           draft={draft}
           onChange={patch}
-          corpora={corpora}
-          listed={corporaListed}
           open={filtersOpen}
           onOpenChange={(open) => setState((st) => ({ ...st, filtersOpen: open }))}
         />

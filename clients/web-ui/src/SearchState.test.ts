@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Corpus } from './api';
 import {
-  CHARS_PER_HIT_PROBLEM, canSearch, charsPerHit, charsPerHitProblem, droppedScope, droppedScopeNotice, emptyDraft, knownScope,
+  CHARS_PER_HIT_PROBLEM, canSearch, charsPerHit, charsPerHitProblem, droppedScope, droppedScopeNotice, scopeEntriesNamed, emptyDraft, knownScope,
   toRequest, toggleScope,
 } from './searchState';
 
@@ -61,10 +61,16 @@ describe('a kept scope', () => {
     expect(toggleScope(['docs'], 'notes', true, [], false)).toEqual(['docs', 'notes']);
   });
 
-  it('says what was left out, and that the search then covers every corpus when nothing is left', () => {
-    expect(droppedScopeNotice(['gone'], 1)).toBe('gone is no longer in the corpus list and was left out of the scope.');
+  it('names what was removed, and says the scope is then All corpora when nothing is left', () => {
+    expect(droppedScopeNotice(['gone'], 1)).toBe('The corpus gone no longer exists and was removed from the scope.');
     expect(droppedScopeNotice(['a', 'b'], 0)).toBe(
-      'a, b are no longer in the corpus list and were left out of the scope. The search covers every corpus.',
+      'The corpora a, b no longer exist and were removed from the scope. The scope is now All corpora.',
     );
+  });
+
+  it('names a chunk set as one, and a mixed list as both', () => {
+    expect(scopeEntriesNamed(['docs:fine'])).toBe('the chunk set docs:fine');
+    expect(scopeEntriesNamed(['docs:fine', 'notes:big'])).toBe('the chunk sets docs:fine, notes:big');
+    expect(scopeEntriesNamed(['docs', 'notes:big'])).toBe('the corpora and chunk sets docs, notes:big');
   });
 });

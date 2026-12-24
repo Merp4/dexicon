@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchView } from './App';
 import { ApiError } from './api';
 import type { Corpus, SearchResult } from './api';
+import { pickScope } from './test/scope';
 
 /**
  * The search screen, which is the product.
@@ -451,7 +452,7 @@ describe('filtering a commit history by section', () => {
   it('follows the scope: it is gone when the one corpus named has no history', async () => {
     const user = await open();
 
-    await choose(user, 'Corpus scope', 'docs');
+    await pickScope(user, 'docs');
 
     expect(screen.queryByRole('combobox', { name: 'Commit section' })).not.toBeInTheDocument();
   });
@@ -487,7 +488,7 @@ describe('filtering a commit history by section', () => {
     // The control is gone with the scope, and a value the person can no longer see must not be sent.
     const user = await open();
     await choose(user, 'Commit section', 'diff');
-    await choose(user, 'Corpus scope', 'docs');
+    await pickScope(user, 'docs');
 
     const sent = await submit(user);
 

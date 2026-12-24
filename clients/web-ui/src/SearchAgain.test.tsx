@@ -7,6 +7,7 @@ import { SearchesView } from './Searches';
 import { useSearchStore } from './searchStore';
 import { canSearchAgain, draftFromLog } from './searchState';
 import type { Corpus, SearchLogItem, SearchLogPage, SearchResult } from './api';
+import { pickScope, scopeControl } from './test/scope';
 
 /**
  * Searching again from the log: the row's text, scope and mode go into the form, every other filter is at its default,
@@ -63,24 +64,23 @@ describe('the form a log row stands for', () => {
   it('keeps the entries that are listed and says which are not, so the search is not run for the person', () => {
     const { draft, scopeNotice } = draftFromLog(row({ corpora: 'docs,gone' }), corpora);
     expect(draft.scope).toEqual(['docs']);
-    expect(scopeNotice).toContain('gone is not in the corpus list');
-    expect(scopeNotice).toContain('The scope holds docs');
+    expect(scopeNotice).toBe('Search again did not run. The original search used the corpus gone, which no longer exists. The scope is set to docs; check it, then press Search.');
 
     const none = draftFromLog(row({ corpora: 'gone' }), corpora);
     expect(none.draft.scope).toEqual([]);
-    expect(none.scopeNotice).toContain('The scope is every corpus');
+    expect(none.scopeNotice).toContain('The scope is set to All corpora');
   });
 
   it('says the log cut the list, and keeps the entries before the cut', () => {
     const { draft, scopeNotice } = draftFromLog(row({ corpora: 'docs,notes,…' }), corpora);
     expect(draft.scope).toEqual(['docs', 'notes']);
-    expect(scopeNotice).toBe('The log cut the list of corpora the original search used. The scope holds docs, notes. Check the scope, then search.');
+    expect(scopeNotice).toBe("Search again did not run. The search log holds only part of the original search's corpus list. The scope is set to docs, notes; check it, then press Search.");
   });
 
   it('says so when the cut leaves nothing that is listed', () => {
     const { draft, scopeNotice } = draftFromLog(row({ corpora: 'a-name-cut-in-the-mid…' }), corpora);
     expect(draft.scope).toEqual([]);
-    expect(scopeNotice).toContain('The scope is every corpus');
+    expect(scopeNotice).toContain('The scope is set to All corpora');
   });
 
   it('is cut only by a trailing ",…", so a "…" inside a name is part of the name', () => {
@@ -110,7 +110,7 @@ describe('the form a log row stands for', () => {
     it('does not take a listed name from the start of an unlisted one', () => {
       const { draft, scopeNotice } = draftFromLog(row({ corpora: 'docs3' }), list);
       expect(draft.scope).toEqual([]);
-      expect(scopeNotice).toBe('docs3 is not in the corpus list. The scope is every corpus. Check the scope, then search.');
+      expect(scopeNotice).toBe('Search again did not run. The original search used the corpus docs3, which no longer exists. The scope is set to All corpora; check it, then press Search.');
     });
   });
 
@@ -249,8 +249,8 @@ describe('searching again', () => {
     await user.click(await screen.findByRole('button', { name: /^Search again/ }));
 
     expect(await screen.findByPlaceholderText(/Ask a question/)).toHaveValue('how are keys stored');
-    expect(screen.getByRole('status')).toHaveTextContent('The log cut the list of corpora');
-    expect(screen.getByRole('combobox', { name: 'Corpus scope' })).toHaveTextContent('2 corpora');
+    expect(screen.getByRole('status')).toHaveTextContent('The search log holds only part of');
+    expect(scopeControl()).toHaveTextContent('2 corpora');
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(search).not.toHaveBeenCalled();
   });
@@ -262,7 +262,7 @@ describe('searching again', () => {
 
     await user.click(await screen.findByRole('button', { name: /^Search again/ }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent('gone is not in the corpus list');
+    expect(await screen.findByRole('status')).toHaveTextContent('the corpus gone, which no longer exists');
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(search).not.toHaveBeenCalled();
   });
@@ -278,7 +278,7 @@ describe('searching again', () => {
 
     await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1));
     expect(search.mock.calls[0][0]).toMatchObject({ corpus: ['docs'] });
-    expect(screen.queryByText(/is not in the corpus list/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no longer exists/)).not.toBeInTheDocument();
   });
 
   it('drops the notice when the person changes the scope', async () => {
@@ -288,10 +288,9 @@ describe('searching again', () => {
     await user.click(await screen.findByRole('button', { name: /^Search again/ }));
     await screen.findByRole('status');
 
-    await user.click(screen.getByRole('combobox', { name: 'Corpus scope' }));
-    await user.click(await screen.findByRole('option', { name: 'books' }));
+    await pickScope(user, 'books');
 
-    expect(screen.queryByText(/is not in the corpus list/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no longer exists/)).not.toBeInTheDocument();
   });
 
   describe('while an earlier search is still running', () => {
@@ -328,7 +327,7 @@ describe('searching again', () => {
       await user.click(screen.getByRole('button', { name: 'To history' }));
       await user.click(await screen.findByRole('button', { name: 'Search again: second question' }));
 
-      expect(await screen.findByRole('status')).toHaveTextContent('gone is not in the corpus list');
+      expect(await screen.findByRole('status')).toHaveTextContent('the corpus gone, which no longer exists');
       expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled();
 
       await act(async () => { first.release(found('first.md')); });

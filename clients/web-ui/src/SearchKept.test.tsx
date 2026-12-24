@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchView } from './App';
 import { useSearchStore } from './searchStore';
 import type { Corpus, SearchResult } from './api';
+import { pickScope, scopeControl } from './test/scope';
 
 /**
  * The search screen keeps what it holds while another screen is open. The shell owns the store and the screen draws from it,
@@ -85,13 +86,13 @@ describe('leaving the search screen and coming back', () => {
     await user.click(screen.getByRole('radio', { name: 'keyword' }));
     await user.click(screen.getByRole('button', { name: /^Filters/ }));
     await user.type(screen.getByLabelText('Path prefix'), 'src/Auth');
-    await user.click(screen.getByRole('checkbox', { name: 'notes' }));
+    await pickScope(user, 'notes');
 
     await user.click(screen.getByRole('button', { name: 'Leave' }));
     await user.click(screen.getByRole('button', { name: 'Return' }));
 
     expect(screen.getByRole('radio', { name: 'keyword' })).toBeChecked();
-    expect(screen.getByRole('combobox', { name: 'Corpus scope' })).toHaveTextContent('notes');
+    expect(scopeControl()).toHaveTextContent('notes');
     expect(screen.getByRole('button', { name: 'Filters 1 active' })).toBeInTheDocument();
     expect(screen.getByLabelText('Path prefix')).toHaveValue('src/Auth');
   });
@@ -114,8 +115,7 @@ describe('leaving the search screen and coming back', () => {
   it('drops a kept corpus that has since been deleted, rather than sending a name the server refuses', async () => {
     const user = userEvent.setup();
     const view = render(<Shell />);
-    await user.click(screen.getByRole('button', { name: /^Filters/ }));
-    await user.click(screen.getByRole('checkbox', { name: 'notes' }));
+    await pickScope(user, 'notes');
 
     view.rerender(<Shell list={[corpora[0]]} />);
     await user.type(screen.getByPlaceholderText(/Ask a question/), 'chunk sets');
@@ -123,27 +123,25 @@ describe('leaving the search screen and coming back', () => {
 
     await waitFor(() => expect(search).toHaveBeenCalled());
     expect('corpus' in search.mock.calls[0][0]).toBe(false);
-    expect(screen.getByRole('combobox', { name: 'Corpus scope' })).toHaveTextContent('All corpora');
+    expect(scopeControl()).toHaveTextContent('All corpora');
   });
 
   it('says which kept corpus was dropped, and that the search then covers every corpus', async () => {
     const user = userEvent.setup();
     const view = render(<Shell />);
-    await user.click(screen.getByRole('button', { name: /^Filters/ }));
-    await user.click(screen.getByRole('checkbox', { name: 'notes' }));
+    await pickScope(user, 'notes');
 
     view.rerender(<Shell list={[corpora[0]]} />);
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'notes is no longer in the corpus list and was left out of the scope. The search covers every corpus.',
+      'The corpus notes no longer exists and was removed from the scope. The scope is now All corpora.',
     );
   });
 
   it('keeps the scope while the corpus list has not loaded, because an empty list then means unknown', async () => {
     const user = userEvent.setup();
     const view = render(<Shell />);
-    await user.click(screen.getByRole('button', { name: /^Filters/ }));
-    await user.click(screen.getByRole('checkbox', { name: 'notes' }));
+    await pickScope(user, 'notes');
 
     view.rerender(<Shell list={[]} listed={false} />);
     await user.type(screen.getByPlaceholderText(/Ask a question/), 'chunk sets');
