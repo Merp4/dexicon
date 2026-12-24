@@ -413,13 +413,15 @@ export function MultiSelect({
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
-        aria-label={ariaLabel}
+        // The label and the choice together: a label alone would replace the text as the name, and a screen reader
+        // would never say what is chosen.
+        aria-label={ariaLabel ? `${ariaLabel}: ${text}` : undefined}
         className={cn(
-          'flex h-9 w-fit items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50',
+          'flex h-9 w-fit max-w-64 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50',
           className,
         )}
       >
-        <span className="line-clamp-1">{text}</span>
+        <span className="truncate">{text}</span>
         <ChevronDown className="size-4 shrink-0 opacity-50" aria-hidden />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -454,7 +456,7 @@ export function MultiSelect({
               </DropdownMenu.ItemIndicator>
             </DropdownMenu.CheckboxItem>
           ))}
-          {footer && <div className="px-2 pt-1.5 pb-1 text-xs text-muted-foreground">{footer}</div>}
+          {footer && <DropdownMenu.Label className="px-2 pt-1.5 pb-1 text-xs font-normal text-muted-foreground">{footer}</DropdownMenu.Label>}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

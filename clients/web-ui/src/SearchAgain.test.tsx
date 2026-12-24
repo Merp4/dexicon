@@ -64,7 +64,7 @@ describe('the form a log row stands for', () => {
   it('keeps the entries that are listed and says which are not, so the search is not run for the person', () => {
     const { draft, scopeNotice } = draftFromLog(row({ corpora: 'docs,gone' }), corpora);
     expect(draft.scope).toEqual(['docs']);
-    expect(scopeNotice).toBe('Search again did not run. The original search used the corpus gone, which no longer exists. The scope is set to docs; check it, then press Search.');
+    expect(scopeNotice).toBe('Search again did not run. The original search used gone, and no corpus or chunk set has that name now. The scope is set to docs; check it, then press Search.');
 
     const none = draftFromLog(row({ corpora: 'gone' }), corpora);
     expect(none.draft.scope).toEqual([]);
@@ -110,7 +110,7 @@ describe('the form a log row stands for', () => {
     it('does not take a listed name from the start of an unlisted one', () => {
       const { draft, scopeNotice } = draftFromLog(row({ corpora: 'docs3' }), list);
       expect(draft.scope).toEqual([]);
-      expect(scopeNotice).toBe('Search again did not run. The original search used the corpus docs3, which no longer exists. The scope is set to All corpora; check it, then press Search.');
+      expect(scopeNotice).toBe('Search again did not run. The original search used docs3, and no corpus or chunk set has that name now. The scope is set to All corpora; check it, then press Search.');
     });
   });
 
@@ -262,7 +262,7 @@ describe('searching again', () => {
 
     await user.click(await screen.findByRole('button', { name: /^Search again/ }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent('the corpus gone, which no longer exists');
+    expect(await screen.findByRole('status')).toHaveTextContent('used gone, and no corpus or chunk set has that name now');
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(search).not.toHaveBeenCalled();
   });
@@ -278,7 +278,7 @@ describe('searching again', () => {
 
     await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1));
     expect(search.mock.calls[0][0]).toMatchObject({ corpus: ['docs'] });
-    expect(screen.queryByText(/no longer exists/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/has that name now/)).not.toBeInTheDocument();
   });
 
   it('drops the notice when the person changes the scope', async () => {
@@ -290,7 +290,7 @@ describe('searching again', () => {
 
     await pickScope(user, 'books');
 
-    expect(screen.queryByText(/no longer exists/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/has that name now/)).not.toBeInTheDocument();
   });
 
   describe('while an earlier search is still running', () => {
@@ -327,7 +327,7 @@ describe('searching again', () => {
       await user.click(screen.getByRole('button', { name: 'To history' }));
       await user.click(await screen.findByRole('button', { name: 'Search again: second question' }));
 
-      expect(await screen.findByRole('status')).toHaveTextContent('the corpus gone, which no longer exists');
+      expect(await screen.findByRole('status')).toHaveTextContent('used gone, and no corpus or chunk set has that name now');
       expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled();
 
       await act(async () => { first.release(found('first.md')); });

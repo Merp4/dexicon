@@ -135,7 +135,7 @@ describe('the search screen inside the app', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Search again: from the log' }));
 
-    expect(await screen.findByText('Search again did not run. The original search used the corpus docs, which no longer exists. The scope is set to All corpora; check it, then press Search.')).toBeInTheDocument();
+    expect(await screen.findByText('Search again did not run. The original search used docs, and no corpus or chunk set has that name now. The scope is set to All corpora; check it, then press Search.')).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(search).not.toHaveBeenCalled();
   });
@@ -197,7 +197,7 @@ describe('the search screen inside the app', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     await user.click(nav().getByRole('button', { name: 'Search' }));
-    await user.click(await screen.findByRole('button', { name: 'Corpus scope' }));
+    await user.click(await screen.findByRole('button', { name: /^Corpus scope:/ }));
 
     expect(await screen.findByRole('menuitemcheckbox', { name: 'books' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitemcheckbox', { name: 'docs' })).not.toBeInTheDocument();
@@ -208,14 +208,14 @@ describe('the search screen inside the app', () => {
     vi.mocked(api.listCorpora).mockResolvedValueOnce(both as never).mockResolvedValueOnce([both[1]] as never);
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole('button', { name: 'Corpus scope' });
+    await screen.findByRole('button', { name: /^Corpus scope:/ });
     await pickScope(user, 'docs');
 
     const nav = () => within(screen.getByRole('navigation'));
     await user.click(nav().getByRole('button', { name: 'Activity' }));
     await user.click(nav().getByRole('button', { name: 'Search' }));
 
-    expect(await screen.findByText('The corpus docs no longer exists and was removed from the scope. The scope is now All corpora.')).toBeInTheDocument();
+    expect(await screen.findByText('docs was removed from the scope: no corpus or chunk set has that name now. The scope is now All corpora.')).toBeInTheDocument();
     expect(api.listCorpora).toHaveBeenCalledTimes(2);
   });
 

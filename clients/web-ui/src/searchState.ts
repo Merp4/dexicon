@@ -90,24 +90,11 @@ export function droppedScope(scope: string[], corpora: Corpus[], listed = true):
   return scope.filter((s) => !kept.has(s));
 }
 
-/**
- * Scope entries named for a sentence: "the corpus docs", "the chunk set docs:fine", "the corpora docs, notes". An entry
- * with a colon is a chunk set other than the default.
- */
-export function scopeEntriesNamed(entries: string[]): string {
-  const sets = entries.filter((e) => e.includes(':')).length;
-  const one = entries.length === 1;
-  const kind = sets === 0 ? (one ? 'corpus' : 'corpora')
-    : sets === entries.length ? (one ? 'chunk set' : 'chunk sets')
-      : 'corpora and chunk sets';
-  return `the ${kind} ${entries.join(', ')}`;
-}
-
 /** What the Search screen says when scope entries were dropped and the scope that is left is empty or smaller. */
 export function droppedScopeNotice(dropped: string[], remaining: number): string {
-  const exist = dropped.length === 1 ? 'no longer exists and was' : 'no longer exist and were';
-  const named = scopeEntriesNamed(dropped);
-  return `${named[0].toUpperCase()}${named.slice(1)} ${exist} removed from the scope.${remaining === 0 ? ' The scope is now All corpora.' : ''}`;
+  const one = dropped.length === 1;
+  return `${dropped.join(', ')} ${one ? 'was' : 'were'} removed from the scope: no corpus or chunk set has ${one ? 'that name' : 'those names'} now.`
+    + (remaining === 0 ? ' The scope is now All corpora.' : '');
 }
 
 /** The text of a field with its spaces removed, or null for a field that holds only spaces. */
@@ -290,8 +277,8 @@ export function draftFromLog(row: LoggedSearch, corpora: Corpus[], listed = true
   else {
     if (read.cut) problems.push('The search log holds only part of the original search\'s corpus list.');
     if (read.unmatched.length > 0) {
-      const exist = read.unmatched.length === 1 ? 'no longer exists' : 'no longer exist';
-      problems.push(`The original search used ${scopeEntriesNamed(read.unmatched)}, which ${exist}.`);
+      const one = read.unmatched.length === 1;
+      problems.push(`The original search used ${read.unmatched.join(', ')}, and no corpus or chunk set has ${one ? 'that name' : 'those names'} now.`);
     }
   }
   const scopeNotice = problems.length === 0

@@ -211,13 +211,17 @@ describe('choosing several corpora', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: 'All corpora' })).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('names the choice on the dropdown', async () => {
+  it('names the choice on the dropdown, and in its accessible name', async () => {
     const user = open();
+    expect(scopeControl()).toHaveAccessibleName('Corpus scope: All corpora');
+
     await pickScope(user, 'notes');
     expect(scopeControl()).toHaveTextContent('notes');
+    expect(scopeControl()).toHaveAccessibleName('Corpus scope: notes');
 
     await pickScope(user, 'docs');
     expect(scopeControl()).toHaveTextContent('2 corpora');
+    expect(scopeControl()).toHaveAccessibleName('Corpus scope: 2 corpora');
   });
 
   it('removes a corpus whose tick is cleared', async () => {

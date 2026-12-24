@@ -134,7 +134,7 @@ describe('leaving the search screen and coming back', () => {
     view.rerender(<Shell list={[corpora[0]]} />);
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'The corpus notes no longer exists and was removed from the scope. The scope is now All corpora.',
+      'notes was removed from the scope: no corpus or chunk set has that name now. The scope is now All corpora.',
     );
   });
 
