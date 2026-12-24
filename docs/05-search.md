@@ -437,7 +437,7 @@ Every search that returns a result leaves one row in the catalogue, written afte
 path: the key, the surface (`mcp`, `api` or `context`, or `other` for a caller that did not set one), the corpora, the mode that ran, the query, the hit count, the first
 hit's score, the time taken, whether it was degraded and whether the result carried a note. A search refused before it ran leaves none, and so does every search while `DEXICON__SEARCHLOG__ENABLED` is false. A row the
 queue (1,000 rows) or the catalogue cannot take is dropped and counted. An administrator reads
-the rows on the Search history screen ([08](08-ui.md#search-history)) or through `GET /api/searches`; the score is in the units of the
+the rows on the Search history screen ([08](08-ui.md#search-history)) or through `GET /api/searches`, which filters by `key`, `corpus`, `noResults` and `surface` (given more than once, a row of any of them; an empty value is skipped, and any other value that names no surface, a blank one included, refuses the request with a 400); the score is in the units of the
 mode that ran, so it is compared within a mode. What the rows hold, how long they stay and how to stop keeping the text are
 in [D-52](decisions.md#d-52-every-search-that-ran-is-recorded-and-an-administrator-can-read-the-record) and
 [10](10-security-secrets.md#what-the-search-log-holds).

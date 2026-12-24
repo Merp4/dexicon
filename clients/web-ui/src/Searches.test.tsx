@@ -196,9 +196,46 @@ describe('the searches screen', () => {
 
 describe('what a request for a page carries', () => {
   it('carries only the filters that are set', () => {
-    expect(queryFor('all', 'any', { key: '', corpus: '' })).toEqual({ limit: 50 });
-    expect(queryFor('nothing', 'mcp', { key: 'hook', corpus: 'docs' }))
-      .toEqual({ limit: 50, noResults: true, surface: 'mcp', key: 'hook', corpus: 'docs' });
+    expect(queryFor('all', [], { key: '', corpus: '' })).toEqual({ limit: 50 });
+    expect(queryFor('nothing', ['mcp'], { key: 'hook', corpus: 'docs' }))
+      .toEqual({ limit: 50, noResults: true, surface: ['mcp'], key: 'hook', corpus: 'docs' });
+  });
+
+  it('carries every interface ticked', () => {
+    expect(queryFor('all', ['mcp', 'context'], { key: '', corpus: '' })).toEqual({ limit: 50, surface: ['mcp', 'context'] });
+  });
+});
+
+describe('choosing interfaces', () => {
+  const control = () => screen.getByRole('button', { name: /^Interface:/ });
+
+  it('asks for every interface ticked, in the order the menu lists them, and keeps the menu open', async () => {
+    listSearches.mockResolvedValue(page([item()]));
+    const user = userEvent.setup();
+    render(<SearchesView onError={vi.fn()} />);
+    await screen.findByText('MCP tool');
+
+    await user.click(control());
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Context' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'MCP tool' }));
+
+    await vi.waitFor(() => expect(listSearches).toHaveBeenLastCalledWith(expect.objectContaining({ surface: ['mcp', 'context'] })));
+    expect(control()).toHaveAccessibleName('Interface: 2 interfaces');
+  });
+
+  it('names one interface by its label, and asks for every interface again on Any interface', async () => {
+    listSearches.mockResolvedValue(page([item()]));
+    const user = userEvent.setup();
+    render(<SearchesView onError={vi.fn()} />);
+    await screen.findByText('MCP tool');
+
+    await user.click(control());
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'REST' }));
+    expect(control()).toHaveAccessibleName('Interface: REST');
+
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Any interface' }));
+    await vi.waitFor(() => expect(listSearches.mock.lastCall?.[0]).not.toHaveProperty('surface'));
+    expect(control()).toHaveAccessibleName('Interface: Any interface');
   });
 });
 

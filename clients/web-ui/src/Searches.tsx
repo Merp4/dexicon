@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { RefreshCw, Search } from 'lucide-react';
 import { api, type SearchLogItem, type SearchLogPage } from './api';
 import {
-  Badge, Button, Empty, Input, Notice, Segmented, Select, SelectItem, Spinner, localTime, relativeTime,
+  Badge, Button, Empty, Input, Notice, MultiSelect, Segmented, Spinner, localTime, relativeTime,
 } from './ui';
 import { count } from './lib/units';
 import { canSearchAgain } from './searchState';
@@ -15,8 +15,7 @@ import { canSearchAgain } from './searchState';
 
 export type Which = 'all' | 'nothing';
 
-const SURFACES = ['mcp', 'api', 'context', 'other'] as const;
-const ANY = 'any';
+const SURFACES = ['mcp', 'api', 'context', 'other'];
 
 const SURFACE_LABEL: Record<string, string> = {
   Mcp: 'MCP tool',
@@ -28,11 +27,11 @@ const SURFACE_LABEL: Record<string, string> = {
 const PAGE = 50;
 
 /** What a request for a page carries: only the filters that are set, so an unset one asks for no narrowing. */
-export function queryFor(which: Which, surface: string, text: { key: string; corpus: string }) {
+export function queryFor(which: Which, surfaces: string[], text: { key: string; corpus: string }) {
   return {
     limit: PAGE,
     ...(which === 'nothing' ? { noResults: true } : {}),
-    ...(surface !== ANY ? { surface } : {}),
+    ...(surfaces.length > 0 ? { surface: surfaces } : {}),
     ...(text.key ? { key: text.key } : {}),
     ...(text.corpus ? { corpus: text.corpus } : {}),
   };
@@ -67,7 +66,7 @@ export function SearchesView({
   onSearchAgain?: (row: SearchLogItem) => void;
 }) {
   const [which, setWhich] = useState<Which>('all');
-  const [surface, setSurface] = useState(ANY);
+  const [surfaces, setSurfaces] = useState<string[]>([]);
 
   // The two text filters are applied when the form is submitted, not on each keystroke: each change is a
   // query over the whole log.
@@ -85,7 +84,7 @@ export function SearchesView({
   // under the old ones, and is dropped.
   const generation = useRef(0);
 
-  const filters = useCallback(() => queryFor(which, surface, text), [which, surface, text]);
+  const filters = useCallback(() => queryFor(which, surfaces, text), [which, surfaces, text]);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,7 +124,7 @@ export function SearchesView({
 
   const rows = first ? [...first.items, ...more] : null;
   const settings = first?.settings;
-  const filtered = which !== 'all' || surface !== ANY || text.key !== '' || text.corpus !== '';
+  const filtered = which !== 'all' || surfaces.length > 0 || text.key !== '' || text.corpus !== '';
 
   return (
     <div className="flex flex-col gap-4">
@@ -168,14 +167,17 @@ export function SearchesView({
             { value: 'nothing', label: 'No results' },
           ]}
         />
-        <div className="w-40">
-          <Select value={surface} onValueChange={setSurface} aria-label="Interface">
-            <SelectItem value={ANY}>Any interface</SelectItem>
-            {SURFACES.map((s) => (
-              <SelectItem key={s} value={s}>{SURFACE_LABEL[s[0].toUpperCase() + s.slice(1)] ?? s}</SelectItem>
-            ))}
-          </Select>
-        </div>
+        <MultiSelect
+          className="min-w-40"
+          aria-label="Interface"
+          noneLabel="Any interface"
+          summary={(n) => `${n} interfaces`}
+          options={SURFACES}
+          labelOf={(s) => SURFACE_LABEL[s[0].toUpperCase() + s.slice(1)] ?? s}
+          value={surfaces}
+          onToggle={(s, on) => setSurfaces((now) => SURFACES.filter((x) => (x === s ? on : now.includes(x))))}
+          onClear={() => setSurfaces([])}
+        />
         <form className="flex flex-wrap items-center gap-2" onSubmit={applyText}>
           <Input
             aria-label="Key name"

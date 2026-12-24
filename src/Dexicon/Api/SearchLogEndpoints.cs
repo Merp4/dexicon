@@ -30,23 +30,25 @@ public static class SearchLogEndpoints
     /// cannot repeat or skip a row.
     /// </summary>
     internal static async Task<IResult> ListAsync(
-        int? limit, long? before, string? key, string? corpus, string? surface, bool? noResults,
+        int? limit, long? before, string? key, string? corpus, string[]? surface, bool? noResults,
         RequestContext rc, CatalogDbContext db, SearchLog log, IOptions<DexiconOptions> options, CancellationToken ct)
     {
         if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
 
-        // By name only. Enum.TryParse also takes a number or a comma list ("1,2" is 3), which would filter on a surface
-        // the caller did not name while the error message says only names are accepted.
-        SearchSurface? onlySurface = null;
-        if (!string.IsNullOrEmpty(surface))
+        // Repeated for several (`?surface=mcp&surface=api`), and a row matches any of them. Each is matched by name only:
+        // Enum.TryParse also takes a number or a comma list ("1,2" is 3), which would filter on a surface the caller did
+        // not name while the error message says only names are accepted. An empty value names nothing and is skipped; a blank one is refused, as before.
+        var surfaces = new HashSet<SearchSurface>();
+        foreach (var one in surface ?? [])
         {
+            if (string.IsNullOrEmpty(one)) continue;
             var names = Enum.GetNames<SearchSurface>();
-            var match = names.FirstOrDefault(n => string.Equals(n, surface.Trim(), StringComparison.OrdinalIgnoreCase));
+            var match = names.FirstOrDefault(n => string.Equals(n, one.Trim(), StringComparison.OrdinalIgnoreCase));
             if (match is null)
                 return Results.Problem(title: "Unknown surface",
                     detail: $"Expected {string.Join(", ", names.Select(n => n.ToLowerInvariant()))}.",
                     statusCode: 400);
-            onlySurface = Enum.Parse<SearchSurface>(match);
+            surfaces.Add(Enum.Parse<SearchSurface>(match));
         }
 
         var matching = db.SearchLog.AsNoTracking().AsQueryable();
@@ -54,7 +56,11 @@ public static class SearchLogEndpoints
         // is matched literally, so a % or _ typed into the box is not a wildcard.
         if (!string.IsNullOrWhiteSpace(key)) matching = matching.Where(r => EF.Functions.Like(r.TokenName, Containing(key.Trim()), "\\"));
         if (!string.IsNullOrWhiteSpace(corpus)) matching = matching.Where(r => EF.Functions.Like(r.Corpora, Containing(corpus.Trim()), "\\"));
-        if (onlySurface is { } only) matching = matching.Where(r => r.Surface == only);
+        if (surfaces.Count > 0)
+        {
+            var any = surfaces.ToList();
+            matching = matching.Where(r => any.Contains(r.Surface));
+        }
         if (noResults == true) matching = matching.Where(r => r.Hits == 0);
 
         var count = await matching.CountAsync(ct);
