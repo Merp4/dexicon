@@ -23,6 +23,9 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
+    // Above the 5 s that one findBy or waitFor may take (src/test/setup.ts), so a test with a slow wait on a loaded host
+    // fails at that wait, with its message, and not at the test's own budget.
+    testTimeout: 20000,
     // Generated code is not ours to cover.
     coverage: { exclude: ['src/generated/**', '**/*.config.ts'] },
   },
