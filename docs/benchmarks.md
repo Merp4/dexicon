@@ -619,3 +619,81 @@ those prompts were only left out, retention would not change and the rule would 
 **Outcome.** No gate is built and no `minSimilarity` parameter is added. A new candidate meets the trigger in M5 by passing the rule on
 `docs` and on a code corpus, in every chunk set measured, with real prompts from the corpus's own project among the on-corpus queries.
 `scripts/bench/abstention-probe.py` runs the measurement.
+
+## Keyword weighting, title framing and a reranker (2026-12-24)
+
+Four changes to ranking were measured against production search on real queries, each against its own adoption rule. The
+rules and a predicted effect for each arm were written down and hashed (SHA-256 `93c5d25ca1a1f345cac4697e1cb4aba7d47456f260b664364c1c387fe7ad0b0d`)
+before the first result was graded. That file names private corpora and is kept outside the repository with the queries.
+
+**Data.** 204 queries from the search log of one instance, replayed with the MCP defaults (limit 10, distinct titles, 1,500
+characters a hit): 126 on a code repository, 30 on a second one, 21 on a commit history, 17 on a book library and 10 on this
+documentation. The searches ran against a copy of that instance's Qdrant data (Qdrant 1.21, 686,212 chunks in the
+`embeddinggemma` collection), with exact search so that the HNSW approximation could not differ between arms. A repeat of 30
+queries returned the same scores rank for rank; in 3 of them hits with equal scores changed places.
+
+**Arms.**
+
+| Arm | What changes |
+|---|---|
+| `base` | production hybrid search: dense and sparse prefetch, DBSF fusion |
+| `sat` | a chunk's sparse weights saturated, `tf * (k1 + 1) / (tf + k1)` with `k1 = 1.2`; query weights stay raw counts |
+| `title` | the document template `title: {title} \| text: {text}` in place of `title: none` (relative path for code, file name for extracted documents, commit subject for history) |
+| `symbol` | score + 0.25 when the chunk's `symbols` holds an identifier of the query |
+| `rerank` | `BAAI/bge-reranker-v2-m3` over the top 50 of `base` |
+
+**Grading.** The top 10 of every arm were pooled by (corpus, file, chunk), shuffled and graded without the arm's name by Claude
+(Sonnet 5.5) subagents: 2 relevant, 1 partly relevant, 0 not relevant, from the query, the file path and the hit's window. 4,317
+results were graded. A second grader re-graded a seeded draw at 15% (586 results, 13.6% of the pool): exact agreement 0.749, quadratic-weighted
+kappa 0.772.
+nDCG@10 is the primary measure, with gain `2^grade - 1` (0, 1 and 3) and the ideal ranking built from every graded result of
+the query; success@3 is the share of
+queries with a grade-2 hit in the top 3. Intervals are 95% from a 10,000-sample paired bootstrap over queries.
+
+**Rule.** An arm is adopted when its mean nDCG@10 gain over `base` is at least +0.02 (+0.05 for `rerank`, which adds a model and a
+service) with the interval above 0, and no corpus of 20 or more queries loses more than 0.02. `symbol` is judged on the 70 queries
+that hold an identifier.
+
+| Arm | nDCG@10 | success@3 | Gain (95% interval) | Code A | Code B | History | Books | Docs | Predicted |
+|---|---|---|---|---|---|---|---|---|---|
+| `base` | 0.565 | 0.637 | | | | | | | |
+| `sat` | 0.730 | 0.789 | +0.165 (+0.139, +0.192) | +0.180 | +0.142 | +0.122 | +0.170 | +0.138 | -0.01 to +0.02 |
+| `title` | 0.588 | 0.642 | +0.023 (+0.010, +0.035) | +0.028 | +0.020 | +0.001 | +0.034 | -0.004 | +0.02 to +0.05 |
+| `symbol` | 0.566 | 0.637 | +0.001 (+0.000, +0.002) | +0.000 | +0.006 | +0.000 | +0.000 | +0.000 | 0.00 to +0.01 |
+| `rerank` | 0.671 | 0.716 | +0.106 (+0.077, +0.135) | +0.144 | +0.105 | +0.048 | -0.051 | +0.020 | +0.03 to +0.08 |
+
+`symbol` on the 70 identifier queries: +0.003 (+0.000, +0.006), against a prediction of +0.02 to +0.05.
+
+**Result.** `sat` meets the rule and is adopted ([D-59](decisions.md#d-59-document-keyword-vectors-store-saturated-term-frequency)).
+It improved 153 queries by more than 0.01 and made 36 worse. Of the 1,079 hits it removed from a top 10, 693 were graded 0.
+`symbol` fails: its interval reaches 0, and it changes the ranking of few queries. `title` and `rerank` meet the rule against
+`base`. Of the five predicted ranges, two held (`title` and pooled `symbol`). The `title` prediction also said the gain would be larger
+on code than on books, and it was not: +0.034 on books against +0.028 and +0.020 on code.
+
+**After the rule: `title` and `rerank` on top of `sat`.** Both were measured against `base` while production still used raw
+counts, so two further arms were run after the registered ones and scored the same way, with 766 further results graded. With
+the larger pool every arm scores lower (`base` 0.536, `sat` 0.687), so these figures are comparable with each other and not with
+the table above.
+
+| Against `sat` | Gain (95% interval) | Better / worse queries |
+|---|---|---|
+| `sat` with `title` | +0.023 (+0.013, +0.034) | 105 / 45 |
+| `rerank` over the top 50 of `sat` | -0.001 (-0.031, +0.029) | 96 / 89 |
+
+The reranker adds nothing to `sat`, so it is not built. It took 18.8 ms a (query, window) pair on one GPU, about 0.9 seconds a
+query. `title` still gains on top of `sat`, but on the commit history it scores 0.022 below `sat` (21 queries), past the
+rule's -0.02, and its success@3 is 0.779 against 0.789. Building it changes the document template, so every chunk is embedded
+again. The bench embedded 118,392 chunks in 151.4 minutes, which puts the copy's 686,212 chunks at about 15 hours. It is not
+built in this change.
+
+**Backfill.** The start-up pass that saturates older chunks ran against a second restore of the same data, with
+`indexing_threshold` 10,000 as on the instance: 688,523 chunks in two collections, in 50.2 minutes. Each of the 683,420
+chunks with a sparse vector holds exactly the values the `sat` arm was measured on, and none was left without the
+field; the other 2,792 chunks have no sparse vector. Production search over the result, without exact search, scored 0.687
+nDCG@10 and 0.794 success@3 against 0.687 and 0.789 for `sat`. Its rankings are not identical to the bench copy's: the same
+sparse query scores the same points 0.03% to 0.2% differently on the two copies (30.163 against 30.145 for the first), as Qdrant's IDF statistics
+follow each copy's segments, and near-ties in the fusion change order.
+
+**What it cannot show.** One instance's queries, most of them on two code repositories; ten queries on books and on the
+documentation each. One grader model, with a second pass on 15%. One value of `k1`, no length normalisation, and the keyword-only
+search mode was not measured. The `nomic-embed-text` chunk sets were not measured.

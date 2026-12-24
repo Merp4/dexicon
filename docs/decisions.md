@@ -130,7 +130,7 @@ and `fusion: dbsf`. No client-side score merging, no weight parameter.
 **Revised 2026-09-18.** This said `fusion: rrf` and rejected DBSF below. The rejection was
 reasoning, not measurement, and measurement disagreed with it.
 
-**Why.** Dense cosine scores and the sparse keyword scores (TF-IDF, see [04](04-ingestion.md#sparse-encoding)) are on incomparable scales, and the weight that
+**Why.** Dense cosine scores and the sparse keyword scores (term weights with IDF, see [04](04-ingestion.md#sparse-encoding)) are on incomparable scales, and the weight that
 balances them is corpus-dependent and drifts as content changes. The approach this replaces
 carried a `SemanticWeight` knob defaulted to `0.8` that nobody could set from evidence. RRF
 reads rank, not magnitude: no tuning, nothing to mis-set, and one round trip instead of two.
@@ -175,6 +175,9 @@ fusion was confirmed to be rank-based. Worked example in [05](05-search.md).
 **Decision.** Sparse vectors are computed in-process (tokenize, split identifiers, drop
 stopwords, emit `{term_hash: frequency}`) and the sparse index is declared
 `modifier: idf`, so Qdrant applies the IDF component itself.
+
+**Revised 2026-12-24.** A document now stores saturated term frequency (k1 1.2) and a query
+raw counts; see [04](04-ingestion.md#sparse-encoding).
 
 **Why.** It works on any self-hosted Qdrant with any client, needs no model, needs no
 corpus statistics maintained by Dexicon, and costs under a millisecond. Identifier
@@ -3386,3 +3389,42 @@ dependency list of each release is kept with its release evidence.
 file path and is never null.
 
 **Rejected.** Staying on .NET 10 with the 11.x packages (the mixed state of #394); holding the MCP SDK at 2.4.1.
+
+### D-59 Document keyword vectors store saturated term frequency
+
+**Status.** Accepted, 2026-12-24. Revises the stored values of [D-07](#d-07-client-side-term-frequencies-with-modifier-idf); the
+encoding of a query is unchanged.
+
+**Decision.** A chunk's sparse vector stores each term count `tf` as `tf * (k1 + 1) / (tf + k1)` with `k1 = 1.2`, the
+term-frequency curve of BM25 without its length normalisation (`SparseEncoder.EncodeDocument`). A query's sparse vector
+keeps raw counts (`SparseEncoder.Encode`). IDF is still applied by Qdrant through the `idf` modifier. Every chunk point
+carries `sparse_weighting: saturated`, and a start-up pass rewrites the sparse vectors of older points in place from
+their stored counts and marks them ([04](04-ingestion.md#sparse-encoding)).
+
+**Why.** Measured on 2026-12-24 over a copy of a live collection, with the rule fixed and hashed before any judgement
+was made. 204 queries were taken from the search log of one instance: 126 and 30 on two code repositories, 21 on a
+commit history, 17 on a book library and 10 on this documentation. Each arm returned its top 10 with the production
+query (dense and sparse prefetch, DBSF fusion, distinct titles), run with exact search in Qdrant so that index
+approximation did not differ between arms. The pooled results of all arms were graded 0, 1 or 2
+without the arm's name by Claude (Sonnet 5.5); a second grader re-graded a seeded draw at 15% (586 items, 13.6% of the pool), with exact agreement
+0.749 and quadratic-weighted kappa 0.772. The ideal ranking of each query is built from every graded result of the five
+arms registered (4,317 results).
+
+| | nDCG@10 | success@3 |
+|---|---|---|
+| raw counts (production before this change) | 0.565 | 0.637 |
+| saturated, `k1 = 1.2` | 0.730 | 0.789 |
+
+The paired difference in nDCG@10 is +0.165 (95% bootstrap interval +0.139 to +0.192). 153 queries improved by more than
+0.01, 36 got worse by more than 0.01 and 15 changed by 0.01 or less. By corpus: +0.180 and +0.142 on the code repositories, +0.122 on the
+commit history, +0.170 on the books and +0.138 on the documentation. The rule asked for at least +0.02 with an interval
+above 0 and no corpus of 20 or more queries below -0.02. The registered prediction was -0.01 to +0.02. Of the 1,079 hits that
+left a top 10, 693 were graded 0, and 272 of those were C# chunks. That they repeat a query term often was not checked.
+
+**Not measured.** One value of `k1`; no length normalisation; the keyword-only search mode; chunk sets of other
+embedding models; queries from other instances.
+
+**Rejected.** Saturating the query as well (not measured, and a query rarely repeats a term); re-encoding older chunks
+from their stored text (a set with heading context embeds text that the payload does not hold, so the stored counts
+are the only exact source); bumping the chunker version to re-embed everything (it would re-embed every chunk to change
+only the sparse values).

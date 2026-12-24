@@ -471,7 +471,7 @@ existing sets where they are rather than moving them underneath a running system
 | Name | Kind | Config |
 |---|---|---|
 | `dense` | dense | size = model dimensions, distance = Cosine |
-| `sparse` | sparse | `modifier: idf` — clients push term frequencies, Qdrant applies IDF |
+| `sparse` | sparse | `modifier: idf` — clients push saturated term frequencies for chunks and raw counts for queries, Qdrant applies IDF |
 
 ### Collection config — multitenancy
 
@@ -519,6 +519,7 @@ points from that corpus when filtered to a different one.
 { "field_name": "path_prefixes", "field_schema": "keyword" }
 { "field_name": "language",     "field_schema": "keyword" }
 { "field_name": "kind",         "field_schema": "keyword" }
+{ "field_name": "sparse_weighting", "field_schema": "keyword" }
 { "field_name": "symbols",      "field_schema": "keyword" }
 { "field_name": "section",      "field_schema": "keyword" }
 ```
@@ -553,6 +554,7 @@ overwrite each other, without error, and only for the paths they share.
 ```jsonc
 {
   "kind":        "chunk",            // always chunk
+  "sparse_weighting": "saturated",   // the sparse vector holds saturated term frequencies (k1 = 1.2); absent on a chunk stored before the field existed — indexed, read by the start-up backfill
   "corpus_id":    "01JD...",         // scope key — indexed, is_tenant
   "chunk_set_id": "01JD...",         // which chunking produced this — indexed, ordinary filter
   "source_id":   "01JD...",

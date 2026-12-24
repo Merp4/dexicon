@@ -49,11 +49,12 @@ additional failure mode without benefit. See
 | `ScheduledRefreshService` | `BackgroundService` | Queues a refresh of each idle corpus every `DEXICON__INDEXING__REFRESHMINUTES`; off when 0, the default |
 | `SearchLogWriter` | `BackgroundService` | Writes the searches `SearchLog` queued, in batches, and deletes rows older than `DEXICON__SEARCHLOG__RETENTIONDAYS` once a day, unless it is 0 or less ([D-52](decisions.md#d-52-every-search-that-ran-is-recorded-and-an-administrator-can-read-the-record)) |
 | `PathPrefixBackfillService` | `BackgroundService` | Once at start, sets the `path_prefixes` payload on chunks written before it existed; after a failure it tries again a minute later, ten attempts in all ([03](03-data-model.md)) |
+| `SparseWeightingBackfillService` | `BackgroundService` | Once at start, saturates the sparse vector of chunks written before `sparse_weighting` existed and sets that payload field; retries as `PathPrefixBackfillService` does ([04](04-ingestion.md#sparse-encoding)) |
 | `ModelCanaryService` | `BackgroundService` | Every six hours (first check one minute after start), embeds a fixed sentence with each chunk set's model and compares it with the stored vector; records the document template of a set that has none. Advisory; `/healthz` reports the result ([D-46](decisions.md#d-46-a-chunk-set-records-what-its-model-answers-to-a-fixed-sentence), [D-47](decisions.md#d-47-a-chunk-set-records-the-document-template-it-was-embedded-with)) |
 | `Catalog` | EF Core + SQLite | Corpora, sources, files, jobs, keys and what each reaches |
 | `VectorStore` | `Qdrant.Client` (gRPC) | Collection lifecycle, upsert, query |
 | `Embedder` | `IEmbeddingService` over `IEmbeddingGenerator` (Ollama, OpenAI, Azure OpenAI) | Dense vectors; batching, jittered retry |
-| `SparseEncoder` | in-process | Term-frequency sparse vectors; Qdrant applies the IDF weighting ([05](05-search.md)) |
+| `SparseEncoder` | in-process | Sparse vectors: raw term counts for a query, saturated term frequency (k1 1.2) for a chunk; Qdrant applies the IDF weighting ([05](05-search.md), [04](04-ingestion.md#sparse-encoding)) |
 | `Extractors` | per-format loaders | Bytes/path → text + metadata ([04](04-ingestion.md)) |
 | `Chunkers` | code-aware, document-aware | Text → chunks with line/page provenance |
 

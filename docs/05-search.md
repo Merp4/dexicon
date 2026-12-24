@@ -62,6 +62,17 @@ search(query, scope, mode, limit, filters)
   hold every word of the value as a whole word, in any order and anywhere. So a search is
   complete during the migration and exact after it.
 
+The keyword side scores a chunk's saturated term weights against the query's raw counts (the
+weights are `tf * (k1 + 1) / (tf + k1)` with `k1 = 1.2`; [04](04-ingestion.md#sparse-encoding)),
+with Qdrant applying the IDF. Each chunk carries `sparse_weighting: saturated`. A chunk stored before
+that field existed holds raw counts until `SparseWeightingBackfillService` has converted it at
+start, in pages of 256 points, reading only the sparse vector (about 50 minutes for 690,000 chunks;
+[04](04-ingestion.md#sparse-encoding)). Until the service has finished
+(or after it has given up, which it logs as a warning), an unmarked chunk can score higher on the
+keyword side than a marked one with the same text (a term that occurs once scores the same either
+way), so keyword and hybrid rankings between old and new chunks can be skewed in favour of the
+old ones.
+
 ## Retrieval
 
 Hybrid is a single Qdrant Query API call with two prefetches and server-side fusion (one
@@ -76,7 +87,7 @@ POST /collections/dexicon__ollama__embeddinggemma__768/points/query
   "prefetch": [
     { "query": { "nearest": [0.01, 0.45, ...] },            // dense, from Ollama
       "using": "dense",  "limit": 40, "filter": { "$scope": "..." } },
-    { "query": { "indices": [12, 88, ...],                   // sparse, in-process TF
+    { "query": { "indices": [12, 88, ...],                   // sparse, in-process raw counts
                  "values":  [2.0, 1.0, ...] },
       "using": "sparse", "limit": 40, "filter": { "$scope": "..." } }
   ],
