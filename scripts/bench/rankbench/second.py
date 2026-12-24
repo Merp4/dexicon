@@ -12,12 +12,13 @@ about = json.load(open(os.path.join(root, "corpora.json"), encoding="utf-8"))  #
 
 graded = set()
 for path in glob.glob(os.path.join(root, "judge", "grades-*.json")):
-    if "second" in path:
+    if "second" in os.path.basename(path):
         continue
     try:
         graded |= {g["item"] for g in json.load(open(path, encoding="utf-8"))}
-    except Exception:
-        pass
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"{path}: cannot read the grades ({type(e).__name__}: {e})", file=sys.stderr)
+        sys.exit(1)
 pool = [json.loads(l) for l in open(os.path.join(root, "pool.jsonl"), encoding="utf-8")]
 random.seed(f"20261224-{phase}")
 todo = [it for it in pool if it["item"] in graded and random.random() < 0.15]

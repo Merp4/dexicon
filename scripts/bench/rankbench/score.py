@@ -11,11 +11,17 @@ arms = sys.argv[2:] or ["base", "sat", "title", "symbol", "rerank"]
 queries = {q["id"]: q for q in map(json.loads, open(os.path.join(root, "queries.jsonl"), encoding="utf-8"))}
 pool = {it["item"]: it for it in map(json.loads, open(os.path.join(root, "pool.jsonl"), encoding="utf-8"))}
 grades = {}
+grade_file = {}
 for path in sorted(glob.glob(os.path.join(root, "judge", "grades*.json"))):
     if "second" in os.path.basename(path):
         continue
     for g in json.load(open(path, encoding="utf-8")):
-        grades[g["item"]] = int(g["grade"])
+        if type(g["grade"]) is not int or g["grade"] not in (0, 1, 2):
+            sys.exit(f"{os.path.basename(path)}: {g['item']} has grade {g['grade']!r}, not 0, 1 or 2")
+        if g["item"] in grades:
+            sys.exit(f"{os.path.basename(path)}: {g['item']} is graded in {grade_file[g['item']]} as well")
+        grades[g["item"]] = g["grade"]
+        grade_file[g["item"]] = os.path.basename(path)
 missing = [i for i in pool if i not in grades]
 print(f"judged {len(grades)} of {len(pool)} pooled items; missing {len(missing)}")
 if missing:

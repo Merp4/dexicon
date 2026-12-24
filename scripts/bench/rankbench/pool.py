@@ -60,5 +60,5 @@ for b, batch in enumerate(batches):
                 f.write(f"\n\n# QUERY {it['query']}\nSearched corpus: {about[q['corpus']]}\nQuery: {q['query']}\n")
                 last = it["query"]
             sec = f" (section: {it['section']})" if it.get("section") else ""
-            f.write(f"\n## ITEM {it['item']} | {it['filePath']}{sec}\n~~~~~\n{it["window"]}\n~~~~~\n")
+            f.write(f"\n## ITEM {it['item']} | {it['filePath']}{sec}\n~~~~~\n{it['window']}\n~~~~~\n")
 print(f"{len(keyed)} items over {len(by_query)} queries in {len(batches)} batches")
