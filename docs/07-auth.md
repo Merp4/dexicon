@@ -207,7 +207,7 @@ Rules:
 3. **If the result is empty, throw.** No search reaches Qdrant without a `corpus_id`
    filter. A request that reads a file's chunks (`get_context`, the file view, a `dexicon://`
    resource, context neighbours) filters by chunk set after scope resolution; the indexer and
-   the start-up passes (`PurgeUnsetChunksAsync`, the path-prefix backfill) answer no request.
+   the start-up passes (`PurgeUnsetChunksAsync`, the path-prefix and sparse-weighting backfills) answer no request.
 
 The last rule is the one that matters, so it is defended three times over:
 

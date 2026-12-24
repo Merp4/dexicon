@@ -1856,16 +1856,33 @@ keeps it, so changing this reindexes nothing.
 
 Computed in-process, no model: lowercase, split on non-alphanumerics, additionally split
 `camelCase` / `PascalCase` / `snake_case` / `kebab-case` into their parts **while keeping
-the original token**, drop stopwords, then emit `{ term_hash: term_frequency }`.
+the original token**, drop stopwords, then emit `{ term_hash: weight }`. A query's weight for
+a term is its count in the query. A chunk's weight is its count `tf` saturated as
+`tf * (k1 + 1) / (tf + k1)` with `k1 = 1.2` (`SparseEncoder.EncodeDocument`): 1 stays 1, 2
+becomes 1.375, 12 becomes 2, and no count reaches 2.2.
 
 The identifier splitting matters for code: a query for "token refresh" should reach
 `TokenService.RefreshAsync`. Qdrant applies the IDF component itself because the sparse
 vector index is declared `modifier: idf`, so Dexicon never has to maintain corpus
-statistics. The query is encoded the same way, so a chunk's keyword score is the sum, over
-the terms it shares with the query, of the query's count of the term, the term's IDF and the
-chunk's count of the term. That is TF-IDF. Qdrant's `idf` modifier multiplies each query weight by
-ln((N − df + 0.5) / (df + 0.5) + 1), for N points of which df hold the term: the IDF BM25 uses, but the chunk's count is neither saturated nor
-normalised by the chunk's length, so the score is not BM25.
+statistics. A chunk's keyword score is the sum, over the terms it shares with the query, of
+the query's count of the term, the term's IDF and the chunk's saturated weight of the term.
+Qdrant's `idf` modifier multiplies each query weight by
+ln((N − df + 0.5) / (df + 0.5) + 1), for N points of which df hold the term: the IDF BM25 uses.
+The saturated weight is the BM25 term-frequency curve, so a term repeated in a chunk adds less
+with each repetition. A chunk's length does not change its weights, which is BM25 with `b` = 0.
+
+Every chunk point carries the payload field `sparse_weighting` with the value `saturated`
+([03](03-data-model.md#point-payload)). Chunks stored before it existed hold raw counts and
+lack the field. `SparseWeightingBackfillService` converts them at start: it scrolls the chunks
+without the field, reading only the `sparse` vector, and writes the saturated values and the
+field back in place, with no embedding and no file read. Until it has finished, an unmarked
+chunk keeps raw counts, so it scores higher on the keyword side than a marked one. A sparse
+vector that already holds a value that is not a whole number counts as saturated and only gets
+the field. A saturated vector whose counts were all 1 or 12 holds only whole numbers (12
+becomes 2), so it reads as raw counts: if a start ends after the vector write of a page and
+before its field write, the next start saturates such a vector a second time. Both writes of a
+page go in one Qdrant batch, and the vector write applies only to points still without the
+field.
 
 Term hashing is a stable 32-bit hash of the term; collisions are rare enough to
 be noise and the alternative is a vocabulary to version.
