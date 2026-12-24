@@ -41,6 +41,7 @@ import { ChunkSetsPanel, ModelsView } from './ChunkSets';
 import { suggestedOverlap, usableChunkTokens } from './chunkLimits';
 import { ApprovalsView } from './Approvals';
 import { SearchFilterPanel } from './SearchFilters';
+import { citationOf, contextBlock } from './hitContext';
 import { useSearchStore, type SearchStore } from './searchStore';
 import {
   ANY_SECTION, canSearch, draftFromLog, knownScope, scopeHasHistory, scopeOptions, toRequest, type SearchDraft,
@@ -899,6 +900,8 @@ export function SearchView({
             <Button onClick={() => setState((st) => ({ ...st, explain: !st.explain }))} className="py-0.5 px-2 text-xs">
               {explain ? 'Hide' : 'Explain'}
             </Button>
+            {/* The hits as they are shown, and not a second search: the clipboard holds what is on the screen. */}
+            {result.hits.length > 0 && <CopyButton text={contextBlock(result.hits)} label="Copy all as context" />}
           </div>
 
           {/* How to tell "the index is bad" from "the scope was wrong": the single
@@ -944,11 +947,13 @@ export function SearchView({
                         anyone actually takes away. */}
                     <code
                       className="mono truncate text-sm font-semibold"
-                      title={h.location ?? undefined}
+                      title={citationOf(h)}
                     >
-                      {h.section ? (h.location ?? '').split('#')[0] : h.location}
+                      {h.section ? citationOf(h).split('#')[0] : citationOf(h)}
                     </code>
                     {h.section && <span className="dim shrink-0 text-xs">· {h.section}</span>}
+                    {/* Zero is the first chunk of a file, so the check is for a value and not for a truthy one. */}
+                    {h.chunkIndex != null && <span className="dim shrink-0 text-xs">{`chunk ${h.chunkIndex}`}</span>}
                     <span className="flex-1" />
                     {h.language && <Badge>{h.language}</Badge>}
                     {result.scope.length > 1 && h.corpusName && <Badge tone="accent">{h.corpusName}</Badge>}
@@ -962,7 +967,7 @@ export function SearchView({
                         {h.score.toFixed(3)}
                       </span>
                     )}
-                    <CopyButton text={h.location ?? ''} label="Copy path" />
+                    <CopyButton text={citationOf(h)} label="Copy path" />
                     {/* A snippet is forty lines out of a file. Reading on from it used to
                         mean leaving for an editor, which for an uploaded PDF is nowhere. */}
                     {h.corpusName && (
@@ -980,6 +985,13 @@ export function SearchView({
                       </Button>
                     )}
                   </header>
+                  {h.symbols && h.symbols.length > 0 && (
+                    <ul aria-label="Symbols" className="mb-2 flex flex-wrap gap-1.5">
+                      {h.symbols.map((symbol, n) => (
+                        <li key={`${n}-${symbol}`}><Badge className="mono">{symbol}</Badge></li>
+                      ))}
+                    </ul>
+                  )}
                   <Snippet content={h.content} language={h.language} query={result.query} />
                 </article>
               ))}
