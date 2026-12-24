@@ -37,6 +37,12 @@ with no section here fails its release rather than publishing an undescribed one
   between the statements of the export's split query on SQLite, and the export returns the catalogue as it was when the query began, with no exception. The tests pin that behaviour, which the split
   queries of the export and import depend on under Entity Framework Core 11; the 0.10.0 section is corrected. The import's query has no such test.
 
+- **`distinctTitles` no longer merges files of different formats that share a folder and a name (#439).** Two hits were one result when they came from the same source and folder and their names
+  were equal once the extension was removed, so `run.ps1` and `run.sh`, or `Button.tsx` and `Button.css`, came back as one result. The extension is now removed only for the formats whose extractor
+  claims a file by its extension (`.pdf`, `.docx`, `.pptx`, `.epub`, `.html`, `.htm`), the case the setting exists for: one title held in two document formats. A query over a library of code can
+  therefore return more results than before. In one instance's catalogue of 36,254 files, 137 groups shared a source, folder and stem on 2026-12-24: 99 held no document format and are now separate
+  results, 38 held only document formats and still collapse, and none mixed the two. Stored data does not change.
+
 ### Dependencies
 
 - OllamaSharp 5.5.3 to 5.5.7. The upstream notes list: `/api/tags` capabilities deserialized (5.5.5), cached prompt token counts exposed (5.5.5), tool call ids round-tripped through the
@@ -51,16 +57,21 @@ with no section here fails its release rather than publishing an undescribed one
 ### Documentation
 
 - docs/09 names Ollama 0.40.25 as the default and records the 0.40.23 to 0.40.25 comparison under the Ollama upgrade procedure. Its measurements on 0.40.23 and 0.40.16 are unchanged.
+- docs/05 states the `distinctTitles` rule. docs/04 says the sparse score is TF-IDF, not BM25: the sparse vectors hold raw term counts and Qdrant applies IDF on the query side, with no saturation or
+  length normalisation. D-06 refers to that text (#439).
 
 ### Verified against 0.10.0
 
-Run on the tree of commit `7db2733` (the CHANGELOG is the only file that differs from it).
+The tests, the rollback test and the first rehearsal ran on the tree of commit `7db2733`. Main then took #439 (`distinctTitles`, in `src/Dexicon.Core/Search/SearchPresentation.cs`, with its docs and tests).
+The rollback test and the rehearsal were run again on an image built from main with #439 (`a32a067`), and the CI run on that commit ran the whole suite.
 
 - **Tests.** The .NET suite in a container (SDK 11.0.101, invariant globalization): 4,063 passed, 5 skipped (3 permission tests, which the container user bypasses, and 2 that run on Windows only), 0 failed, 7 min 41 s.
   The web UI built (`npm run build`) and type-checked, and `npm audit` reported 0 vulnerabilities. The web UI tests did not give a result in a container on a host at full CPU load (workers timed out starting), so the CI run on the pull request is their run.
 - **Rollback.** On an image built from that commit, the rollback test opened a copy of the live catalogue, stored and indexed an upload, searched it and created a key (0 failures, 0 ERR/FTL lines); the 0.10.0 image then opened the
   same volume, listed the corpora and the new key, found the document, and `integrity_check` was ok.
 - **Upgrade rehearsal.** The same image on a restored backup, with the smoke, sweep, detach and restart steps: 0 evidence failures and 0 detach smoke failures. The run logged 30 warning lines in the application log. The rehearsal of the 0.10.0 tag commit logged 35, an earlier 0.10.0 build 58, and the 0.9.2 control 32. The restart log of each run has the same 3 ERR/FTL lines.
+- **Main with #439 (`a32a067`).** CI: 4,072 .NET tests (4,070 passed, 2 skipped, 0 failed) and 27 web UI test files passed. Rollback test to the 0.10.0 image: 0 failures, 0 ERR/FTL lines on both images, `integrity_check` ok.
+  Rehearsal: 0 evidence failures and 0 detach smoke failures, 28 warning lines in the application log and the same 3 ERR/FTL lines in the restart log.
 - **Not run.** The MCP wire probe of 0.10.0 (nothing in the MCP path changed except the Ollama client packages); a web UI walk; the Ollama move on hardware other than the maintainer's.
 
 ## 0.10.0 — 2026-12-23
