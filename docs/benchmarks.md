@@ -644,8 +644,10 @@ queries returned the same scores rank for rank; in 3 of them hits with equal sco
 
 **Grading.** The top 10 of every arm were pooled by (corpus, file, chunk), shuffled and graded without the arm's name by Claude
 (Sonnet 5.5) subagents: 2 relevant, 1 partly relevant, 0 not relevant, from the query, the file path and the hit's window. 4,317
-results were graded. A second grader re-graded a seeded 15% sample (586): exact agreement 0.749, quadratic-weighted kappa 0.772.
-nDCG@10 is the primary measure, with the ideal ranking built from every graded result of the query; success@3 is the share of
+results were graded. A second grader re-graded a seeded draw at 15% (586 results, 13.6% of the pool): exact agreement 0.749, quadratic-weighted
+kappa 0.772.
+nDCG@10 is the primary measure, with gain `2^grade - 1` (0, 1 and 3) and the ideal ranking built from every graded result of
+the query; success@3 is the share of
 queries with a grade-2 hit in the top 3. Intervals are 95% from a 10,000-sample paired bootstrap over queries.
 
 **Rule.** An arm is adopted when its mean nDCG@10 gain over `base` is at least +0.02 (+0.05 for `rerank`, which adds a model and a
@@ -665,7 +667,8 @@ that hold an identifier.
 **Result.** `sat` meets the rule and is adopted ([D-59](decisions.md#d-59-document-keyword-vectors-store-saturated-term-frequency)).
 It improved 153 queries by more than 0.01 and made 36 worse. Of the 1,079 hits it removed from a top 10, 693 were graded 0.
 `symbol` fails: its interval reaches 0, and it changes the ranking of few queries. `title` and `rerank` meet the rule against
-`base`. Two of the five predictions held (`title` and pooled `symbol`).
+`base`. Of the five predicted ranges, two held (`title` and pooled `symbol`). The `title` prediction also said the gain would be larger
+on code than on books, and it was not: +0.034 on books against +0.028 and +0.020 on code.
 
 **After the rule: `title` and `rerank` on top of `sat`.** Both were measured against `base` while production still used raw
 counts, so two further arms were run after the registered ones and scored the same way, with 766 further results graded. With
@@ -675,7 +678,7 @@ the table above.
 | Against `sat` | Gain (95% interval) | Better / worse queries |
 |---|---|---|
 | `sat` with `title` | +0.023 (+0.013, +0.034) | 105 / 45 |
-| `rerank` over the top 50 of `sat` | -0.001 (-0.030, +0.029) | 96 / 89 |
+| `rerank` over the top 50 of `sat` | -0.001 (-0.031, +0.029) | 96 / 89 |
 
 The reranker adds nothing to `sat`, so it is not built. It took 18.8 ms a (query, window) pair on one GPU, about 0.9 seconds a
 query. `title` still gains on top of `sat`, but on the commit history it scores 0.022 below `sat` (21 queries), past the
@@ -687,7 +690,7 @@ built in this change.
 `indexing_threshold` 10,000 as on the instance: 688,523 chunks in two collections, in 50.2 minutes. A sample of 3,000 points
 holds exactly the values the `sat` arm was measured on. Production search over the result, without exact search, scored 0.687
 nDCG@10 and 0.794 success@3 against 0.687 and 0.789 for `sat`. Its rankings are not identical to the bench copy's: the same
-sparse query scores the same points about 0.1% differently on the two copies (30.163 against 30.145), as Qdrant's IDF statistics
+sparse query scores the same points 0.03% to 0.2% differently on the two copies (30.163 against 30.145 for the first), as Qdrant's IDF statistics
 follow each copy's segments, and near-ties in the fusion change order.
 
 **What it cannot show.** One instance's queries, most of them on two code repositories; ten queries on books and on the

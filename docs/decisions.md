@@ -3406,7 +3406,7 @@ was made. 204 queries were taken from the search log of one instance: 126 and 30
 commit history, 17 on a book library and 10 on this documentation. Each arm returned its top 10 with the production
 query (dense and sparse prefetch, DBSF fusion, distinct titles), run with exact search in Qdrant so that index
 approximation did not differ between arms. The pooled results of all arms were graded 0, 1 or 2
-without the arm's name by Claude (Sonnet 5.5); a second grader re-graded a 15% sample (586 items), with exact agreement
+without the arm's name by Claude (Sonnet 5.5); a second grader re-graded a seeded draw at 15% (586 items, 13.6% of the pool), with exact agreement
 0.749 and quadratic-weighted kappa 0.772. The ideal ranking of each query is built from every graded result of the five
 arms registered (4,317 results).
 
