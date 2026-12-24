@@ -728,7 +728,9 @@ from it pins the tags the template named at the time.
   0.40.12 returns vectors that differ from 0.40.4 by a cosine similarity of at least 0.99997
   over 24 texts, so a query vector and a stored vector made by different versions are close but
   not identical. From 0.40.16 to 0.40.23 the figure is at least 0.99966 for `embeddinggemma` and
-  0.999997 for `nomic-embed-text`, over 9 texts on one NVIDIA GPU.
+  0.999997 for `nomic-embed-text`, over 9 texts on one NVIDIA GPU. From 0.40.23 to 0.40.25 the same 9 texts
+  gave identical vectors for both models (component difference 0), and 25 recorded queries returned the same
+  top 10 in the same order for 23 and the same set for 24, with a largest score difference of 0.0002.
 
 ## Sizing
 
