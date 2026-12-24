@@ -37,7 +37,7 @@ public static class SearchLogEndpoints
 
         // Repeated for several (`?surface=mcp&surface=api`), and a row matches any of them. Each is matched by name only:
         // Enum.TryParse also takes a number or a comma list ("1,2" is 3), which would filter on a surface the caller did
-        // not name while the error message says only names are accepted. An empty value names nothing and is skipped.
+        // not name while the error message says only names are accepted. An empty value names nothing and is skipped; a blank one is refused, as before.
         var surfaces = new HashSet<SearchSurface>();
         foreach (var one in surface ?? [])
         {
