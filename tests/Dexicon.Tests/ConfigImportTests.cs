@@ -983,6 +983,68 @@ public sealed class ConfigImportTests : IAsyncLifetime
     }
 }
 
+/// <summary>
+/// The import reads the catalogue as one split query. Entity Framework Core 11 throws DbQueryConcurrencyException when the
+/// statements of a split query cannot be correlated. These tests change the catalogue between the statements, through a second
+/// connection. On SQLite the statements of one query read one snapshot, so the import sees the catalogue as it was when the read
+/// began and nothing is thrown. A framework or provider change that ends this fails them, and the import then needs a retry or a transaction.
+/// </summary>
+public sealed class ConfigImportQueryTests
+{
+    private static ConfigExport FileNaming(string corpus) =>
+        new(ConfigEndpoints.FormatName, ConfigEndpoints.FormatVersion, new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Utc), "test",
+            [new ExportedCorpus(corpus, null, new ExportedFilters(null, null, null, null), [], [])], [], [], []);
+
+    private static async Task<ConfigImportResult> DryRunAsync(IndexingHarness harness)
+    {
+        await using var db = harness.NewContext();
+        var importer = new ConfigImporter(db, harness.NewConfiguration(db), NullLogger<ConfigImporter>.Instance);
+        return await importer.RunAsync(FileNaming("notes"), apply: false, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task ACorpusDeletedBetweenTheStatementsOfTheCorporaReadIsStillMatchedByName()
+    {
+        var interceptor = new BeforeTable("\"sources\"");
+        await using var harness = await IndexingHarness.StartAsync(interceptor, "a", "b");
+        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 1);
+        interceptor.Action = async () =>
+        {
+            await using var other = harness.NewContext();
+            (await other.Corpora.ExecuteDeleteAsync()).ShouldBe(1);
+        };
+
+        var result = await DryRunAsync(harness);
+
+        interceptor.Action.ShouldBeNull("the corpus was deleted before the statement that reads the sources");
+        result.Items.Where(i => i.Kind == "corpus").Select(i => $"{i.Name}={i.Outcome}").ShouldBe(["notes=unchanged"]);
+        result.Items.Count(i => i.Kind == "source" && i.Outcome == "extra").ShouldBe(2, "both sources were read with the corpus");
+        result.Items.ShouldNotContain(i => i.Outcome == "failed");
+    }
+
+    [Fact]
+    public async Task ACorpusAddedBetweenTheStatementsOfTheCorporaReadIsNotListedAsExtra()
+    {
+        var interceptor = new BeforeTable("\"sources\"");
+        await using var harness = await IndexingHarness.StartAsync(interceptor, "a", "b");
+        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 1);
+        interceptor.Action = async () =>
+        {
+            await using var other = harness.NewContext();
+            var added = new Corpus { Id = "0-added", Name = "added", State = CorpusState.Ready, CreatedUtc = DateTime.UtcNow };
+            added.Sources.Add(new Source { Id = "added-source", CorpusId = added.Id, Kind = SourceKind.Workspace, RootPath = "c", CreatedUtc = DateTime.UtcNow });
+            other.Corpora.Add(added);
+            await other.SaveChangesAsync();
+        };
+
+        var result = await DryRunAsync(harness);
+
+        interceptor.Action.ShouldBeNull("the corpus was added before the statement that reads the sources");
+        result.Items.ShouldNotContain(i => i.Name == "added");
+        result.Items.ShouldNotContain(i => i.Outcome == "failed");
+    }
+}
+
 /// <summary>The route through the running application: admin only, and a hand-written body binds as it is read.</summary>
 [Collection(ConsoleOutputCollection.Name)]
 public sealed class ConfigImportHostTests : IDisposable
