@@ -310,6 +310,13 @@ row was asked for and has shipped.
 | ~~Index Claude Code transcripts as conversations~~ | **Done** in 0.7.0. See [D-51](decisions.md#d-51-a-claude-code-transcript-is-indexed-as-its-conversation). |
 | ~~Record searches and show them~~ | **Done**, released in 0.8.0. See [D-52](decisions.md#d-52-every-search-that-ran-is-recorded-and-an-administrator-can-read-the-record). |
 | Drop hits below a relevance threshold | A signal that keeps 95% of answerable queries and lets through at most 30% of the others, on `docs` and a code corpus in every chunk set measured. Measured on `docs` on 2026-11-21 and not met by `top1`, `gap`, `overlap`, `kwtop` or `gap\|overlap`: see [benchmarks](benchmarks.md#abstention-study-can-a-score-tell-a-prompt-the-corpus-cannot-answer-2026-11-21). |
+| Filter a history search by date | Agents asking time-bounded questions of a git-history corpus. Of the 281 MCP searches in the log on 2026-12-24 (below the table), 1 of the 53 searches that reached a history corpus held a time word such as `after`, `since`, a month or a year. Commit and stash paths already carry the author date (`commits/yyyy-MM-dd-…`), so a day-level field could be filled without reading git. |
+| Exclude a path from a search | Searches that want to leave out a folder such as tests or migrations. Of the 281 MCP searches in the log on 2026-12-24 (below the table), 1 phrased an exclusion. The filter would be a `must_not` on the indexed `path_prefixes`. |
+| Several phrasings of one question in one call | Agents sending near-identical searches in quick succession. Of the 281 MCP searches in the log on 2026-12-24 (below the table), 101 followed another search by the same key on the same corpora within 60 seconds, and 6 of those pairs had a word overlap (Jaccard) of at least 0.3 (median 0.06), so consecutive searches were mostly different questions. |
+| Choose corpora for a search that names none | Searches that name no corpus. Of the 281 MCP searches in the log on 2026-12-24 (below the table), 23 reached 18 or more corpora. |
+| Extractors for notebooks, spreadsheets and mail | Files of those formats in a source. The catalogue of 36,254 files on 2026-12-24 held no `.ipynb`, `.xlsx`, `.xls`, `.eml`, `.mbox` or `.msg` file. |
+
+The four rows that cite the search log were measured on 2026-12-24 over the 30 days it held: 586 searches, of which 281 came through MCP and 305 through the REST API. 300 of the REST searches were made by the bootstrap key and repeat 26 queries in seven one-hour windows on release and upgrade days, so they are release checks rather than use, and the rows count the MCP searches only.
 
 **Sizing an ask to index something new.** Most requests land on one of four seams, and
 the seam decides the size:
