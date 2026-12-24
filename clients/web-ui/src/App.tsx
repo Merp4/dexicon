@@ -42,6 +42,7 @@ import { suggestedOverlap, usableChunkTokens } from './chunkLimits';
 import { ApprovalsView } from './Approvals';
 import { SearchFilterPanel } from './SearchFilters';
 import { citationOf, contextBlock } from './hitContext';
+import { slashFocusesSearch } from './shortcut';
 import { useSearchStore, type SearchStore } from './searchStore';
 import {
   ANY_SECTION, canSearch, draftFromLog, knownScope, scopeHasHistory, scopeOptions, toRequest, type SearchDraft,
@@ -753,7 +754,7 @@ export function SearchView({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === '/' && document.activeElement?.tagName !== 'INPUT') {
+      if (slashFocusesSearch(e)) {
         e.preventDefault();
         inputRef.current?.focus();
       }
