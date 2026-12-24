@@ -302,7 +302,8 @@ public sealed class SparseWeightingBackfillTests
     {
         var (store, invoker) = Store();
         invoker.Respond = PagesAndExisting([A, B], Page(null, Point(A, [10], [3f]), Point(B, [11], [5f])));
-        invoker.FailUpdate = _ => NotFound();
+        var updates = 0;
+        invoker.FailUpdate = _ => ++updates <= 10 ? NotFound() : null;
 
         var thrown = await Should.ThrowAsync<RpcException>(() => store.BackfillSparseWeightingAsync(TestContext.Current.CancellationToken));
 
