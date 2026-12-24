@@ -92,9 +92,9 @@ export function droppedScope(scope: string[], corpora: Corpus[], listed = true):
 
 /** What the Search screen says when scope entries were dropped and the scope that is left is empty or smaller. */
 export function droppedScopeNotice(dropped: string[], remaining: number): string {
-  const names = dropped.join(', ');
-  const verb = dropped.length === 1 ? 'is no longer in the corpus list and was' : 'are no longer in the corpus list and were';
-  return `${names} ${verb} left out of the scope.${remaining === 0 ? ' The search covers every corpus.' : ''}`;
+  const one = dropped.length === 1;
+  return `${dropped.join(', ')} ${one ? 'was' : 'were'} removed from the scope: no corpus or chunk set has ${one ? 'that name' : 'those names'} now.`
+    + (remaining === 0 ? ' The scope is now All corpora.' : '');
 }
 
 /** The text of a field with its spaces removed, or null for a field that holds only spaces. */
@@ -134,14 +134,13 @@ export function canSearch(draft: SearchDraft): boolean {
 }
 
 /**
- * The filters held in the Filters disclosure that are set, for the count it shows while collapsed. The mode, the limit and
- * the commit section sit on the form's first row and are always in view.
+ * The filters held in the Filters disclosure that are set, for the count it shows while collapsed. The mode, the corpus scope,
+ * the limit and the commit section sit on the form's first row and are always in view.
  */
-export function activeFilterCount(draft: SearchDraft, corpora: Corpus[], listed = true): number {
+export function activeFilterCount(draft: SearchDraft): number {
   return [draft.pathPrefix, draft.source, draft.language, draft.symbol, draft.phrase].filter((v) => text(v) !== null).length
     + (draft.distinctTitles === null ? 0 : 1)
-    + (charsPerHit(draft.maxChars) === null ? 0 : 1)
-    + (knownScope(draft.scope, corpora, listed).length > 1 ? 1 : 0);
+    + (charsPerHit(draft.maxChars) === null ? 0 : 1);
 }
 
 /** Whether a corpus in scope has a commit history, the one kind of document with sections to choose between. */
@@ -274,14 +273,17 @@ export function draftFromLog(row: LoggedSearch, corpora: Corpus[], listed = true
   const scope = listed && !everyCorpus ? inScopeOrder(logged, corpora) : [];
 
   const problems: string[] = [];
-  if (!listed) problems.push('The list of corpora did not load, so the scope of the original search could not be restored.');
+  if (!listed) problems.push('The corpus list did not load, so the corpora of the original search could not be restored.');
   else {
-    if (read.cut) problems.push('The log cut the list of corpora the original search used.');
-    if (read.unmatched.length > 0) problems.push(`${read.unmatched.join(', ')} ${read.unmatched.length === 1 ? 'is' : 'are'} not in the corpus list.`);
+    if (read.cut) problems.push('The search log holds only part of the original search\'s corpus list.');
+    if (read.unmatched.length > 0) {
+      const one = read.unmatched.length === 1;
+      problems.push(`The original search used ${read.unmatched.join(', ')}, and no corpus or chunk set has ${one ? 'that name' : 'those names'} now.`);
+    }
   }
   const scopeNotice = problems.length === 0
     ? null
-    : `${problems.join(' ')} ${scope.length === 0 ? 'The scope is every corpus.' : `The scope holds ${scope.join(', ')}.`} Check the scope, then search.`;
+    : `Search again did not run. ${problems.join(' ')} The scope is set to ${scope.length === 0 ? 'All corpora' : scope.join(', ')}; check it, then press Search.`;
 
   return { draft: { ...emptyDraft, query: row.query ?? '', mode, scope }, scopeNotice };
 }

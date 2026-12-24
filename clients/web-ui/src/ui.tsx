@@ -1,7 +1,8 @@
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
-import { Check, CircleAlert, CircleCheck, Copy, Info, Loader2, TriangleAlert, X } from 'lucide-react';
+import { Check, ChevronDown, CircleAlert, CircleCheck, Copy, Info, Loader2, TriangleAlert, X } from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
 
 import { Button as ShadButton } from '@/components/ui/button';
 import { Input as ShadInput } from '@/components/ui/input';
@@ -374,6 +375,93 @@ export function Select({
 }
 
 export { SelectGroup, SelectItem, SelectLabel } from '@/components/ui/select';
+
+/**
+ * A dropdown of tick items for choosing any number of values, drawn like `Select`.
+ *
+ * The first item stands for choosing none, which callers give a meaning such as "every corpus". Ticking an item keeps the
+ * menu open, so several can be chosen in one visit; Escape or a click outside closes it.
+ */
+export function MultiSelect({
+  value,
+  onToggle,
+  onClear,
+  options,
+  noneLabel,
+  summary,
+  footer,
+  className,
+  'aria-label': ariaLabel,
+}: {
+  value: string[];
+  /** One option ticked (`on`) or cleared. The caller decides the order and what else the change keeps. */
+  onToggle: (option: string, on: boolean) => void;
+  /** The first item was chosen. */
+  onClear: () => void;
+  options: string[];
+  /** The first item, and the trigger's text when nothing is ticked. */
+  noneLabel: string;
+  /** The trigger's text for two or more values. */
+  summary: (count: number) => string;
+  footer?: ReactNode;
+  className?: string;
+  'aria-label'?: string;
+}) {
+  const text = value.length === 0 ? noneLabel : value.length === 1 ? value[0] : summary(value.length);
+  const item = 'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground';
+  const keepOpen = (e: Event) => e.preventDefault();
+  return (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger
+        // The label and the choice together: a label alone would replace the text as the name, and a screen reader
+        // would never say what is chosen.
+        aria-label={ariaLabel ? `${ariaLabel}: ${text}` : undefined}
+        className={cn(
+          'flex h-9 w-fit max-w-64 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50',
+          className,
+        )}
+      >
+        <span className="min-w-0 truncate">{text}</span>
+        <ChevronDown className="size-4 shrink-0 opacity-50" aria-hidden />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={4}
+          className="z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+        >
+          <DropdownMenu.CheckboxItem
+            className={item}
+            checked={value.length === 0}
+            onSelect={keepOpen}
+            onCheckedChange={onClear}
+          >
+            {noneLabel}
+            <DropdownMenu.ItemIndicator className="absolute right-2 flex size-3.5 items-center justify-center">
+              <Check className="size-4" />
+            </DropdownMenu.ItemIndicator>
+          </DropdownMenu.CheckboxItem>
+          <DropdownMenu.Separator className="-mx-1 my-1 h-px bg-border" />
+          {options.map((o) => (
+            <DropdownMenu.CheckboxItem
+              key={o}
+              className={item}
+              checked={value.includes(o)}
+              onSelect={keepOpen}
+              onCheckedChange={(on) => onToggle(o, on === true)}
+            >
+              {o}
+              <DropdownMenu.ItemIndicator className="absolute right-2 flex size-3.5 items-center justify-center">
+                <Check className="size-4" />
+              </DropdownMenu.ItemIndicator>
+            </DropdownMenu.CheckboxItem>
+          ))}
+          {footer && <DropdownMenu.Label className="px-2 pt-1.5 pb-1 text-xs font-normal text-muted-foreground">{footer}</DropdownMenu.Label>}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
 
 // Re-exported rather than imported straight from the library by call sites: this file is
 // the one place the app's vocabulary is defined, and a screen reaching past it is how two

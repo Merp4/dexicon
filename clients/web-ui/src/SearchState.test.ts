@@ -61,10 +61,10 @@ describe('a kept scope', () => {
     expect(toggleScope(['docs'], 'notes', true, [], false)).toEqual(['docs', 'notes']);
   });
 
-  it('says what was left out, and that the search then covers every corpus when nothing is left', () => {
-    expect(droppedScopeNotice(['gone'], 1)).toBe('gone is no longer in the corpus list and was left out of the scope.');
-    expect(droppedScopeNotice(['a', 'b'], 0)).toBe(
-      'a, b are no longer in the corpus list and were left out of the scope. The search covers every corpus.',
+  it('names what was removed, and says the scope is then All corpora when nothing is left', () => {
+    expect(droppedScopeNotice(['gone'], 1)).toBe('gone was removed from the scope: no corpus or chunk set has that name now.');
+    expect(droppedScopeNotice(['a', 'docs:fine'], 0)).toBe(
+      'a, docs:fine were removed from the scope: no corpus or chunk set has those names now. The scope is now All corpora.',
     );
   });
 });
