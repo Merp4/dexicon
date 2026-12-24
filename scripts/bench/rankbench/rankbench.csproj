@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A throwaway tool for the ranking experiments in docs/benchmarks.md: it adds variant vectors to a scratch copy of a
+       collection and runs searches against it. It is not in Dexicon.slnx, so a build or test of the solution does not
+       touch it. Never point it at a live Qdrant: `build-*` writes vectors. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Dexicon.Core/Dexicon.Core.csproj" />
+  </ItemGroup>
+
+</Project>

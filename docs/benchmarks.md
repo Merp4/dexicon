@@ -694,6 +694,12 @@ nDCG@10 and 0.794 success@3 against 0.687 and 0.789 for `sat`. Its rankings are 
 sparse query scores the same points 0.03% to 0.2% differently on the two copies (30.163 against 30.145 for the first), as Qdrant's IDF statistics
 follow each copy's segments, and near-ties in the fusion change order.
 
+**Rerunning it.** `scripts/bench/rankbench` holds the tool and the scripts: `rankbench` builds the extra vectors on a
+scratch copy of a collection (`build-sat`, `build-title`), runs an arm (`run`), runs the start-up backfill (`backfill-sparse`) and
+compares the result (`compare-sparse`, or `compare_backfill.py` between two copies); `pool.py`, `rebatch.py` and `judge/BRIEF.md` make and brief the grading batches,
+`check_grades.py` validates them, `second.py` draws the second grader's sample, `score.py` scores the arms and `rerank.py` runs
+the reranker. Queries and grades are not in the repository.
+
 **What it cannot show.** One instance's queries, most of them on two code repositories; ten queries on books and on the
 documentation each. One grader model, with a second pass on 15%. One value of `k1`, no length normalisation, and the keyword-only
 search mode was not measured. The `nomic-embed-text` chunk sets were not measured.
