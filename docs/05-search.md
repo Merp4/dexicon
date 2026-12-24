@@ -385,9 +385,11 @@ comparing two extractions of one title wants and what an agent almost never does
 eight queries: **40,715 → 6,532 characters per call, 10,178 → 1,633 tokens.**
 
 **`distinctTitles`**, default on, returns one result per document. Two hits are one document when
-they come from the same source, folder and file, or when the files differ only in an extension that
-has a document extractor (`.pdf`, `.docx`, `.pptx`, `.epub`, `.html`, `.htm`). `run.ps1` and
-`run.sh`, or `Button.tsx` and `Button.css`, are two documents. A library holding each
+they come from the same source, folder and file, or when both files have an extension the extractors
+claim by extension alone (`.pdf`, `.docx`, `.pptx`, `.epub`, `.html`, `.htm`) and the names are
+otherwise equal. `run.ps1` and `run.sh`, `Button.tsx` and `Button.css`, and `Setup.pdf` and `Setup.md`
+are kept apart in each pair. A `.jsonl` transcript keeps its extension in the comparison, because its
+extractor claims a file by its content. A library holding each
 title as both PDF and EPUB returned 3.0 distinct books per 5 results; collapsing them raises
 that to 4.8 and takes the text not already returned earlier in the same response from 85% to
 100%. This is a **quality** fix and is counted as one: it saved 0.2% of the tokens, because

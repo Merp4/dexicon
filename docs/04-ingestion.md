@@ -1863,8 +1863,11 @@ The identifier splitting matters for code: a query for "token refresh" should re
 vector index is declared `modifier: idf`, so Dexicon never has to maintain corpus
 statistics. The query is encoded the same way, so a chunk's keyword score is the sum, over
 the terms it shares with the query, of the query's count of the term, the term's IDF and the
-chunk's count of the term. That is TF-IDF. The IDF is the one BM25 uses, but the chunk's count
-is neither saturated nor normalised by the chunk's length, so the score is not BM25. Term hashing is a stable 32-bit hash of the term; collisions are rare enough to
+chunk's count of the term. That is TF-IDF. Qdrant's `idf` modifier multiplies each query weight by
+ln((N − df + 0.5) / (df + 0.5) + 1), for N points of which df hold the term: the IDF BM25 uses, but the chunk's count is neither saturated nor
+normalised by the chunk's length, so the score is not BM25.
+
+Term hashing is a stable 32-bit hash of the term; collisions are rare enough to
 be noise and the alternative is a vocabulary to version.
 
 ## Incremental refresh

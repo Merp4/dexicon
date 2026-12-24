@@ -230,9 +230,10 @@ public static class SearchPresentation
     /// The extension is dropped only for a format that <see cref="ExtractorRegistry"/> extracts by
     /// extension (PDF, DOCX, PPTX, EPUB, HTML), so one title held in two of those formats is one
     /// document. Any other file keeps its extension: <c>run.ps1</c> and <c>run.sh</c>, or
-    /// <c>Button.tsx</c> and <c>Button.css</c>, are two documents. Such pairs are common in code:
-    /// one repository's <c>git ls-files</c> had 140 same-directory, same-stem groups covering 297 of
-    /// its 14,144 files on 2026-12-24.
+    /// <c>Button.tsx</c> and <c>Button.css</c>, are two documents. In one instance's catalogue of
+    /// 36,254 indexed files on 2026-12-24, 137 groups of files shared a source, folder and stem: 99
+    /// held no extracted document format (<c>.c</c> and <c>.h</c> in 33 of them) and are now separate
+    /// results, 38 held only document formats and still collapse, and none mixed the two.
     /// </summary>
     internal static string TitleKey(SearchHit hit)
     {

@@ -195,6 +195,18 @@ public sealed class SearchPresentationDistinctTests
     }
 
     [Fact]
+    public void ADocumentFormatCollapsesWhateverTheCaseOfItsNameAndExtension()
+    {
+        var hits = new[]
+        {
+            Hit("Book.PDF", 0.9f),
+            Hit("book.epub", 0.8f),
+        };
+
+        SearchPresentation.DistinctByTitle(hits, 5).Single().FilePath.ShouldBe("Book.PDF");
+    }
+
+    [Fact]
     public void ChunksOfOneCodeFileAreOneResult()
     {
         var hits = new[]
