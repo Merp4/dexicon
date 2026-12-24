@@ -7,9 +7,13 @@
 //                                   exit 1 on any chunk below cosine 0.9999 or when nothing was compared
 //   build-sat [k1]                  WRITES `sparse_sat`: each stored sparse vector with its counts saturated, tf(k1+1)/(tf+k1).
 //                                   Points marked saturated, or whose stored values are already saturated, are skipped and
-//                                   counted, so `sparse_sat` is only meaningful on a collection whose `sparse` holds raw counts
+//                                   counted, so `sparse_sat` is only meaningful on a collection whose `sparse` holds raw counts;
+//                                   exit 1 when nothing was written
 //   build-title <setId>...          WRITES `dense_title`: each chunk of the sets embedded with a title in the framing; exit 1
-//                                   when more than 1% of the chunks written fell back to the stored vector
+//                                   when more than 1% of the chunks written fell back to the stored vector, or when the sets
+//                                   hold no chunk. The 1% counts this run only: a chunk that fell back in an interrupted run
+//                                   already has `dense_title` and is skipped. The exact count over a set is the chunks whose
+//                                   `dense_title` equals `dense`
 //   run <arm> <queries> <out> <k>   search each query and write the k distinct results with their windows. Arms: base, prod,
 //                                   sat, title, sattitle, symbol. RANKBENCH_EXACT does not apply to `prod`, which searches
 //                                   through the store's own request
@@ -67,7 +71,7 @@ switch (args.ElementAtOrDefault(0))
 {
     case "check-sparse" when args.Length == 3: return await CheckSparse(args[1], int.Parse(args[2], invariant));
     case "check-dense" when args.Length == 3: return await CheckDense(args[1], int.Parse(args[2], invariant));
-    case "build-sat" when args.Length <= 2: await BuildSat(args.Length > 1 ? float.Parse(args[1], invariant) : 1.2f); return 0;
+    case "build-sat" when args.Length <= 2: return await BuildSat(args.Length > 1 ? float.Parse(args[1], invariant) : 1.2f);
     case "build-title" when args.Length >= 2: return await BuildTitle(args[1..]);
     case "run" when args.Length == 5: return await Run(args[1], args[2], args[3], int.Parse(args[4], invariant));
     case "backfill-sparse": await BackfillSparse(); return 0;
@@ -202,6 +206,8 @@ async Task<int> CheckSparse(string setId, int n)
         else if (shown++ < 3) Console.WriteLine($"differs: {p["id"]} ({(marked ? "marked" : "unmarked")}) stored {stored.Count} terms, encoded {expected.Count}");
     }
     Console.WriteLine($"sparse: {same} of {compared} identical; marked saturated {markedSame} of {markedCompared}, unmarked {unmarkedSame} of {unmarkedCompared}");
+    if (compared > 0 && (markedCompared == 0 || unmarkedCompared == 0))
+        Console.Error.WriteLine($"sparse: the sample holds only {(markedCompared == 0 ? "unmarked" : "marked")} chunks; the other weighting was not checked");
     return compared > 0 && same == compared ? 0 : 1;
 }
 
@@ -227,7 +233,7 @@ async Task<int> CheckDense(string setId, int n)
 
 // ---------------------------------------------------------------- variant vectors
 
-async Task BuildSat(float k1)
+async Task<int> BuildSat(float k1)
 {
     await EnsureVector("sparse_sat", new JsonObject { ["sparse"] = new JsonObject { ["modifier"] = "idf" } });
     var batch = new List<JsonObject>();
@@ -263,6 +269,12 @@ async Task BuildSat(float k1)
     }
     await UpdateVectors(batch);
     Console.WriteLine($"sparse_sat: {done:N0} written, {skipped:N0} without a sparse vector, {alreadySaturated:N0} already saturated and skipped, k1={k1}");
+    if (done == 0)
+    {
+        Console.Error.WriteLine("sparse_sat: nothing written; the collection holds no raw counts");
+        return 1;
+    }
+    return 0;
 }
 
 async Task<int> BuildTitle(string[] setIds)
@@ -340,6 +352,11 @@ async Task<int> BuildTitle(string[] setIds)
     await Flush();
     await writing;
     Console.WriteLine($"dense_title: {done:N0} written, {already:N0} already had one, {fellBack:N0} kept the stored vector; {sw.Elapsed.TotalMinutes:F1} min");
+    if (done == 0 && already == 0)
+    {
+        Console.Error.WriteLine("dense_title: the sets hold no chunk");
+        return 1;
+    }
     if (fellBack > done * MaxFallbackShare)
     {
         Console.Error.WriteLine($"dense_title: {fellBack:N0} of {done:N0} chunks written kept the stored vector, over {MaxFallbackShare:P0}");
