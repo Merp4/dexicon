@@ -258,8 +258,14 @@ export function SearchesView({
                     {onSearchAgain && (
                       <td className="whitespace-nowrap px-3 py-2 text-right">
                         {canSearchAgain(r) && (
-                          <Button variant="ghost" onClick={() => onSearchAgain(r)} aria-label={`Search again: ${shortened(r.query ?? '')}`}>
-                            <Search /> Search again
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            title="Search again: run this query, scope and mode on the current index"
+                            onClick={() => onSearchAgain(r)}
+                            aria-label={`Search again: ${shortened(r.query ?? '')}`}
+                          >
+                            <Search />
                           </Button>
                         )}
                       </td>
