@@ -74,7 +74,8 @@ The rollback test and the rehearsal were run again on an image built from main w
 - **Upgrade rehearsal.** The same image on a restored backup, with the smoke, sweep, detach and restart steps: 0 evidence failures and 0 detach smoke failures. The run logged 30 warning lines in the application log. The rehearsal of the 0.10.0 tag commit logged 35, an earlier 0.10.0 build 58, and the 0.9.2 control 32. The restart log of each run has the same 3 ERR/FTL lines.
 - **Main with #439 (`a32a067`).** CI: 4,072 .NET tests (4,070 passed, 2 skipped, 0 failed) and 27 web UI test files passed. The CI run does not skip the 3 permission tests that the container run skips, and skips the same 2 Windows-only tests. Rollback test to the 0.10.0 image: 0 failures, 0 ERR/FTL lines on both images, `integrity_check` ok.
   Rehearsal: 0 evidence failures and 0 detach smoke failures, 28 warning lines in the application log and the same 3 ERR/FTL lines in the restart log.
-- **Not run.** The MCP wire probe of 0.10.0 (nothing in the MCP path changed except the Ollama client packages); a web UI walk; the Ollama move on hardware other than the maintainer's.
+- **Published image, after the tag.** The MCP wire probe (maintainer tooling outside this repository, 42 entries) matches the 0.10.0 recording on the same backup, apart from `serverInfo.version`, the echoed request text and two trace ids. A web UI walk on the 0.10.1 image signed in, created a corpus, uploaded and indexed a document, searched it (1 result, highlighted) and opened Jobs, Search history, Documents, Access, Settings and Approvals, with no console errors. The first corpus create took over 2 minutes while the shared Ollama was indexing other corpora; the 0.10.0 image took 65 s on the same call.
+- **Not run.** The Ollama move on hardware other than the maintainer's.
 
 ## 0.10.0 — 2026-12-23
 
