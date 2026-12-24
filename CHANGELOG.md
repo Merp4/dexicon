@@ -16,6 +16,53 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## 0.10.1 — 2026-12-24
+
+### ⚠️ Upgrading
+
+- **Nothing is read or embedded again.** No migration, chunker version or extractor version changed. The OpenAPI documents, the hooks and the skill (`dexicon-skill-version: 12`) are
+  unchanged, no key's scopes or reach change, and the image runs the same .NET 11.0.1 as 0.10.0.
+- **The Ollama default moves from 0.40.23 to 0.40.25** in `docker-compose.yml`, `.env.example` and [docs/09](docs/09-deployment.md). **An install with no `OLLAMA_TAG` in `.env` has its Ollama
+  recreated on 0.40.25 by the `docker compose pull` and `docker compose up -d` of the ordinary upgrade;** the models are in the Ollama volume and stay. A `.env` copied from an earlier
+  `.env.example` pins the tag it named and does not move; to choose when, set `OLLAMA_TAG=0.40.23` before upgrading. The move was made on the maintainer's install (RTX 5070 Ti) on 2026-12-23
+  and compared: 9 fixed texts embedded by both models gave cosine 1.0 on both versions (component difference 0), and of 25 queries, 23 returned the same top 10 in the same order and 24 the
+  same set (one query swapped its tenth hit, with scores 1.028 and 1.028); the largest score difference was 0.0002. Other GPUs and other models were not compared.
+- **Ulid 1.4.1 to 2.0.1.** The code calls `Ulid.NewUlid()` at 40 sites and uses nothing else of the library; it does not parse an id, read one from JSON, or pass a timestamp, which are the calls the
+  2.0 notes list as changed. Identifiers are written as before.
+- **Rolling back to 0.10.0** needs nothing undone in the catalogue: no migration changed. An install on the Ollama default is recreated on 0.40.23 by the older compose file.
+
+### Fixes
+
+- **The 0.10.0 notes said the configuration export and import could answer 500 under concurrent writes.** That was not reproduced. Two tests (`ConfigExportQueryTests`) delete a corpus, and add one,
+  between the statements of the export's split query on SQLite, and the export returns the catalogue as it was when the query began, with no exception. The tests pin that behaviour, which the split
+  queries of the export and import depend on under Entity Framework Core 11; the 0.10.0 section is corrected. The import's query has no such test.
+
+### Dependencies
+
+- OllamaSharp 5.5.3 to 5.5.7. The upstream notes list: `/api/tags` capabilities deserialized (5.5.5), cached prompt token counts exposed (5.5.5), tool call ids round-tripped through the
+  Microsoft.Extensions.AI mapping (5.5.6), `ResponseError` thrown for error lines in chat and generate streams (5.5.7), and an `IDecisionClient` adapter for System One (5.5.4). The application calls the embedding,
+  model list and model pull methods only.
+- Ulid 1.4.1 to 2.0.1 (above). The upstream notes list stricter `Parse`, `TryParse` and JSON handling, the comparison operators, and a fix to the assembly version of the 2.0.0 packages.
+- Web UI: lucide-react 1.95.0 to 1.96.0, vite 8.4.5 to 8.4.6 (with rolldown 1.5.1 to 1.6.0 and @oxc-project/types 0.163.0 to 0.164.0 in the lock file).
+- `actions/create-github-app-token` 3.4.0 to 3.5.0 in the Dependabot auto-merge workflow. The upstream notes list optional GitHub Actions OIDC authentication and two dependency bumps. The pinned
+  commit `acaece7` is the `v3.5.0` tag.
+- Held: Microsoft.CodeAnalysis 5.13.0 (Entity Framework Core Design 11.0.1 needs 5.9.0) and TypeScript 7.1.2 (a major version, not evaluated).
+
+### Documentation
+
+- docs/09 names Ollama 0.40.25 as the default. Its measurements on 0.40.23 and 0.40.16 are unchanged.
+
+### Verified against 0.10.0
+
+Run on the tree of commit `7db2733` (the CHANGELOG is the only file that differs from it).
+
+- **Tests.** The .NET suite in a container (SDK 11.0.101, invariant globalization): 4,063 passed, 5 skipped (3 permission tests, which the container user bypasses, and 2 that run on Windows only), 0 failed, 7 min 41 s.
+  The web UI built (`npm run build`) and type-checked, and `npm audit` reported 0 vulnerabilities. The web UI tests did not give a result in a container on a host at full CPU load (workers timed out starting), so the CI run on the pull request is their run.
+- **Rollback.** On an image built from that commit, the rollback test opened a copy of the live catalogue, stored and indexed an upload, searched it and created a key (0 failures, 0 ERR/FTL lines); the 0.10.0 image then opened the
+  same volume, listed the corpora and the new key, found the document, and `integrity_check` was ok.
+- **Upgrade rehearsal.** The same image on a restored backup, with the smoke, sweep, detach and restart steps: 0 evidence failures and 0 detach smoke failures. The run logged 30 warning lines, and 3 ERR/FTL lines in the restart log; the three 0.10.0 rehearsal runs logged 32, 35 and 58 warning lines and the same 3.
+- **Not run.** The MCP wire probe of 0.10.0 (nothing in the MCP path changed except the Ollama client packages); a web UI walk; the Ollama move on hardware other than the maintainer's.
+
 ## 0.10.0 — 2026-12-23
 
 The runtime moves from .NET 10 LTS to .NET 11 STS ([D-58](docs/decisions.md#d-58-the-runtime-moves-from-net-10-lts-to-net-11-sts)), with the packages that need it. 0.9.2 is the same
