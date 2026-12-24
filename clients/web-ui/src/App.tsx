@@ -236,8 +236,12 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   }, [readCorpora]);
 
   // Search again decides the scope from a list read at the click, so a corpus deleted elsewhere since the screen opened
-  // is not searched. A failed read restores no scope and says so. Only the last click is acted on.
+  // is not searched. A failed read restores no scope and says so. Only the last click is acted on, and only while Search
+  // history is still the screen.
   const againClick = useRef(0);
+  // The screen now, read after the click's list read answers: a person who opened another screen meanwhile stays there.
+  const viewNow = useRef(view);
+  viewNow.current = view;
   const searchAgain = useCallback(async (row: LoggedSearch) => {
     const mine = ++againClick.current;
     let list: Corpus[] = [];
@@ -250,7 +254,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     } catch {
       listed = false;
     }
-    if (mine !== againClick.current) return;
+    if (mine !== againClick.current || viewNow.current !== 'searches') return;
     const { draft, scopeNotice } = draftFromLog(row, list, listed);
     search.searchAgain(draft, scopeNotice);
     setView('search');

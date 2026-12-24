@@ -156,6 +156,28 @@ describe('the search screen inside the app', () => {
     expect(search).not.toHaveBeenCalled();
   });
 
+  it('stays on the screen the person opened while the list read of Search again was out', async () => {
+    let answerClick: (v: unknown) => void = () => {};
+    vi.mocked(api.listCorpora)
+      .mockResolvedValueOnce([{ id: 'c1', name: 'docs', sources: [], chunkSets: [] }] as never)
+      .mockResolvedValueOnce([{ id: 'c1', name: 'docs', sources: [], chunkSets: [] }] as never)
+      .mockImplementationOnce(() => new Promise((resolve) => { answerClick = resolve; }) as never);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('tab', { name: 'Search history' }));
+    await user.click(await screen.findByRole('button', { name: 'Search again: from the log' }));
+    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('tab', { name: 'Jobs' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/jobs'));
+
+    answerClick([{ id: 'c1', name: 'docs', sources: [], chunkSets: [] }]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(window.location.hash).toBe('#/jobs');
+    expect(search).not.toHaveBeenCalled();
+  });
+
   it('keeps the newer corpus list when an older read answers after it', async () => {
     const both = [{ id: 'c1', name: 'docs', sources: [], chunkSets: [] }, { id: 'c2', name: 'books', sources: [], chunkSets: [] }];
     let answerFirst: (v: unknown) => void = () => {};
