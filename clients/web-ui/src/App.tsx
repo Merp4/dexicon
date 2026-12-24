@@ -242,6 +242,16 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     }
   }, [onSignOut]);
 
+  // Search and Search history decide a scope against the corpus list: Search again checks the logged names and the kept
+  // scope drops deleted corpora. A corpus deleted elsewhere (an MCP client, the API, another tab) reaches this list only by a
+  // read, so opening either screen reads it again. The first render is left to the load below.
+  const viewSeen = useRef(view);
+  useEffect(() => {
+    if (viewSeen.current === view) return;
+    viewSeen.current = view;
+    if (view === 'search' || view === 'searches') void refreshCorpora();
+  }, [view, refreshCorpora]);
+
   useEffect(() => {
     void refreshCorpora();
     void refreshHealth();

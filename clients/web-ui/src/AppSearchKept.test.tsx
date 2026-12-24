@@ -100,7 +100,8 @@ describe('the search screen inside the app', () => {
   });
 
   it('does not run a history row when the corpus list did not load, and says so', async () => {
-    vi.mocked(api.listCorpora).mockRejectedValueOnce(new Error('listing failed'));
+    // The load at sign-in and the read on opening Search history both fail.
+    vi.mocked(api.listCorpora).mockRejectedValueOnce(new Error('listing failed')).mockRejectedValueOnce(new Error('listing failed'));
     const user = userEvent.setup();
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Activity' }));
@@ -112,6 +113,38 @@ describe('the search screen inside the app', () => {
     expect(screen.getByText(/did not load, so the scope of the original search could not be restored/)).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(search).not.toHaveBeenCalled();
+  });
+
+  it('reads the corpus list again on opening Search history, so a row naming a corpus deleted since is not run', async () => {
+    const both = [{ id: 'c1', name: 'docs', sources: [], chunkSets: [] }, { id: 'c2', name: 'books', sources: [], chunkSets: [] }];
+    vi.mocked(api.listCorpora).mockResolvedValueOnce(both as never).mockResolvedValueOnce([both[1]] as never);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('tab', { name: 'Search history' }));
+    await waitFor(() => expect(api.listCorpora).toHaveBeenCalledTimes(2));
+
+    await user.click(await screen.findByRole('button', { name: 'Search again: from the log' }));
+
+    expect(await screen.findByText('docs is not in the corpus list. The scope is every corpus. Check the scope, then search.')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('drops a kept scope entry for a corpus deleted while another screen was open', async () => {
+    const both = [{ id: 'c1', name: 'docs', sources: [], chunkSets: [] }, { id: 'c2', name: 'books', sources: [], chunkSets: [] }];
+    vi.mocked(api.listCorpora).mockResolvedValueOnce(both as never).mockResolvedValueOnce([both[1]] as never);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: /^Filters/ }));
+    await user.click(await screen.findByRole('checkbox', { name: 'docs' }));
+
+    const nav = () => within(screen.getByRole('navigation'));
+    await user.click(nav().getByRole('button', { name: 'Activity' }));
+    await user.click(nav().getByRole('button', { name: 'Search' }));
+
+    expect(await screen.findByText('docs is no longer in the corpus list and was left out of the scope. The search covers every corpus.')).toBeInTheDocument();
+    expect(api.listCorpora).toHaveBeenCalledTimes(2);
   });
 
   it('focuses the query box on a slash from another control of the app', async () => {
