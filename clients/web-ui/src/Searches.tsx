@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Search } from 'lucide-react';
 import { api, type SearchLogItem, type SearchLogPage } from './api';
 import {
   Badge, Button, Empty, Input, Notice, Segmented, Select, SelectItem, Spinner, localTime, relativeTime,
 } from './ui';
 import { count } from './lib/units';
+import { canSearchAgain } from './searchState';
 
 /**
  * The searches that ran, newest first: which key, through which interface, what was asked and the result. A search
@@ -43,12 +44,28 @@ export function whatWasAsked(item: Pick<SearchLogItem, 'query' | 'queryChars'>):
   return item.query.length < item.queryChars ? `${item.query}…` : item.query;
 }
 
+/** The most characters of a query that an action's accessible name repeats. */
+const NAME_QUERY_CHARS = 80;
+
+/** The start of a query for an accessible name, at most 80 characters and never cutting a character in two. */
+export function shortened(query: string): string {
+  const characters = Array.from(query);
+  return characters.length <= NAME_QUERY_CHARS ? query : `${characters.slice(0, NAME_QUERY_CHARS).join('')}…`;
+}
+
 /** Scores are in the units of the mode that ran, so a figure is shown and never compared across rows. */
 export function score(item: Pick<SearchLogItem, 'topScore'>): string {
   return item.topScore == null ? '' : item.topScore.toFixed(3);
 }
 
-export function SearchesView({ onError }: { onError: (e: unknown) => void }) {
+export function SearchesView({
+  onError,
+  onSearchAgain,
+}: {
+  onError: (e: unknown) => void;
+  /** Opens Search with a row's query and runs it. A row without its whole text has no such action. */
+  onSearchAgain?: (row: SearchLogItem) => void;
+}) {
   const [which, setWhich] = useState<Which>('all');
   const [surface, setSurface] = useState(ANY);
 
@@ -211,6 +228,7 @@ export function SearchesView({ onError }: { onError: (e: unknown) => void }) {
                   <th scope="col" className="px-3 py-2 text-right font-medium">Hits</th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">Top score</th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">Took</th>
+                  {onSearchAgain && <th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -237,6 +255,15 @@ export function SearchesView({ onError }: { onError: (e: unknown) => void }) {
                       {r.tookMs} ms
                       {r.degraded && <Badge tone="warn" className="ml-1.5">keyword only</Badge>}
                     </td>
+                    {onSearchAgain && (
+                      <td className="whitespace-nowrap px-3 py-2 text-right">
+                        {canSearchAgain(r) && (
+                          <Button variant="ghost" onClick={() => onSearchAgain(r)} aria-label={`Search again: ${shortened(r.query ?? '')}`}>
+                            <Search /> Search again
+                          </Button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

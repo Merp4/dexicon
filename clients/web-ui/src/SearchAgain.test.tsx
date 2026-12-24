@@ -1,0 +1,367 @@
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { StrictMode, useState } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SearchView } from './App';
+import { SearchesView } from './Searches';
+import { useSearchStore } from './searchStore';
+import { canSearchAgain, draftFromLog } from './searchState';
+import type { Corpus, SearchLogItem, SearchLogPage, SearchResult } from './api';
+
+/**
+ * Searching again from the log: the row's text, scope and mode go into the form, every other filter is at its default,
+ * and the search runs once.
+ */
+const search = vi.fn();
+const listSearches = vi.fn();
+
+vi.mock('./api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./api')>()),
+  api: {
+    search: (...a: unknown[]) => search(...a),
+    listSearches: (...a: unknown[]) => listSearches(...a),
+    fileText: vi.fn(),
+  },
+}));
+
+const corpora = [
+  { id: 'c1', name: 'docs', chunkSets: [{ name: 'default', isDefault: true }] },
+  { id: 'c2', name: 'notes', chunkSets: [{ name: 'default', isDefault: true }, { name: 'fine', isDefault: false }] },
+  { id: 'c3', name: 'books', chunkSets: [{ name: 'default', isDefault: true }] },
+] as unknown as Corpus[];
+
+function row(over: Partial<SearchLogItem> = {}): SearchLogItem {
+  return {
+    id: 1, atUtc: '2026-11-20T09:00:00Z', keyName: 'agent', surface: 'Mcp', corpora: 'docs,books',
+    mode: 'semantic', query: 'how are keys stored', queryChars: 19, hits: 3, topScore: 0.8, tookMs: 4,
+    degraded: false, noted: false, ...over,
+  };
+}
+
+const answered = {
+  query: 'how are keys stored', mode: 'Semantic', degraded: false, degradedReason: null,
+  scope: [], hits: [], tookMs: 1, note: null,
+} as unknown as SearchResult;
+
+describe('the form a log row stands for', () => {
+  it('takes the text, the scope and the mode', () => {
+    const { draft, scopeNotice } = draftFromLog(row(), corpora);
+    expect(draft).toMatchObject({ query: 'how are keys stored', mode: 'semantic', scope: ['docs', 'books'] });
+    expect(scopeNotice).toBeNull();
+  });
+
+  it('leaves the scope open when the row names every corpus, which is what no scope resolves to', () => {
+    const { draft, scopeNotice } = draftFromLog(row({ corpora: 'docs,notes,books' }), corpora);
+    expect(draft.scope).toEqual([]);
+    expect(scopeNotice).toBeNull();
+  });
+
+  it('keeps a chunk set other than the default', () => {
+    expect(draftFromLog(row({ corpora: 'notes:fine' }), corpora).draft.scope).toEqual(['notes:fine']);
+  });
+
+  it('keeps the entries that are listed and says which are not, so the search is not run for the person', () => {
+    const { draft, scopeNotice } = draftFromLog(row({ corpora: 'docs,gone' }), corpora);
+    expect(draft.scope).toEqual(['docs']);
+    expect(scopeNotice).toContain('gone is not in the corpus list');
+    expect(scopeNotice).toContain('The scope holds docs');
+
+    const none = draftFromLog(row({ corpora: 'gone' }), corpora);
+    expect(none.draft.scope).toEqual([]);
+    expect(none.scopeNotice).toContain('The scope is every corpus');
+  });
+
+  it('says the log cut the list, and keeps the entries before the cut', () => {
+    const { draft, scopeNotice } = draftFromLog(row({ corpora: 'docs,notes,…' }), corpora);
+    expect(draft.scope).toEqual(['docs', 'notes']);
+    expect(scopeNotice).toBe('The log cut the list of corpora the original search used. The scope holds docs, notes. Check the scope, then search.');
+  });
+
+  it('says so when the cut leaves nothing that is listed', () => {
+    const { draft, scopeNotice } = draftFromLog(row({ corpora: 'a-name-cut-in-the-mid…' }), corpora);
+    expect(draft.scope).toEqual([]);
+    expect(scopeNotice).toContain('The scope is every corpus');
+  });
+
+  it('is cut only by a trailing ",…", so a "…" inside a name is part of the name', () => {
+    const list = [{ id: 'c9', name: 'what…', chunkSets: [{ name: 'default', isDefault: true }] }, ...corpora] as unknown as Corpus[];
+    const { draft, scopeNotice } = draftFromLog(row({ corpora: 'what…,docs' }), list);
+    expect(draft.scope).toEqual(['what…', 'docs']);
+    expect(scopeNotice).toBeNull();
+  });
+
+  describe('a listed name that is the start of another', () => {
+    const list = ['docs', 'docs2', 'notes'].map((name, i) => (
+      { id: `c${i}`, name, chunkSets: [{ name: 'default', isDefault: true }] }
+    )) as unknown as Corpus[];
+
+    it('reads the longer name as itself', () => {
+      const { draft, scopeNotice } = draftFromLog(row({ corpora: 'docs2' }), list);
+      expect(draft.scope).toEqual(['docs2']);
+      expect(scopeNotice).toBeNull();
+    });
+
+    it('reads both names when both are logged', () => {
+      const { draft, scopeNotice } = draftFromLog(row({ corpora: 'docs,docs2' }), list);
+      expect(draft.scope).toEqual(['docs', 'docs2']);
+      expect(scopeNotice).toBeNull();
+    });
+
+    it('does not take a listed name from the start of an unlisted one', () => {
+      const { draft, scopeNotice } = draftFromLog(row({ corpora: 'docs3' }), list);
+      expect(draft.scope).toEqual([]);
+      expect(scopeNotice).toBe('docs3 is not in the corpus list. The scope is every corpus. Check the scope, then search.');
+    });
+  });
+
+  it('reads a name that holds a comma as one name, longest first', () => {
+    const list = [
+      { id: 'c1', name: 'a', chunkSets: [{ name: 'default', isDefault: true }] },
+      { id: 'c2', name: 'a,b', chunkSets: [{ name: 'default', isDefault: true }] },
+      { id: 'c3', name: 'c', chunkSets: [{ name: 'default', isDefault: true }] },
+      { id: 'c4', name: 'd', chunkSets: [{ name: 'default', isDefault: true }] },
+    ] as unknown as Corpus[];
+    const { draft, scopeNotice } = draftFromLog(row({ corpora: 'a,b,c' }), list);
+    expect(draft.scope).toEqual(['a,b', 'c']);
+    expect(scopeNotice).toBeNull();
+  });
+
+  it('treats a name that ends in ",…" as a name when the whole list reads as listed names', () => {
+    const list = [
+      { id: 'c1', name: 'docs', chunkSets: [{ name: 'default', isDefault: true }] },
+      { id: 'c2', name: 'x,…', chunkSets: [{ name: 'default', isDefault: true }] },
+      { id: 'c3', name: 'y', chunkSets: [{ name: 'default', isDefault: true }] },
+    ] as unknown as Corpus[];
+    const { draft, scopeNotice } = draftFromLog(row({ corpora: 'docs,x,…' }), list);
+    expect(draft.scope).toEqual(['docs', 'x,…']);
+    expect(scopeNotice).toBeNull();
+  });
+
+  it('leaves the scope open and says so when the corpus list did not load', () => {
+    const { draft, scopeNotice } = draftFromLog(row(), [], false);
+    expect(draft.scope).toEqual([]);
+    expect(scopeNotice).toContain('did not load');
+  });
+
+  it('uses the default mode for a degraded search, whose logged mode is the one it fell back to', () => {
+    expect(draftFromLog(row({ mode: 'keyword', degraded: true }), corpora).draft.mode).toBe('hybrid');
+  });
+
+  it('sets no filter the log does not record', () => {
+    const { draft } = draftFromLog(row(), corpora);
+    expect(draft).toMatchObject({
+      pathPrefix: '', source: '', language: '', symbol: '', phrase: '', maxChars: '', distinctTitles: null, section: ':any',
+    });
+  });
+
+  it('allows the action only for whole stored text', () => {
+    expect(canSearchAgain({ query: 'abc', queryChars: 3 })).toBe(true);
+    expect(canSearchAgain({ query: 'abc', queryChars: 400 })).toBe(false);
+    expect(canSearchAgain({ query: null, queryChars: 3 })).toBe(false);
+    expect(canSearchAgain({ query: '  ', queryChars: 2 })).toBe(false);
+  });
+});
+
+/** The shell's part: both screens, one store, and the hand-over a row makes. */
+function Shell() {
+  const store = useSearchStore();
+  const [view, setView] = useState<'search' | 'searches'>('searches');
+
+  return (
+    <>
+      <button onClick={() => setView('search')}>To search</button>
+      <button onClick={() => setView('searches')}>To history</button>
+      {view === 'searches' && (
+        <SearchesView
+          onError={vi.fn()}
+          onSearchAgain={(r) => {
+            const { draft, scopeNotice } = draftFromLog(r, corpora);
+            store.searchAgain(draft, scopeNotice);
+            setView('search');
+          }}
+        />
+      )}
+      {view === 'search' && <SearchView corpora={corpora} onError={vi.fn()} store={store} />}
+    </>
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  search.mockResolvedValue(answered);
+  const page: SearchLogPage = {
+    items: [row()], nextBefore: null, matching: 1, oldestUtc: '2026-11-19T09:00:00Z',
+    settings: { enabled: true, storesQueryText: true, retentionDays: 30, dropped: 0 },
+  };
+  listSearches.mockResolvedValue(page);
+});
+
+describe('searching again', () => {
+  it('opens Search with the row and runs it once', async () => {
+    const user = userEvent.setup();
+    render(<Shell />);
+
+    await user.click(await screen.findByRole('button', { name: /^Search again/ }));
+
+    expect(await screen.findByPlaceholderText(/Ask a question/)).toHaveValue('how are keys stored');
+    await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    expect(search).toHaveBeenCalledWith({
+      query: 'how are keys stored', mode: 'semantic', limit: 10, corpus: ['docs', 'books'],
+    });
+  });
+
+  it('does not run again when the screen is left and opened by hand', async () => {
+    const user = userEvent.setup();
+    render(<Shell />);
+    await user.click(await screen.findByRole('button', { name: /^Search again/ }));
+    await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+
+    await user.click(screen.getByRole('button', { name: 'To history' }));
+    await user.click(screen.getByRole('button', { name: 'To search' }));
+
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs it once under StrictMode, which repeats an effect when a screen opens in development', async () => {
+    const user = userEvent.setup();
+    render(<StrictMode><Shell /></StrictMode>);
+
+    await user.click(await screen.findByRole('button', { name: /^Search again/ }));
+
+    await vi.waitFor(() => expect(search).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  /** The history lists this row instead of the usual one. */
+  function listed(over: Partial<SearchLogItem>) {
+    listSearches.mockResolvedValue({
+      items: [row(over)], nextBefore: null, matching: 1, oldestUtc: '2026-11-19T09:00:00Z',
+      settings: { enabled: true, storesQueryText: true, retentionDays: 30, dropped: 0 },
+    } satisfies SearchLogPage);
+  }
+
+  it('does not run a scope the log cut, and says what is missing', async () => {
+    listed({ corpora: 'docs,notes,…' });
+    const user = userEvent.setup();
+    render(<Shell />);
+
+    await user.click(await screen.findByRole('button', { name: /^Search again/ }));
+
+    expect(await screen.findByPlaceholderText(/Ask a question/)).toHaveValue('how are keys stored');
+    expect(screen.getByRole('status')).toHaveTextContent('The log cut the list of corpora');
+    expect(screen.getByRole('combobox', { name: 'Corpus scope' })).toHaveTextContent('2 corpora');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('does not run a scope that names a corpus no longer listed, and names it', async () => {
+    listed({ corpora: 'docs,gone' });
+    const user = userEvent.setup();
+    render(<Shell />);
+
+    await user.click(await screen.findByRole('button', { name: /^Search again/ }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('gone is not in the corpus list');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('searches with the entries that matched once the person presses Search, and drops the notice', async () => {
+    listed({ corpora: 'docs,gone' });
+    const user = userEvent.setup();
+    render(<Shell />);
+    await user.click(await screen.findByRole('button', { name: /^Search again/ }));
+    await screen.findByRole('status');
+
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+
+    await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    expect(search.mock.calls[0][0]).toMatchObject({ corpus: ['docs'] });
+    expect(screen.queryByText(/is not in the corpus list/)).not.toBeInTheDocument();
+  });
+
+  it('drops the notice when the person changes the scope', async () => {
+    listed({ corpora: 'docs,gone' });
+    const user = userEvent.setup();
+    render(<Shell />);
+    await user.click(await screen.findByRole('button', { name: /^Search again/ }));
+    await screen.findByRole('status');
+
+    await user.click(screen.getByRole('combobox', { name: 'Corpus scope' }));
+    await user.click(await screen.findByRole('option', { name: 'books' }));
+
+    expect(screen.queryByText(/is not in the corpus list/)).not.toBeInTheDocument();
+  });
+
+  describe('while an earlier search is still running', () => {
+    /** An answer that is held until the test releases it. */
+    function held() {
+      let release!: (r: SearchResult) => void;
+      const promise = new Promise<SearchResult>((resolve) => { release = resolve; });
+      return { promise, release };
+    }
+
+    function found(path: string): SearchResult {
+      return {
+        ...answered,
+        hits: [{
+          corpusId: 'c1', corpusName: 'docs', filePath: path, startLine: 1, endLine: 2, content: `text of ${path}`, score: 0.5,
+          location: `${path}:1-2`, symbols: [],
+        }],
+      } as unknown as SearchResult;
+    }
+
+    it('drops its answer and its busy state when Search again replaces the form with one that is not run', async () => {
+      listSearches.mockResolvedValue({
+        items: [row(), row({ id: 2, corpora: 'docs,gone', query: 'second question', queryChars: 15 })],
+        nextBefore: null, matching: 2, oldestUtc: '2026-11-19T09:00:00Z',
+        settings: { enabled: true, storesQueryText: true, retentionDays: 30, dropped: 0 },
+      } satisfies SearchLogPage);
+      const first = held();
+      search.mockReturnValueOnce(first.promise);
+      const user = userEvent.setup();
+      render(<Shell />);
+
+      await user.click(await screen.findByRole('button', { name: 'Search again: how are keys stored' }));
+      await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+      await user.click(screen.getByRole('button', { name: 'To history' }));
+      await user.click(await screen.findByRole('button', { name: 'Search again: second question' }));
+
+      expect(await screen.findByRole('status')).toHaveTextContent('gone is not in the corpus list');
+      expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled();
+
+      await act(async () => { first.release(found('first.md')); });
+
+      expect(screen.queryByText('first.md:1-2')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled();
+      expect(search).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays busy when an earlier search answers before the latest one', async () => {
+      const first = held();
+      const second = held();
+      search.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+      const user = userEvent.setup();
+      render(<Shell />);
+      await user.click(await screen.findByRole('button', { name: 'To search' }));
+
+      await user.type(screen.getByPlaceholderText(/Ask a question/), 'question{Enter}');
+      await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+      await user.type(screen.getByPlaceholderText(/Ask a question/), '{Enter}');
+      await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+      expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+
+      await act(async () => { first.release(found('first.md')); });
+
+      expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+      expect(screen.queryByText('first.md:1-2')).not.toBeInTheDocument();
+
+      await act(async () => { second.release(found('second.md')); });
+
+      expect(await screen.findByText('second.md:1-2')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled();
+      expect(screen.queryByText('first.md:1-2')).not.toBeInTheDocument();
+    });
+  });
+});

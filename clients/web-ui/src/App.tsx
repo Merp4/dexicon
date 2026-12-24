@@ -15,7 +15,6 @@ import {
   type IndexedFileText,
   type Job,
   type Progress,
-  type SearchResult,
   type TokenSummary,
   type CorpusReach,
 } from './api';
@@ -41,6 +40,14 @@ import { DocumentsView } from './Documents';
 import { ChunkSetsPanel, ModelsView } from './ChunkSets';
 import { suggestedOverlap, usableChunkTokens } from './chunkLimits';
 import { ApprovalsView } from './Approvals';
+import { SearchFilterPanel } from './SearchFilters';
+import { citationOf, contextBlock } from './hitContext';
+import { slashFocusesSearch } from './shortcut';
+import { useSearchStore, type SearchStore } from './searchStore';
+import {
+  ANY_SECTION, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, scopeHasHistory, scopeOptions, toRequest,
+  type LoggedSearch, type SearchDraft,
+} from './searchState';
 import { SearchesView } from './Searches';
 import { ConfigDownload } from './ConfigDownload';
 import { ConfigUpload } from './ConfigUpload';
@@ -59,8 +66,8 @@ type View = RouteView;
  */
 const ALL_CORPORA = ':all';
 
-/** No section filter. A Select item cannot have an empty value, so "any" is a value that no section name is. */
-const ANY_SECTION = ':any';
+/** The scope control's reading of a choice of more than one corpus, which no corpus name can collide with. */
+const SEVERAL_CORPORA = ':several';
 
 /**
  * The sections of a git-history document, as the `section` filter of a search takes them: the message with the commit's
@@ -175,6 +182,11 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const [corpora, setCorpora] = useState<Corpus[]>([]);
   // False until the first answer or failure, so a screen is not drawn from an empty list that only means "not loaded yet".
   const [corporaLoaded, setCorporaLoaded] = useState(false);
+  // True once a list has been read. A failed read leaves `corpora` empty, which means "unknown" and not "no corpora", so a
+  // kept scope is not pruned against it.
+  const [corporaListed, setCorporaListed] = useState(false);
+  // The search screen draws from this, so its query, filters and results outlive the screen (docs/08-ui.md, Search).
+  const search = useSearchStore();
   const [live, setLive] = useState<Record<string, Progress>>({});
   const [connected, setConnected] = useState(true);
   const [healthStale, setHealthStale] = useState(false);
@@ -201,15 +213,53 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  // Reads of the corpus list can overlap (sign-in, opening a screen, a finished job, an approval, Search again), and only
+  // the one started last is applied, so an older answer cannot bring back a corpus that a newer one no longer lists.
+  const listRead = useRef(0);
+  const readCorpora = useCallback(async (): Promise<Corpus[] | null> => {
+    const mine = ++listRead.current;
+    const list = await api.listCorpora();
+    if (mine !== listRead.current) return null;
+    setCorpora(list);
+    setCorporaListed(true);
+    return list;
+  }, []);
+
   const refreshCorpora = useCallback(async () => {
     try {
-      setCorpora(await api.listCorpora());
+      await readCorpora();
     } catch (e) {
       setError(e);
     } finally {
       setCorporaLoaded(true);
     }
-  }, []);
+  }, [readCorpora]);
+
+  // Search again decides the scope from a list read at the click, so a corpus deleted elsewhere since the screen opened
+  // is not searched. A failed read restores no scope and says so. Only the last click is acted on, and only while Search
+  // history is still the screen.
+  const againClick = useRef(0);
+  // The screen now, read after the click's list read answers: a person who opened another screen meanwhile stays there.
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  const searchAgain = useCallback(async (row: LoggedSearch) => {
+    const mine = ++againClick.current;
+    let list: Corpus[] = [];
+    let listed = true;
+    try {
+      // Its own answer decides, even when a later read of the list is applied to the shell instead.
+      const read = ++listRead.current;
+      list = await api.listCorpora();
+      if (read === listRead.current) { setCorpora(list); setCorporaListed(true); }
+    } catch {
+      listed = false;
+    }
+    if (mine !== againClick.current || viewNow.current !== 'searches') return;
+    const { draft, scopeNotice } = draftFromLog(row, list, listed);
+    search.searchAgain(draft, scopeNotice);
+    setView('search');
+    setSelected(null);
+  }, [search]);
 
   // Its own callback, so a decision on the Approvals screen can refresh the count it moved
   // without waiting for the next poll.
@@ -228,6 +278,16 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
       setHealthStale(true);
     }
   }, [onSignOut]);
+
+  // Search and Search history decide a scope against the corpus list: Search again checks the logged names and the kept
+  // scope drops deleted corpora. A corpus deleted elsewhere (an MCP client, the API, another tab) reaches this list only by a
+  // read, so opening either screen reads it again. The first render is left to the load below.
+  const viewSeen = useRef(view);
+  useEffect(() => {
+    if (viewSeen.current === view) return;
+    viewSeen.current = view;
+    if (view === 'search' || view === 'searches') void refreshCorpora();
+  }, [view, refreshCorpora]);
 
   useEffect(() => {
     void refreshCorpora();
@@ -362,7 +422,8 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         {!ready && (
           <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
         )}
-        {ready && view === 'search' && <SearchView corpora={corpora} onError={setError} />}
+        {/* `corporaListed` is defensive: it is false only when the corpus list failed to load, and the scope is empty then (nothing can be selected and Search again leaves it open), so it does not change the result today. */}
+        {ready && view === 'search' && <SearchView corpora={corpora} corporaListed={corporaListed} onError={setError} store={search} />}
         {ready && view === 'corpora' && !selected && (
           <CorporaView corpora={corpora} live={live} onRefresh={refreshCorpora} onOpen={setSelected} />
         )}
@@ -394,7 +455,12 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           />
         )}
         {ready && view === 'jobs' && <JobsView corpora={corpora} live={live} onError={setError} />}
-        {ready && view === 'searches' && <SearchesView onError={setError} />}
+        {ready && view === 'searches' && (
+          <SearchesView
+            onError={setError}
+            onSearchAgain={(row) => { void searchAgain(row); }}
+          />
+        )}
         {view === 'approvals' && (
           <ApprovalsView
             onError={setError}
@@ -701,26 +767,55 @@ const SCORING: Record<string, string> = {
   keyword: 'sparse term match, weighted by how rare each term is in the collection (IDF)',
 };
 
-export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (e: unknown) => void }) {
-  const [query, setQuery] = useState('');
-  const [mode, setMode] = useState<'hybrid' | 'semantic' | 'keyword'>('hybrid');
-  const [scope, setScope] = useState<string[]>([]);
-  const [limit, setLimit] = useState(10);
-  const [section, setSection] = useState(ANY_SECTION);
-  const [result, setResult] = useState<SearchResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [explain, setExplain] = useState(false);
+export function SearchView({
+  corpora,
+  corporaListed = true,
+  onError,
+  store,
+}: {
+  corpora: Corpus[];
+  /** Whether `corpora` was read from the server. A scope is checked against the list only when it was. */
+  corporaListed?: boolean;
+  onError: (e: unknown) => void;
+  /** The shell's store, which keeps the form and the results across screens. A screen without one keeps its own. */
+  store?: SearchStore;
+}) {
+  const own = useSearchStore();
+  const { state, setState, begin, isLatest } = store ?? own;
+  const { draft, result, explain, filtersOpen, busy, scopeNotice, pendingRun } = state;
   const [viewing, setViewing] = useState<{ corpus: string; path: string; line?: number; through?: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // The section filter is offered where a corpus in scope has a commit history, which is the one kind of document with
-  // sections to choose between. With one corpus named it is that corpus, and otherwise every corpus listed.
-  const inScope = scope.length ? corpora.filter((c) => scope.includes(c.name)) : corpora;
-  const hasHistory = inScope.some((c) => c.sources?.some((s) => s.kind === 'githistory'));
+  const { query, mode, limit, section } = draft;
+  // A change of scope is the person checking it, which ends the notice about what Search again could not restore.
+  const patch = (changes: Partial<SearchDraft>) => setState((s) => ({
+    ...s,
+    draft: { ...s.draft, ...changes },
+    scopeNotice: 'scope' in changes ? null : s.scopeNotice,
+  }));
+
+  // A scope entry whose corpus has gone is dropped from what is shown and sent, and the screen says so.
+  const scope = knownScope(draft.scope, corpora, corporaListed);
+  const dropped = droppedScope(draft.scope, corpora, corporaListed);
+  const hasHistory = scopeHasHistory(draft, corpora, corporaListed);
+
+  // Another screen asks for the form to be run by setting `pendingRun`. The request is cleared as it is taken, and the ref
+  // keeps the repeat that StrictMode makes of an effect in development from running it twice before that clear is drawn.
+  const taken = useRef(false);
+  useEffect(() => {
+    if (!pendingRun) {
+      taken.current = false;
+      return;
+    }
+    if (taken.current) return;
+    taken.current = true;
+    setState((s) => ({ ...s, pendingRun: false }));
+    void run();
+  }, [pendingRun]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === '/' && document.activeElement?.tagName !== 'INPUT') {
+      if (slashFocusesSearch(e)) {
         e.preventDefault();
         inputRef.current?.focus();
       }
@@ -731,21 +826,22 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
 
   async function run(e?: React.FormEvent) {
     e?.preventDefault();
-    if (!query.trim()) return;
-    setBusy(true);
+    // Enter submits while a search is running, and a search can finish after the screen was left and come back to. An
+    // answer is kept only if no later search has started, so the screen shows the answer to what was asked last. Starting
+    // one before the check below also ends the wait for an earlier one: its answer would land under a form that was not run.
+    const mine = begin();
+    if (!canSearch(draft)) {
+      setState((s) => ({ ...s, busy: false }));
+      return;
+    }
+    setState((s) => ({ ...s, busy: true, scopeNotice: null }));
     try {
-      // Sent only while the filter is on screen, so a section chosen for one corpus does not follow the search to another.
-      setResult(await api.search({
-        query,
-        mode,
-        limit,
-        corpus: scope.length ? scope : undefined,
-        section: hasHistory && section !== ANY_SECTION ? section : undefined,
-      }));
+      const answer = await api.search(toRequest(draft, corpora, corporaListed));
+      if (isLatest(mine)) setState((s) => ({ ...s, result: answer }));
     } catch (err) {
-      onError(err);
+      if (isLatest(mine)) onError(err);
     } finally {
-      setBusy(false);
+      if (isLatest(mine)) setState((s) => ({ ...s, busy: false }));
     }
   }
 
@@ -763,7 +859,7 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
           className="h-11 text-base"
           placeholder="Ask a question, or paste a code fragment…   (press / to focus)"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => patch({ query: e.target.value })}
           // Explicit rather than trusting the form's implicit submission. The box asks a
           // question, so Enter has to answer it; preventDefault keeps this the only
           // submit even where the browser would also have done it.
@@ -778,7 +874,7 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
           <Segmented
             label="Search mode"
             value={mode}
-            onChange={setMode}
+            onChange={(m) => patch({ mode: m })}
             options={[
               { value: 'hybrid', label: 'hybrid', title: 'Meaning and exact terms together' },
               { value: 'semantic', label: 'semantic', title: 'Meaning only' },
@@ -788,21 +884,23 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
 
           <Select
             className="w-auto min-w-[170px]"
-            value={scope.length === 1 ? scope[0] : ALL_CORPORA}
-            onValueChange={(v) => setScope(v === ALL_CORPORA ? [] : [v])}
+            value={scope.length === 0 ? ALL_CORPORA : scope.length === 1 ? scope[0] : SEVERAL_CORPORA}
+            onValueChange={(v) => patch({ scope: v === ALL_CORPORA ? [] : [v] })}
             aria-label="Corpus scope"
           >
             <SelectItem value={ALL_CORPORA}>All corpora</SelectItem>
-            {corpora.map((c) => (
-              <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
+            {scopeOptions(corpora).map((o) => (
+              <SelectItem key={o.value} value={o.value}>{o.value}</SelectItem>
             ))}
+            {/* The tick boxes under Filters choose several; this is only how the choice reads here. */}
+            {scope.length > 1 && <SelectItem value={SEVERAL_CORPORA}>{scope.length} corpora</SelectItem>}
           </Select>
 
           {hasHistory && (
             <Select
               className="w-auto"
               value={section}
-              onValueChange={setSection}
+              onValueChange={(v) => patch({ section: v })}
               aria-label="Commit section"
             >
               <SelectItem value={ANY_SECTION}>Any section</SelectItem>
@@ -815,7 +913,7 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
           <Select
             className="w-auto"
             value={String(limit)}
-            onValueChange={(v) => setLimit(Number(v))}
+            onValueChange={(v) => patch({ limit: Number(v) })}
             aria-label="Result limit"
           >
             {[5, 10, 20, 50].map((n) => (
@@ -827,12 +925,24 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
               Selects on this row. Button defaults to the app's compact h-8, which left
               the one control that commits the search sitting 4px shorter than everything
               beside it. */}
-          <Button variant="primary" size="default" type="submit" disabled={busy || !query.trim()}>
+          <Button variant="primary" size="default" type="submit" disabled={busy || !canSearch(draft)}>
             {busy ? <Spinner /> : <Search />}
             Search
           </Button>
         </div>
+
+        <SearchFilterPanel
+          draft={draft}
+          onChange={patch}
+          corpora={corpora}
+          listed={corporaListed}
+          open={filtersOpen}
+          onOpenChange={(open) => setState((st) => ({ ...st, filtersOpen: open }))}
+        />
       </form>
+
+      {scopeNotice && <Notice tone="warn">{scopeNotice}</Notice>}
+      {dropped.length > 0 && <Notice tone="warn">{droppedScopeNotice(dropped, scope.length)}</Notice>}
 
       {result?.degraded && (
         <Notice tone="warn">
@@ -857,9 +967,11 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
             <span className="dim">
               {result.hits.length} result{result.hits.length === 1 ? '' : 's'} · {result.tookMs} ms
             </span>
-            <Button onClick={() => setExplain((v) => !v)} className="py-0.5 px-2 text-xs">
+            <Button onClick={() => setState((st) => ({ ...st, explain: !st.explain }))} className="py-0.5 px-2 text-xs">
               {explain ? 'Hide' : 'Explain'}
             </Button>
+            {/* The hits as they are shown, and not a second search: the clipboard holds what is on the screen. */}
+            {result.hits.length > 0 && <CopyButton text={contextBlock(result.hits)} label="Copy all as context" />}
           </div>
 
           {/* How to tell "the index is bad" from "the scope was wrong": the single
@@ -905,11 +1017,13 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
                         anyone actually takes away. */}
                     <code
                       className="mono truncate text-sm font-semibold"
-                      title={h.location ?? undefined}
+                      title={citationOf(h)}
                     >
-                      {h.section ? (h.location ?? '').split('#')[0] : h.location}
+                      {h.section ? citationOf(h).split('#')[0] : citationOf(h)}
                     </code>
                     {h.section && <span className="dim shrink-0 text-xs">· {h.section}</span>}
+                    {/* Zero is the first chunk of a file, so the check is for a value and not for a truthy one. */}
+                    {h.chunkIndex != null && <span className="dim shrink-0 text-xs">{`chunk ${h.chunkIndex}`}</span>}
                     <span className="flex-1" />
                     {h.language && <Badge>{h.language}</Badge>}
                     {result.scope.length > 1 && h.corpusName && <Badge tone="accent">{h.corpusName}</Badge>}
@@ -923,7 +1037,7 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
                         {h.score.toFixed(3)}
                       </span>
                     )}
-                    <CopyButton text={h.location ?? ''} label="Copy path" />
+                    <CopyButton text={citationOf(h)} label="Copy path" />
                     {/* A snippet is forty lines out of a file. Reading on from it used to
                         mean leaving for an editor, which for an uploaded PDF is nowhere. */}
                     {h.corpusName && (
@@ -941,6 +1055,13 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
                       </Button>
                     )}
                   </header>
+                  {h.symbols && h.symbols.length > 0 && (
+                    <ul aria-label="Symbols" className="mb-2 flex flex-wrap gap-1.5">
+                      {h.symbols.map((symbol, n) => (
+                        <li key={`${n}-${symbol}`}><Badge className="mono">{symbol}</Badge></li>
+                      ))}
+                    </ul>
+                  )}
                   <Snippet content={h.content} language={h.language} query={result.query} />
                 </article>
               ))}
