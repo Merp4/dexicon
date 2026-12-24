@@ -421,7 +421,7 @@ export function MultiSelect({
           className,
         )}
       >
-        <span className="truncate">{text}</span>
+        <span className="min-w-0 truncate">{text}</span>
         <ChevronDown className="size-4 shrink-0 opacity-50" aria-hidden />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
