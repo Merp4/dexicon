@@ -1075,6 +1075,21 @@ export function SearchView({
 
 // ── Corpora ─────────────────────────────────────────────────────────────────
 
+/** The corpus states, in the order the State filter lists them, as the API sends them. */
+const CORPUS_STATES = ['ready', 'indexing', 'degraded', 'unavailable'];
+
+/**
+ * The corpora whose name or description contains `text` (ignoring case and padding) and whose state is one of
+ * `states`; an empty `states` matches every state. The list endpoint returns every corpus, so filtering here
+ * misses none.
+ */
+export function corporaMatching(corpora: Corpus[], text: string, states: string[]): Corpus[] {
+  const needle = text.trim().toLowerCase();
+  return corpora.filter((c) =>
+    (states.length === 0 || states.includes(String(c.state).toLowerCase()))
+    && (needle === '' || c.name.toLowerCase().includes(needle) || (c.description ?? '').toLowerCase().includes(needle)));
+}
+
 export function CorporaView({
   corpora,
   live,
@@ -1087,6 +1102,10 @@ export function CorporaView({
   onOpen: (name: string) => void;
 }) {
   const [creating, setCreating] = useState(false);
+  const [text, setText] = useState('');
+  const [states, setStates] = useState<string[]>([]);
+  const shown = corporaMatching(corpora, text, states);
+  const filtered = text.trim() !== '' || states.length > 0;
 
   return (
     <div className="grid gap-4">
@@ -1095,15 +1114,48 @@ export function CorporaView({
         <Button variant="primary" onClick={() => setCreating(true)}><Plus />New corpus</Button>
       </div>
 
+      {corpora.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            className="w-64"
+            type="search"
+            aria-label="Name or description contains"
+            placeholder="Name or description"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <MultiSelect
+            className="min-w-36"
+            aria-label="State"
+            noneLabel="Any state"
+            summary={(n) => `${n} states`}
+            options={CORPUS_STATES}
+            labelOf={(s) => s[0].toUpperCase() + s.slice(1)}
+            value={states}
+            onToggle={(s, on) => setStates((now) => CORPUS_STATES.filter((x) => (x === s ? on : now.includes(x))))}
+            onClear={() => setStates([])}
+          />
+          {filtered && (
+            <span className="dim text-xs" aria-live="polite">{shown.length} of {count(corpora.length, 'corpus', 'corpora')}</span>
+          )}
+        </div>
+      )}
+
       {corpora.length === 0 ? (
         <Empty
           title="No corpora yet"
           hint="A corpus is a named body of content: a repository, a folder of docs, a PDF library."
           action={<Button variant="primary" onClick={() => setCreating(true)}><Plus />Create the first one</Button>}
         />
+      ) : shown.length === 0 ? (
+        <Empty
+          title="No corpus matches"
+          hint="No corpus has that text in its name or description in the states chosen."
+          action={<Button onClick={() => { setText(''); setStates([]); }}>Clear the filters</Button>}
+        />
       ) : (
         <div className="grid gap-3">
-          {corpora.map((c) => {
+          {shown.map((c) => {
             const job = live[c.id];
             const running = isRunning(job);
             return (

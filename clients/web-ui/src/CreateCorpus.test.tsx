@@ -240,3 +240,60 @@ describe('the list of corpora', () => {
   });
 });
 
+describe('finding a corpus in the list', () => {
+  const corpus = (name: string, state: string, description: string | null = null) => ({
+    id: name, name, state, description, lastIndexedUtc: null,
+    fileCount: 0, chunkCount: 0, pendingCount: 0, skippedCount: 0, failedCount: 0, sources: [], chunkSets: [],
+  }) as unknown as Corpus;
+  const list = [
+    corpus('books', 'indexing', 'Technical library of PDF and EPUB'),
+    corpus('docs', 'ready', 'Project documentation'),
+    corpus('history', 'degraded', 'Commit history of the repository'),
+  ];
+  const names = () => screen.queryAllByRole('button').map((b) => b.querySelector('strong')?.textContent).filter(Boolean);
+
+  it('matches the text in a name or a description, ignoring case and padding, and says how many match', async () => {
+    const user = userEvent.setup();
+    render(<CorporaView {...props} corpora={list} />);
+
+    await user.type(screen.getByRole('searchbox', { name: 'Name or description contains' }), '  PDF ');
+    expect(names()).toEqual(['books']);
+    expect(screen.getByText('1 of 3 corpora')).toBeInTheDocument();
+
+    await user.clear(screen.getByRole('searchbox', { name: 'Name or description contains' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Name or description contains' }), 'his');
+    expect(names()).toEqual(['history']);
+  });
+
+  it('keeps the corpora in any of the states ticked', async () => {
+    const user = userEvent.setup();
+    render(<CorporaView {...props} corpora={list} />);
+
+    await user.click(screen.getByRole('button', { name: 'State: Any state' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Degraded' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Ready' }));
+
+    expect(names()).toEqual(['docs', 'history']);
+    expect(screen.getByRole('button', { name: 'State: 2 states' })).toBeInTheDocument();
+  });
+
+  it('says when nothing matches and clears both filters on request', async () => {
+    const user = userEvent.setup();
+    render(<CorporaView {...props} corpora={list} />);
+
+    await user.type(screen.getByRole('searchbox', { name: 'Name or description contains' }), 'nothing like this');
+    expect(screen.getByText('No corpus matches')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear the filters' }));
+    expect(names()).toEqual(['books', 'docs', 'history']);
+    expect(screen.queryByText(/of 3 corpora/)).not.toBeInTheDocument();
+  });
+
+  it('shows no filters while there are no corpora', () => {
+    render(<CorporaView {...props} />);
+
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.getByText('No corpora yet')).toBeInTheDocument();
+  });
+});
+
