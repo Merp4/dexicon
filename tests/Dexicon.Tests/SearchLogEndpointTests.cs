@@ -67,18 +67,18 @@ public sealed class SearchLogEndpointTests : IAsyncLifetime
 
     private async Task<IResult> ListAsync(RequestContext rc, int? limit = null, long? before = null, string? key = null,
         string? corpus = null, string? surface = null, bool? noResults = null, SearchLogOptions? settings = null,
-        SearchLog? logged = null)
+        SearchLog? logged = null, string[]? surfaces = null)
     {
         await using var db = _harness.NewContext();
         var log = logged ?? new SearchLog(Options.Create(new DexiconOptions()));
-        return await SearchLogEndpoints.ListAsync(limit, before, key, corpus, surface, noResults, rc, db, log,
+        return await SearchLogEndpoints.ListAsync(limit, before, key, corpus, surfaces ?? (surface is null ? null : [surface]), noResults, rc, db, log,
             Options.Create(new DexiconOptions { SearchLog = settings ?? new SearchLogOptions() }), TestContext.Current.CancellationToken);
     }
 
     private async Task<SearchLogPage> PageAsync(int? limit = null, long? before = null, string? key = null,
         string? corpus = null, string? surface = null, bool? noResults = null, SearchLogOptions? settings = null,
-        SearchLog? logged = null) =>
-        ((Ok<SearchLogPage>)await ListAsync(Admin(), limit, before, key, corpus, surface, noResults, settings, logged)).Value.ShouldNotBeNull();
+        SearchLog? logged = null, string[]? surfaces = null) =>
+        ((Ok<SearchLogPage>)await ListAsync(Admin(), limit, before, key, corpus, surface, noResults, settings, logged, surfaces)).Value.ShouldNotBeNull();
 
     [Fact]
     public async Task AKeyWithEveryScopeButAdminIsRefused()
@@ -248,6 +248,32 @@ public sealed class SearchLogEndpointTests : IAsyncLifetime
 
         page.Items.ShouldNotBeEmpty();
         page.Items.ShouldAllBe(i => string.Equals(i.Surface.ToString(), surface.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task SeveralSurfacesMatchARowOfAnyOfThem()
+    {
+        var page = await PageAsync(surfaces: ["mcp", "context"]);
+
+        page.Items.Select(i => i.Id).ShouldBe([6L, 4, 3, 2, 1]);
+        page.Matching.ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task OneUnknownSurfaceAmongSeveralRefusesTheRequest()
+    {
+        var result = await ListAsync(Admin(), surfaces: ["mcp", "carrier-pigeon"]);
+
+        ((IStatusCodeHttpResult)result).StatusCode.ShouldBe(400);
+    }
+
+    [Fact]
+    public async Task AnEmptySurfaceValueNamesNothingAndFiltersNothing()
+    {
+        var all = await PageAsync();
+
+        (await PageAsync(surfaces: [""])).Matching.ShouldBe(all.Matching);
+        (await PageAsync(surfaces: ["", "api"])).Items.ShouldAllBe(i => i.Surface == SearchSurface.Api);
     }
 
     [Fact]

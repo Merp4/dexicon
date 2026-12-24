@@ -390,6 +390,7 @@ export function MultiSelect({
   noneLabel,
   summary,
   footer,
+  labelOf = (option) => option,
   className,
   'aria-label': ariaLabel,
 }: {
@@ -404,10 +405,12 @@ export function MultiSelect({
   /** The trigger's text for two or more values. */
   summary: (count: number) => string;
   footer?: ReactNode;
+  /** The text an option shows, where it differs from its value. */
+  labelOf?: (option: string) => string;
   className?: string;
   'aria-label'?: string;
 }) {
-  const text = value.length === 0 ? noneLabel : value.length === 1 ? value[0] : summary(value.length);
+  const text = value.length === 0 ? noneLabel : value.length === 1 ? labelOf(value[0]) : summary(value.length);
   const item = 'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground';
   const keepOpen = (e: Event) => e.preventDefault();
   return (
@@ -450,7 +453,7 @@ export function MultiSelect({
               onSelect={keepOpen}
               onCheckedChange={(on) => onToggle(o, on === true)}
             >
-              {o}
+              {labelOf(o)}
               <DropdownMenu.ItemIndicator className="absolute right-2 flex size-3.5 items-center justify-center">
                 <Check className="size-4" />
               </DropdownMenu.ItemIndicator>
