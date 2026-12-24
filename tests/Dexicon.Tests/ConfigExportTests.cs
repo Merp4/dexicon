@@ -481,6 +481,71 @@ public sealed class ConfigExportQueryTests
         }
     }
 
+    /// <summary>Runs an action before the first statement that reads <see cref="Table"/>, which a split query issues after the corpora.</summary>
+    private sealed class BeforeTable(string table) : DbCommandInterceptor
+    {
+        public Func<Task>? Action { get; set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            var action = Action;
+            if (action is not null && command.CommandText.Contains(table, StringComparison.Ordinal))
+            {
+                Action = null;
+                await action();
+            }
+
+            return await base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    // Entity Framework Core 11 throws DbQueryConcurrencyException when the statements of a split query cannot be correlated. These two
+    // tests change the catalogue between the statements, through a second connection, and read what the export saw. On SQLite the
+    // statements of one query read one snapshot, so nothing is thrown and the export is consistent. A framework or provider change that
+    // ends this fails them, and the split queries of the export and import then need a retry or a transaction.
+
+    [Fact]
+    public async Task ACorpusDeletedBetweenTheStatementsOfTheCorporaReadIsExportedAsItWasWhenTheReadBegan()
+    {
+        var interceptor = new BeforeTable("\"sources\"");
+        await using var harness = await IndexingHarness.StartAsync(interceptor, "a", "b");
+        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
+        await using var db = harness.NewContext();
+        interceptor.Action = async () =>
+        {
+            await using var other = harness.NewContext();
+            (await other.Corpora.ExecuteDeleteAsync()).ShouldBe(1);
+        };
+
+        var export = await ConfigEndpoints.BuildAsync(db, DateTime.UtcNow, "test", TestContext.Current.CancellationToken);
+
+        interceptor.Action.ShouldBeNull("the corpus was deleted before the statement that reads the sources");
+        export.Corpora.Select(c => $"{c.Name}:{c.Sources.Count}:{c.ChunkSets.Count}").ShouldBe(["notes:2:2"]);
+    }
+
+    [Fact]
+    public async Task ACorpusAddedBetweenTheStatementsOfTheCorporaReadIsNotExported()
+    {
+        var interceptor = new BeforeTable("\"sources\"");
+        await using var harness = await IndexingHarness.StartAsync(interceptor, "a", "b");
+        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 1);
+        await using var db = harness.NewContext();
+        interceptor.Action = async () =>
+        {
+            await using var other = harness.NewContext();
+            var added = new Corpus { Id = "0-added", Name = "added", State = CorpusState.Ready, CreatedUtc = DateTime.UtcNow };
+            added.Sources.Add(new Source { Id = "added-source", CorpusId = added.Id, Kind = SourceKind.Workspace, RootPath = "c", CreatedUtc = DateTime.UtcNow });
+            other.Corpora.Add(added);
+            await other.SaveChangesAsync();
+        };
+
+        var export = await ConfigEndpoints.BuildAsync(db, DateTime.UtcNow, "test", TestContext.Current.CancellationToken);
+
+        interceptor.Action.ShouldBeNull("the corpus was added before the statement that reads the sources");
+        export.Corpora.Select(c => $"{c.Name}:{c.Sources.Count}:{c.ChunkSets.Count}").ShouldBe(["notes:2:1"]);
+    }
+
     [Fact]
     public async Task ACorpusIsLoadedWithItsSourcesAndChunkSetsAsSeparateStatements()
     {

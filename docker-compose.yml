@@ -100,7 +100,7 @@ services:
     # no ports: — container-network only. Never publish; docs/09-deployment.md.
 
   dexicon-ollama:
-    image: ollama/ollama:${OLLAMA_TAG:-0.40.23}
+    image: ollama/ollama:${OLLAMA_TAG:-0.40.25}
     restart: unless-stopped
     volumes:
       - ollama_data:/root/.ollama

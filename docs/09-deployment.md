@@ -90,7 +90,7 @@ services:
     # no ports: — container-network only. Never publish; see "Exposure".
 
   dexicon-ollama:
-    image: ollama/ollama:${OLLAMA_TAG:-0.40.23}
+    image: ollama/ollama:${OLLAMA_TAG:-0.40.25}
     restart: unless-stopped
     volumes:
       - ollama_data:/root/.ollama
@@ -394,7 +394,7 @@ in `.env` has no effect. Every setting has a working default; `WORKSPACE_ROOT` d
 | `DEXICON_SEARCHLOG_STOREQUERYTEXT` | `DEXICON__SEARCHLOG__STOREQUERYTEXT` | `true` | `false` keeps each query's length and drops its text. The per-prompt hook, when installed, sends every prompt it handles in full, and an agent's MCP queries are stored too, so with `true` the catalogue and its backups hold them ([10](10-security-secrets.md#what-the-search-log-holds)). |
 | `DEXICON_SEARCHLOG_RETENTIONDAYS` | `DEXICON__SEARCHLOG__RETENTIONDAYS` | `30` | Days a row is kept, deleted daily. `0`, or a negative number, keeps every row, and the table then grows without bound. A value above 36,500 counts as 36,500. |
 | `DEXICON_TAG`, `DEXICON_OWNER` | | `latest`, `merp4` | Which Dexicon image: `ghcr.io/<owner>/dexicon:<tag>`. See "Image tags". |
-| `QDRANT_TAG`, `OLLAMA_TAG` | | `v1.21.0`, `0.40.23` | Which Qdrant and Ollama images. |
+| `QDRANT_TAG`, `OLLAMA_TAG` | | `v1.21.0`, `0.40.25` | Which Qdrant and Ollama images. |
 | `DEXICON_GPU_DEVICE_IDS` | | `0` | Which GPU the embedder uses, as `nvidia-smi -L` numbers them. Read only when `docker-compose.gpu.yml` is applied. |
 
 The table lists what `docker-compose.yml` and its overlays pass. Any other option binds the
@@ -728,7 +728,9 @@ from it pins the tags the template named at the time.
   0.40.12 returns vectors that differ from 0.40.4 by a cosine similarity of at least 0.99997
   over 24 texts, so a query vector and a stored vector made by different versions are close but
   not identical. From 0.40.16 to 0.40.23 the figure is at least 0.99966 for `embeddinggemma` and
-  0.999997 for `nomic-embed-text`, over 9 texts on one NVIDIA GPU.
+  0.999997 for `nomic-embed-text`, over 9 texts on one NVIDIA GPU. From 0.40.23 to 0.40.25 the same 9 texts
+  gave identical vectors for both models (component difference 0), and 25 recorded queries returned the same
+  top 10 in the same order for 23 and the same set for 24, with a largest score difference of 0.0002.
 
 ## Sizing
 

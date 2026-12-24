@@ -225,10 +225,10 @@ public sealed class CorpusIndexer(
     public async Task<IndexJob> RunAsync(string jobId, IProgress<IndexProgress>? progress, CancellationToken ct)
     {
         var job = await db.Jobs.FirstAsync(j => j.Id == jobId, ct);
-        // One statement. A split query reads the sources and the chunk sets in separate statements, and EF Core 11 throws
-        // DbQueryConcurrencyException when the rows it correlates are added or removed between them (a corpus deleted while
-        // its job starts), which would leave this job Queued. The join repeats
-        // each source for every chunk set of one corpus, a few dozen rows at most.
+        // One statement, so the corpus, its sources and its chunk sets come from one read. EF Core 11 throws
+        // DbQueryConcurrencyException when the statements of a split query cannot be correlated; on SQLite they read one
+        // snapshot (ConfigExportQueryTests), so this does not depend on that. The join repeats each source for every chunk
+        // set of one corpus, a few dozen rows at most.
         var corpus = await db.Corpora.Include(c => c.Sources).Include(c => c.ChunkSets).AsSingleQuery()
             .FirstAsync(c => c.Id == job.CorpusId, ct);
 
