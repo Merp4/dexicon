@@ -375,6 +375,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         {!ready && (
           <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
         )}
+        {/* `corporaListed` is defensive: it is false only when the corpus list failed to load, and the scope is empty then (nothing can be selected and Search again leaves it open), so it does not change the result today. */}
         {ready && view === 'search' && <SearchView corpora={corpora} corporaListed={corporaListed} onError={setError} store={search} />}
         {ready && view === 'corpora' && !selected && (
           <CorporaView corpora={corpora} live={live} onRefresh={refreshCorpora} onOpen={setSelected} />
