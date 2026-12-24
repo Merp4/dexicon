@@ -1,15 +1,32 @@
-// Ranking experiments over a scratch copy of a Qdrant collection. See rankbench.csproj.
+// Ranking experiments over a scratch copy of a Qdrant collection. See rankbench.csproj and README.md.
 //
-//   check-sparse <setId> <n>        re-encode n chunks with SparseEncoder and compare with the stored sparse vectors
-//   check-dense <setId> <n>         re-embed n chunks with the set's document framing and compare with the stored vectors
-//   build-sat [k1]                  add `sparse_sat`: every stored sparse vector with its counts saturated, tf(k1+1)/(tf+k1)
-//   build-title <setId>...          add `dense_title`: each chunk of the sets embedded with a title in the framing
-//   run <arm> <queries> <out> <k>   search each query and write the k distinct results with their windows
-//   backfill-sparse                 run the store's sparse weighting backfill over the collection, timed
+//   check-sparse <setId> <n>        re-encode n chunks (EncodeDocument for chunks marked sparse_weighting=saturated, Encode
+//                                   for the others) and compare with the stored sparse vectors; exit 1 on any difference
+//                                   or when nothing was compared
+//   check-dense <setId> <n>         re-embed n chunks with the set's document framing and compare with the stored vectors;
+//                                   exit 1 on any chunk below cosine 0.9999 or when nothing was compared
+//   build-sat [k1]                  WRITES `sparse_sat`: each stored sparse vector with its counts saturated, tf(k1+1)/(tf+k1).
+//                                   Points marked saturated, or whose stored values are already saturated, are skipped and
+//                                   counted, so `sparse_sat` is only meaningful on a collection whose `sparse` holds raw counts
+//   build-title <setId>...          WRITES `dense_title`: each chunk of the sets embedded with a title in the framing; exit 1
+//                                   when more than 1% of the chunks written fell back to the stored vector
+//   run <arm> <queries> <out> <k>   search each query and write the k distinct results with their windows. Arms: base, prod,
+//                                   sat, title, sattitle, symbol. RANKBENCH_EXACT does not apply to `prod`, which searches
+//                                   through the store's own request
+//   backfill-sparse                 WRITES: runs the store's sparse weighting backfill over the collection (rewrites `sparse`
+//                                   and sets the `sparse_weighting` payload), timed
 //   compare-sparse                  compare every chunk's `sparse` with its `sparse_sat`, and count unmarked chunks
 //
 // Environment: RANKBENCH_QDRANT_REST, RANKBENCH_QDRANT_GRPC, RANKBENCH_OLLAMA, RANKBENCH_COLLECTION, and RANKBENCH_EXACT=1
-// for exact search in the arms.
+// for exact search in the arms other than `prod`.
+//
+// Input layout for `run` and the Python scripts next to this file (each takes the directory as its first argument):
+//   queries.jsonl   one JSON object per line: id, corpus, query, corpusIds, setIds (the last two are read by `run`)
+//   runs/<arm>.jsonl  the output of `run <arm>`, and of rerank.py for the `rerank` arm
+//   pool.jsonl      written by pool.py
+//   corpora.json    maps each corpus name in queries.jsonl to a description of the corpus, shown to the grader
+//   judge/          the batches written by pool.py, rebatch.py and second.py, and the grades-*.json files the grader writes
+// README.md describes the scripts.
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -30,6 +47,10 @@ const string Model = "embeddinggemma:latest";
 const string DocumentTemplate = "title: {title} | text: {text}";
 const string QueryTemplate = "task: search result | query: {text}";
 const int MaxCharsPerHit = 1500;
+// The text of the 400 Ollama returns for an input over the model's context length when `truncate` is false.
+const string ContextLengthRefusal = "exceeds the context length";
+const double MaxFallbackShare = 0.01;   // build-title fails when more than this share of the chunks written kept the stored vector
+const double DenseSameCosine = 0.9999;  // check-dense counts a chunk below this cosine as different
 const float SymbolWeight = 0.25f;   // registered before scoring
 
 if (rest.Contains(":6333", StringComparison.Ordinal) || grpc.Contains(":6334", StringComparison.Ordinal))
@@ -38,18 +59,21 @@ if (rest.Contains(":6333", StringComparison.Ordinal) || grpc.Contains(":6334", S
 var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
 var json = new JsonSerializerOptions { WriteIndented = false };
 
+const string Usage = "usage: see the comment at the top of Program.cs";
+string[] arms = ["base", "prod", "sat", "title", "sattitle", "symbol"];
+var invariant = System.Globalization.CultureInfo.InvariantCulture;
+
 switch (args.ElementAtOrDefault(0))
 {
-    case "check-sparse": await CheckSparse(args[1], int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture)); break;
-    case "check-dense": await CheckDense(args[1], int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture)); break;
-    case "build-sat": await BuildSat(args.Length > 1 ? float.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : 1.2f); break;
-    case "build-title": await BuildTitle(args[1..]); break;
-    case "run": await Run(args[1], args[2], args[3], int.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture)); break;
-    case "backfill-sparse": await BackfillSparse(); break;
+    case "check-sparse" when args.Length == 3: return await CheckSparse(args[1], int.Parse(args[2], invariant));
+    case "check-dense" when args.Length == 3: return await CheckDense(args[1], int.Parse(args[2], invariant));
+    case "build-sat" when args.Length <= 2: await BuildSat(args.Length > 1 ? float.Parse(args[1], invariant) : 1.2f); return 0;
+    case "build-title" when args.Length >= 2: return await BuildTitle(args[1..]);
+    case "run" when args.Length == 5: return await Run(args[1], args[2], args[3], int.Parse(args[4], invariant));
+    case "backfill-sparse": await BackfillSparse(); return 0;
     case "compare-sparse": return await CompareSparse();
-    default: Console.Error.WriteLine("usage: see the comment at the top of Program.cs"); return 2;
+    default: Console.Error.WriteLine(Usage); return 2;
 }
-return 0;
 
 // ---------------------------------------------------------------- Qdrant REST
 
@@ -136,7 +160,11 @@ async Task<float[][]> Embed(IReadOnlyList<string> inputs)
     using var res = await http.PostAsync($"{ollama}/api/embed",
         new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"));
     var text = await res.Content.ReadAsStringAsync();
-    if (!res.IsSuccessStatusCode) throw new EmbedRefused(text);
+    if (!res.IsSuccessStatusCode)
+    {
+        if ((int)res.StatusCode == 400 && text.Contains(ContextLengthRefusal, StringComparison.Ordinal)) throw new EmbedRefused(text);
+        throw new InvalidOperationException($"Ollama /api/embed: {(int)res.StatusCode} {text}");
+    }
     return [.. JsonNode.Parse(text)!["embeddings"]!.AsArray().Select(e => e!.AsArray().Select(v => (float)v!).ToArray())];
 }
 
@@ -152,37 +180,49 @@ static string Frame(string template, string text, string title = "none") =>
 
 // ---------------------------------------------------------------- checks
 
-async Task CheckSparse(string setId, int n)
+// The store writes EncodeDocument (saturated counts) for a chunk and marks it `sparse_weighting: saturated`; a chunk without
+// the mark holds raw counts, which Encode produces. Exit code 1 unless at least one chunk was compared and all were identical.
+async Task<int> CheckSparse(string setId, int n)
 {
-    int same = 0, seen = 0;
-    await foreach (var p in Scroll(SetFilter(setId), ["content"], ["sparse"], Math.Min(n, 500)))
+    long compared = 0, same = 0, markedCompared = 0, markedSame = 0, unmarkedCompared = 0, unmarkedSame = 0, shown = 0;
+    await foreach (var p in Scroll(SetFilter(setId), ["content", "sparse_weighting"], ["sparse"], Math.Clamp(n, 1, 500)))
     {
-        if (seen++ >= n) break;
-        var stored = p["vector"]!["sparse"]!;
-        var idx = stored["indices"]!.AsArray().Select(v => (uint)v!).ToArray();
-        var val = stored["values"]!.AsArray().Select(v => (float)v!).ToArray();
-        var mine = SparseEncoder.Encode((string)p["payload"]!["content"]!);
-        var a = idx.Zip(val).OrderBy(t => t.First).ToArray();
-        var b = mine.Indices.Zip(mine.Values).OrderBy(t => t.First).ToArray();
-        if (a.SequenceEqual(b)) same++;
-        else if (seen - same <= 3) Console.WriteLine($"differs: {p["id"]} stored {a.Length} terms, encoded {b.Length}");
+        if (compared >= n) break;
+        compared++;
+        var marked = (string?)p["payload"]!["sparse_weighting"] == QdrantVectorStore.SparseWeightingSaturated;
+        var content = (string)p["payload"]!["content"]!;
+        var mine = marked ? SparseEncoder.EncodeDocument(content) : SparseEncoder.Encode(content);
+        var expected = new Dictionary<long, float>();
+        for (var i = 0; i < mine.Indices.Length; i++) expected[mine.Indices[i]] = mine.Values[i];
+        var stored = Pairs(p["vector"]?["sparse"]);
+        var identical = stored.Count == expected.Count && stored.All(kv => expected.TryGetValue(kv.Key, out var v) && v == kv.Value);
+        if (marked) { markedCompared++; if (identical) markedSame++; }
+        else { unmarkedCompared++; if (identical) unmarkedSame++; }
+        if (identical) same++;
+        else if (shown++ < 3) Console.WriteLine($"differs: {p["id"]} ({(marked ? "marked" : "unmarked")}) stored {stored.Count} terms, encoded {expected.Count}");
     }
-    Console.WriteLine($"sparse: {same} of {Math.Min(seen, n)} identical");
+    Console.WriteLine($"sparse: {same} of {compared} identical; marked saturated {markedSame} of {markedCompared}, unmarked {unmarkedSame} of {unmarkedCompared}");
+    return compared > 0 && same == compared ? 0 : 1;
 }
 
-async Task CheckDense(string setId, int n)
+// Exit code 1 unless at least one chunk was compared and every cosine is at least DenseSameCosine.
+async Task<int> CheckDense(string setId, int n)
 {
     var points = new List<JsonNode>();
-    await foreach (var p in Scroll(SetFilter(setId), ["content"], ["dense"], Math.Min(n, 500)))
+    await foreach (var p in Scroll(SetFilter(setId), ["content"], ["dense"], Math.Clamp(n, 1, 500)))
     {
-        points.Add(p);
         if (points.Count >= n) break;
+        points.Add(p);
     }
+    if (points.Count == 0) { Console.WriteLine("dense: no chunk compared"); return 1; }
     var sw = Stopwatch.StartNew();
     var vectors = await Embed([.. points.Select(p => Frame(DocumentTemplate, (string)p["payload"]!["content"]!))]);
+    if (vectors.Length != points.Count) throw new InvalidOperationException($"Ollama returned {vectors.Length} embeddings for {points.Count} inputs.");
     var chars = points.Sum(p => ((string)p["payload"]!["content"]!).Length);
     var cos = points.Select((p, i) => Cosine(p["vector"]!["dense"]!.AsArray().Select(v => (float)v!).ToArray(), vectors[i])).ToList();
-    Console.WriteLine($"dense: n={cos.Count} min={cos.Min():F6} mean={cos.Average():F6}; {points.Count} chunks, {chars:N0} chars in {sw.Elapsed.TotalSeconds:F1}s");
+    var below = cos.Count(c => !(c >= DenseSameCosine));
+    Console.WriteLine($"dense: n={cos.Count} min={cos.Min():F6} mean={cos.Average():F6}, {below} below {DenseSameCosine}; {points.Count} chunks, {chars:N0} chars in {sw.Elapsed.TotalSeconds:F1}s");
+    return below == 0 ? 0 : 1;
 }
 
 // ---------------------------------------------------------------- variant vectors
@@ -191,13 +231,21 @@ async Task BuildSat(float k1)
 {
     await EnsureVector("sparse_sat", new JsonObject { ["sparse"] = new JsonObject { ["modifier"] = "idf" } });
     var batch = new List<JsonObject>();
-    long done = 0, skipped = 0;
+    long done = 0, skipped = 0, alreadySaturated = 0;
     var sw = Stopwatch.StartNew();
-    await foreach (var p in Scroll(null, [], ["sparse"], 1000))
+    await foreach (var p in Scroll(null, ["sparse_weighting"], ["sparse"], 1000))
     {
         var s = p["vector"]?["sparse"];
         if (s is null || s["indices"]!.AsArray().Count == 0) { skipped++; continue; }
-        var values = s["values"]!.AsArray().Select(v => (float)v!).Select(tf => tf * (k1 + 1) / (tf + k1));
+        var stored = new SparseVector(
+            [.. s["indices"]!.AsArray().Select(v => (uint)v!)],
+            [.. s["values"]!.AsArray().Select(v => (float)v!)]);
+        if ((string?)p["payload"]?["sparse_weighting"] == QdrantVectorStore.SparseWeightingSaturated || SparseEncoder.IsSaturated(stored))
+        {
+            alreadySaturated++;
+            continue;
+        }
+        var values = stored.Values.Select(tf => tf * (k1 + 1) / (tf + k1));
         batch.Add(new JsonObject
         {
             ["id"] = p["id"]!.DeepClone(),
@@ -214,11 +262,12 @@ async Task BuildSat(float k1)
         if (++done % 50_000 == 0) Console.WriteLine($"{done:N0} in {sw.Elapsed.TotalMinutes:F1} min");
     }
     await UpdateVectors(batch);
-    Console.WriteLine($"sparse_sat: {done:N0} written, {skipped:N0} without a sparse vector, k1={k1}");
+    Console.WriteLine($"sparse_sat: {done:N0} written, {skipped:N0} without a sparse vector, {alreadySaturated:N0} already saturated and skipped, k1={k1}");
 }
 
-async Task BuildTitle(string[] setIds)
+async Task<int> BuildTitle(string[] setIds)
 {
+    if (setIds.Length == 0) { Console.Error.WriteLine("build-title needs at least one set id"); return 2; }
     await EnsureVector("dense_title", new JsonObject { ["dense"] = new JsonObject { ["size"] = 768, ["distance"] = "Cosine" } });
 
     // A history chunk's title is its commit's subject, read from the commit's first `message` chunk.
@@ -291,6 +340,12 @@ async Task BuildTitle(string[] setIds)
     await Flush();
     await writing;
     Console.WriteLine($"dense_title: {done:N0} written, {already:N0} already had one, {fellBack:N0} kept the stored vector; {sw.Elapsed.TotalMinutes:F1} min");
+    if (fellBack > done * MaxFallbackShare)
+    {
+        Console.Error.WriteLine($"dense_title: {fellBack:N0} of {done:N0} chunks written kept the stored vector, over {MaxFallbackShare:P0}");
+        return 1;
+    }
+    return 0;
 }
 
 static bool IsHistory(string path) =>
@@ -320,14 +375,25 @@ static string Title(JsonNode p, Dictionary<string, string> subjects)
 
 // ---------------------------------------------------------------- search
 
-async Task Run(string arm, string queriesPath, string outPath, int k)
+async Task<int> Run(string arm, string queriesPath, string outPath, int k)
 {
+    if (!arms.Contains(arm, StringComparer.Ordinal))
+    {
+        Console.Error.WriteLine($"unknown arm {arm}; arms: {string.Join(", ", arms)}");
+        return 2;
+    }
+    var lines = File.ReadLines(queriesPath).Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
+    if (lines.Count == 0)
+    {
+        Console.Error.WriteLine($"{queriesPath} holds no queries");
+        return 1;
+    }
     using var store = new QdrantVectorStore(
         Options.Create(new DexiconOptions { Qdrant = new QdrantOptions { Endpoint = grpc } }),
         NullLogger<QdrantVectorStore>.Instance);
     await using var output = new StreamWriter(outPath);
     var n = 0;
-    foreach (var line in File.ReadLines(queriesPath))
+    foreach (var line in lines)
     {
         var q = JsonNode.Parse(line)!;
         var text = (string)q["query"]!;
@@ -376,6 +442,7 @@ async Task Run(string arm, string queriesPath, string outPath, int k)
         if (++n % 25 == 0) Console.WriteLine($"{arm}: {n}");
     }
     Console.WriteLine($"{arm}: {n} queries");
+    return 0;
 }
 
 // The production hybrid query (QdrantVectorStore.SearchAsync), over REST so a vector name can change and a formula can
@@ -452,7 +519,8 @@ async Task<IReadOnlyList<SearchHit>> Hybrid(string text, float[] dense, SparseVe
 }
 
 // Exact search for the arms (RANKBENCH_EXACT=1), so a ranking does not depend on which segments the optimizer has
-// indexed yet; `base` without it is the arm compared with `prod` on a settled collection.
+// indexed yet; `base` without it is the arm compared with `prod` on a settled collection. The `prod` arm searches through
+// the store's own request and ignores the variable.
 JsonObject Params() => new() { ["exact"] = Environment.GetEnvironmentVariable("RANKBENCH_EXACT") == "1" };
 
 static SearchHit ToHit(JsonNode p)
