@@ -16,6 +16,8 @@ internal sealed class ScriptedInvoker : CallInvoker
 
     public Func<UpdateBatchPoints, Exception?> FailUpdate { get; set; } = _ => null;
 
+    public Func<GetPoints, Exception?> FailGet { get; set; } = _ => null;
+
     public IEnumerable<T> Of<T>() where T : IMessage => Requests.OfType<T>();
 
     public override AsyncUnaryCall<TResponse> AsyncUnaryCall<TRequest, TResponse>(
@@ -27,6 +29,7 @@ internal sealed class ScriptedInvoker : CallInvoker
         {
             CreateFieldIndexCollection index => FailIndex(index),
             UpdateBatchPoints update => FailUpdate(update),
+            GetPoints get => FailGet(get),
             _ => null,
         };
         if (failure is not null)

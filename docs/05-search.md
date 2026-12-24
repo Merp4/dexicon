@@ -67,9 +67,10 @@ weights are `tf * (k1 + 1) / (tf + k1)` with `k1 = 1.2`; [04](04-ingestion.md#sp
 with Qdrant applying the IDF. Each chunk carries `sparse_weighting: saturated`. A chunk stored before
 that field existed holds raw counts until `SparseWeightingBackfillService` has converted it at
 start, in pages of 256 points, reading only the sparse vector. Until the service has finished
-(or after it has given up, which it logs as a warning), an unmarked chunk scores higher on the
-keyword side than a marked one with the same text, so keyword and hybrid rankings between old
-and new chunks are skewed in favour of the old ones.
+(or after it has given up, which it logs as a warning), an unmarked chunk can score higher on the
+keyword side than a marked one with the same text (a term that occurs once scores the same either
+way), so keyword and hybrid rankings between old and new chunks can be skewed in favour of the
+old ones.
 
 ## Retrieval
 

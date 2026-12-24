@@ -61,13 +61,40 @@ public class SparseEncoderTests
     [Theory]
     [InlineData(1f, 1f)]
     [InlineData(2f, 1.375f)]
-    [InlineData(12f, 2f)]
     public void SaturateMapsACountToTheBm25TermFrequencyCurveAtK1Of1Point2(float count, float expected)
     {
         var saturated = SparseEncoder.Saturate(new SparseVector([7u], [count]));
 
         saturated.Values.ShouldHaveSingleItem().ShouldBe(expected, 1e-5f);
         saturated.Indices.ShouldBe([7u]);
+    }
+
+    [Fact]
+    public void TwelveSaturatesToAValueThatIsNotAWholeNumber()
+    {
+        var saturated = SparseEncoder.Saturate(new SparseVector([7u], [12f])).Values.ShouldHaveSingleItem();
+
+        saturated.ShouldNotBe(MathF.Floor(saturated));
+    }
+
+    [Fact]
+    public void ASaturatedVectorIsRecognisedForEveryCountFrom2To100000()
+    {
+        for (var count = 2; count <= 100000; count++)
+        {
+            var saturated = SparseEncoder.Saturate(new SparseVector([7u], [count]));
+
+            SparseEncoder.IsSaturated(saturated).ShouldBeTrue($"count {count} saturated to {saturated.Values[0]:R}");
+        }
+    }
+
+    [Fact]
+    public void ACountOf1IsTheSameSaturatedAndRaw()
+    {
+        var counts = new SparseVector([7u], [1f]);
+
+        SparseEncoder.Saturate(counts).Values.ShouldBe(counts.Values);
+        SparseEncoder.IsSaturated(counts).ShouldBeFalse();
     }
 
     [Fact]

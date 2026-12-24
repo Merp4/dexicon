@@ -130,7 +130,7 @@ and `fusion: dbsf`. No client-side score merging, no weight parameter.
 **Revised 2026-09-18.** This said `fusion: rrf` and rejected DBSF below. The rejection was
 reasoning, not measurement, and measurement disagreed with it.
 
-**Why.** Dense cosine scores and the sparse keyword scores (TF-IDF, see [04](04-ingestion.md#sparse-encoding)) are on incomparable scales, and the weight that
+**Why.** Dense cosine scores and the sparse keyword scores (term weights with IDF, see [04](04-ingestion.md#sparse-encoding)) are on incomparable scales, and the weight that
 balances them is corpus-dependent and drifts as content changes. The approach this replaces
 carried a `SemanticWeight` knob defaulted to `0.8` that nobody could set from evidence. RRF
 reads rank, not magnitude: no tuning, nothing to mis-set, and one round trip instead of two.
@@ -175,6 +175,9 @@ fusion was confirmed to be rank-based. Worked example in [05](05-search.md).
 **Decision.** Sparse vectors are computed in-process (tokenize, split identifiers, drop
 stopwords, emit `{term_hash: frequency}`) and the sparse index is declared
 `modifier: idf`, so Qdrant applies the IDF component itself.
+
+**Revised 2026-12-24.** A document now stores saturated term frequency (k1 1.2) and a query
+raw counts; see [04](04-ingestion.md#sparse-encoding).
 
 **Why.** It works on any self-hosted Qdrant with any client, needs no model, needs no
 corpus statistics maintained by Dexicon, and costs under a millisecond. Identifier

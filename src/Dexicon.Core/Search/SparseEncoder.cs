@@ -97,9 +97,10 @@ public static class SparseEncoder
 
     /// <summary>
     /// True when a vector read back from the index holds a value that is not a whole number. Raw counts are always
-    /// whole numbers and <see cref="Saturate"/> gives a fraction for every count above 1 except 12, so a fractional
-    /// value means the vector was saturated already. A saturated vector whose counts were all 1 or 12 holds whole
-    /// numbers only and reads as raw counts, so a backfill that took it for raw would change its 2 to 1.375.
+    /// whole numbers. In single precision <see cref="Saturate"/> gives a whole number only for a count of 1 (12 gives
+    /// 2.0000002; a test covers every count from 2 to 100,000), and it maps 1 to 1. A fractional value therefore means the
+    /// vector was saturated already, and a vector whose counts were all 1 is the same saturated or raw, so saturating it
+    /// again changes nothing.
     /// </summary>
     public static bool IsSaturated(SparseVector stored)
     {

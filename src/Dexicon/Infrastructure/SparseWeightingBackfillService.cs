@@ -29,7 +29,7 @@ internal sealed class SparseWeightingBackfillService(IVectorStore vectors, ILogg
                 attempt, StartupBackfill.Attempts, StartupBackfill.RetryDelay),
             ex => log.LogWarning(ex,
                 "Could not weight the keyword vectors of older points after {Attempts} attempts; points without the "
-                + "{Field} marker keep raw term counts, so they score higher on the keyword side than marked ones, "
+                + "{Field} marker keep raw term counts, so they can score higher on the keyword side than marked ones, "
                 + "until a later start finishes it", StartupBackfill.Attempts, QdrantVectorStore.SparseWeightingField),
             stoppingToken);
 }

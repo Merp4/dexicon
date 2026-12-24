@@ -83,8 +83,11 @@ public interface IVectorStore
     /// only the sparse vector and the marker are written, so no dense vector is read or embedded again. Both writes of a
     /// page are conditional on the marker still being absent, so a chunk that the indexer wrote since the scroll is left
     /// as it is. A chunk whose sparse values are not all whole numbers was saturated by an earlier run that stopped
-    /// between its two writes, and is only marked. Returns how many points it selected; throws when a collection's index
-    /// on the field cannot be created or Qdrant refuses a write, so that a caller can try again.
+    /// between its two writes, and is only marked. When Qdrant answers NotFound for a page because the indexer deleted
+    /// one of its points since the scroll, the page's ids are read back and the page is sent again for the points that
+    /// remain, with the same values, up to three sends in all. Returns how many points it selected and wrote, not counting
+    /// one that was deleted in between; throws when a collection's index on the field cannot be created or Qdrant refuses
+    /// a write, so that a caller can try again.
     /// </summary>
     Task<long> BackfillSparseWeightingAsync(CancellationToken ct = default);
     Task DeleteCorpusAsync(string collection, string corpusId, CancellationToken ct = default);
@@ -250,6 +253,8 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
             // The folders above each chunk's path: what a path filter matches by equality.
             created &= await EnsureIndexAsync(collection, PathPrefixes.Field, PayloadSchemaType.Keyword, null, ct);
             created &= await EnsureIndexAsync(collection, "language", PayloadSchemaType.Keyword, null, ct);
+            // How a chunk's sparse vector was weighted: the start-up backfill selects on its absence.
+            created &= await EnsureIndexAsync(collection, SparseWeightingField, PayloadSchemaType.Keyword, null, ct);
             created &= await EnsureIndexAsync(collection, "symbols", PayloadSchemaType.Keyword, null, ct);
             created &= await EnsureIndexAsync(collection, "section", PayloadSchemaType.Keyword, null, ct);
             created &= await EnsureIndexAsync(collection, "source_id", PayloadSchemaType.Keyword, null, ct);
@@ -557,6 +562,12 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
     /// </summary>
     private const uint SparseBackfillPage = 256;
 
+    /// <summary>
+    /// Times a page is sent, the first send included, while Qdrant answers NotFound because a point of it was deleted
+    /// since the scroll. The exception of the last one is thrown.
+    /// </summary>
+    private const int SparseBackfillSends = 3;
+
     public async Task<long> BackfillSparseWeightingAsync(CancellationToken ct = default)
     {
         long selected = 0;
@@ -581,35 +592,36 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
                     payloadSelector: false, vectorsSelector: vectorSelector, cancellationToken: ct);
                 if (page.Result.Count == 0) break;
 
-                var rewrite = new PointsUpdateOperation.Types.UpdateVectors { UpdateFilter = new Filter { Must = { Unmarked() } } };
-                var mark = new Filter();
-                var ids = new HasIdCondition();
+                // The values are computed once from the scrolled counts, so that a send that has to be repeated for
+                // fewer points writes the same values.
+                var entries = new List<(PointId Id, SparseVector? Saturated)>(page.Result.Count);
                 foreach (var point in page.Result)
+                    entries.Add((point.Id, SparseCountsOf(point)));
+
+                for (var send = 1; entries.Count > 0; send++)
                 {
-                    ids.HasId.Add(point.Id);
-                    if (SparseCountsOf(point) is { } counts)
+                    try
                     {
-                        var named = new NamedVectors();
-                        named.Vectors[SparseVectorName] = (counts.Values, counts.Indices);
-                        rewrite.Points.Add(new PointVectors { Id = point.Id, Vectors = new QdrantVectors { Vectors_ = named } });
+                        await _client.UpdateBatchAsync(collection, SparseWeightingOperations(entries), cancellationToken: ct);
+                        break;
+                    }
+                    catch (RpcException ex) when (ex.StatusCode == GrpcStatusCode.NotFound && send < SparseBackfillSends)
+                    {
+                        // A point of the page was deleted since the scroll (the indexer replaced its file's chunks).
+                        // Qdrant refuses the whole batch, having rewritten the points before the missing one and not
+                        // set the marker. Writing the same values to a point again changes nothing, so the points
+                        // that remain are sent again with those values.
+                        var remaining = await _client.RetrieveAsync(collection, [.. entries.Select(e => e.Id)],
+                            withPayload: false, withVectors: false, cancellationToken: ct);
+                        var present = remaining.Select(p => p.Id).ToHashSet();
+                        entries.RemoveAll(e => !present.Contains(e.Id));
+                        _log.LogDebug("Sending the sparse weighting of a page of {Collection} again for the {Points} point(s) that still exist (send {Send} failed with NotFound)",
+                            collection, entries.Count, send);
                     }
                 }
 
-                // The vectors first. A run that stops between the two writes leaves points with saturated values and
-                // no marker, which the next run recognises by their fractional values and only marks.
-                var operations = new List<PointsUpdateOperation>();
-                if (rewrite.Points.Count > 0) operations.Add(new PointsUpdateOperation { UpdateVectors = rewrite });
-
-                mark.Must.Add(new Condition { HasId = ids });
-                mark.Must.Add(Unmarked());
-                var set = new PointsUpdateOperation.Types.SetPayload { PointsSelector = new PointsSelector { Filter = mark } };
-                set.Payload.Add(SparseWeightingField, SparseWeightingSaturated);
-                operations.Add(new PointsUpdateOperation { SetPayload = set });
-
-                await _client.UpdateBatchAsync(collection, operations, cancellationToken: ct);
-
-                inCollection += page.Result.Count;
-                saturated += rewrite.Points.Count;
+                inCollection += entries.Count;
+                saturated += entries.Count(e => e.Saturated is not null);
 
                 if (page.NextPageOffset is null) break;
                 offset = page.NextPageOffset;
@@ -622,6 +634,37 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
         }
 
         return selected;
+    }
+
+    /// <summary>
+    /// The two writes for a page of the sparse weighting backfill: the saturated vectors, then the marker. The vectors
+    /// go first. A run that stops between the two leaves points with saturated values and no marker, which the next run
+    /// recognises by their fractional values and only marks. Both writes apply only to points still without the marker.
+    /// </summary>
+    private static List<PointsUpdateOperation> SparseWeightingOperations(IReadOnlyList<(PointId Id, SparseVector? Saturated)> entries)
+    {
+        var rewrite = new PointsUpdateOperation.Types.UpdateVectors { UpdateFilter = new Filter { Must = { Unmarked() } } };
+        var ids = new HasIdCondition();
+        foreach (var (id, saturated) in entries)
+        {
+            ids.HasId.Add(id);
+            if (saturated is not { } values) continue;
+
+            var named = new NamedVectors();
+            named.Vectors[SparseVectorName] = (values.Values, values.Indices);
+            rewrite.Points.Add(new PointVectors { Id = id, Vectors = new QdrantVectors { Vectors_ = named } });
+        }
+
+        var operations = new List<PointsUpdateOperation>();
+        if (rewrite.Points.Count > 0) operations.Add(new PointsUpdateOperation { UpdateVectors = rewrite });
+
+        var mark = new Filter();
+        mark.Must.Add(new Condition { HasId = ids });
+        mark.Must.Add(Unmarked());
+        var set = new PointsUpdateOperation.Types.SetPayload { PointsSelector = new PointsSelector { Filter = mark } };
+        set.Payload.Add(SparseWeightingField, SparseWeightingSaturated);
+        operations.Add(new PointsUpdateOperation { SetPayload = set });
+        return operations;
     }
 
     /// <summary>A chunk that carries no <see cref="SparseWeightingField"/>.</summary>

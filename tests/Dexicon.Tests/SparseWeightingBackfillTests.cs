@@ -220,6 +220,124 @@ public sealed class SparseWeightingBackfillTests
         invoker.Of<ScrollPoints>().Count().ShouldBe(1, "a page that was not written is not skipped over");
     }
 
+    private static RpcException NotFound() => new(new Status(StatusCode.NotFound, "Not found: No point with id"));
+
+    /// <summary>The scroll pages, and for a retrieve by ids the points of these ids.</summary>
+    private static Func<IMessage, IMessage?> PagesAndExisting(string[] existing, params ScrollResponse[] pages)
+    {
+        var scrolled = Pages(pages);
+        return request =>
+        {
+            if (request is not GetPoints) return scrolled(request);
+            var response = new GetResponse();
+            response.Result.AddRange(existing.Select(id => new RetrievedPoint { Id = new PointId { Uuid = id } }));
+            return response;
+        };
+    }
+
+    private static HashSet<string> HasIds(PointsUpdateOperation operation) =>
+        operation.SetPayload.PointsSelector.Filter.Must.Single(c => c.HasId is not null).HasId.HasId.Select(i => i.Uuid).ToHashSet();
+
+    [Fact]
+    public async Task APageSentAgainAfterNotFoundNamesOnlyThePointsThatStillExistWithTheSameValues()
+    {
+        var (store, invoker) = Store();
+        invoker.Respond = PagesAndExisting([A, C], Page(null, Point(A, [10], [3f]), Point(B, [11], [5f]), Point(C, [12], [7f])));
+        var sends = 0;
+        invoker.FailUpdate = _ => ++sends == 1 ? NotFound() : null;
+
+        var selected = await store.BackfillSparseWeightingAsync(TestContext.Current.CancellationToken);
+
+        selected.ShouldBe(2, "the point deleted since the scroll is not counted");
+        var batches = invoker.Of<UpdateBatchPoints>().ToList();
+        batches.Count.ShouldBe(2);
+        batches[0].Operations[0].UpdateVectors.Points.Select(p => p.Id.Uuid).ShouldBe([A, B, C]);
+
+        var second = batches[1].Operations;
+        second.Select(o => o.OperationCase).ShouldBe(
+        [
+            PointsUpdateOperation.OperationOneofCase.UpdateVectors,
+            PointsUpdateOperation.OperationOneofCase.SetPayload,
+        ]);
+        second[0].UpdateVectors.Points.Select(p => p.Id.Uuid).ShouldBe([A, C]);
+        second[0].UpdateVectors.UpdateFilter.Must.ShouldHaveSingleItem().ShouldSatisfyAllConditions(c => IsEmptyOnMarker(c).ShouldBeTrue());
+        HasIds(second[1]).ShouldBe([A, C], ignoreOrder: true);
+        second[1].SetPayload.PointsSelector.Filter.Must.Count(IsEmptyOnMarker).ShouldBe(1);
+
+        foreach (var id in new[] { A, C })
+        {
+            var again = second[0].UpdateVectors.Points.Single(p => p.Id.Uuid == id).Vectors.Vectors_.Vectors["sparse"].Sparse;
+            var first = batches[0].Operations[0].UpdateVectors.Points.Single(p => p.Id.Uuid == id).Vectors.Vectors_.Vectors["sparse"].Sparse;
+            again.Indices.ToArray().ShouldBe(first.Indices.ToArray());
+            again.Values.ToArray().ShouldBe(first.Values.ToArray());
+        }
+        second[0].UpdateVectors.Points[0].Vectors.Vectors_.Vectors["sparse"].Sparse.Values[0].ShouldBe(3f * 2.2f / 4.2f, 1e-5f);
+
+        var get = invoker.Of<GetPoints>().ShouldHaveSingleItem();
+        get.CollectionName.ShouldBe(Collection);
+        get.Ids.Select(i => i.Uuid).ShouldBe([A, B, C]);
+        get.WithPayload.Enable.ShouldBeFalse();
+        get.WithVectors.Enable.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task APageWhosePointsAreAllGoneSendsNoSecondBatchAndTheBackfillGoesOnToTheNextPage()
+    {
+        var (store, invoker) = Store();
+        invoker.Respond = PagesAndExisting([B], Page(new PointId { Uuid = C }, Point(A, [10], [3f])), Page(null, Point(B, [11], [2f])));
+        var sends = 0;
+        invoker.FailUpdate = _ => ++sends == 1 ? NotFound() : null;
+
+        var selected = await store.BackfillSparseWeightingAsync(TestContext.Current.CancellationToken);
+
+        selected.ShouldBe(1);
+        var batches = invoker.Of<UpdateBatchPoints>().ToList();
+        batches.Count.ShouldBe(2, "the first page's failed send and the second page's send, and no send again for the first");
+        HasIds(batches[1].Operations[^1]).ShouldBe([B]);
+        invoker.Of<GetPoints>().ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task APageThatQdrantKeepsAnsweringNotFoundForIsSentThreeTimesAndThenTheErrorIsThrown()
+    {
+        var (store, invoker) = Store();
+        invoker.Respond = PagesAndExisting([A, B], Page(null, Point(A, [10], [3f]), Point(B, [11], [5f])));
+        invoker.FailUpdate = _ => NotFound();
+
+        var thrown = await Should.ThrowAsync<RpcException>(() => store.BackfillSparseWeightingAsync(TestContext.Current.CancellationToken));
+
+        thrown.StatusCode.ShouldBe(StatusCode.NotFound);
+        invoker.Of<UpdateBatchPoints>().Count().ShouldBe(3);
+        invoker.Of<GetPoints>().Count().ShouldBe(2, "the ids are read back between sends and not after the last");
+    }
+
+    [Fact]
+    public async Task ACollectionThatNoLongerExistsFailsTheReadBackOfTheIdsAndTheErrorIsThrown()
+    {
+        var (store, invoker) = Store();
+        invoker.Respond = Pages(Page(null, Point(A, [10], [3f])));
+        invoker.FailUpdate = _ => NotFound();
+        invoker.FailGet = _ => NotFound();
+
+        var thrown = await Should.ThrowAsync<RpcException>(() => store.BackfillSparseWeightingAsync(TestContext.Current.CancellationToken));
+
+        thrown.StatusCode.ShouldBe(StatusCode.NotFound);
+        invoker.Of<UpdateBatchPoints>().ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task AWriteRefusedForAnotherReasonIsNotReadBackOrSentAgain()
+    {
+        var (store, invoker) = Store();
+        invoker.Respond = Pages(Page(null, Point(A, [10], [3f])));
+        invoker.FailUpdate = _ => new RpcException(new Status(StatusCode.Unavailable, "down"));
+
+        await Should.ThrowAsync<RpcException>(() => store.BackfillSparseWeightingAsync(TestContext.Current.CancellationToken));
+
+        invoker.Of<UpdateBatchPoints>().ShouldHaveSingleItem();
+        invoker.Of<GetPoints>().ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task ASparseVectorReturnedInAnotherFormStopsTheBackfillInsteadOfBeingMarked()
     {

@@ -1876,13 +1876,17 @@ Every chunk point carries the payload field `sparse_weighting` with the value `s
 lack the field. `SparseWeightingBackfillService` converts them at start: it scrolls the chunks
 without the field, reading only the `sparse` vector, and writes the saturated values and the
 field back in place, with no embedding and no file read. Until it has finished, an unmarked
-chunk keeps raw counts, so it scores higher on the keyword side than a marked one. A sparse
-vector that already holds a value that is not a whole number counts as saturated and only gets
-the field. A saturated vector whose counts were all 1 or 12 holds only whole numbers (12
-becomes 2), so it reads as raw counts: if a start ends after the vector write of a page and
-before its field write, the next start saturates such a vector a second time. Both writes of a
-page go in one Qdrant batch, and the vector write applies only to points still without the
-field.
+chunk keeps raw counts, so it can score higher on the keyword side than a marked one (a term
+that occurs once scores the same either way). A sparse vector that already holds a value that
+is not a whole number counts as saturated and only gets the field. In single precision the
+saturation of a count gives a whole number only for 1, which stays 1, so a vector whose counts
+were all 1 is the same saturated or raw: if a start ends after the vector write of a page and
+before its field write, the next start saturates such a vector again and changes nothing. Both
+writes of a page go in one Qdrant batch, and both apply only to points still without the field.
+If a point of the page was deleted since the scroll (the indexer replaced its file's chunks),
+Qdrant answers NotFound for the whole batch, having rewritten the points before the missing
+one and not set the field. The backfill then reads back which ids of the page still exist and
+sends the page again for those, with the same saturated values, up to three sends in all.
 
 Term hashing is a stable 32-bit hash of the term; collisions are rare enough to
 be noise and the alternative is a vocabulary to version.
