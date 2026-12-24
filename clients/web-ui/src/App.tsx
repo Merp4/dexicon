@@ -15,7 +15,6 @@ import {
   type IndexedFileText,
   type Job,
   type Progress,
-  type SearchResult,
   type TokenSummary,
   type CorpusReach,
 } from './api';
@@ -42,8 +41,9 @@ import { ChunkSetsPanel, ModelsView } from './ChunkSets';
 import { suggestedOverlap, usableChunkTokens } from './chunkLimits';
 import { ApprovalsView } from './Approvals';
 import { SearchFilterPanel } from './SearchFilters';
+import { useSearchStore, type SearchStore } from './searchStore';
 import {
-  ANY_SECTION, canSearch, emptyDraft, knownScope, scopeHasHistory, scopeOptions, toRequest, type SearchDraft,
+  ANY_SECTION, canSearch, knownScope, scopeHasHistory, scopeOptions, toRequest, type SearchDraft,
 } from './searchState';
 import { SearchesView } from './Searches';
 import { ConfigDownload } from './ConfigDownload';
@@ -179,6 +179,8 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const [corpora, setCorpora] = useState<Corpus[]>([]);
   // False until the first answer or failure, so a screen is not drawn from an empty list that only means "not loaded yet".
   const [corporaLoaded, setCorporaLoaded] = useState(false);
+  // The search screen draws from this, so its query, filters and results outlive the screen (docs/08-ui.md, Search).
+  const search = useSearchStore();
   const [live, setLive] = useState<Record<string, Progress>>({});
   const [connected, setConnected] = useState(true);
   const [healthStale, setHealthStale] = useState(false);
@@ -366,7 +368,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         {!ready && (
           <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
         )}
-        {ready && view === 'search' && <SearchView corpora={corpora} onError={setError} />}
+        {ready && view === 'search' && <SearchView corpora={corpora} onError={setError} store={search} />}
         {ready && view === 'corpora' && !selected && (
           <CorporaView corpora={corpora} live={live} onRefresh={refreshCorpora} onOpen={setSelected} />
         )}
@@ -705,17 +707,25 @@ const SCORING: Record<string, string> = {
   keyword: 'sparse term match, weighted by how rare each term is in the collection (IDF)',
 };
 
-export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (e: unknown) => void }) {
-  const [draft, setDraft] = useState<SearchDraft>(emptyDraft);
-  const [result, setResult] = useState<SearchResult | null>(null);
+export function SearchView({
+  corpora,
+  onError,
+  store,
+}: {
+  corpora: Corpus[];
+  onError: (e: unknown) => void;
+  /** The shell's store, which keeps the form and the results across screens. A screen without one keeps its own. */
+  store?: SearchStore;
+}) {
+  const own = useSearchStore();
+  const { state, setState, begin, isLatest } = store ?? own;
+  const { draft, result, explain, filtersOpen } = state;
   const [busy, setBusy] = useState(false);
-  const [explain, setExplain] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewing, setViewing] = useState<{ corpus: string; path: string; line?: number; through?: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const { query, mode, limit, section } = draft;
-  const patch = (changes: Partial<SearchDraft>) => setDraft((d) => ({ ...d, ...changes }));
+  const patch = (changes: Partial<SearchDraft>) => setState((s) => ({ ...s, draft: { ...s.draft, ...changes } }));
 
   // A scope entry whose corpus has gone is dropped from what is shown and sent.
   const scope = knownScope(draft.scope, corpora);
@@ -735,13 +745,17 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
   async function run(e?: React.FormEvent) {
     e?.preventDefault();
     if (!canSearch(draft)) return;
+    // Enter submits while a search is running, and a search can finish after the screen was left and come back to. An
+    // answer is kept only if no later search has started, so the screen shows the answer to what was asked last.
+    const mine = begin();
     setBusy(true);
     try {
-      setResult(await api.search(toRequest(draft, corpora)));
+      const answer = await api.search(toRequest(draft, corpora));
+      if (isLatest(mine)) setState((s) => ({ ...s, result: answer }));
     } catch (err) {
-      onError(err);
+      if (isLatest(mine)) onError(err);
     } finally {
-      setBusy(false);
+      if (isLatest(mine)) setBusy(false);
     }
   }
 
@@ -836,7 +850,7 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
           onChange={patch}
           corpora={corpora}
           open={filtersOpen}
-          onOpenChange={setFiltersOpen}
+          onOpenChange={(open) => setState((st) => ({ ...st, filtersOpen: open }))}
         />
       </form>
 
@@ -863,7 +877,7 @@ export function SearchView({ corpora, onError }: { corpora: Corpus[]; onError: (
             <span className="dim">
               {result.hits.length} result{result.hits.length === 1 ? '' : 's'} · {result.tookMs} ms
             </span>
-            <Button onClick={() => setExplain((v) => !v)} className="py-0.5 px-2 text-xs">
+            <Button onClick={() => setState((st) => ({ ...st, explain: !st.explain }))} className="py-0.5 px-2 text-xs">
               {explain ? 'Hide' : 'Explain'}
             </Button>
           </div>
