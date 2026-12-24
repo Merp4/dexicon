@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { setToken, type Corpus, type Health, type SearchLogPage, type SearchResult } from './api';
+import { setToken, type Health, type SearchLogPage, type SearchResult } from './api';
 
 /**
  * The shell's half of keeping the search screen: the store it hands to the screen, and the hand-over from a history row.
