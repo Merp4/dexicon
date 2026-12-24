@@ -32,34 +32,28 @@ updates:
           - "Microsoft.NET.Test.Sdk"
     ignore:
       # These packages are versioned with the .NET runtime, so a new major is the next .NET's and
-      # moves with the target framework (net10.0 in Directory.Build.props), by hand. The 11.0.0
-      # bumps proposed on 2026-11-14 show why: Microsoft.Extensions.ApiDescription.Server 11.0.0
-      # starts the app on the 11.0 runtime to write the OpenAPI document, so the build fails on
-      # 10.0 (#334), and Microsoft.Extensions.AI 11.0.0 ships with .NET 11 (#335). Minor and patch
-      # updates still arrive.
+      # moves with the target framework (net11.0 in Directory.Build.props), by hand. The 11.0.0
+      # bumps proposed on 2026-11-14 while the app was on net10.0 show why: Microsoft.Extensions.ApiDescription.Server
+      # 11.0.0 starts the app on the 11.0 runtime to write the OpenAPI document, so the build failed on
+      # 10.0 (#334). Minor and patch updates still arrive.
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.EntityFrameworkCore*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.AspNetCore.*"
         update-types: ["version-update:semver-major"]
-      # Serilog.AspNetCore's major follows the .NET major (10.0.0 for .NET 10, 11.0.0 for .NET 11).
-      # 11.0.1 depends on Serilog.Extensions.Hosting 11 and Serilog.Settings.Configuration 11,
-      # which require Microsoft.Extensions.* 11.0.0, so a restore puts nine 11.0.0 packages into
-      # the net10.0 app in place of the ASP.NET Core shared framework's 10.x assemblies (#394).
-      # They move with the target framework, by hand. Minor and patch updates still arrive.
+      # Serilog.AspNetCore's major follows the .NET major (11.0.x for .NET 11). On the net10.0 app
+      # 11.0.1 put nine Microsoft.Extensions.* 11.0.0 packages in place of the ASP.NET Core shared
+      # framework's 10.x assemblies (#394). The next major moves with the target framework, by
+      # hand. Minor and patch updates still arrive.
       - dependency-name: "Serilog.AspNetCore"
         update-types: ["version-update:semver-major"]
-      # Microsoft.CodeAnalysis.CSharp 5.1 and later conflict with Microsoft.EntityFrameworkCore.Design,
-      # which pulls Microsoft.CodeAnalysis.CSharp.Workspaces 5.0.0 and requires exactly 5.0.0
-      # (NU1107, #338). Remove this when the EF Core Design release in use accepts a newer Roslyn.
+      # Microsoft.CodeAnalysis.CSharp 5.10 and later conflict with Microsoft.EntityFrameworkCore.Design,
+      # which pulls Microsoft.CodeAnalysis.CSharp.Workspaces 5.9.0 and requires exactly 5.9.0
+      # (NU1608 and NU1107 with 5.13.0 on 2026-12-23, #338 with 5.0.0 before the move to .NET 11).
+      # Remove this when the EF Core Design release in use accepts a newer Roslyn.
       - dependency-name: "Microsoft.CodeAnalysis.CSharp"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      # OllamaSharp 5.5.4 and later require Microsoft.Extensions.AI 11.1.0, a major held back by the
-      # Microsoft.Extensions rule above, so the restore fails (NU1109). Remove this when
-      # Microsoft.Extensions.AI moves to 11.
-      - dependency-name: "OllamaSharp"
-        versions: [">=5.5.4"]
 
   - package-ecosystem: npm
     directory: /clients/web-ui
@@ -109,10 +103,10 @@ updates:
       # in the Dockerfile and CI together.
       - dependency-name: "node"
         update-types: ["version-update:semver-major"]
-      # The .NET images move with the target framework (net10.0 in Directory.Build.props), the
-      # SDK band in global.json and dotnet-version in ci.yml. A bump of the two images to 11.0
-      # leaves those three at 10, and the Dockerfile copies no global.json, so nothing in the
-      # image build holds the SDK to 10. Digest and patch updates still arrive. Move to a newer
+      # The .NET images move with the target framework (net11.0 in Directory.Build.props), the
+      # SDK band in global.json and dotnet-version in ci.yml. A bump of the two images to 12.0
+      # leaves those three at 11, and the Dockerfile copies no global.json, so nothing in the
+      # image build holds the SDK to 11. Digest and patch updates still arrive. Move to a newer
       # .NET by hand, in all four places together.
       - dependency-name: "dotnet/sdk"
         update-types: ["version-update:semver-major"]

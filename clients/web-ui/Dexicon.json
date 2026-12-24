@@ -1,9 +1,9 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.2.0",
   "info": {
     "title": "Dexicon",
     "description": "Semantic indexing and search. Every endpoint except sign-in requires a bearer: an agent's API key, which reaches every corpus or only the corpora it is mapped to, or an admin session obtained by posting the password to /api/session.",
-    "version": "0.9"
+    "version": "0.10"
   },
   "paths": {
     "/healthz/live": {
@@ -2871,6 +2871,25 @@
           }
         }
       },
+      "CreatedTokenResponse": {
+        "required": [
+          "token",
+          "secret",
+          "mcpAddCommand"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "$ref": "#/components/schemas/TokenSummary"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "mcpAddCommand": {
+            "type": "string"
+          }
+        }
+      },
       "CreateTokenRequest": {
         "required": [
           "name"
@@ -2910,25 +2929,6 @@
               "null",
               "boolean"
             ]
-          }
-        }
-      },
-      "CreatedTokenResponse": {
-        "required": [
-          "token",
-          "secret",
-          "mcpAddCommand"
-        ],
-        "type": "object",
-        "properties": {
-          "token": {
-            "$ref": "#/components/schemas/TokenSummary"
-          },
-          "secret": {
-            "type": "string"
-          },
-          "mcpAddCommand": {
-            "type": "string"
           }
         }
       },
@@ -4695,10 +4695,7 @@
             "format": "float"
           },
           "location": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": "string"
           }
         }
       },
@@ -5320,53 +5317,6 @@
           }
         }
       },
-      "UploadFailure": {
-        "required": [
-          "file",
-          "error"
-        ],
-        "type": "object",
-        "properties": {
-          "file": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "error": {
-            "type": "string"
-          }
-        }
-      },
-      "UploadResponse": {
-        "required": [
-          "corpus",
-          "stored",
-          "failed",
-          "job"
-        ],
-        "type": "object",
-        "properties": {
-          "corpus": {
-            "type": "string"
-          },
-          "stored": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UploadedDocumentResponse"
-            }
-          },
-          "failed": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UploadFailure"
-            }
-          },
-          "job": {
-            "$ref": "#/components/schemas/JobSummary"
-          }
-        }
-      },
       "UploadedDocumentResponse": {
         "required": [
           "sha256",
@@ -5411,6 +5361,53 @@
           },
           "fileId": {
             "type": "string"
+          }
+        }
+      },
+      "UploadFailure": {
+        "required": [
+          "file",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "UploadResponse": {
+        "required": [
+          "corpus",
+          "stored",
+          "failed",
+          "job"
+        ],
+        "type": "object",
+        "properties": {
+          "corpus": {
+            "type": "string"
+          },
+          "stored": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UploadedDocumentResponse"
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UploadFailure"
+            }
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobSummary"
           }
         }
       },
@@ -5479,46 +5476,46 @@
   ],
   "tags": [
     {
-      "name": "Health"
-    },
-    {
-      "name": "System"
-    },
-    {
-      "name": "Searches"
+      "name": "Chunk sets"
     },
     {
       "name": "Config"
     },
     {
-      "name": "Events"
-    },
-    {
-      "name": "Workspaces"
-    },
-    {
       "name": "Corpora"
-    },
-    {
-      "name": "Chunk sets"
     },
     {
       "name": "Documents"
     },
     {
+      "name": "Events"
+    },
+    {
+      "name": "Health"
+    },
+    {
+      "name": "Jobs"
+    },
+    {
       "name": "Proposals"
-    },
-    {
-      "name": "Session"
-    },
-    {
-      "name": "Tokens"
     },
     {
       "name": "Search"
     },
     {
-      "name": "Jobs"
+      "name": "Searches"
+    },
+    {
+      "name": "Session"
+    },
+    {
+      "name": "System"
+    },
+    {
+      "name": "Tokens"
+    },
+    {
+      "name": "Workspaces"
     }
   ]
 }

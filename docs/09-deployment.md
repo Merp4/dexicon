@@ -430,10 +430,10 @@ Multi-stage, two builders:
 FROM node:26-alpine AS ui
 # npm ci && npm run build -> /ui/dist
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS build
 # dotnet publish -c Release
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS runtime
 RUN apk add --no-cache git                 # history sources shell out to git
 RUN addgroup -g 10001 dexicon && adduser -u 10001 -G dexicon -s /bin/false -D dexicon
 COPY --from=build /app/publish .

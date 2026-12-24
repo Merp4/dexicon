@@ -39,7 +39,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $logFile = Join-Path $env:TEMP 'dexicon-run.log'
 $errFile = Join-Path $env:TEMP 'dexicon-run.err'
-$exe = Join-Path $root 'src/Dexicon/bin/Debug/net10.0/Dexicon.exe'
+$exe = Join-Path $root 'src/Dexicon/bin/Debug/net11.0/Dexicon.exe'
 
 function Stop-Dexicon {
   $procs = Get-Process -Name Dexicon -ErrorAction SilentlyContinue

@@ -2,7 +2,7 @@ name: CodeQL
 
 # Static analysis for both halves of the codebase. Code scanning is free on public
 # repositories; this workflow is the "advanced" setup rather than GitHub's default one
-# because C# here needs a .NET 10 SDK the runner does not ship, which the default setup
+# because C# here needs a .NET 11 SDK the runner does not ship, which the default setup
 # has no way to install.
 on:
   push:
@@ -56,7 +56,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         if: matrix.build-mode == 'manual'
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
 
       # Debug, not Release: this build exists to be observed, and the analysis wants the
       # code as written rather than as optimised.

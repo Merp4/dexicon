@@ -32,6 +32,8 @@ touching the API.
 
 ### D-02 .NET 10 LTS
 
+**Superseded in 0.10.0 by [D-58](#d-58-the-runtime-moves-from-net-10-lts-to-net-11-sts).** The text below is the record of the choice as made.
+
 **Decision.** .NET 10 LTS, ASP.NET Core minimal APIs, C#.
 
 **Why.** The chunker, the gitignore filter, the Qdrant repository and the document loaders
@@ -3350,3 +3352,37 @@ every install relying on that key would stop indexing at the upgrade until someo
 | ~~Q3~~ | ~~Default embedding model — `nomic-embed-text` or `embeddinggemma`?~~ | — | **Resolved** — `embeddinggemma`, which won both sweeps. See [benchmarks](benchmarks.md) |
 | ~~Q4~~ | ~~Should `index_refresh` require the `ingest` scope, or be admin-only?~~ | — | **Resolved** — `ingest`, granted per key and off by default, with the tool hidden from keys that lack it. See [D-28](#d-28-an-admin-password-and-scoped-api-keys) |
 | ~~Q5~~ | ~~Git history indexing in v1?~~ | — | **Resolved** — yes, as a source kind of its own. See [D-34](#d-34-a-commit-is-a-document) |
+
+---
+
+### D-58 The runtime moves from .NET 10 LTS to .NET 11 STS
+
+**Status.** Accepted, 2026-12-23. Applies from 0.10.0. Supersedes the choice of .NET 10 and the rejection of .NET 11 in
+[D-02](#d-02-net-10-lts).
+
+**Decision.** The solution targets `net11.0`, `global.json` selects the 11.0 SDK, the image builds on
+`mcr.microsoft.com/dotnet/sdk:11.0-alpine` and `aspnet:11.0-alpine`, and the packages versioned with the runtime
+(`Microsoft.Extensions.*`, EF Core, `Microsoft.AspNetCore.*`, `Serilog.AspNetCore`) are at 11.x.
+
+**Why.** D-02 rejected .NET 11 because it offered nothing and its support ends on the same date as .NET 10's
+(2028-11-14). Two dependencies changed that:
+
+- `ModelContextProtocol.AspNetCore` 2.5.0 requires `Microsoft.Extensions.*` and `System.*` 11.0.1 on every target
+  framework, and its release notes say 2.4.x is no longer serviced. On `net10.0` those packages replace the 10.x
+  assemblies of the shared framework (#394, #430).
+- OllamaSharp 5.5.4 and later require `Microsoft.Extensions.AI` 11.1.0, which is held to a net11.0 app by the same
+  reasoning.
+
+Staying on .NET 10 meant either holding both packages at versions their authors no longer service, or running 11.x
+assemblies beside a 10.x runtime.
+
+**Order of releases.** The move was made in the middle of three releases so that a regression can be placed on the
+framework or on the packages by comparing images: 0.9.2 (every package current on `net10.0`), 0.10.0 (the framework and
+the packages it forces, with other packages unchanged), then a release that updates the remaining packages. The
+dependency list of each release is kept with its release evidence.
+
+**Consequence.** .NET 11 is STS. Support for it ends 2028-11-14. The OpenAPI document is generated as 3.2.0 instead of
+3.1.1, and `SearchHit.location` is typed `string` where it was `["null","string"]`; the property is computed from the
+file path and is never null.
+
+**Rejected.** Staying on .NET 10 with the 11.x packages (the mixed state of #394); holding the MCP SDK at 2.4.1.

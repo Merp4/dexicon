@@ -6,7 +6,7 @@ Three containers. Dexicon is the only one we build.
 
 ```
                       ┌──────────────────────────────────────────┐
-  Browser ───────────▶│ dexicon  (ASP.NET Core, .NET 10)         │
+  Browser ───────────▶│ dexicon  (ASP.NET Core, .NET 11)         │
   MCP clients ───────▶│                                          │
                       │  /            SPA (static, wwwroot)      │
                       │  /api/*       REST + SSE                 │
@@ -64,11 +64,11 @@ into its own container later without touching the API.
 
 | Layer | Choice | Version at time of writing |
 |---|---|---|
-| Runtime | .NET | 10 LTS (`global.json` pins the 10.0 SDK; stay on LTS) |
-| Web | ASP.NET Core minimal APIs | 10 |
-| MCP | `ModelContextProtocol.AspNetCore` | 2.4.1 |
+| Runtime | .NET | 11 STS (`global.json` pins the 11.0 SDK; supported until 2028-11-14, as .NET 10 LTS is; [D-58](decisions.md#d-58-the-runtime-moves-from-net-10-lts-to-net-11-sts)) |
+| Web | ASP.NET Core minimal APIs | 11 |
+| MCP | `ModelContextProtocol.AspNetCore` | 2.5.0 |
 | Vectors | `Qdrant.Client` (gRPC) | 1.21.0 |
-| Catalog | EF Core + `Microsoft.Data.Sqlite` | 10 |
+| Catalog | EF Core + `Microsoft.Data.Sqlite` | 11 |
 | Embeddings | Ollama over HTTP by default; OpenAI and Azure OpenAI as configured providers (`Microsoft.Extensions.AI` abstractions) | — |
 | SPA | React 19 + Vite + Tailwind v4 | — |
 | Logging | Serilog → console, structured | — |

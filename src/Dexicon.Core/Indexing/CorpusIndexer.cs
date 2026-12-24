@@ -225,8 +225,11 @@ public sealed class CorpusIndexer(
     public async Task<IndexJob> RunAsync(string jobId, IProgress<IndexProgress>? progress, CancellationToken ct)
     {
         var job = await db.Jobs.FirstAsync(j => j.Id == jobId, ct);
-        // Split into one query per collection: a single join repeats every source for each chunk set.
-        var corpus = await db.Corpora.Include(c => c.Sources).Include(c => c.ChunkSets).AsSplitQuery()
+        // One statement. A split query reads the sources and the chunk sets in separate statements, and EF Core 11 throws
+        // DbQueryConcurrencyException when the rows it correlates are added or removed between them (a corpus deleted while
+        // its job starts), which would leave this job Queued. The join repeats
+        // each source for every chunk set of one corpus, a few dozen rows at most.
+        var corpus = await db.Corpora.Include(c => c.Sources).Include(c => c.ChunkSets).AsSingleQuery()
             .FirstAsync(c => c.Id == job.CorpusId, ct);
 
         // A job either targets one set, which is how a replacement is backfilled while

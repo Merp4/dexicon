@@ -113,7 +113,7 @@ public sealed class SearchPhrase
         {
             if (Rune.IsLetter(rune) || Rune.IsNumber(rune))
             {
-                word.Append(rune.ToString());
+                word.Append(rune);
             }
             else if (word.Length > 0)
             {

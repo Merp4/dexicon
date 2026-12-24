@@ -291,7 +291,8 @@ public sealed class ConfigExportTests : IAsyncLifetime
 
         // Every string the file holds, decoded. A search of the written text would miss a base64 value whose '+' the writer
         // escapes, which is half of them.
-        var strings = StringsOf(JsonDocument.Parse(text).RootElement).ToList();
+        using var document = JsonDocument.Parse(text);
+        var strings = StringsOf(document.RootElement).ToList();
         strings.ShouldNotBeEmpty();
 
         var credentials = new[]
@@ -307,7 +308,8 @@ public sealed class ConfigExportTests : IAsyncLifetime
         foreach (var internalValue in new[] { "corpus-1", "corpus-2", "corpus-3", "source-1", "source-git", "source-up", "set-1", "set-p", "dexicon__embeddinggemma__768" })
             text.ShouldNotContain(internalValue);
 
-        var properties = JsonDocument.Parse(text).RootElement.EnumerateObject().Select(p => p.Name).ToList();
+        using var parsed = JsonDocument.Parse(text);
+        var properties = parsed.RootElement.EnumerateObject().Select(p => p.Name).ToList();
         properties.ShouldBe(["format", "version", "exportedUtc", "dexiconVersion", "corpora", "modelProfiles", "keys", "omitted"]);
         text.ToLowerInvariant().ShouldNotContain("\"id\"");
         text.ShouldNotContain("\"state\"");
@@ -576,7 +578,8 @@ public sealed class ConfigExportHostTests : IDisposable
         disposition.FileName.ShouldNotBeNull().Trim('"').ShouldBeOneOf($"dexicon-config-{before}.json", $"dexicon-config-{after}.json");
         response.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue("a file of key scopes and paths is not for a cache to keep");
         var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        var root = JsonDocument.Parse(text).RootElement;
+        using var document = JsonDocument.Parse(text);
+        var root = document.RootElement;
         root.GetProperty("format").GetString().ShouldBe("dexicon-config");
         root.GetProperty("version").GetInt32().ShouldBe(1);
         text.ShouldContain("\n  ", customMessage: "written indented, for a diff");

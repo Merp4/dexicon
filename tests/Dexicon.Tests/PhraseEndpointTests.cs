@@ -89,7 +89,8 @@ public sealed class PhraseEndpointTests : IDisposable
         var json = text.TrimStart().StartsWith('{')
             ? text
             : string.Join('\n', text.Split('\n').Where(l => l.StartsWith("data:", StringComparison.Ordinal)).Select(l => l[5..].Trim()));
-        return JsonDocument.Parse(json).RootElement.GetProperty("result").Clone();
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.GetProperty("result").Clone();
     }
 
     private static string ToolText(JsonElement result) =>
