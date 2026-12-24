@@ -458,7 +458,7 @@ public sealed class GlobMatcherTests
 /// <summary>
 /// <see cref="Fold"/> against the case equivalence of <c>RegexOptions.IgnoreCase</c>, over every code point of the BMP
 /// that has a case, so the matcher and the regular expression's case-insensitive comparison agree on what ignoring case
-/// means, apart from the three pairs the test lists.
+/// means. With ICU, three pairs the test lists differ.
 /// </summary>
 public sealed class CaseFoldTests
 {
@@ -493,9 +493,9 @@ public sealed class CaseFoldTests
         ];
         disagreements.Except(newerThanTheRegexTable).Take(10).ShouldBeEmpty($"of {cased.Count} cased code points");
 
-        // The scan must have read the table: 2,366 code points have a case under invariant globalization on .NET 11.0.1 (the
-        // number .NET 10 has) and 2,373 with ICU, so the bound is a floor and not the runtime's count.
-        cased.Count.ShouldBeGreaterThan(2_300);
+        // 2,366 code points have a case under invariant globalization on .NET 11.0.1 (the number .NET 10 has) and 2,373
+        // with ICU, so the bound is a floor that fails a scan which read nothing.
+        cased.Count.ShouldBeGreaterThan(2_300, "the scan found no, or too few, code points with a case");
     }
 
     [Fact]
