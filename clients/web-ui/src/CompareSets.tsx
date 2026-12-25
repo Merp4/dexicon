@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, type ChunkSet, type Corpus, type SearchHit, type SearchResult } from './api';
 import { citationOf } from './hitContext';
 import type { SearchMode } from './searchState';
-import { count } from './lib/units';
+import { count, unitFor } from './lib/units';
 import { Badge, Button, ErrorBanner, Input, Modal, Notice, Segmented, Spinner } from './ui';
 
 /** How many results each set is asked for. */
@@ -25,7 +25,7 @@ const DOCUMENT_FORMAT = /(?<=[^/])\.(pdf|docx|pptx|epub|html?)$/i;
  */
 export function documentOf(hit: SearchHit): string {
   const path = hit.filePath.replaceAll('\\', '/').replace(DOCUMENT_FORMAT, '');
-  return `${hit.sourceRoot ?? hit.sourceId ?? ''} ${path}`.toLowerCase();
+  return `${hit.sourceRoot ?? hit.sourceId ?? ''}\0${path}`.toLowerCase();
 }
 
 /**
@@ -130,7 +130,7 @@ export function CompareSetsModal({
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
         {[current, candidate].filter((set) => set.pendingCount > 0).map((set) => (
           <Notice key={set.id} tone="warn">
-            {count(set.pendingCount, 'file')} still to index in {set.name}, so its results are incomplete.
+            {set.pendingCount.toLocaleString()} {unitFor(corpus.sources, set.pendingCount)} still to index in {set.name}, so its results are incomplete.
           </Notice>
         ))}
         {/* Always mounted, and never display:none: a live region that appears with its first content is often not announced. */}

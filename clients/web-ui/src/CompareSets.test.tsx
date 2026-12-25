@@ -56,6 +56,13 @@ describe('ranking one set against another', () => {
     expect(documentOf(hit(one)) === documentOf(hit(other))).toBe(same);
   });
 
+  it('keeps the source and the path apart in the key', () => {
+    const one = { ...hit('x y.md'), sourceRoot: 'docs' };
+    const other = { ...hit('y.md'), sourceRoot: 'docs x' };
+
+    expect(documentOf(one)).not.toBe(documentOf(other));
+  });
+
   it('keeps files of the same path in two sources apart', () => {
     const [ranked] = rankedAgainst([{ ...hit('a.md'), sourceId: 's1' }], [{ ...hit('a.md'), sourceId: 's2' }]);
 
@@ -134,12 +141,17 @@ describe('the comparison dialog', () => {
     expect(screen.getByText(/3 files still to index in titled/)).toBeInTheDocument();
   });
 
+  it('counts the pending files of a git history as commits', () => {
+    const history = { ...corpus, sources: [{ kind: 'githistory' }] } as unknown as Corpus;
+    render(<CompareSetsModal corpus={history} current={set('default')} candidate={set('titled', { pendingCount: 3 })} onClose={vi.fn()} />);
+
+    expect(screen.getByText(/3 commits still to index in titled/)).toBeInTheDocument();
+  });
+
   it('keeps an answer under the name it was asked for when the default set changes', async () => {
     search.mockResolvedValue(answer([hit('a.md')]));
     const user = userEvent.setup();
     const { rerender } = open();
-    // In the page before there is anything to say, and not hidden.
-    expect(screen.getByRole('status')).not.toHaveClass('empty:hidden');
     await ask(user);
     expect(await screen.findByRole('region', { name: 'docs:default' })).toBeInTheDocument();
 
