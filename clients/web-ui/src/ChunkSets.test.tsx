@@ -604,8 +604,27 @@ describe('the chunk set list', () => {
     expect(promote).toHaveAttribute('title', "'fine' has not finished being indexed.");
   });
 
+  it('gives the reason a set is unavailable ahead of its pending files', () => {
+    render(
+      <ChunkSetsPanel
+        corpus={corpus(twoSets({ state: 'unavailable', pendingCount: 1, promoteBlocker: "'fine' could not index every source." }))}
+        onChanged={vi.fn()} open onOpenChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Promote' })).toHaveAttribute('title', "'fine' could not index every source.");
+  });
+
   it('offers promotion of a built set while a refresh is running', () => {
     render(<ChunkSetsPanel corpus={corpus(twoSets({ state: 'indexing', chunkCount: 361, failedCount: 2, lastIndexedUtc: null }))} onChanged={vi.fn()} open onOpenChange={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: 'Promote' })).toBeEnabled();
+  });
+
+  it('offers promotion when the response has no reason field, which is how the server sends null', () => {
+    const [current, fine] = twoSets({ chunkCount: 361 });
+    const { promoteBlocker: _, ...sent } = fine!;
+    render(<ChunkSetsPanel corpus={corpus([current!, sent as ChunkSet])} onChanged={vi.fn()} open onOpenChange={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: 'Promote' })).toBeEnabled();
   });

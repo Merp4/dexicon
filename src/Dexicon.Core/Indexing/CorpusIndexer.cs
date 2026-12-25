@@ -672,7 +672,8 @@ public sealed class CorpusIndexer(
 
                 await vectors.DeleteFileChunksAsync(set.CollectionName, set.Id, file.SourceId, file.RelativePath, ct);
 
-                // Zero until the embed succeeds, so a file that fails after the delete does not count chunks it no longer has.
+                // Zero until every batch is stored, so a file that fails after the delete does not count the chunks it
+                // had. Batches stored before the failure stay until the next attempt deletes them, and are not counted.
                 state.ChunkCount = 0;
 
                 var units = Documents.DocumentService.UnitsFrom(cached);
@@ -1873,7 +1874,7 @@ public sealed class CorpusIndexer(
                 // definition, and leaving them produces results pointing at lines that
                 // no longer say what the result claims.
                 await vectors.DeleteFileChunksAsync(set.CollectionName, set.Id, source.Id, candidate.RelativePath, ct);
-                okState.ChunkCount = 0;   // as for uploads: a failure after the delete leaves no chunks to count
+                okState.ChunkCount = 0;   // until every batch is stored, as for uploads
 
                 var chunks = pieces.Select(p => new Chunk
                 {

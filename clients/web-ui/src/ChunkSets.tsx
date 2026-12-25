@@ -62,11 +62,15 @@ function ConfirmModal({
   );
 }
 
-/** Why a set cannot be promoted yet, or null. The server's reason, except that a pending count is given in the corpus's own unit. */
+/**
+ * Why a set cannot be promoted yet, or null. The server decides and gives the reason. A count of pending files is
+ * worded here instead, in the corpus's own unit, unless the set is unavailable, which needs fixing first.
+ */
 function promoteBlocker(corpus: Corpus, set: ChunkSet): string | null {
-  if (set.promoteBlocker && set.pendingCount > 0)
+  if (set.promoteBlocker && set.pendingCount > 0 && set.state !== 'unavailable')
     return `${set.pendingCount.toLocaleString()} ${unitFor(corpus.sources, set.pendingCount)} still to index; promoting now would make search incomplete`;
-  return set.promoteBlocker;
+  // The server leaves a null field out of its JSON, so no reason arrives as undefined.
+  return set.promoteBlocker ?? null;
 }
 
 /**

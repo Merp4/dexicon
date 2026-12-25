@@ -168,7 +168,7 @@ CREATE TABLE chunk_sets (
   created_utc             TEXT NOT NULL,
   last_indexed_utc        TEXT,
   -- When the latest pass that reached the end of every source for the set started, with or without failed
-  -- files. NULL until one has, and in a set last indexed by a version without the column. Read by promote.
+  -- files. NULL until one has. A version without the column does not write it. Read by promote.
   sources_covered_utc     TEXT,
   -- What embedding_model answered to a fixed sentence (ModelCanary.Text) when the set was last known to hold
   -- only that model's vectors, as little-endian float32. NULL until the first check records it, which

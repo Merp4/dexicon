@@ -1,10 +1,12 @@
 using Dexicon.Api;
 using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
+using Dexicon.Core.Indexing;
 using Dexicon.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Dexicon.Tests;
 
@@ -80,6 +82,7 @@ public sealed class PromotingAChunkSetTests
         refused.StatusCode.ShouldBe(409);
         refused.ProblemDetails.Title.ShouldBe("Chunk set is unavailable");
         await using var check = harness.NewContext();
+        (await CoveredAsync(check, "alt-1")).ShouldBeNull();
         (await check.ChunkSets.Where(s => s.IsDefault).Select(s => s.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).ShouldBe(["set-1"]);
     }
 
@@ -165,6 +168,46 @@ public sealed class PromotingAChunkSetTests
     }
 
     [Fact]
+    public async Task APassThatStopsInTheSecondSourceDoesNotCoverTheSet()
+    {
+        await using var harness = await IndexingHarness.StartAsync("notes", "more");
+        await harness.WriteFileAsync("one.md", IndexingHarness.Prose("one"));
+        await harness.WriteFileAsync("two.md", IndexingHarness.Prose("two"), source: 1);
+        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
+        using var stop = new CancellationTokenSource();
+        harness.Vectors.OnUpsertAsync = (chunks, _, _) =>
+        {
+            if (chunks[0].ChunkSetId == "set-2" && chunks[0].SourceId == IndexingHarness.SourceIdFor(1)) stop.Cancel();
+            stop.Token.ThrowIfCancellationRequested();
+            return Task.CompletedTask;
+        };
+
+        (await harness.RunIndexAsync(cancel: stop.Token)).State.ShouldBe(JobState.Cancelled);
+
+        await using var db = harness.NewContext();
+        (await db.FileChunkStates.CountAsync(s => s.ChunkSetId == "set-2" && s.Status == FileStatus.Indexed,
+            TestContext.Current.CancellationToken)).ShouldBe(1, "the first source was indexed");
+        (await CoveredAsync(db, "alt-1")).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ASourceAddedDuringThePassIsNotCoveredByIt()
+    {
+        await using var harness = await IndexingHarness.StartAsync("notes");
+        await harness.WriteFileAsync("one.md", IndexingHarness.Prose("one"));
+        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
+        harness.Vectors.OnUpsertAsync = async (_, _, ct) =>
+        {
+            await using var other = harness.NewContext();
+            await other.Sources.ExecuteUpdateAsync(u => u.SetProperty(s => s.CreatedUtc, DateTime.UtcNow), ct);
+        };
+        await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+        await using var db = harness.NewContext();
+
+        await ShouldBeRefusedAsync(harness, await PromoteAsync(harness, db, "alt-1"), "Chunk set is not ready");
+    }
+
+    [Fact]
     public async Task ASetNotIndexedSinceASourceWasAddedIsRefusedUntilAPassCoversIt()
     {
         await using var harness = await IndexingHarness.StartAsync("notes", "more");
@@ -195,6 +238,25 @@ public sealed class PromotingAChunkSetTests
         await using var db = harness.NewContext();
         (await db.FileChunkStates.SumAsync(s => s.ChunkCount, TestContext.Current.CancellationToken)).ShouldBe(0);
 
+        await ShouldBeRefusedAsync(harness, await PromoteAsync(harness, db, "alt-1"), "Chunk set holds no chunks");
+    }
+
+    [Fact]
+    public async Task AnUploadThatFailsToEmbedAgainCountsNoChunks()
+    {
+        await using var harness = await IndexingHarness.StartAsync("notes");
+        await harness.SeedCorpusAsync(SourceKind.Upload, sets: 2);
+        await using var db = harness.NewContext();
+        var documents = harness.NewDocumentService(db);
+        var stored = await documents.StoreAsync(new MemoryStream("one bad document"u8.ToArray()), "doc.txt", TestContext.Current.CancellationToken);
+        await documents.AttachAsync(await db.Corpora.SingleAsync(TestContext.Current.CancellationToken), stored.Sha256, "doc.txt", TestContext.Current.CancellationToken);
+        await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+        (await db.FileChunkStates.SumAsync(s => s.ChunkCount, TestContext.Current.CancellationToken)).ShouldBeGreaterThan(0);
+
+        harness.Embedder = new JobDegradedReasonTests.FailsOn("bad");
+        await harness.RunIndexAsync(JobKind.Rebuild, cancel: TestContext.Current.CancellationToken);
+
+        (await db.FileChunkStates.SumAsync(s => s.ChunkCount, TestContext.Current.CancellationToken)).ShouldBe(0);
         await ShouldBeRefusedAsync(harness, await PromoteAsync(harness, db, "alt-1"), "Chunk set holds no chunks");
     }
 
@@ -236,6 +298,29 @@ public sealed class PromotingAChunkSetTests
 
         await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
         (await BlockerAsync(harness)).ShouldBeNull();
+
+        await db.Sources.ExecuteUpdateAsync(u => u.SetProperty(s => s.CreatedUtc, DateTime.UtcNow), TestContext.Current.CancellationToken);
+        (await BlockerAsync(harness)).ShouldNotBeNull().ShouldContain("since the newest source was added");
+    }
+
+    [Fact]
+    public async Task AChangeToASetAnswersWithItsContentsAndTheReasonItCannotBePromoted()
+    {
+        await using var harness = await IndexingHarness.StartAsync("notes");
+        await harness.WriteFileAsync("one.md", IndexingHarness.Prose("one"));
+        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
+        await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+        await using var db = harness.NewContext();
+        await db.Sources.ExecuteUpdateAsync(u => u.SetProperty(s => s.CreatedUtc, DateTime.UtcNow), TestContext.Current.CancellationToken);
+
+        var result = await ChunkSetEndpoints.UpdateAsync(IndexingHarness.CorpusId, "alt-1", new UpdateChunkSetRequest(Description: "smaller"),
+            Admin, new ScopeResolver(db), db, new IndexJobQueue(db, new WorkScheduler(harness.Settings), NullLogger<IndexJobQueue>.Instance), TestContext.Current.CancellationToken);
+
+        var set = result.ShouldBeOfType<Ok<ChunkSetUpdated>>().Value.ShouldNotBeNull().ChunkSet;
+        set.FileCount.ShouldBe(1);
+        set.ChunkCount.ShouldBeGreaterThan(0);
+        set.PromoteBlocker.ShouldBe(await BlockerAsync(harness));
+        set.PromoteBlocker.ShouldNotBeNull();
     }
 
     [Fact]
@@ -249,6 +334,9 @@ public sealed class PromotingAChunkSetTests
 
         result.ShouldBeOfType<ProblemHttpResult>().StatusCode.ShouldBe(404);
     }
+
+    private static Task<DateTime?> CoveredAsync(CatalogDbContext db, string setName) =>
+        db.ChunkSets.Where(s => s.Name == setName).Select(s => s.SourcesCoveredUtc).SingleAsync(TestContext.Current.CancellationToken);
 
     private static async Task<string?> BlockerAsync(IndexingHarness harness)
     {

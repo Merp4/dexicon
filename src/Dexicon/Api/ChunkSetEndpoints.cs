@@ -226,7 +226,9 @@ public static class ChunkSetEndpoints
             queued = (await queue.EnqueueAsync(corpus.Id, JobKind.Refresh, set.Id, CancellationToken.None)).ToSummary();
 
         var activity = await IndexingActivity.ReadAsync(db, [corpus.Id], CancellationToken.None);
-        return Results.Ok(new ChunkSetUpdated(set.ToSummary(0, 0, 0, 0, activity.Of(set), newestSource: null), queued));
+        var held = await ReadContentsAsync(db, set, CancellationToken.None);
+        return Results.Ok(new ChunkSetUpdated(
+            set.ToSummary(held.Indexed, held.Chunks, held.Pending, held.Failed, activity.Of(set), held.NewestSource), queued));
     }
 
     public static void MapChunkSetEndpoints(this IEndpointRouteBuilder app)
@@ -294,22 +296,13 @@ public static class ChunkSetEndpoints
 
             if (set is null) return NotFound(corpus, setName);
 
-            var files = await db.FileChunkStates.Where(s => s.ChunkSetId == set.Id)
-                .GroupBy(s => s.Status)
-                .Select(g => new { Status = g.Key, Count = g.Count(), Chunks = g.Sum(s => s.ChunkCount) })
-                .ToListAsync(ct);
-            var newestSource = await db.Sources.Where(s => s.CorpusId == corpus.Id)
-                .MaxAsync(s => (DateTime?)s.CreatedUtc, ct);
+            var held = await ReadContentsAsync(db, set, ct);
 
             // The whole point of the two-step migration: promotion is the only moment
             // search changes, and it is one UPDATE. Refused while the set is still
             // building, because promoting a half-built set is exactly the outage that
             // building it separately was meant to prevent.
-            if (PromoteBlocker(set,
-                    pending: files.Where(f => f.Status == FileStatus.Pending).Sum(f => f.Count),
-                    failed: files.Where(f => f.Status == FileStatus.Failed).Sum(f => f.Count),
-                    chunks: files.Sum(f => f.Chunks),
-                    newestSource) is { } blocker)
+            if (PromoteBlocker(set, held.Pending, held.Failed, held.Chunks, held.NewestSource) is { } blocker)
                 return Results.Problem(title: blocker.Title, detail: blocker.Detail, statusCode: 409);
 
             await db.ChunkSets.Where(s => s.CorpusId == corpus.Id)
@@ -317,6 +310,23 @@ public static class ChunkSetEndpoints
 
             return Results.Ok(new ChunkSetPromoted(set.Name, corpus.Name));
         }
+    }
+
+    private sealed record SetContents(int Indexed, int Pending, int Failed, int Chunks, DateTime? NewestSource);
+
+    /// <summary>The files and chunks a set holds, and when its corpus's newest source was added.</summary>
+    private static async Task<SetContents> ReadContentsAsync(CatalogDbContext db, ChunkSet set, CancellationToken ct)
+    {
+        var files = await db.FileChunkStates.Where(s => s.ChunkSetId == set.Id)
+            .GroupBy(s => s.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count(), Chunks = g.Sum(s => s.ChunkCount) })
+            .ToListAsync(ct);
+        var newestSource = await db.Sources.Where(s => s.CorpusId == set.CorpusId)
+            .MaxAsync(s => (DateTime?)s.CreatedUtc, ct);
+
+        int With(FileStatus status) => files.Where(f => f.Status == status).Sum(f => f.Count);
+        return new SetContents(With(FileStatus.Indexed), With(FileStatus.Pending), With(FileStatus.Failed),
+            files.Sum(f => f.Chunks), newestSource);
     }
 
     /// <summary>
@@ -353,8 +363,8 @@ public static class ChunkSetEndpoints
 
         if (failed > 0 && chunks == 0)
             return ("Chunk set holds no chunks",
-                $"{failed:N0} {(failed == 1 ? "file" : "files")} of '{set.Name}' failed to index and it holds no chunks, " +
-                "so search would return nothing. See index_status for the reason, fix it, and refresh the corpus.");
+                $"{failed:N0} {(failed == 1 ? "file" : "files")} of '{set.Name}' failed to index and none is indexed with any chunks, " +
+                "so search would return little or nothing. See index_status for the reason, fix it, and refresh the corpus.");
 
         return null;
     }

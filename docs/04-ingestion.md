@@ -1587,13 +1587,14 @@ Promoting a half-built set is precisely the outage that building it separately p
 - has not finished a pass over every source of the corpus. A pass lists files one source at a
   time, so before the first list and between two sources nothing is pending. A pass that is
   cancelled, fails or cannot reach a source does not count, and one with files that failed does;
-- has not finished one since the corpus's newest source was added;
-- has failed files and no chunks.
+- has not started and finished one since the corpus's newest source was added;
+- has failed files and no indexed file with chunks.
 
 `sources_covered_utc` on the set records the pass, and the set's `promoteBlocker` in the API gives
 the reason. A set with some failed files can be promoted, and so can a set that has finished a pass
 while a refresh is queued or running, unless the refresh has a file pending in it. Adding a set with
-`makeDefault: true` makes it the default at once, without these checks.
+`makeDefault: true` makes it the default at once, without these checks. They also do not see a source
+whose filters changed since the set's last pass: let the refresh finish before promoting.
 
 It is also the natural home for "the same document, chunked two ways". That worked before
 only by duplicating the corpus, which duplicated its grants and its sources along with it.

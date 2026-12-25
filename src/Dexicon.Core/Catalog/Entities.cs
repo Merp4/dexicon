@@ -259,7 +259,8 @@ public sealed class ChunkSet
     /// When the latest pass that reached the end of every source for this set started, whether or not some files
     /// failed. <see cref="LastIndexedUtc"/> is written only by a pass without an embedding failure, so it cannot
     /// say this of a set with a file that never embeds. A pass that is cancelled, fails or cannot reach a source
-    /// leaves it as it was. Null until then, and in a set last indexed by a version without the column.
+    /// leaves it as it was. Null until then. A version without the column does not write it, so after an upgrade it is
+    /// null, and after a rollback and a second upgrade it is the value from before the rollback, until the next pass.
     /// </summary>
     public DateTime? SourcesCoveredUtc { get; set; }
 
