@@ -1162,6 +1162,7 @@ public static class SystemEndpoints
 
             return Results.Ok(new HealthResponse(
                 qdrant ? "ok" : "degraded",
+                ThisAssembly.Version,
                 new HealthDependency(qdrant, opts.Value.Qdrant.Endpoint),
                 new EmbeddingHealth(
                     embeddingError is null, EndpointOf(factory, opts.Value, target.Provider),

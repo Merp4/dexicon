@@ -195,12 +195,13 @@ public sealed record ChangedModel(string Set, string Provider, string Model, dou
 /// <param name="Current">The document template the model's profile gives now.</param>
 public sealed record ChangedFraming(string Set, string Provider, string Model, string Recorded, string Current);
 
+/// <param name="Version">The running build, the same value as the MCP server info and a configuration export carry.</param>
 /// <param name="PendingProposals">
 /// How many removals and configuration changes agents have asked for that no one has decided. Counted for an administrator and
 /// null for a key, who has no use for it and no way to act on it.
 /// </param>
 public sealed record HealthResponse(
-    string Status, HealthDependency Qdrant, EmbeddingHealth Ollama, int Corpora, JobSummary? ActiveJob,
+    string Status, string Version, HealthDependency Qdrant, EmbeddingHealth Ollama, int Corpora, JobSummary? ActiveJob,
     IReadOnlyList<MissingModel> MissingModels, IReadOnlyList<ChangedModel> ChangedModels,
     IReadOnlyList<ChangedFraming> ChangedFramings, int? PendingProposals = null);
 

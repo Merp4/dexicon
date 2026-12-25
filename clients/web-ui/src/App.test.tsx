@@ -245,6 +245,22 @@ describe('the navigation', () => {
     expect(screen.queryByRole('link', { name: 'Open Dependencies' })).not.toBeInTheDocument();
   });
 
+  it('names the application and the running version in the footer', async () => {
+    health.mockResolvedValue({ ...healthy, version: '1.2.3' });
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent(/^Dexicon v1\.2\.3$/));
+    expect(within(screen.getByRole('banner')).queryByText('Dexicon')).not.toBeInTheDocument();
+  });
+
+  it('shows no version from a server that does not send one', async () => {
+    health.mockResolvedValue(healthy);
+    render(<App />);
+
+    await screen.findByRole('button', { name: /qdrant/ });
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(/^Dexicon$/);
+  });
+
   it('shows no tabs on a screen that is not part of a section', async () => {
     health.mockResolvedValue(healthy);
     window.location.hash = '#/access';

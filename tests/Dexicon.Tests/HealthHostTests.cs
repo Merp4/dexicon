@@ -73,6 +73,17 @@ public sealed class HealthHostTests : IDisposable
     }
 
     [Fact]
+    public async Task HealthReportsTheRunningVersion()
+    {
+        await using var ollama = await OllamaAsync("embeddinggemma:latest");
+        await SeedAsync(ollama.Urls.First(), setModel: "embeddinggemma");
+        await using var factory = new WebApplicationFactory<Program>();
+        using var client = await AdminAsync(factory);
+
+        (await GetAsync(client, "/healthz")).GetProperty("version").GetString().ShouldBe(ThisAssembly.Version);
+    }
+
+    [Fact]
     public async Task HealthReportsADefaultModelTheProviderDoesNotList()
     {
         await using var ollama = await OllamaAsync("mxbai-embed-large:latest");
