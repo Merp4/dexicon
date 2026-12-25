@@ -17,7 +17,7 @@ using Microsoft.Extensions.Options;
 namespace Dexicon.Tests;
 
 /// <summary>
-/// Saving a framing from the row the Models screen shows.
+/// Saving a framing from the row the Embedding models screen shows.
 ///
 /// Ollama lists <c>embeddinggemma:latest</c> and the screen sends that name, while a chunk set
 /// records <c>embeddinggemma</c>. The save stored the profile under the tagged name and looked for

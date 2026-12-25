@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Dexicon.Tests;
 
 /// <summary>
-/// A probe taken from the Models screen, read back by the indexer.
+/// A probe taken from the Embedding models screen, read back by the indexer.
 ///
 /// The screen probes <c>embeddinggemma:latest</c>; a chunk set records <c>embeddinggemma</c>. The
 /// measurement was stored under the name it was requested with and the indexer looked it up by the

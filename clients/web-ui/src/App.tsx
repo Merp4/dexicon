@@ -329,7 +329,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     [refreshCorpora],
   );
 
-  // The screens that read the corpus list wait for it. Approvals, Access (which loads its own), Settings and Models do not.
+  // The screens that read the corpus list wait for it. Approvals, Access (which loads its own) and the Settings tabs do not.
   const needsCorpora = view === 'search' || view === 'corpora' || view === 'documents' || view === 'jobs' || view === 'searches';
   const ready = corporaLoaded || !needsCorpora;
 
@@ -337,7 +337,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const waiting = health?.pendingProposals ?? 0;
 
   // Two items stand for a section of screens, each with its own address: Activity holds Jobs and Search history, and
-  // Settings holds General and Models. `open` is where the item goes, `views` are the screens it is current for.
+  // Settings holds General, Dependencies and Embedding models. `open` is where the item goes, `views` are the screens it is current for.
   const nav: { id: string; label: string; Icon: typeof Search; open: View; views: readonly View[] }[] = [
     { id: 'search', label: 'Search', Icon: Search, open: 'search', views: ['search'] },
     { id: 'corpora', label: 'Corpora', Icon: Database, open: 'corpora', views: ['corpora'] },
@@ -345,7 +345,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     { id: 'activity', label: 'Activity', Icon: Activity, open: 'jobs', views: ['jobs', 'searches'] },
     { id: 'approvals', label: 'Approvals', Icon: ShieldCheck, open: 'approvals', views: ['approvals'] },
     { id: 'access', label: 'Access', Icon: Key, open: 'access', views: ['access'] },
-    { id: 'settings', label: 'Settings', Icon: Settings, open: 'settings', views: ['settings', 'models'] },
+    { id: 'settings', label: 'Settings', Icon: Settings, open: 'settings', views: ['settings', 'dependencies', 'models'] },
   ];
 
   return (
@@ -464,16 +464,21 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           />
         )}
         {view === 'access' && <AccessView onError={setError} />}
-        {(view === 'settings' || view === 'models') && (
+        {(view === 'settings' || view === 'dependencies' || view === 'models') && (
           <Tabs
             label="Settings"
             value={view}
             onChange={setView}
-            tabs={[{ value: 'settings', label: 'General' }, { value: 'models', label: 'Models' }]}
+            tabs={[
+              { value: 'settings', label: 'General' },
+              { value: 'dependencies', label: 'Dependencies' },
+              { value: 'models', label: 'Embedding models' },
+            ]}
           />
         )}
         {view === 'models' && <ModelsView />}
-        {view === 'settings' && <SettingsView health={health} />}
+        {view === 'dependencies' && <DependenciesView health={health} />}
+        {view === 'settings' && <SettingsView />}
       </main>
     </div>
   );
@@ -662,6 +667,9 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
               Search still works in keyword mode. Indexing will back off until it recovers.
             </p>
           )}
+          <p className="mt-3 mx-0 mb-0">
+            <a className="underline underline-offset-2" href={toHash({ view: 'dependencies' })} onClick={() => setOpen(false)}>Open Dependencies</a>
+          </p>
         </div>
       )}
     </div>
@@ -1366,7 +1374,7 @@ function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCrea
                   : 'Measured: no limit found up to the largest size tested') +
                 `${measured.charsPerToken ? ` · ${measured.charsPerToken} chars/token` : ''}` +
                 ` · chunks of ${usableChunkTokens(measured.recommendedChunkTokens).toLocaleString()} tokens`
-              : 'Cannot be changed after the corpus is created. To use another model later, add a chunk set. Run Test limits on the Models tab to measure a model.'
+              : 'Cannot be changed after the corpus is created. To use another model later, add a chunk set. Run Test limits on the Embedding models tab to measure a model.'
           }
         >
           {models.length > 0 ? (
@@ -3384,9 +3392,8 @@ function CreateTokenModal({ onClose, onCreated, corpora }: {
 
 // ── Settings ────────────────────────────────────────────────────────────────
 
-function SettingsView({ health }: { health: Health | null }) {
-  const [theme, setTheme] = useState<string>(() => document.documentElement.dataset.theme ?? 'auto');
-
+/** The services Dexicon needs, whether each answers, and a check on demand. */
+function DependenciesView({ health }: { health: Health | null }) {
   // The dots in the header are a 15-second poll and keep their last known value on a
   // failure, which is right for a status light and wrong for "is it working NOW". This
   // asks, once, and reports what came back, including how long it took, because a
@@ -3410,39 +3417,11 @@ function SettingsView({ health }: { health: Health | null }) {
     }
   };
 
-  useEffect(() => {
-    if (theme === 'auto') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem('dexicon.theme', theme); } catch { /* blocked storage is fine */ }
-  }, [theme]);
-
   return (
     <div className="grid gap-5 max-w-[680px]">
-      <h1 className="m-0 text-lg">Settings</h1>
+      <h1 className="m-0 text-lg">Dependencies</h1>
 
       <section className="card p-3.5">
-        <h2 className="mt-0 mx-0 mb-3 text-base">Appearance</h2>
-        {/* One-of-N, so the same control as the search mode and the file filter. As three
-            Chips it announced three independent toggles, two of them unpressed, which is
-            not what choosing a theme is. */}
-        <Segmented
-          label="Appearance"
-          value={theme}
-          onChange={setTheme}
-          options={[
-            { value: 'auto', label: 'auto', title: 'Follow the operating system' },
-            { value: 'light', label: 'light' },
-            { value: 'dark', label: 'dark' },
-          ]}
-        />
-      </section>
-
-      <ConfigDownload />
-
-      <ConfigUpload />
-
-      <section className="card p-3.5">
-        <h2 className="mt-0 mx-0 mb-3 text-base">Dependencies</h2>
         {/* Read-only: endpoints come from the environment. Making them editable here
             would mean storing them, and an endpoint is not a user preference. */}
         <div className="grid gap-2 text-sm">
@@ -3503,6 +3482,43 @@ function SettingsView({ health }: { health: Health | null }) {
           These come from the environment (DEXICON__QDRANT__ENDPOINT, DEXICON__OLLAMA__ENDPOINT) and are shown read-only.
         </p>
       </section>
+    </div>
+  );
+}
+
+function SettingsView() {
+  const [theme, setTheme] = useState<string>(() => document.documentElement.dataset.theme ?? 'auto');
+
+  useEffect(() => {
+    if (theme === 'auto') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('dexicon.theme', theme); } catch { /* blocked storage is fine */ }
+  }, [theme]);
+
+  return (
+    <div className="grid gap-5 max-w-[680px]">
+      <h1 className="m-0 text-lg">General</h1>
+
+      <section className="card p-3.5">
+        <h2 className="mt-0 mx-0 mb-3 text-base">Appearance</h2>
+        {/* One-of-N, so the same control as the search mode and the file filter. As three
+            Chips it announced three independent toggles, two of them unpressed, which is
+            not what choosing a theme is. */}
+        <Segmented
+          label="Appearance"
+          value={theme}
+          onChange={setTheme}
+          options={[
+            { value: 'auto', label: 'auto', title: 'Follow the operating system' },
+            { value: 'light', label: 'light' },
+            { value: 'dark', label: 'dark' },
+          ]}
+        />
+      </section>
+
+      <ConfigDownload />
+
+      <ConfigUpload />
     </div>
   );
 }

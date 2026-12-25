@@ -217,7 +217,7 @@ export function Tabs<T extends string>({
   }
 
   return (
-    <div role="tablist" aria-label={label} className="mb-4 flex gap-1 border-b border-border">
+    <div role="tablist" aria-label={label} className="mb-4 flex flex-wrap gap-1 border-b border-border">
       {tabs.map((tab, i) => {
         const selected = tab.value === value;
         return (

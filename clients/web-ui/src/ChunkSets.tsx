@@ -521,7 +521,7 @@ function ChunkSetModal({
                   : 'no limit found up to the largest size tested') +
                 `${measured.charsPerToken ? ` · ${measured.charsPerToken} chars/token` : ''}` +
                 ` · suggested ${usableChunkTokens(measured.recommendedChunkTokens).toLocaleString()}`
-              : 'Estimated at four characters per token. Run Test limits on the Models tab to measure this model.'
+              : 'Estimated at four characters per token. Run Test limits on the Embedding models tab to measure this model.'
           }
         >
           <Input

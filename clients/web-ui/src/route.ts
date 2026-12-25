@@ -13,7 +13,7 @@
  */
 
 export const VIEWS = [
-  'search', 'corpora', 'documents', 'jobs', 'searches', 'approvals', 'models', 'access', 'settings',
+  'search', 'corpora', 'documents', 'jobs', 'searches', 'approvals', 'models', 'access', 'settings', 'dependencies',
 ] as const;
 
 export type View = (typeof VIEWS)[number];
