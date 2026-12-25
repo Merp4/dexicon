@@ -36,7 +36,7 @@ public sealed class CorpusChunkSettingTests : IAsyncLifetime
         public int Probes { get; private set; }
 
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default) =>
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
         public Task<int?> CountTokensAsync(EmbeddingTarget t, string text, CancellationToken ct = default) =>

@@ -472,7 +472,7 @@ public sealed class ModelFramingIndexing
         public Action? OnCanary { get; set; }
 
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default)
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default)
         {
             if (IndexingHarness.IsCanary(inputs)) OnCanary?.Invoke();
 

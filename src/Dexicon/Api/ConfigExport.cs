@@ -73,7 +73,8 @@ public sealed record ExportedChunkSet(
     bool UnitAware,
     bool SentenceAware,
     bool HeadingContext,
-    bool IsDefault);
+    bool IsDefault,
+    bool? TitleContext = null);
 
 public sealed record ExportedModelProfile(
     string Provider,
@@ -243,5 +244,6 @@ public static class ConfigEndpoints
 
     private static ExportedChunkSet ToExported(ChunkSet c) =>
         new(c.Name, c.Description, c.EmbeddingProvider, c.EmbeddingModel, c.ChunkSize, c.ChunkOverlap, c.BoundaryMode,
-            c.CustomBoundaryPattern, c.UnitAware, c.SentenceAware, c.HeadingContext, c.IsDefault);
+            c.CustomBoundaryPattern, c.UnitAware, c.SentenceAware, c.HeadingContext, c.IsDefault,
+            c.TitleContext);
 }

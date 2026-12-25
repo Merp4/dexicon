@@ -131,10 +131,10 @@ public sealed class TranscriptIndexingTests : IDisposable
         public List<string> Texts { get; } = [];
 
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default)
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default)
         {
             if (!IndexingHarness.IsCanary(inputs)) lock (Texts) Texts.AddRange(inputs);
-            return _inner.EmbedAsync(target, purpose, inputs, source, ct);
+            return _inner.EmbedAsync(target, purpose, inputs, source, title, ct);
         }
 
         public Task<int?> CountTokensAsync(EmbeddingTarget t, string text, CancellationToken ct = default) =>

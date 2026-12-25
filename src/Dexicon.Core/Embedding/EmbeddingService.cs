@@ -56,9 +56,13 @@ public interface IEmbeddingService
     /// said 123 chunks had their tails dropped and gave no way to find out whose, which is
     /// the difference between a number and a defect someone can act on.
     /// </param>
+    /// <param name="title">
+    /// The title of the file the inputs come from, for a document template with <c>{title}</c>. Null writes
+    /// <see cref="ModelTemplates.NoTitle"/> there. Ignored for a query and for raw text.
+    /// </param>
     Task<IReadOnlyList<float[]>> EmbedAsync(
         EmbeddingTarget target, EmbedPurpose purpose, IReadOnlyList<string> inputs,
-        string? source = null, CancellationToken ct = default);
+        string? source = null, string? title = null, CancellationToken ct = default);
 
     /// <summary>Ask the model its dimensionality. Cached; costs one short embed on a miss.</summary>
     Task<int> ProbeDimensionsAsync(EmbeddingTarget target, CancellationToken ct = default);
@@ -164,7 +168,7 @@ public sealed class EmbeddingService(
 
     public async Task<IReadOnlyList<float[]>> EmbedAsync(
         EmbeddingTarget target, EmbedPurpose purpose, IReadOnlyList<string> inputs,
-        string? source = null, CancellationToken ct = default)
+        string? source = null, string? title = null, CancellationToken ct = default)
     {
         if (inputs.Count == 0) return [];
         if (string.IsNullOrWhiteSpace(target.Model))
@@ -177,7 +181,7 @@ public sealed class EmbeddingService(
         {
             var templates = await profiles.ForAsync(target, ct);
             if (!templates.IsRaw)
-                inputs = [.. inputs.Select(text => templates.Apply(purpose, text))];
+                inputs = [.. inputs.Select(text => templates.Apply(purpose, text, title))];
         }
 
         var generator = factory.GeneratorFor(target);

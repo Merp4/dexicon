@@ -169,7 +169,7 @@ public sealed class PhraseSearchTests : IAsyncLifetime
     private sealed class UnavailableEmbedder : IEmbeddingService
     {
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default) =>
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default) =>
             throw new EmbeddingUnavailableException("the provider is away");
 
         public Task<int?> CountTokensAsync(EmbeddingTarget t, string text, CancellationToken ct = default) =>

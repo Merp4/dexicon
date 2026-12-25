@@ -135,6 +135,22 @@ public sealed class EmbeddingProviderTests
         generator.Calls.ShouldBe(0);
     }
 
+    [Fact]
+    public async Task TheTitleReachesTheModelInsideTheDocumentTemplate()
+    {
+        var generator = new RecordingGenerator(dimensions: 8);
+        var service = Service(generator, profiles: new IndexingHarness.FixedProfiles
+        {
+            Templates = new ModelTemplates("title: {title} | text: {text}", "query: {text}", TemplateOrigin.BuiltIn),
+        });
+        var target = new EmbeddingTarget(Provider, "m");
+
+        await service.EmbedAsync(target, EmbedPurpose.Document, ["one", "two"], title: "src/a.cs", ct: TestContext.Current.CancellationToken);
+        await service.EmbedAsync(target, EmbedPurpose.Document, ["three"], ct: TestContext.Current.CancellationToken);
+
+        generator.Sent.ShouldBe(["title: src/a.cs | text: one", "title: src/a.cs | text: two", "title: none | text: three"]);
+    }
+
     // ── Failure ──────────────────────────────────────────────────────────────
 
     [Fact]
@@ -168,7 +184,7 @@ public sealed class EmbeddingProviderTests
     private static EmbeddingService Service(
         IEmbeddingGenerator<string, Embedding<float>> generator,
         IMemoryCache? cache = null, int batchSize = 32, int maxConcurrency = 4,
-        ILogger<EmbeddingService>? log = null, int maxRetries = 0)
+        ILogger<EmbeddingService>? log = null, int maxRetries = 0, IModelProfiles? profiles = null)
     {
         var options = Options.Create(new DexiconOptions
         {
@@ -192,7 +208,7 @@ public sealed class EmbeddingProviderTests
             new StubFactory(generator, options.Value.Embedding),
             // These tests are about batching, ordering and dimension caching; task
             // framing has its own tests and would only add noise to the inputs here.
-            new NoProfiles(),
+            profiles ?? new NoProfiles(),
             options,
             new IndexingLimits(options),
             cache ?? new MemoryCache(new MemoryCacheOptions()),
@@ -419,13 +435,19 @@ public sealed class EmbeddingProviderTests
         private int _calls;
         public int Calls => Volatile.Read(ref _calls);
         public List<string> ModelsUsed { get; } = [];
+        public List<string> Sent { get; } = [];
 
         public Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
             IEnumerable<string> values, EmbeddingGenerationOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref _calls);
-            lock (ModelsUsed) if (options?.ModelId is { } id) ModelsUsed.Add(id);
+            values = [.. values];
+            lock (ModelsUsed)
+            {
+                if (options?.ModelId is { } id) ModelsUsed.Add(id);
+                Sent.AddRange(values);
+            }
 
             return Task.FromResult(new GeneratedEmbeddings<Embedding<float>>(
                 values.Select(_ => new Embedding<float>(new float[dimensions]))));

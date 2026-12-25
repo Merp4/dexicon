@@ -63,6 +63,7 @@ function corpus(name: string, over: Partial<Corpus> = {}): Corpus {
         unitAware: false,
         sentenceAware: false,
         headingContext: false,
+        titleContext: null,
         isDefault: true,
         state: 'ready',
         fileCount: 0,

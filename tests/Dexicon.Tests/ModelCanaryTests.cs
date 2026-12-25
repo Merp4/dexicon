@@ -551,7 +551,7 @@ public sealed class ModelCanaryChecks : IAsyncLifetime
         public List<(EmbeddingTarget Target, EmbedPurpose Purpose, string[] Inputs)> Calls { get; } = [];
 
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default)
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default)
         {
             Calls.Add((target, purpose, [.. inputs]));
             if (Fault is not null) throw Fault;
@@ -820,7 +820,7 @@ public sealed class ModelCanaryServiceTicks : IAsyncLifetime
         public List<string> Asked { get; } = [];
 
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default)
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default)
         {
             var key = $"{target.Provider}/{target.CanonicalModel}";
             Asked.Add(target.Model);
@@ -1315,7 +1315,7 @@ public sealed class ModelCanaryIndexing
         public List<string> Order { get; } = [];
 
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default)
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default)
         {
             if (IndexingHarness.IsCanary(inputs))
             {

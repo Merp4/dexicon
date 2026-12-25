@@ -153,6 +153,7 @@ function chunkSet(over: Partial<Corpus['chunkSets'][number]> = {}): Corpus['chun
     unitAware: true,
     sentenceAware: true,
     headingContext: true,
+    titleContext: true,
     isDefault: true,
     state: 'ready',
     fileCount: 12,

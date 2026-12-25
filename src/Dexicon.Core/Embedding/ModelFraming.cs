@@ -9,7 +9,7 @@ namespace Dexicon.Core.Embedding;
 /// Records the document template a chunk set's vectors were embedded with, so a change to the template
 /// the model's profile gives is reported (D-47).
 ///
-/// A set stores no framing. The template comes from the model's profile when a file is embedded and again
+/// A set has no template setting. The template comes from the model's profile when a file is embedded and again
 /// when a query is sent, so editing a profile, or a release adding a built-in entry for the model, changes
 /// the queries of every set on it while their stored vectors stay as they were. Saving a profile with a new
 /// or changed template queues a rebuild; a built-in entry added by an upgrade queues nothing, and the set answers with framed queries
@@ -18,11 +18,19 @@ namespace Dexicon.Core.Embedding;
 /// Only the document template is kept. It decides what the vectors are; the query template decides what a
 /// search sends, and changing it leaves every stored vector valid.
 ///
+/// The record leaves out whether the set embeds titles (<see cref="Of"/>). That is a setting of the set
+/// and not of the model's profile, and changing it re-embeds through the file fingerprints where the template
+/// has <c>{title}</c>, as heading context does. A profile edit that only replaces "none" with <c>{title}</c>, or the
+/// reverse, is not reported either: the fingerprints of a set with titles carry it.
+///
 /// Advisory, like <see cref="ModelCanary"/>: nothing here fails a pass. It needs no embedding call, so it
 /// is recorded and compared whether or not the provider answers.
 /// </summary>
 public static class ModelFraming
 {
+    /// <summary>The document template as it is recorded and compared: with <c>{title}</c> written as "none".</summary>
+    public static string Of(ModelTemplates templates) => templates.WithTitles(false).Document;
+
     /// <summary>
     /// Records the template the set has now, for a set with none. A set that predates the column gets its
     /// record from the first check, so a framing change made before that is not visible.
@@ -38,8 +46,9 @@ public static class ModelFraming
         if (set.FramingRecorded is not null) return false;
 
         var id = set.Id;
+        var framing = Of(current);
         var written = await db.ChunkSets.Where(s => s.Id == id && s.FramingRecorded == null)
-            .ExecuteUpdateAsync(u => u.SetProperty(s => s.FramingRecorded, current.Document), ct);
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.FramingRecorded, framing), ct);
 
         if (written == 0) return false;
 
@@ -56,8 +65,9 @@ public static class ModelFraming
     public static async Task RecordAsync(CatalogDbContext db, ChunkSet set, ModelTemplates used, CancellationToken ct)
     {
         var id = set.Id;
+        var framing = Of(used);
         await db.ChunkSets.Where(s => s.Id == id)
-            .ExecuteUpdateAsync(u => u.SetProperty(s => s.FramingRecorded, used.Document), ct);
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.FramingRecorded, framing), ct);
     }
 
     /// <summary>
@@ -73,7 +83,7 @@ public static class ModelFraming
     {
         var target = set.Target();
         var live = await profiles.ForAsync(target, ct);
-        if (!string.Equals(live.Document, resolved.Document, StringComparison.Ordinal)) return false;
+        if (!string.Equals(Of(live), Of(resolved), StringComparison.Ordinal)) return false;
 
         var model = target.CanonicalModel;
         return !await db.ModelProfiles.AsNoTracking()
@@ -85,5 +95,5 @@ public static class ModelFraming
     /// document template than the profile gives now. A set with no record is not reported.
     /// </summary>
     public static bool Differs(string? recorded, ModelTemplates current) =>
-        recorded is not null && !string.Equals(recorded, current.Document, StringComparison.Ordinal);
+        recorded is not null && !string.Equals(recorded, Of(current), StringComparison.Ordinal);
 }

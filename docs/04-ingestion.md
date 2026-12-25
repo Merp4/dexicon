@@ -1452,7 +1452,7 @@ spaces at all (a minified bundle, a base64 blob).
 Most embedding models are trained with a task instruction wrapped around the input, and it
 is not decoration. `nomic-embed-text` wants `search_document:` on indexed text and
 `search_query:` on queries and calls them required rather than optional; EmbeddingGemma
-wants `title: none | text: …` and `task: search result | query: …`. Send raw text instead
+wants `title: … | text: …` and `task: search result | query: …`. Send raw text instead
 and nothing fails; retrieval is worse. One project measured EmbeddingGemma at
 recall@1 16/25 without its prefixes and 23/25 with them.
 
@@ -1467,11 +1467,15 @@ answers questions about a text and is not meant to produce retrieval vectors, so
 | model | indexed text | queries |
 |---|---|---|
 | `nomic-embed-text`, `nomic-embed-text-v2-moe` | `search_document: {text}` | `search_query: {text}` |
-| `embeddinggemma`, `embeddinggemma-2` | `title: none \| text: {text}` | `task: search result \| query: {text}` |
+| `embeddinggemma`, `embeddinggemma-2` | `title: {title} \| text: {text}` | `task: search result \| query: {text}` |
 | `qwen3-embedding` | `{text}` | `Instruct: …\nQuery: {text}` |
 | `mxbai-embed-large`, `bge-large`, `snowflake-arctic-embed` | `{text}` | `Represent this sentence for searching relevant passages: {text}` |
 | `snowflake-arctic-embed2` | `{text}` | `query: {text}` |
 | `bge-m3`, `all-minilm`, `paraphrase-multilingual`, `granite-embedding` | `{text}` | `{text}` |
+
+`{title}` is the title of the file in a chunk set with title context on. It is the word `none` in other sets and for commit history
+([Title context](#meaning-not-just-budget)). It belongs to the document template only: saving a query template that
+holds it is refused with a 400.
 
 The last row is intentional: symmetric sentence-transformers models were
 trained on sentence pairs with no task prefix, so a prefix is noise in the embedding rather
@@ -1518,7 +1522,7 @@ re-indexes every chunk set on that model rather than leaving the two sides to di
 rebuild of each set on the model when the row is new or either template differs from the stored row. A query-only
 edit queues one too: the vectors come out the same, but every file's fingerprint changed, so the next refresh would
 delete and re-embed each file anyway. Saving the same two templates again, or changing only the notes, queues
-nothing.
+nothing. In a set without title context, and for commit history, the fingerprint holds the document template with `{title}` written as `none`.
 
 ### "Tokens" is a character budget, and the ratio is measured
 
@@ -1624,8 +1628,8 @@ The collection name also carries the provider, as in
 `dexicon__ollama__nomic-embed-text__768`, because two providers can serve a model of the
 same name and those are not the same vectors.
 
-A chunk set has no framing setting: the template comes from the model's profile each time a file is embedded
-and each time a query is sent. Each set does record the document template it was embedded with, at its first
+A chunk set's only framing setting is title context: the template comes from the model's profile each time a file is embedded
+and each time a query is sent. Each set does record the document template it was embedded with, with `{title}` written as `none`, at its first
 check and when a full pass or a rebuild replaces every vector (under the condition that records the model, below),
 and a set whose record differs from the template the profile gives now is listed in the health report and the
 health panel ([D-47](decisions.md#d-47-a-chunk-set-records-the-document-template-it-was-embedded-with)). Saving a new or changed profile queues a rebuild, which records the new template
@@ -1696,7 +1700,18 @@ token limit in far fewer characters, which the margin absorbs.
 
 Chunk size exists because of the embedding model's context window. Everything else here
 exists because a chunk that ends mid-thought retrieves badly regardless of how well it
-fits. Each is per-set and off by default.
+fits. Each is per-set. In a new corpus title context is on and the others are off, and a new set
+takes each from the corpus's default set.
+
+**Title context.** Each chunk is embedded with the title of its file, in the place the model's document template has for
+one (`{title}`). Of the built-in templates only those of `embeddinggemma` and `embeddinggemma-2` have it, and with a
+template that has no `{title}` the option changes nothing. The title is the file name without its extension for a PDF, Word, PowerPoint, EPUB or HTML
+file, and the path for any other file (`DocumentTitle`). A title over 200 characters loses its start. Commit history has no
+titles, whatever the set says. Stored text stays verbatim, as with heading context.
+
+A new corpus has it on. A new set takes it from the corpus's default set, and has it on when that set was made before the option
+existed. Sets made before then keep embedding without titles until the option is turned on for them, which queues a refresh. Where the
+model's template has `{title}`, it embeds every file of the set again, except commits ([D-60](decisions.md#d-60-new-chunk-sets-embed-each-file-under-its-title)).
 
 **Heading context.** The heading trail, such as `Data model > Point payload > Storage
 budget`, is prepended to the text that is *embedded*, so a chunk's vector carries the section it came
@@ -1925,8 +1940,8 @@ sha256(blob | chunk_size | chunk_overlap | chars_per_token | boundary_mode | cus
 `chunk_size` and `chunk_overlap` are the effective values, after the cap at 90% of the
 model's measured context (`CorpusIndexer.ChunkingFingerprint`).
 
-Everything that determines what ends up in Qdrant is in it, and it is computed **per chunk
-set**. Two sets over the same blob get different fingerprints and independent vectors, which
+Everything that determines what ends up in Qdrant is in it, apart from the file's path, which gives the title: a renamed
+file is embedded again. It is computed **per chunk set**. Two sets over the same blob get different fingerprints and independent vectors, which
 is what allows several chunkings of one document, including two sets on different models,
 mid-migration, in two different collections.
 

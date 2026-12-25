@@ -242,7 +242,8 @@ their own path, inside the seeded draws' 14 to 26, and the draws with 26 and 25 
 of the true path does not account for it, and its cause is not known. The metric scores
 which file a query is about, and the files are descriptively named, so read the figure as an upper
 bound for queries that do not echo a file name. It has not been run through the app's hybrid search.
-Dexicon's framing templates carry `{text}` only, so a title cannot be expressed today.
+Dexicon's framing templates carried `{text}` only when this was measured. They have had `{title}` since
+[D-60](decisions.md#d-60-new-chunk-sets-embed-each-file-under-its-title), after the hybrid measurement [below](#keyword-weighting-title-framing-and-a-reranker-2026-12-24).
 
 **Framing matters less here than in the September report.** Unframed `embeddinggemma` is 0.059
 lower on docs and 0.015 higher on code (dense only, 55 and 52 queries, blank-line chunks). September's
@@ -682,9 +683,9 @@ the table above.
 
 The reranker adds nothing to `sat`, so it is not built. It took 18.8 ms a (query, window) pair on one GPU, about 0.9 seconds a
 query. `title` still gains on top of `sat`, but on the commit history it scores 0.022 below `sat` (21 queries), past the
-rule's -0.02, and its success@3 is 0.779 against 0.789. Building it changes the document template, so every chunk is embedded
-again. The bench embedded 118,392 chunks in 151.4 minutes, which puts the copy's 686,212 chunks at about 15 hours. It is not
-built in this change.
+rule's -0.02, and over all queries its success@3 is 0.779 against 0.789. Building it changes the document template, so every chunk is embedded
+again. The bench embedded 118,392 chunks in 151.4 minutes, which puts the copy's 686,212 chunks at about 15 hours. It was
+built afterwards as a chunk set option that is on for new corpora and leaves commit history untitled ([D-60](decisions.md#d-60-new-chunk-sets-embed-each-file-under-its-title)).
 
 **Backfill.** The start-up pass that saturates older chunks ran against a second restore of the same data, with
 `indexing_threshold` 10,000 as on the instance: 686,212 chunks in two collections, in 50.2 minutes. The backfill's own total,

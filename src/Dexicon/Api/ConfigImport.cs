@@ -195,7 +195,8 @@ internal sealed class ConfigImporter(CatalogDbContext db, CorpusConfiguration co
         }
 
         var made = await config.CreateCorpusAsync(
-            new CreateCorpusRequest(wanted.Name, wanted.Description, set.EmbeddingProvider, set.EmbeddingModel, set.ChunkSize, set.ChunkOverlap, set.BoundaryMode),
+            new CreateCorpusRequest(wanted.Name, wanted.Description, set.EmbeddingProvider, set.EmbeddingModel, set.ChunkSize, set.ChunkOverlap, set.BoundaryMode,
+                TitleContext: set.TitleContext),
             ct,
             defaults: DefaultsOf(wanted.Defaults));
         if (made.Refusal is { } refusal)
@@ -454,7 +455,9 @@ internal sealed class ConfigImporter(CatalogDbContext db, CorpusConfiguration co
         && here.ChunkSize == wanted.ChunkSize && here.ChunkOverlap == wanted.ChunkOverlap
         && string.Equals(here.BoundaryMode, wanted.BoundaryMode, StringComparison.Ordinal)
         && here.CustomBoundaryPattern == wanted.CustomBoundaryPattern
-        && here.UnitAware == wanted.UnitAware && here.SentenceAware == wanted.SentenceAware && here.HeadingContext == wanted.HeadingContext;
+        && here.UnitAware == wanted.UnitAware && here.SentenceAware == wanted.SentenceAware && here.HeadingContext == wanted.HeadingContext
+        // A file that does not say (written before the option existed, or from a set made before it) asks for neither.
+        && (wanted.TitleContext is not { } titles || titles == (here.TitleContext ?? false));
 }
 
 /// <summary>How a stored row reads as the file's filter shapes, so a file and a row are compared as one thing.</summary>

@@ -1293,6 +1293,12 @@ public static class SystemEndpoints
                     statusCode: 400);
         }
 
+        if (body.QueryTemplate.Contains("{title}", StringComparison.Ordinal))
+            return Results.Problem(
+                title: "queryTemplate cannot contain {title}",
+                detail: "A query has no title. {title} is for documentTemplate, where it becomes the file's title.",
+                statusCode: 400);
+
         var provider = string.IsNullOrWhiteSpace(body.Provider) ? opts.Value.Embedding.Provider : body.Provider;
 
         // Stored under the lower-case name without `:latest`. The Embedding models screen sends the name
@@ -1310,6 +1316,7 @@ public static class SystemEndpoints
         // the work is queued here, and listed in the answer, instead of running at the next refresh.
         // Notes are in neither the vectors nor the fingerprint. A new row queues whatever it holds, so
         // that saving a built-in entry as a row rebuilds sets that were embedded before the entry existed.
+        // Putting {title} where "none" stood changes nothing in a set without titles, which is rebuilt all the same.
         var templatesChanged = existing is null
             || !string.Equals(existing.DocumentTemplate, body.DocumentTemplate, StringComparison.Ordinal)
             || !string.Equals(existing.QueryTemplate, body.QueryTemplate, StringComparison.Ordinal);
@@ -1593,7 +1600,7 @@ public static class SystemEndpoints
             if (ModelFraming.Differs(r.FramingRecorded, templates))
                 changed.Add(new ChangedFraming(
                     $"{r.Corpus}:{r.Name}", r.EmbeddingProvider, r.EmbeddingModel,
-                    r.FramingRecorded!, templates.Document));
+                    r.FramingRecorded!, ModelFraming.Of(templates)));
         }
 
         return changed;

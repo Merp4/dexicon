@@ -159,6 +159,17 @@ public sealed class ModelProfileSaveTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ATitleInTheQueryTemplateIsRefusedAndNothingIsStored()
+    {
+        var result = await SystemEndpoints.SaveModelProfileAsync(
+            new SaveModelProfileRequest("embeddinggemma", "title: {title} | text: {text}", "{title} {text}"), AsAdmin(), _db,
+            _cache, _queue, _options, CancellationToken.None);
+
+        result.ShouldBeOfType<ProblemHttpResult>().ProblemDetails.Title.ShouldBe("queryTemplate cannot contain {title}");
+        (await _db.ModelProfiles.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task SavingFromEitherSpellingUpdatesTheOneRow()
     {
         await SaveAsync("embeddinggemma");

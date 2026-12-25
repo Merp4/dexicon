@@ -769,7 +769,7 @@ internal sealed class IndexingHarness : IAsyncDisposable
     internal sealed class FixedEmbedder : IEmbeddingService
     {
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default) =>
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<float[]>>(inputs.Select(Vector).ToList());
 
         // Zeros everywhere but for the canary, which is compared by cosine and has none for a zero vector.

@@ -182,10 +182,10 @@ public sealed class QueryEmbeddingCacheTests : IAsyncLifetime
         public int QueryEmbeds { get; private set; }
 
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default)
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default)
         {
             if (purpose == EmbedPurpose.Query) QueryEmbeds++;
-            return inner.EmbedAsync(target, purpose, inputs, source, ct);
+            return inner.EmbedAsync(target, purpose, inputs, source, title, ct);
         }
 
         public Task<int?> CountTokensAsync(EmbeddingTarget target, string text, CancellationToken ct = default) =>

@@ -339,7 +339,7 @@ public sealed class CorpusIndexer(
 
                 // Once per set, not once per file: the templates are the same for every
                 // file in it, and they are part of the staleness key for all of them.
-                var templates = await profiles.ForAsync(set.Target(), ct);
+                var templates = (await profiles.ForAsync(set.Target(), ct)).WithTitles(set.TitleContext == true);
 
                 // Before this set's first write: the record is the template the set starts with, and a
                 // change to it afterwards is reported against that.
@@ -376,7 +376,9 @@ public sealed class CorpusIndexer(
                             break;
 
                         case SourceKind.GitHistory:
-                            await IndexGitHistorySourceAsync(corpus, set, templates, chunking, source, job,
+                            // Without titles, so the setting leaves a history source's fingerprints and
+                            // vectors as they are (see TitleFor).
+                            await IndexGitHistorySourceAsync(corpus, set, templates.WithTitles(false), chunking, source, job,
                                 progress, full, onEmbeddingFailure: () => embeddingFailed = true, ct);
                             break;
 
@@ -695,7 +697,8 @@ public sealed class CorpusIndexer(
                     EmbedText = p.EmbedText,
                 }).ToList();
 
-                var stored = await EmbedAndUpsertAsync(set, chunks, file.RelativePath, job, progress, sinceFlush, ct);
+                var stored = await EmbedAndUpsertAsync(set, chunks, file.RelativePath,
+                    TitleFor(set, source, file.RelativePath), job, progress, sinceFlush, ct);
 
                 state.Status = FileStatus.Indexed;
                 state.StatusDetail = null;
@@ -887,6 +890,13 @@ public sealed class CorpusIndexer(
     }
 
     /// <summary>
+    /// The title a file's chunks are embedded under, or null in a set without titles. A commit has none: on
+    /// commit history, titles taken from the subject line scored lower than none (docs/benchmarks.md).
+    /// </summary>
+    private static string? TitleFor(ChunkSet set, Source source, string relativePath) =>
+        set.TitleContext == true && source.Kind != SourceKind.GitHistory ? DocumentTitle.For(relativePath) : null;
+
+    /// <summary>
     /// Embed and upsert a file's chunks in batches, reporting progress between them.
     ///
     /// Batched rather than one call per file, because a 437-page PDF is ONE file
@@ -895,7 +905,7 @@ public sealed class CorpusIndexer(
     /// at one batch of vectors instead of all of them. Shared by both source kinds.
     /// </summary>
     /// <returns>Chunks actually written, which exceeds <paramref name="chunks"/> when a split occurred.</returns>
-    private async Task<int> EmbedAndUpsertAsync(ChunkSet set, List<Chunk> chunks, string label,
+    private async Task<int> EmbedAndUpsertAsync(ChunkSet set, List<Chunk> chunks, string label, string? title,
         IndexJob job, IProgress<IndexProgress>? progress, System.Diagnostics.Stopwatch sinceFlush,
         CancellationToken ct)
     {
@@ -920,7 +930,7 @@ public sealed class CorpusIndexer(
             Report(progress, job, $"{label} - chunk {through}/{chunks.Count}");
 
             var count = await EmbedBatchAsync(
-                set, batch, $"{label} chunks {offset + 1}-{through}", written, job, ct);
+                set, batch, $"{label} chunks {offset + 1}-{through}", title, written, job, ct);
 
             job.ChunksWritten += count;
             written += count;
@@ -948,7 +958,7 @@ public sealed class CorpusIndexer(
     /// dividing itself is <see cref="DivideAndWriteAsync"/>; this supplies the writing.
     /// </summary>
     private Task<int> EmbedBatchAsync(
-        ChunkSet set, List<Chunk> batch, string source, int firstIndex, IndexJob job,
+        ChunkSet set, List<Chunk> batch, string source, string? title, int firstIndex, IndexJob job,
         CancellationToken ct) =>
         DivideAndWriteAsync(batch, firstIndex,
             write: async numbered =>
@@ -959,7 +969,7 @@ public sealed class CorpusIndexer(
                 // under its heading trail while storing the chunk verbatim.
                 var embeddings = await embedder.EmbedAsync(
                     set.Target(), EmbedPurpose.Document,
-                    numbered.Select(c => c.TextToEmbed).ToList(), source: source, ct: ct);
+                    numbered.Select(c => c.TextToEmbed).ToList(), source: source, title: title, ct: ct);
 
                 job.Phase = "upsert";
                 await vectors.UpsertAsync(set.CollectionName, numbered, embeddings, ct);
@@ -1883,7 +1893,8 @@ public sealed class CorpusIndexer(
                 // the phase still reading "extract" because it was set but never reported
                 // before the long call. Batching also caps peak memory at one batch of
                 // vectors instead of all of them.
-                var stored = await EmbedAndUpsertAsync(set, chunks, candidate.RelativePath, job, progress, sinceFlush, ct);
+                var stored = await EmbedAndUpsertAsync(set, chunks, candidate.RelativePath,
+                    TitleFor(set, source, candidate.RelativePath), job, progress, sinceFlush, ct);
 
                 okState.Status = FileStatus.Indexed;
                 okState.StatusDetail = null;

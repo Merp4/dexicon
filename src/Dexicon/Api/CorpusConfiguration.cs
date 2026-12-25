@@ -257,6 +257,7 @@ public sealed class CorpusConfiguration(
             ChunkSize = chunking.Size,
             ChunkOverlap = chunking.Overlap,
             BoundaryMode = chunking.Mode,
+            TitleContext = body.TitleContext ?? true,
             IsDefault = true,
             State = CorpusState.Ready,
             CreatedUtc = DateTime.UtcNow,

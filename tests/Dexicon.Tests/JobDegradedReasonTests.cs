@@ -126,10 +126,10 @@ public sealed class JobDegradedReasonTests
         private readonly IndexingHarness.FixedEmbedder _inner = new();
 
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default) =>
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default) =>
             inputs.Any(i => i.Contains(marker, StringComparison.Ordinal))
                 ? throw new EmbeddingUnavailableException($"refused input containing '{marker}'")
-                : _inner.EmbedAsync(target, purpose, inputs, source, ct);
+                : _inner.EmbedAsync(target, purpose, inputs, source, title, ct);
 
         public Task<int?> CountTokensAsync(EmbeddingTarget t, string text, CancellationToken ct = default) =>
             _inner.CountTokensAsync(t, text, ct);

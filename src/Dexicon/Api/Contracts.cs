@@ -10,6 +10,7 @@ namespace Dexicon.Api;
 // Request/response shapes for the REST surface. Deliberately separate from the
 // catalogue entities: an entity is a storage concern and a contract is a promise.
 
+/// <param name="TitleContext">Embed each file's chunks under its title. Omitted, titles are on.</param>
 public sealed record CreateCorpusRequest(
     string Name,
     string? Description = null,
@@ -18,7 +19,8 @@ public sealed record CreateCorpusRequest(
     int? ChunkSize = null,
     int? ChunkOverlap = null,
     string? BoundaryMode = null,
-    string? WorkspacePath = null);
+    string? WorkspacePath = null,
+    bool? TitleContext = null);
 
 /// <summary>Another name for a corpus. A request of its own, so no other change to a corpus can carry it.</summary>
 public sealed record RenameCorpusRequest(string Name);
@@ -39,6 +41,10 @@ public sealed record UpdateCorpusRequest(
 /// two-field request.
 /// </summary>
 /// <param name="MakeDefault">Promote immediately instead of backfilling first. Rarely what you want.</param>
+/// <param name="TitleContext">
+/// Embed each file's chunks under its title. Omitted, it is inherited, and is on when the default set was made
+/// before the option existed.
+/// </param>
 public sealed record CreateChunkSetRequest(
     string Name,
     string? Description = null,
@@ -51,7 +57,8 @@ public sealed record CreateChunkSetRequest(
     bool? UnitAware = null,
     bool? SentenceAware = null,
     bool? HeadingContext = null,
-    bool? MakeDefault = null);
+    bool? MakeDefault = null,
+    bool? TitleContext = null);
 
 /// <summary>
 /// Everything here re-chunks the set. The embedding model is absent by design: it is a
@@ -65,8 +72,13 @@ public sealed record UpdateChunkSetRequest(
     string? CustomBoundaryPattern = null,
     bool? UnitAware = null,
     bool? SentenceAware = null,
-    bool? HeadingContext = null);
+    bool? HeadingContext = null,
+    bool? TitleContext = null);
 
+/// <param name="TitleContext">
+/// Whether each file's chunks are embedded under its title. Null for a set made before the option existed, which
+/// embeds without titles.
+/// </param>
 public sealed record ChunkSetSummary(
     string Id,
     string Name,
@@ -82,6 +94,7 @@ public sealed record ChunkSetSummary(
     bool UnitAware,
     bool SentenceAware,
     bool HeadingContext,
+    bool? TitleContext,
     bool IsDefault,
     string State,
     int FileCount,
@@ -268,7 +281,8 @@ public sealed record ModelMeasurement(
     DateTime MeasuredUtc);
 
 /// <summary>
-/// Saves the task framing for one model. Templates contain <c>{text}</c>; sending
+/// Saves the task framing for one model. Both templates contain <c>{text}</c>, and the document template may
+/// contain <c>{title}</c>; sending
 /// <c>{text}</c> alone means "embed it raw", which is correct for some models.
 /// </summary>
 public sealed record SaveModelProfileRequest(
@@ -739,7 +753,7 @@ public static class Mapping
         int fileCount, int chunkCount, int pendingCount, int failedCount, CorpusState state) =>
         new(s.Id, s.Name, s.Description, s.EmbeddingProvider, s.EmbeddingModel, s.EmbeddingDimensions, s.CollectionName,
             s.ChunkSize, s.ChunkOverlap, s.BoundaryMode, s.CustomBoundaryPattern,
-            s.UnitAware, s.SentenceAware, s.HeadingContext, s.IsDefault,
+            s.UnitAware, s.SentenceAware, s.HeadingContext, s.TitleContext, s.IsDefault,
             state.ToString().ToLowerInvariant(),
             fileCount, chunkCount, pendingCount, failedCount, s.CreatedUtc, s.LastIndexedUtc);
 
