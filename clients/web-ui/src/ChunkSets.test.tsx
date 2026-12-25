@@ -423,6 +423,25 @@ describe('the Add a chunk set form', () => {
   });
 });
 
+describe('comparing a set with the one search uses', () => {
+  it('is offered on the other sets, once they hold something', async () => {
+    const user = userEvent.setup();
+    const sets = [
+      chunkSet(),
+      chunkSet({ id: 's2', name: 'fine', isDefault: false }),
+      chunkSet({ id: 's3', name: 'fresh', isDefault: false, chunkCount: 0 }),
+    ];
+    render(<ChunkSetsPanel corpus={corpus(sets)} onChanged={vi.fn()} open onOpenChange={vi.fn()} />);
+
+    const buttons = screen.getAllByRole('button', { name: 'Compare' });
+    expect(buttons).toHaveLength(2);
+    expect(buttons[1]).toBeDisabled();
+    await user.click(buttons[0]);
+
+    expect(await screen.findByRole('dialog', { name: 'Compare docs:default with fine' })).toBeInTheDocument();
+  });
+});
+
 describe('the chunk sets, collapsed', () => {
   const collapsed = (sets: ChunkSet[], onOpenChange = vi.fn()) =>
     render(<ChunkSetsPanel corpus={corpus(sets)} onChanged={vi.fn()} open={false} onOpenChange={onOpenChange} />);

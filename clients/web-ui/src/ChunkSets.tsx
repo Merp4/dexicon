@@ -17,6 +17,7 @@ import {
 import { ChevronRight, Trash2, TriangleAlert } from 'lucide-react';
 import { cn } from 'cn';
 import { count, unitFor } from './lib/units';
+import { CompareSetsModal } from './CompareSets';
 import { suggestedOverlap, usableChunkTokens } from './chunkLimits';
 import { sameModelName } from './lib/modelNames';
 
@@ -91,6 +92,7 @@ export function ChunkSetsPanel({
   const [editing, setEditing] = useState<ChunkSet | null>(null);
   const [deleting, setDeleting] = useState<ChunkSet | null>(null);
   const [promoting, setPromoting] = useState<ChunkSet | null>(null);
+  const [comparing, setComparing] = useState<ChunkSet | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -228,6 +230,16 @@ export function ChunkSetsPanel({
                 <CopyButton text={`${corpus.name}:${set.name}`} label="Copy name" />
                 <Button onClick={() => setEditing(set)}>Edit</Button>
 
+                {searched && set !== searched && (
+                  <Button
+                    disabled={set.chunkCount === 0}
+                    title={set.chunkCount === 0 ? 'Nothing is indexed in this set yet' : `Search this set and ${searched.name} with one query`}
+                    onClick={() => setComparing(set)}
+                  >
+                    Compare
+                  </Button>
+                )}
+
                 {!set.isDefault && (
                   <Button
                     disabled={busy === set.id || set.pendingCount > 0}
@@ -299,6 +311,10 @@ export function ChunkSetsPanel({
           )}
           . Both sets are kept. Promote {searched?.name ?? 'the other'} again to switch back.
         </ConfirmModal>
+      )}
+
+      {comparing && searched && (
+        <CompareSetsModal corpus={corpus} current={searched} candidate={comparing} onClose={() => setComparing(null)} />
       )}
 
       {adding && (
