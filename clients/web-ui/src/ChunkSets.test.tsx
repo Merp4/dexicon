@@ -590,6 +590,28 @@ describe('the chunk set list', () => {
     expect(promote).toHaveAttribute('title', expect.stringContaining('10'));
   });
 
+  it.each([
+    ['its first pass has listed no files', { state: 'indexing', chunkCount: 0 }, /still being indexed/i],
+    ['its first pass is between two sources', { state: 'indexing', chunkCount: 40 }, /still being indexed/i],
+    ['its first pass never ran', { state: 'degraded', chunkCount: 0 }, /not indexed yet/i],
+    ['every file failed', { state: 'degraded', chunkCount: 0, failedCount: 3 }, /no file could be indexed/i],
+  ] as const)('refuses to promote a set when %s', (_, over, reason) => {
+    render(<ChunkSetsPanel corpus={corpus(twoSets({ lastIndexedUtc: null, ...over }))} onChanged={vi.fn()} open onOpenChange={vi.fn()} />);
+
+    const promote = screen.getByRole('button', { name: 'Promote' });
+    expect(promote).toBeDisabled();
+    expect(promote).toHaveAttribute('title', expect.stringMatching(reason));
+  });
+
+  it.each([
+    ['a refresh is running', { state: 'indexing', lastIndexedUtc: new Date().toISOString() }],
+    ['some of its files failed', { state: 'degraded', failedCount: 2, lastIndexedUtc: null }],
+  ] as const)('offers promotion of a built set when %s', (_, over) => {
+    render(<ChunkSetsPanel corpus={corpus(twoSets({ chunkCount: 361, ...over }))} onChanged={vi.fn()} open onOpenChange={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: 'Promote' })).toBeEnabled();
+  });
+
   it('offers promotion once the set is complete', () => {
     render(
       <ChunkSetsPanel

@@ -63,6 +63,19 @@ function ConfirmModal({
 }
 
 /**
+ * Why a set cannot be promoted yet, or null. The server decides (PromoteAsync), and also refuses a set whose first
+ * pass was cancelled or failed part-way, which this summary cannot tell from a pass that finished with failures.
+ */
+function promoteBlocker(corpus: Corpus, set: ChunkSet): string | null {
+  if (set.pendingCount > 0)
+    return `${set.pendingCount.toLocaleString()} ${unitFor(corpus.sources, set.pendingCount)} still to index; promoting now would make search incomplete`;
+  if (!set.lastIndexedUtc && set.state === 'indexing') return 'Still being indexed; promoting now would make search incomplete';
+  if (set.chunkCount > 0) return null;
+  if (set.failedCount > 0) return 'No file could be indexed; promoting now would leave search with nothing';
+  return set.lastIndexedUtc ? null : 'Not indexed yet; refresh the corpus to index it';
+}
+
+/**
  * A corpus's chunk sets, as a disclosure: one line naming the set search uses, the full list
  * when opened.
  *
@@ -247,14 +260,10 @@ export function ChunkSetsPanel({
 
                 {!set.isDefault && (
                   <Button
-                    disabled={busy === set.id || set.pendingCount > 0}
+                    disabled={busy === set.id || promoteBlocker(corpus, set) !== null}
                     // Disabled rather than hidden while work is outstanding: the reason is
                     // the point, and a button that vanishes teaches nothing.
-                    title={
-                      set.pendingCount > 0
-                        ? `${set.pendingCount.toLocaleString()} ${unitFor(corpus.sources, set.pendingCount)} still to index; promoting now would make search incomplete`
-                        : 'Make this the set that search uses'
-                    }
+                    title={promoteBlocker(corpus, set) ?? 'Make this the set that search uses'}
                     onClick={() => setPromoting(set)}
                   >
                     {busy === set.id ? <Spinner /> : 'Promote'}

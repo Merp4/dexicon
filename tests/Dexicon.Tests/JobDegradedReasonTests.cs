@@ -121,7 +121,8 @@ public sealed class JobDegradedReasonTests
         await db.SaveChangesAsync();
     }
 
-    private sealed class FailsOn(string marker) : IEmbeddingService
+    /// <summary>Fails to embed text that holds the marker, and embeds any other.</summary>
+    internal sealed class FailsOn(string marker) : IEmbeddingService
     {
         private readonly IndexingHarness.FixedEmbedder _inner = new();
 

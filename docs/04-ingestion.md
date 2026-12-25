@@ -1579,8 +1579,20 @@ would mean twenty minutes of half-populated results, so instead:
 3. promote when it is complete; promotion is one `UPDATE` and the only moment search changes
 4. drop the old set
 
-Promoting a set that still has pending files is refused, with a count of what is left.
-Promoting a half-built set is precisely the outage that building it separately prevents.
+Promoting a half-built set is precisely the outage that building it separately prevents, so
+`promote` answers `409` for a set that:
+
+- still has pending files, with a count of what is left;
+- has not finished its first pass. A pass lists files one source at a time, so before the first
+  list and between two sources nothing is pending. A set counts as finished once a pass without an
+  embedding failure has completed (`last_indexed_utc`), or when the latest finished job that covered
+  it is `Succeeded` or `Degraded`. A cancelled, failed or interrupted first pass does not count: refresh
+  the corpus;
+- is unavailable, because its last pass could not reach or walk a source;
+- has failed files and no chunks.
+
+A set with some failed files can be promoted, and so can a finished set while a refresh of the
+corpus is queued or running, unless that refresh has files pending in it.
 
 It is also the natural home for "the same document, chunked two ways". That worked before
 only by duplicating the corpus, which duplicated its grants and its sources along with it.

@@ -308,8 +308,11 @@ public static class ChunkSetEndpoints
             // search changes, and it is one UPDATE. Refused while the set is still
             // building, because promoting a half-built set is exactly the outage that
             // building it separately was meant to prevent.
-            var pending = await db.FileChunkStates
-                .CountAsync(s => s.ChunkSetId == set.Id && s.Status == FileStatus.Pending, ct);
+            var files = await db.FileChunkStates.Where(s => s.ChunkSetId == set.Id)
+                .GroupBy(s => s.Status)
+                .Select(g => new { Status = g.Key, Count = g.Count(), Chunks = g.Sum(s => s.ChunkCount) })
+                .ToListAsync(ct);
+            var pending = files.Where(f => f.Status == FileStatus.Pending).Sum(f => f.Count);
 
             if (pending > 0)
                 return Results.Problem(
@@ -318,11 +321,49 @@ public static class ChunkSetEndpoints
                             "make search return incomplete results. Wait for the backfill to finish.",
                     statusCode: 409);
 
+            // A pass writes a source's rows when it reaches that source, so before the first list and between
+            // two sources a set that is being built has no pending row.
+            if (!await HasFinishedAPassAsync(db, set, ct))
+                return Results.Problem(
+                    title: "Chunk set is not ready",
+                    detail: $"'{set.Name}' has not finished being indexed. Promoting now would make search return " +
+                            "incomplete results or none. Wait for its job to finish, or refresh the corpus if no job is running.",
+                    statusCode: 409);
+
+            var failed = files.Where(f => f.Status == FileStatus.Failed).Sum(f => f.Count);
+            if (failed > 0 && files.Sum(f => f.Chunks) == 0)
+                return Results.Problem(
+                    title: "Chunk set holds no chunks",
+                    detail: $"{failed:N0} {(failed == 1 ? "file" : "files")} of '{set.Name}' failed to index and it holds no chunks, " +
+                            "so search would return nothing. See index_status for the reason, fix it, and refresh the corpus.",
+                    statusCode: 409);
+
             await db.ChunkSets.Where(s => s.CorpusId == corpus.Id)
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.IsDefault, s => s.Id == set.Id), ct);
 
             return Results.Ok(new ChunkSetPromoted(set.Name, corpus.Name));
         }
+    }
+
+    /// <summary>
+    /// Whether a pass over every source of the corpus has finished for this set. LastIndexedUtc records one
+    /// without an embedding failure. A set that has only had passes with failures has none, and is judged by its
+    /// latest finished job: Succeeded and Degraded ran to the end, Failed and Cancelled did not. A job for the
+    /// whole corpus counts when it was queued after the set was created, since one queued earlier can have
+    /// read the corpus's sets before this one was saved.
+    /// </summary>
+    private static async Task<bool> HasFinishedAPassAsync(CatalogDbContext db, ChunkSet set, CancellationToken ct)
+    {
+        if (set.LastIndexedUtc is not null) return true;
+
+        var latest = await db.Jobs
+            .Where(j => j.CorpusId == set.CorpusId && j.FinishedUtc != null
+                        && (j.ChunkSetId == set.Id || (j.ChunkSetId == null && j.QueuedUtc >= set.CreatedUtc)))
+            .OrderByDescending(j => j.FinishedUtc).ThenByDescending(j => j.Id)
+            .Select(j => (JobState?)j.State)
+            .FirstOrDefaultAsync(ct);
+
+        return latest is JobState.Succeeded or JobState.Degraded;
     }
 
     private static Task<ChunkSet?> FindSet(CatalogDbContext db, Corpus corpus, string setName, CancellationToken ct) =>
