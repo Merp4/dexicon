@@ -384,10 +384,12 @@ describe('when the request fails', () => {
     await user.type(screen.getByPlaceholderText(/Ask a question/), 'chunk sets');
     await user.click(screen.getByRole('button', { name: 'Search' }));
 
-    await waitFor(() => expect(onError).toHaveBeenCalled());
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(2));
 
-    // The server's own message, which is written for a person to act on.
-    expect(String(onError.mock.calls[0][0])).toContain("Unknown corpus 'api'.");
+    // The first call clears the error of an earlier search. The second is the server's own message, which is written
+    // for a person to act on.
+    expect(onError.mock.calls[0][0]).toBeNull();
+    expect(String(onError.mock.calls[1][0])).toContain("Unknown corpus 'api'.");
     // And the screen is still a search screen.
     expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
   });

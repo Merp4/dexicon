@@ -250,6 +250,10 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     setSelected(null);
   }, [search]);
 
+  // An error belongs to the screen it happened on. Declared before the effect that reads the corpus list for a newly
+  // opened screen, so a failure of that read is shown.
+  useEffect(() => { setError(null); }, [view, selected]);
+
   // Its own callback, so a decision on the Approvals screen can refresh the count it moved
   // without waiting for the next poll.
   const refreshHealth = useCallback(async () => {
@@ -270,13 +274,14 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
 
   // Search and Search history decide a scope against the corpus list: Search again checks the logged names and the kept
   // scope drops deleted corpora. A corpus deleted elsewhere (an MCP client, the API, another tab) reaches this list only by a
-  // read, so opening either screen reads it again. The first render is left to the load below.
+  // read, so opening either screen reads it again. So does opening any screen while no read has succeeded, which would
+  // otherwise show an empty list without the error that explains it. The first render is left to the load below.
   const viewSeen = useRef(view);
   useEffect(() => {
     if (viewSeen.current === view) return;
     viewSeen.current = view;
-    if (view === 'search' || view === 'searches') void refreshCorpora();
-  }, [view, refreshCorpora]);
+    if (view === 'search' || view === 'searches' || !corporaListed) void refreshCorpora();
+  }, [view, corporaListed, refreshCorpora]);
 
   useEffect(() => {
     void refreshCorpora();
@@ -841,6 +846,8 @@ export function SearchView({
       return;
     }
     setState((s) => ({ ...s, busy: true, scopeNotice: null }));
+    // The error of an earlier search, which this one replaces.
+    onError(null);
     try {
       const answer = await api.search(toRequest(draft, corpora, corporaListed));
       if (isLatest(mine)) setState((s) => ({ ...s, result: answer }));

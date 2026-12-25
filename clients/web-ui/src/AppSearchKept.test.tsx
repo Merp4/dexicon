@@ -90,6 +90,48 @@ describe('the search screen inside the app', () => {
     expect(search).toHaveBeenCalledTimes(1);
   });
 
+  it('drops the error of a failed search when the next one starts', async () => {
+    search.mockRejectedValueOnce(new Error('first search failed'));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByPlaceholderText(/Ask a question/), 'query{Enter}');
+    expect(await screen.findByText(/first search failed/)).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText(/Ask a question/), '{Enter}');
+
+    expect(await screen.findByText('a.md:1-2')).toBeInTheDocument();
+    expect(screen.queryByText(/first search failed/)).not.toBeInTheDocument();
+  });
+
+  it('drops an error when another screen is opened', async () => {
+    search.mockRejectedValueOnce(new Error('first search failed'));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByPlaceholderText(/Ask a question/), 'query{Enter}');
+    expect(await screen.findByText(/first search failed/)).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Activity' }));
+
+    expect(await screen.findByRole('heading', { name: 'Jobs' })).toBeInTheDocument();
+    expect(screen.queryByText(/first search failed/)).not.toBeInTheDocument();
+  });
+
+  it('reads a corpus list that has not loaded again when another screen is opened, and shows why it failed', async () => {
+    vi.mocked(api.listCorpora).mockRejectedValueOnce(new Error('first read failed')).mockRejectedValueOnce(new Error('second read failed'));
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText(/first read failed/)).toBeInTheDocument();
+    const nav = within(screen.getByRole('navigation'));
+
+    await user.click(nav.getByRole('button', { name: 'Corpora' }));
+    expect(await screen.findByText(/second read failed/)).toBeInTheDocument();
+    expect(screen.queryByText(/first read failed/)).not.toBeInTheDocument();
+
+    await user.click(nav.getByRole('button', { name: 'Documents' }));
+    await waitFor(() => expect(screen.queryByText(/second read failed/)).not.toBeInTheDocument());
+    expect(api.listCorpora).toHaveBeenCalledTimes(3);
+  });
+
   it('runs a history row from Search again in the screen it opens', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -106,9 +148,10 @@ describe('the search screen inside the app', () => {
   });
 
   it('does not run a history row when the corpus list did not load, and says so', async () => {
-    // The load at sign-in, the read on opening Search history and the read at the click all fail.
+    // The load at sign-in, the reads on opening Jobs and Search history and the read at the click all fail.
     const failed = new Error('listing failed');
-    vi.mocked(api.listCorpora).mockRejectedValueOnce(failed).mockRejectedValueOnce(failed).mockRejectedValueOnce(failed);
+    vi.mocked(api.listCorpora).mockRejectedValueOnce(failed).mockRejectedValueOnce(failed)
+      .mockRejectedValueOnce(failed).mockRejectedValueOnce(failed);
     const user = userEvent.setup();
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Activity' }));

@@ -130,7 +130,7 @@ export function SearchesView({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="m-0 text-lg font-semibold">Search history</h1>
+          <h1 className="m-0 text-lg">Search history</h1>
           <p className="m-0 mt-1 max-w-[70ch] text-sm text-muted-foreground">
             Searches that have run, newest first. No results lists the ones that returned nothing.
           </p>
@@ -219,46 +219,58 @@ export function SearchesView({
             {first.oldestUtc && <> The oldest was <time title={localTime(first.oldestUtc)}>{relativeTime(first.oldestUtc)}</time>.</>}
           </p>
           <div className="overflow-x-auto rounded-lg border border-border bg-card">
-            <table className="w-full min-w-[900px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
-                  <th scope="col" className="px-3 py-2 font-medium">When</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Key</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Interface</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Corpora</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Asked</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Hits</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Top score</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Took</th>
-                  {onSearchAgain && <th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th>}
+            {/* Below 1024px each search is a block with the question first, since the nine columns need 900px. The roles are
+                written out because a browser drops a table's own once its parts are not displayed as a table. */}
+            <table role="table" className="w-full border-collapse text-left text-sm max-lg:block lg:min-w-[900px]">
+              <thead role="rowgroup" className="max-lg:sr-only">
+                <tr role="row" className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
+                  <th scope="col" role="columnheader" className="px-3 py-2 font-medium">When</th>
+                  <th scope="col" role="columnheader" className="px-3 py-2 font-medium">Key</th>
+                  <th scope="col" role="columnheader" className="px-3 py-2 font-medium">Interface</th>
+                  <th scope="col" role="columnheader" className="px-3 py-2 font-medium">Corpora</th>
+                  <th scope="col" role="columnheader" className="px-3 py-2 font-medium">Asked</th>
+                  <th scope="col" role="columnheader" className="px-3 py-2 text-right font-medium">Hits</th>
+                  <th scope="col" role="columnheader" className="px-3 py-2 text-right font-medium">Top score</th>
+                  <th scope="col" role="columnheader" className="px-3 py-2 text-right font-medium">Took</th>
+                  {onSearchAgain && <th scope="col" role="columnheader" className="px-3 py-2"><span className="sr-only">Actions</span></th>}
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup" className="max-lg:block">
                 {rows.map((r) => (
-                  <tr key={r.id} className="border-b border-border last:border-b-0 align-top">
-                    <td className="whitespace-nowrap px-3 py-2">
+                  <tr
+                    key={r.id}
+                    role="row"
+                    className="border-b border-border align-top last:border-b-0 max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-3 max-lg:gap-y-1 max-lg:px-3 max-lg:py-2.5"
+                  >
+                    <td role="cell" className="whitespace-nowrap px-3 py-2 max-lg:p-0 max-lg:text-muted-foreground">
                       <time title={localTime(r.atUtc)}>{relativeTime(r.atUtc)}</time>
                     </td>
-                    <td className="px-3 py-2">{r.keyName}</td>
-                    <td className="px-3 py-2">
+                    <td role="cell" className="px-3 py-2 max-lg:p-0">{r.keyName}</td>
+                    <td role="cell" className="px-3 py-2 max-lg:p-0">
                       <Badge tone={r.surface === 'Other' ? 'warn' : 'neutral'}>{SURFACE_LABEL[r.surface] ?? r.surface}</Badge>
                     </td>
-                    <td className="px-3 py-2 [overflow-wrap:anywhere]">{r.corpora}</td>
-                    <td className="max-w-[34ch] px-3 py-2 [overflow-wrap:anywhere]">
+                    <td role="cell" className="px-3 py-2 [overflow-wrap:anywhere] max-lg:p-0">{r.corpora}</td>
+                    <td role="cell" className="px-3 py-2 [overflow-wrap:anywhere] max-lg:order-first max-lg:basis-full max-lg:p-0 lg:max-w-[34ch]">
                       <span className={r.query == null ? 'text-muted-foreground' : undefined}>{whatWasAsked(r)}</span>
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td role="cell" className="px-3 py-2 text-right max-lg:p-0">
+                      <span aria-hidden className="text-muted-foreground lg:hidden">Hits </span>
                       {r.hits === 0 ? <Badge tone="warn">none</Badge> : r.hits}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums" title={`Score of the first hit, in the units of the ${r.mode} mode`}>
+                    <td
+                      role="cell"
+                      className={`px-3 py-2 text-right tabular-nums max-lg:p-0 ${r.topScore == null ? 'max-lg:hidden' : ''}`}
+                      title={`Score of the first hit, in the units of the ${r.mode} mode`}
+                    >
+                      <span aria-hidden className="text-muted-foreground lg:hidden">Top score </span>
                       {score(r)}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                    <td role="cell" className="whitespace-nowrap px-3 py-2 text-right tabular-nums max-lg:p-0">
                       {r.tookMs} ms
                       {r.degraded && <Badge tone="warn" className="ml-1.5">keyword only</Badge>}
                     </td>
                     {onSearchAgain && (
-                      <td className="whitespace-nowrap px-3 py-2 text-right">
+                      <td role="cell" className="whitespace-nowrap px-3 py-2 text-right max-lg:ml-auto max-lg:p-0">
                         {canSearchAgain(r) && (
                           <Button
                             variant="ghost"
