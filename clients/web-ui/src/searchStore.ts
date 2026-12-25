@@ -13,6 +13,8 @@ import { emptyDraft, type SearchDraft } from './searchState';
 export interface SearchState {
   draft: SearchDraft;
   result: SearchResult | null;
+  /** Why the latest search failed, shown on this screen until another search starts or the person dismisses it. */
+  error: unknown;
   explain: boolean;
   filtersOpen: boolean;
   /** Whether a search is running, so that a screen opened mid-request shows it. Cleared when the latest answer lands. */
@@ -24,7 +26,7 @@ export interface SearchState {
 }
 
 export const emptySearch: SearchState = {
-  draft: emptyDraft, result: null, explain: false, filtersOpen: false, busy: false, scopeNotice: null, pendingRun: false,
+  draft: emptyDraft, result: null, error: null, explain: false, filtersOpen: false, busy: false, scopeNotice: null, pendingRun: false,
 };
 
 export interface SearchStore {
@@ -52,7 +54,7 @@ export function useSearchStore(): SearchStore {
     isLatest: (n: number) => n === started.current,
     searchAgain: (draft: SearchDraft, scopeNotice: string | null) => {
       ++started.current;
-      setState((s) => ({ ...s, draft, result: null, busy: false, scopeNotice, pendingRun: scopeNotice === null }));
+      setState((s) => ({ ...s, draft, result: null, error: null, busy: false, scopeNotice, pendingRun: scopeNotice === null }));
     },
   }), [state]);
 }

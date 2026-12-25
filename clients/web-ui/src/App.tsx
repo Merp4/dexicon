@@ -177,7 +177,9 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const [live, setLive] = useState<Record<string, Progress>>({});
   const [connected, setConnected] = useState(true);
   const [healthStale, setHealthStale] = useState(false);
+  // What a screen reported. A failed read of the corpus list is held apart, because the list serves several screens.
   const [error, setError] = useState<unknown>(null);
+  const [listError, setListError] = useState<unknown>(null);
   const [selected, setSelected] = useState<string | null>(initial.corpus ?? null);
   // Kept here, not in CorporaView, so the list's filters survive opening a corpus and coming back.
   const [corporaFilter, setCorporaFilter] = useState<CorporaFilter>(NO_CORPORA_FILTER);
@@ -207,10 +209,17 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const listRead = useRef(0);
   const readCorpora = useCallback(async (): Promise<Corpus[] | null> => {
     const mine = ++listRead.current;
-    const list = await api.listCorpora();
+    let list: Corpus[];
+    try {
+      list = await api.listCorpora();
+    } catch (e) {
+      if (mine !== listRead.current) return null;
+      throw e;
+    }
     if (mine !== listRead.current) return null;
     setCorpora(list);
     setCorporaListed(true);
+    setListError(null);
     return list;
   }, []);
 
@@ -218,7 +227,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     try {
       await readCorpora();
     } catch (e) {
-      setError(e);
+      setListError(e);
     } finally {
       setCorporaLoaded(true);
     }
@@ -235,13 +244,14 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     const mine = ++againClick.current;
     let list: Corpus[] = [];
     let listed = true;
+    const read = ++listRead.current;
     try {
       // Its own answer decides, even when a later read of the list is applied to the shell instead.
-      const read = ++listRead.current;
       list = await api.listCorpora();
-      if (read === listRead.current) { setCorpora(list); setCorporaListed(true); }
-    } catch {
+      if (read === listRead.current) { setCorpora(list); setCorporaListed(true); setListError(null); }
+    } catch (e) {
       listed = false;
+      if (read === listRead.current) setListError(e);
     }
     if (mine !== againClick.current || viewNow.current !== 'searches') return;
     const { draft, scopeNotice } = draftFromLog(row, list, listed);
@@ -249,6 +259,10 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     setView('search');
     setSelected(null);
   }, [search]);
+
+  // An error belongs to the screen it happened on. A failed read of the corpus list stays until a read succeeds, and a
+  // failed search is kept with the search.
+  useEffect(() => { setError(null); }, [view, selected]);
 
   // Its own callback, so a decision on the Approvals screen can refresh the count it moved
   // without waiting for the next poll.
@@ -400,6 +414,11 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
       </header>
 
       <main className="mx-auto w-full max-w-[1180px] flex-1 p-4">
+        {listError != null && (
+          <div className="mb-4">
+            <ErrorBanner error={listError} onDismiss={() => setListError(null)} />
+          </div>
+        )}
         {error != null && (
           <div className="mb-4">
             <ErrorBanner error={error} onDismiss={() => setError(null)} />
@@ -409,11 +428,12 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         {!ready && (
           <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
         )}
-        {/* `corporaListed` is defensive: it is false only when the corpus list failed to load, and the scope is empty then (nothing can be selected and Search again leaves it open), so it does not change the result today. */}
-        {ready && view === 'search' && <SearchView corpora={corpora} corporaListed={corporaListed} onError={setError} store={search} />}
+        {/* While the list has not loaded the scope is empty (nothing can be selected and Search again leaves it open), so `corporaListed` changes only the hint of the empty screen. */}
+        {ready && view === 'search' && <SearchView corpora={corpora} corporaListed={corporaListed} store={search} />}
         {ready && view === 'corpora' && !selected && (
           <CorporaView
             corpora={corpora}
+            listed={corporaListed}
             live={live}
             onRefresh={refreshCorpora}
             onOpen={setSelected}
@@ -776,19 +796,17 @@ const SCORING: Record<string, string> = {
 export function SearchView({
   corpora,
   corporaListed = true,
-  onError,
   store,
 }: {
   corpora: Corpus[];
   /** Whether `corpora` was read from the server. A scope is checked against the list only when it was. */
   corporaListed?: boolean;
-  onError: (e: unknown) => void;
   /** The shell's store, which keeps the form and the results across screens. A screen without one keeps its own. */
   store?: SearchStore;
 }) {
   const own = useSearchStore();
   const { state, setState, begin, isLatest } = store ?? own;
-  const { draft, result, explain, filtersOpen, busy, scopeNotice, pendingRun } = state;
+  const { draft, result, error, explain, filtersOpen, busy, scopeNotice, pendingRun } = state;
   const [viewing, setViewing] = useState<{ corpus: string; path: string; line?: number; through?: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -840,12 +858,12 @@ export function SearchView({
       setState((s) => ({ ...s, busy: false }));
       return;
     }
-    setState((s) => ({ ...s, busy: true, scopeNotice: null }));
+    setState((s) => ({ ...s, busy: true, error: null, scopeNotice: null }));
     try {
       const answer = await api.search(toRequest(draft, corpora, corporaListed));
       if (isLatest(mine)) setState((s) => ({ ...s, result: answer }));
     } catch (err) {
-      if (isLatest(mine)) onError(err);
+      if (isLatest(mine)) setState((s) => ({ ...s, error: err }));
     } finally {
       if (isLatest(mine)) setState((s) => ({ ...s, busy: false }));
     }
@@ -943,6 +961,7 @@ export function SearchView({
         />
       </form>
 
+      <ErrorBanner error={error} onDismiss={() => setState((s) => ({ ...s, error: null }))} />
       {scopeNotice && <Notice tone="warn">{scopeNotice}</Notice>}
       {dropped.length > 0 && <Notice tone="warn">{droppedScopeNotice(dropped, scope.length)}</Notice>}
 
@@ -1085,7 +1104,7 @@ export function SearchView({
       {!result && !busy && (
         <Empty
           title="Search your indexed content"
-          hint={corpora.length === 0 ? 'No corpora yet. Create one under Corpora first.' : 'Hybrid blends meaning with exact terms. Keyword works even when embeddings are down.'}
+          hint={corporaListed && corpora.length === 0 ? 'No corpora yet. Create one under Corpora first.' : 'Hybrid blends meaning with exact terms. Keyword works even when embeddings are down.'}
         />
       )}
     </div>
@@ -1115,6 +1134,7 @@ export function corporaMatching(corpora: Corpus[], text: string, states: string[
 
 export function CorporaView({
   corpora,
+  listed = true,
   live,
   onRefresh,
   onOpen,
@@ -1122,6 +1142,8 @@ export function CorporaView({
   onFilter,
 }: {
   corpora: Corpus[];
+  /** Whether the list has loaded. Until it has, an empty list says nothing about the corpora there are. */
+  listed?: boolean;
   live: Record<string, Progress>;
   onRefresh: () => Promise<void>;
   onOpen: (name: string) => void;
@@ -1171,7 +1193,9 @@ export function CorporaView({
         </div>
       )}
 
-      {corpora.length === 0 ? (
+      {!listed ? (
+        <Empty title="The corpus list did not load" action={<Button onClick={() => void onRefresh()}><RefreshCw />Try again</Button>} />
+      ) : corpora.length === 0 ? (
         <Empty
           title="No corpora yet"
           hint="A corpus is a named body of content: a repository, a folder of docs, a PDF library."

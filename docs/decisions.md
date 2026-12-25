@@ -3468,7 +3468,7 @@ change to it reaches the vectors through the fingerprints, as heading context do
 - A search over a set with titles and one without compares vectors embedded with different framings. The effect was not measured.
 - 0.11.0 and earlier ignore the column. After a rollback, a set with titles on that uses the built-in template of `embeddinggemma` or
   `embeddinggemma-2` is embedded again without them at its next refresh. A saved profile that holds `{title}` is sent with that text as
-  it stands for new and changed files, so take it out of the profile before rolling back.
+  it stands, so take it out of the profile before rolling back.
 - An import makes a corpus with the title context the file gives, and with it on when the file gives none.
 
 **Not measured.** `embeddinggemma-2` with titles in hybrid search, other embedding models, titles for commit history other than the

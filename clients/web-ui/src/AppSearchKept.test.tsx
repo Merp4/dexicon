@@ -90,6 +90,104 @@ describe('the search screen inside the app', () => {
     expect(search).toHaveBeenCalledTimes(1);
   });
 
+  it('drops the error of a failed search when the next one starts', async () => {
+    search.mockRejectedValueOnce(new Error('first search failed'));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByPlaceholderText(/Ask a question/), 'query{Enter}');
+    expect(await screen.findByText(/first search failed/)).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText(/Ask a question/), '{Enter}');
+
+    expect(await screen.findByText('a.md:1-2')).toBeInTheDocument();
+    expect(screen.queryByText(/first search failed/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the error of a failed search with the search, and off the other screens', async () => {
+    search.mockRejectedValueOnce(new Error('first search failed'));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByPlaceholderText(/Ask a question/), 'query{Enter}');
+    expect(await screen.findByText(/first search failed/)).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Activity' }));
+
+    expect(await screen.findByRole('heading', { name: 'Jobs' })).toBeInTheDocument();
+    expect(screen.queryByText(/first search failed/)).not.toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Search' }));
+    expect(await screen.findByText(/first search failed/)).toBeInTheDocument();
+  });
+
+  it('drops the error of one screen when another is opened', async () => {
+    listSearches.mockRejectedValue(new Error('history failed'));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('tab', { name: 'Search history' }));
+    expect(await screen.findByText(/history failed/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Jobs' }));
+
+    expect(await screen.findByRole('heading', { name: 'Jobs' })).toBeInTheDocument();
+    expect(screen.queryByText(/history failed/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the error of a failed corpus list across screens and a search, until a read succeeds', async () => {
+    vi.mocked(api.listCorpora).mockRejectedValueOnce(new Error('list failed'));
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText(/list failed/)).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText(/Ask a question/), 'query{Enter}');
+    expect(await screen.findByText('a.md:1-2')).toBeInTheDocument();
+    expect(screen.getByText(/list failed/)).toBeInTheDocument();
+    const nav = within(screen.getByRole('navigation'));
+
+    await user.click(nav.getByRole('button', { name: 'Corpora' }));
+    expect(await screen.findByRole('heading', { name: 'Corpora' })).toBeInTheDocument();
+    expect(screen.getByText(/list failed/)).toBeInTheDocument();
+
+    // Search reads the list on opening, and this read succeeds.
+    await user.click(nav.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(screen.queryByText(/list failed/)).not.toBeInTheDocument());
+  });
+
+  it('says on Corpora that the list did not load, and reads it again on request', async () => {
+    vi.mocked(api.listCorpora).mockRejectedValueOnce(new Error('list failed')).mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText(/list failed/)).toBeInTheDocument();
+    expect(screen.queryByText(/No corpora yet/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Dismiss error' }));
+    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Corpora' }));
+
+    expect(await screen.findByText('The corpus list did not load')).toBeInTheDocument();
+    expect(screen.queryByText('No corpora yet')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('No corpora yet')).toBeInTheDocument();
+  });
+
+  it('does not report a page of older searches that fails after Search history is closed', async () => {
+    const page = await listSearches();
+    let fail: (e: Error) => void = () => {};
+    listSearches.mockReset()
+      .mockResolvedValueOnce({ ...page, nextBefore: 1 })
+      .mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('tab', { name: 'Search history' }));
+    await user.click(await screen.findByRole('button', { name: 'Older searches' }));
+    expect(listSearches).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole('tab', { name: 'Jobs' }));
+    fail(new Error('older failed'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.queryByText(/older failed/)).not.toBeInTheDocument();
+  });
+
   it('runs a history row from Search again in the screen it opens', async () => {
     const user = userEvent.setup();
     render(<App />);

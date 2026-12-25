@@ -197,7 +197,7 @@ export function ApprovalsView({ onError, onDecided }: {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="m-0 text-lg font-semibold">Approvals</h1>
+          <h1 className="m-0 text-lg">Approvals</h1>
           <p className="m-0 mt-1 max-w-[70ch] text-sm text-muted-foreground">
             What agents have asked for: removals (the propose scope) and configuration changes (the
             configure-with-approval scope). Nothing happens until you approve it. A removal cannot be
