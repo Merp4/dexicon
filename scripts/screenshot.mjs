@@ -169,7 +169,7 @@ async function shot(name, { height = 900, prepare }) {
   // NOT networkidle: the app holds a server-sent-events connection open for live job
   // progress, so the network is never idle and waiting for it always times out.
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Corpora' }).waitFor({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Corpora', exact: true }).waitFor({ timeout: 30_000 });
 
   if (await page.getByRole('button', { name: /^Sign in$/ }).count()) {
     throw new Error('the page is showing the sign-in gate: the session did not take');
@@ -208,7 +208,9 @@ await shot('search', {
     // Scoped, never "all visible corpora": an unscoped search can surface anything on
     // the machine, and the screenshot publishes whatever it surfaced.
     await p.getByLabel('Corpus scope').click();
-    await p.getByRole('option', { name: CORPUS }).click();
+    await p.getByRole('menuitemcheckbox', { name: CORPUS, exact: true }).click();
+    // The dropdown takes several corpora, so it stays open after a choice.
+    await p.keyboard.press('Escape');
 
     // Twice. The first query of a cold instance pays for the embedding model waking up —
     // six seconds, printed next to the result count — which is a property of the machine
