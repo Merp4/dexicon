@@ -152,6 +152,8 @@ describe('the comparison dialog', () => {
     search.mockResolvedValue(answer([hit('a.md')]));
     const user = userEvent.setup();
     const { rerender } = open();
+    // In the page before there is anything to announce.
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
     await ask(user);
     expect(await screen.findByRole('region', { name: 'docs:default' })).toBeInTheDocument();
 
