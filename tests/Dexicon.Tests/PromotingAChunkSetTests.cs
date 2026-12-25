@@ -55,12 +55,8 @@ public sealed class PromotingAChunkSetTests
 
         var result = await PromoteAsync(harness, db, "alt-1");
 
-        var refused = result.ShouldBeOfType<ProblemHttpResult>();
-        refused.StatusCode.ShouldBe(409);
-        refused.ProblemDetails.Title.ShouldBe("Chunk set is not ready");
-        refused.ProblemDetails.Detail.ShouldNotBeNull().ShouldContain("has 1 still to index");
-        await using var check = harness.NewContext();
-        (await check.ChunkSets.Where(s => s.IsDefault).Select(s => s.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).ShouldBe(["set-1"]);
+        await ShouldBeRefusedAsync(harness, result, "Chunk set is not ready");
+        result.ShouldBeOfType<ProblemHttpResult>().ProblemDetails.Detail.ShouldNotBeNull().ShouldContain("has 1 still to index");
     }
 
     [Fact]

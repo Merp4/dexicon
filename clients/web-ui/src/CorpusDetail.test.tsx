@@ -2871,6 +2871,15 @@ describe('a page opened by name', () => {
     await waitFor(() => expect(getCorpus).toHaveBeenCalledTimes(3));
   });
 
+  it('does not read the corpus twice when it opens during a job', async () => {
+    getCorpus.mockResolvedValue({ ...corpus(), state: 'indexing' });
+    render(<CorpusDetail {...props} live={{ c1: { ...ended.c1, phase: 'embed' } } as never} />);
+    await screen.findByText('api-repo');
+    await waitFor(() => expect(coverage).toHaveBeenCalled());
+
+    expect(getCorpus).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the rows it has while the same corpus reloads', async () => {
     const user = userEvent.setup();
     listFiles.mockResolvedValue({

@@ -214,11 +214,14 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
       list = await api.listCorpora();
     } catch (e) {
       if (mine !== listRead.current) return null;
+      setCorporaLoaded(true);
       throw e;
     }
     if (mine !== listRead.current) return null;
     setCorpora(list);
     setCorporaListed(true);
+    // Not when the answer is dropped: the screens keep waiting for the read that replaced it.
+    setCorporaLoaded(true);
     setListError(null);
     return list;
   }, []);
@@ -228,8 +231,6 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
       await readCorpora();
     } catch (e) {
       setListError(e);
-    } finally {
-      setCorporaLoaded(true);
     }
   }, [readCorpora]);
 

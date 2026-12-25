@@ -315,6 +315,25 @@ describe('the corpus list during a job', () => {
     await event('Succeeded');
     expect(api.listCorpora).toHaveBeenCalledTimes(3);
   });
+
+  it('keeps loading when a job starts during the first read, until the read that replaced it answers', async () => {
+    health.mockResolvedValue(healthy);
+    window.location.hash = '#/corpora';
+    let first!: (list: never[]) => void;
+    let second!: (list: never[]) => void;
+    vi.mocked(api.listCorpora)
+      .mockReturnValueOnce(new Promise((resolve) => { first = resolve; }))
+      .mockReturnValueOnce(new Promise((resolve) => { second = resolve; }));
+    render(<App />);
+    await act(async () => { progress({ jobId: 'j1', corpusId: 'c1', phase: 'discover' }); });
+
+    await act(async () => { first([]); });
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByText(/did not load/)).not.toBeInTheDocument();
+
+    await act(async () => { second([]); });
+    expect(screen.getByText(/No corpora yet/)).toBeInTheDocument();
+  });
 });
 
 describe('which screens wait for the corpus list', () => {
