@@ -244,7 +244,7 @@ It also reports files no source covers. A file outside every source root has no 
 of the counts above: it is not skipped and not failed, it is absent, and a search for it
 returns other documents instead. The check reports a directory when **two or more of the
 corpus's sources share it as their parent**, which is the case where the children were
-listed individually and a file left loose among them was passed over. One source under
+listed one by one on purpose and a file left loose among them was passed over. One source under
 a directory says nothing about that directory and is not reported, so a corpus that indexes
 a single folder stays silent.
 

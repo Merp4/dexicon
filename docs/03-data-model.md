@@ -604,7 +604,7 @@ built from uploads may have no file to open.
 
 ## Identifier conventions
 
-- Corpus, source, file, job, token ids: **ULID**: sortable, URL-safe, no coordination.
+- Corpus, source, file, job, token ids: **ULID** (sortable, URL-safe, no coordination).
 - Qdrant point ids: deterministic UUIDs, derived as above. Never random.
 - Paths: always forward slashes, always relative to the source root, never absolute. An
   absolute host path in a payload is a leak.

@@ -120,7 +120,7 @@ was measured. Rank alone cannot express that one list is worse than the other, s
 match at rank 3 counted for as much as a semantic match at rank 3: a question about
 event-driven architecture returned a chapter on C# delegates, the word "event" being in all
 of them. DBSF normalises each list's scores before combining, so a weak match contributes in
-proportion to how weak it is, and it has no weight either, so the original objection does
+proportion to how weak it is. DBSF has no weight either, so the original objection does
 not apply to it. Measured better on conceptual questions, on verbatim passages and on exact
 identifiers; the numbers are in [D-06](decisions.md#d-06-score-fusion-server-side).
 

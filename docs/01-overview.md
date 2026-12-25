@@ -93,7 +93,7 @@ Dexicon v1 is done when, on a clean machine:
   repository: 26,992 files and 63,540 chunks in one unattended pass, and a later refresh
   that found one changed file re-embedded that one file as 11 chunks.
 
-  The bar is two properties, unattended at that scale and incremental cost
-  proportional to the change, rather than a particular file count.
+  The bar is two properties (unattended at that scale, and incremental cost
+  proportional to the change) rather than a particular file count.
 - A key cannot retrieve content from a corpus it does not reach, through any surface, proven by
   a test that asserts it.

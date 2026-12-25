@@ -45,7 +45,7 @@ Discovery walks the tree and applies, **in order**:
    being walked; a **link**, since `.git`, `info` and `exclude` are not read when any of
    them is one (links are not followed, below); and a **source rooted below the
    repository**, which has no `.git` of its own and so does not get the repository's
-   rules, as it does not get its `.gitignore`. `core.excludesFile`, git's third
+   rules, just as it does not get its `.gitignore`. `core.excludesFile`, git's third
    layer, is per-user and outside the workspace entirely; it is not read at all.
 3. **`.gitignore`** — honoured by default, in every directory the walk reaches, not only
    at the source root. Disable per source with `use_gitignore: false`, which turns off `2`
