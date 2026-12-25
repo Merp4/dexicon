@@ -423,6 +423,34 @@ describe('the Add a chunk set form', () => {
   });
 });
 
+describe('comparing a set with the one search uses', () => {
+  it('is offered on the other sets, once they hold something', async () => {
+    const user = userEvent.setup();
+    const sets = [
+      chunkSet(),
+      chunkSet({ id: 's2', name: 'fine', isDefault: false }),
+      chunkSet({ id: 's3', name: 'fresh', isDefault: false, chunkCount: 0 }),
+    ];
+    const panel = (now: ChunkSet[]) => <ChunkSetsPanel corpus={corpus(now)} onChanged={vi.fn()} open onOpenChange={vi.fn()} />;
+    const { rerender } = render(panel(sets));
+
+    const buttons = screen.getAllByRole('button', { name: 'Compare' });
+    expect(buttons).toHaveLength(2);
+    expect(buttons[1]).toBeDisabled();
+    await user.click(buttons[0]);
+
+    expect(await screen.findByRole('dialog', { name: 'Compare docs:default with fine' })).toBeInTheDocument();
+
+    // Promoted elsewhere while the dialog was open: there is nothing left to compare it with.
+    rerender(panel([{ ...sets[0], isDefault: false }, { ...sets[1], isDefault: true }, sets[2]]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // And promoted back: the dialog was closed, so it stays closed.
+    rerender(panel(sets));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
 describe('the chunk sets, collapsed', () => {
   const collapsed = (sets: ChunkSet[], onOpenChange = vi.fn()) =>
     render(<ChunkSetsPanel corpus={corpus(sets)} onChanged={vi.fn()} open={false} onOpenChange={onOpenChange} />);
