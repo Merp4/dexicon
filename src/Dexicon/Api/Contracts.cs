@@ -281,7 +281,8 @@ public sealed record ModelMeasurement(
     DateTime MeasuredUtc);
 
 /// <summary>
-/// Saves the task framing for one model. Templates contain <c>{text}</c>; sending
+/// Saves the task framing for one model. Both templates contain <c>{text}</c>, and the document template may
+/// contain <c>{title}</c>; sending
 /// <c>{text}</c> alone means "embed it raw", which is correct for some models.
 /// </summary>
 public sealed record SaveModelProfileRequest(

@@ -2504,11 +2504,11 @@ place.
    corpora. Ten draws of another file's path as the title scored 0.703 to 0.772 on docs and 0.634 to
    0.682 on code, below the true path (0.779, 0.728) in every draw and no better than no title on
    average (+0.008, -0.011), so the gain comes from the path text. One earlier draw, which the current
-   script cannot reproduce, scored 0.744 on code and its cause is not known. A template carries
-   `{text}` only. The measurement is file-level on descriptively named files, dense only, and untested
+   script cannot reproduce, scored 0.744 on code and its cause is not known. A template carried
+   `{text}` only when this was written. The measurement is file-level on descriptively named files, dense only, and untested
    in hybrid search. Decided in [D-60](#d-60-new-chunk-sets-embed-each-file-under-its-title).
 2. *A framing change is not a build-beside-and-promote operation.* Saving a framing queues a rebuild of
-   every chunk set on that model in place, and two sets on one model cannot hold different framings.
+   every chunk set on that model in place, and two sets on one model cannot hold different templates.
    Changing the model does not have this problem ([D-21](#d-21-chunk-sets-not-corpus-level-chunking)).
 3. *The listing filter admits `laya`.* Its family is `modern-bert` and the filter accepts any family
    containing "bert". A decision model that answers `/api/embed` at all would pass the dimension probe.
@@ -3113,8 +3113,8 @@ downloads it. The document has `format` (`dexicon-config`), `version` (1), `expo
 
 - `corpora`: each with its name, description, default filters, sources and chunk sets. A source is `workspace` or `githistory`,
   with its root path, the filters it sets for itself and, for history, its options. A chunk set has its provider, model, chunk
-  size and overlap, boundary mode and pattern, the `unitAware`, `sentenceAware` and `headingContext` flags and whether it is
-  the default.
+  size and overlap, boundary mode and pattern, the `unitAware`, `sentenceAware`, `headingContext` and `titleContext` flags (the last
+  is null for a set made before that option) and whether it is the default.
 - `modelProfiles`: provider, model, document and query templates, notes.
 - `keys`: name, scopes, whether it reaches every corpus, the names of the corpora it reaches, and its expiry. A revoked key is
   not exported. An expired key is.
@@ -3440,29 +3440,34 @@ title of the file; with it off, it is the word `none`, which is what the templat
 in an existing corpus takes it from the default set, or has it on when the default set has no value. Existing sets hold null, which
 embeds as off. Turning it on queues a refresh of the set.
 
-**The title** is the file name without its extension for a file read by an extractor (PDF, DOCX, PPTX, EPUB, HTML) and the
-relative path for any other file, up to 200 characters from the end. This is the rule that was measured, apart from the
-limit. A commit has no title.
+**The title** is the file name without its extension for a PDF, DOCX, PPTX, EPUB or HTML file and the relative path for any other
+file, up to 200 characters from the end. This is the rule that was measured, apart from the limit. A commit has no title; the
+measurement gave it its subject line.
 
 **Why.** Measured on 2026-12-24 on top of saturated keyword weights ([D-59](#d-59-document-keyword-vectors-store-saturated-term-frequency)):
 nDCG@10 +0.023 (95% interval +0.013 to +0.034) over 204 queries, 105 better and 45 worse
-([benchmarks](benchmarks.md#keyword-weighting-title-framing-and-a-reranker-2026-12-24)). On the commit history, where the title was the
-subject line, it scored 0.022 lower (21 queries), so history is left untitled. success@3 was 0.779 against 0.789.
+([benchmarks](benchmarks.md#keyword-weighting-title-framing-and-a-reranker-2026-12-24)). Over the same queries success@3 was 0.779 with
+titles and 0.789 without. On the 21 commit history queries, included in those figures, nDCG@10 was 0.022 lower with titles, so
+history is left untitled.
 
 **Existing sets are left alone** because the gain is small and the cost is an embedding of every chunk: about 15 hours for the
 686,212 chunks measured. With the setting off, `{title}` is written out as `none` before the template enters a file's fingerprint
-(`ModelTemplates.WithTitles`), so the fingerprints are the ones the set already has and an upgrade embeds nothing again.
+(`ModelTemplates.WithTitles`), so the fingerprints are the ones the set already has and an upgrade embeds nothing again. The exception is a set whose model has a
+saved profile that already held the text `{title}`, which was sent as it stood: its files are embedded again with `none`.
 
 **The framing record leaves titles out.** `FramingRecorded` ([D-47](#d-47-a-chunk-set-records-the-document-template-it-was-embedded-with)) and the
 comparison `/healthz` makes hold the template with `none`. The setting belongs to the set and not to the model's profile, and a
-change to it reaches the vectors through the fingerprints, as heading context does.
+change to it reaches the vectors through the fingerprints, as heading context does. A profile edit that only adds or removes `{title}`
+is therefore not reported when the rebuild it queues fails; the next refresh of a set with titles finds its files changed.
 
 **Consequences.**
 
 - A set whose model has a saved profile without `{title}` gets no titles until the profile is edited, and saving the profile rebuilds
   every set on the model. The chunk set form says when the chosen model's template has no `{title}`.
 - A search over a set with titles and one without compares vectors embedded with different framings. The effect was not measured.
-- 0.11.0 and earlier ignore the column. After a rollback, a set with titles on is embedded again without them at its next refresh.
+- 0.11.0 and earlier ignore the column. After a rollback, a set with titles on that uses a built-in template is embedded again without
+  them at its next refresh. A saved profile that holds `{title}` is sent with that text as it stands, so take it out of the profile
+  before rolling back.
 - An import makes a corpus with the title context the file gives, and with it on when the file gives none.
 
 **Not measured.** `embeddinggemma-2` with titles in hybrid search, other embedding models, titles for commit history other than the

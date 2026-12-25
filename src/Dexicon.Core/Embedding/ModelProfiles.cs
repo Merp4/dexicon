@@ -19,7 +19,8 @@ public enum EmbedPurpose
 
 /// <param name="Document">
 /// Template for indexed text. Must contain <c>{text}</c>, and may contain <c>{title}</c>, which takes the
-/// file's title in a chunk set with <see cref="ChunkSet.TitleContext"/> on and <see cref="NoTitle"/> elsewhere.
+/// file's title in a chunk set with <see cref="ChunkSet.TitleContext"/> on, and <see cref="NoTitle"/> in other sets
+/// and for commit history.
 /// </param>
 /// <param name="Query">Template for search queries. Must contain <c>{text}</c>.</param>
 /// <param name="Origin">Where this came from, so the UI can say whether it is saved or assumed.</param>

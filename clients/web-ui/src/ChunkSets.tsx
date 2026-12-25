@@ -1147,7 +1147,7 @@ function FramingModal({
             {model.templateOrigin === 'configured' && 'Configured here. '}
             Put <span className="mono">{'{text}'}</span> where the content goes. <span className="mono">{'{text}'}</span> alone embeds the content unchanged.{' '}
             <span className="mono">{'{title}'}</span> in the indexed text takes the title of the file, in chunk sets with title context on, and
-            is <span className="mono">none</span> in the others.
+            is <span className="mono">none</span> in other sets and for commit history.
           </p>
 
           <Field label="Indexed text" hint="Applied to every chunk as it is indexed.">

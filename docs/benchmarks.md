@@ -683,9 +683,9 @@ the table above.
 
 The reranker adds nothing to `sat`, so it is not built. It took 18.8 ms a (query, window) pair on one GPU, about 0.9 seconds a
 query. `title` still gains on top of `sat`, but on the commit history it scores 0.022 below `sat` (21 queries), past the
-rule's -0.02, and its success@3 is 0.779 against 0.789. Building it changes the document template, so every chunk is embedded
+rule's -0.02, and over all queries its success@3 is 0.779 against 0.789. Building it changes the document template, so every chunk is embedded
 again. The bench embedded 118,392 chunks in 151.4 minutes, which puts the copy's 686,212 chunks at about 15 hours. It was
-built afterwards as a chunk set option that is on for new sets and leaves commit history untitled ([D-60](decisions.md#d-60-new-chunk-sets-embed-each-file-under-its-title)).
+built afterwards as a chunk set option that is on for new corpora and leaves commit history untitled ([D-60](decisions.md#d-60-new-chunk-sets-embed-each-file-under-its-title)).
 
 **Backfill.** The start-up pass that saturates older chunks ran against a second restore of the same data, with
 `indexing_threshold` 10,000 as on the instance: 686,212 chunks in two collections, in 50.2 minutes. The backfill's own total,

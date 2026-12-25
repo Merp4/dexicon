@@ -3,10 +3,10 @@ using Dexicon.Core.Extraction;
 namespace Dexicon.Core.Indexing;
 
 /// <summary>
-/// The title a file's chunks are embedded under in a chunk set with titles on (D-60). A document with an
-/// extractor (a PDF, an EPUB, an office file) is titled by its file name without the extension, and any other
-/// file by its path, since a source file's folders say what it belongs to. This is the rule measured in
-/// docs/benchmarks.md.
+/// The title a file's chunks are embedded under in a chunk set with titles on (D-60). A document whose
+/// extension selects an extractor (PDF, DOCX, PPTX, EPUB, HTML) is titled by its file name without the extension,
+/// and any other file by its path, since a source file's folders say what it belongs to. This is the rule measured
+/// in docs/benchmarks.md, with a length limit added.
 /// </summary>
 public static class DocumentTitle
 {

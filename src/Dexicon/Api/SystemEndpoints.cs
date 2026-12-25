@@ -1316,6 +1316,7 @@ public static class SystemEndpoints
         // the work is queued here, and listed in the answer, instead of running at the next refresh.
         // Notes are in neither the vectors nor the fingerprint. A new row queues whatever it holds, so
         // that saving a built-in entry as a row rebuilds sets that were embedded before the entry existed.
+        // Putting {title} where "none" stood changes nothing in a set without titles, which is rebuilt all the same.
         var templatesChanged = existing is null
             || !string.Equals(existing.DocumentTemplate, body.DocumentTemplate, StringComparison.Ordinal)
             || !string.Equals(existing.QueryTemplate, body.QueryTemplate, StringComparison.Ordinal);
