@@ -37,6 +37,15 @@ describe('ranking one set against another', () => {
     expect(ranked.map((d) => [d.hit.filePath, d.rank, d.otherRank])).toEqual([['shelf/Book.pdf', 1, 2], ['run.ps1', 2, null]]);
   });
 
+  it('takes the source root for the source, as the server does', () => {
+    const [ranked] = rankedAgainst(
+      [{ ...hit('a.md'), sourceId: 's1', sourceRoot: 'docs' }],
+      [{ ...hit('a.md'), sourceId: 's2', sourceRoot: 'docs' }],
+    );
+
+    expect(ranked.otherRank).toBe(1);
+  });
+
   it.each([
     ['a/guide.PDF', 'a/guide.htm', true],
     ['a/guide.docx', 'b/guide.docx', false],
@@ -111,10 +120,33 @@ describe('the comparison dialog', () => {
     expect(candidate.getByText('No results.')).toBeInTheDocument();
   });
 
-  it('says before a search that the set has files still to index', () => {
-    open(set('titled', { pendingCount: 3 }));
+  it('says before a search which set has files still to index', () => {
+    render(
+      <CompareSetsModal
+        corpus={corpus}
+        current={set('default', { pendingCount: 1 })}
+        candidate={set('titled', { pendingCount: 3 })}
+        onClose={vi.fn()}
+      />,
+    );
 
+    expect(screen.getByText(/1 file still to index in default/)).toBeInTheDocument();
     expect(screen.getByText(/3 files still to index in titled/)).toBeInTheDocument();
+  });
+
+  it('keeps an answer under the name it was asked for when the default set changes', async () => {
+    search.mockResolvedValue(answer([hit('a.md')]));
+    const user = userEvent.setup();
+    const { rerender } = open();
+    // In the page before there is anything to say, and not hidden.
+    expect(screen.getByRole('status')).not.toHaveClass('empty:hidden');
+    await ask(user);
+    expect(await screen.findByRole('region', { name: 'docs:default' })).toBeInTheDocument();
+
+    rerender(<CompareSetsModal corpus={corpus} current={set('fine')} candidate={set('titled')} onClose={vi.fn()} />);
+
+    expect(screen.getByRole('region', { name: 'docs:default' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'docs:fine' })).not.toBeInTheDocument();
   });
 
   it('runs one comparison at a time', async () => {

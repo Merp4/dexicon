@@ -115,6 +115,9 @@ export function ChunkSetsPanel({
   const searched = corpus.chunkSets.find((s) => s.isDefault) ?? corpus.chunkSets[0];
   // Looked up in the list as it is now, so the dialog follows a refresh and closes when its set is deleted or becomes the default.
   const comparing = corpus.chunkSets.find((s) => s.id === comparingId && s !== searched);
+  const comparingGone = comparingId !== null && !comparing;
+  // Forgotten once closed that way, or the dialog would open again if the set stopped being the default.
+  useEffect(() => { if (comparingGone) setComparingId(null); }, [comparingGone]);
   const others = corpus.chunkSets.length - (searched ? 1 : 0);
   const needsAttention = corpus.chunkSets.filter(
     (s) => s !== searched && (s.state !== 'ready' || s.pendingCount > 0 || s.failedCount > 0),

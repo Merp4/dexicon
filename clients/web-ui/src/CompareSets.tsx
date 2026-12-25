@@ -128,13 +128,13 @@ export function CompareSetsModal({
         </form>
 
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
-        {candidate.pendingCount > 0 && (
-          <Notice tone="warn">
-            {count(candidate.pendingCount, 'file')} still to index in {candidate.name}, so its results are incomplete.
+        {[current, candidate].filter((set) => set.pendingCount > 0).map((set) => (
+          <Notice key={set.id} tone="warn">
+            {count(set.pendingCount, 'file')} still to index in {set.name}, so its results are incomplete.
           </Notice>
-        )}
-        {/* Always mounted: a live region inserted with its first content is often not announced. */}
-        <p className="dim m-0 text-xs empty:hidden" role="status">
+        ))}
+        {/* Always mounted, and never display:none: a live region that appears with its first content is often not announced. */}
+        <p className="dim m-0 text-xs empty:sr-only" role="status">
           {answers && before && after
             && `${count(both, 'document')} in both lists, of ${before.length} from ${answers.current.name} and ${after.length} from ${answers.candidate.name}. Each set was asked for ${RESULTS}.`}
         </p>

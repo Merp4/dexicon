@@ -444,6 +444,10 @@ describe('comparing a set with the one search uses', () => {
     // Promoted elsewhere while the dialog was open: there is nothing left to compare it with.
     rerender(panel([{ ...sets[0], isDefault: false }, { ...sets[1], isDefault: true }, sets[2]]));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // And promoted back: the dialog was closed, so it stays closed.
+    rerender(panel(sets));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 
