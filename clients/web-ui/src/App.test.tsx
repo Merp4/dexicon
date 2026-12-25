@@ -199,6 +199,31 @@ describe('the navigation', () => {
     expect(window.location.hash).toBe('#/jobs');
   });
 
+  it('keeps the Corpora list filters across opening a corpus and coming back', async () => {
+    health.mockResolvedValue(healthy);
+    const corpus = (name: string) => ({
+      id: name, name, state: 'ready', description: null, lastIndexedUtc: null, fileCount: 0, chunkCount: 0,
+      pendingCount: 0, skippedCount: 0, failedCount: 0, sources: [], chunkSets: [],
+    });
+    // Restored at the end: clearAllMocks keeps an implementation, and the other tests expect an empty list.
+    vi.mocked(api.listCorpora).mockResolvedValue([corpus('books'), corpus('docs')] as never);
+    try {
+      window.location.hash = '#/corpora';
+      const user = userEvent.setup();
+      render(<App />);
+
+      await user.type(await screen.findByRole('searchbox', { name: 'Name or description contains' }), 'boo');
+      await user.click(screen.getByText('books'));
+      await user.click(within(nav()).getByRole('button', { name: 'Corpora' }));
+
+      expect(await screen.findByRole('searchbox', { name: 'Name or description contains' })).toHaveValue('boo');
+      expect(screen.queryByText('docs')).not.toBeInTheDocument();
+      expect(screen.getByText('1 of 2 corpora')).toBeInTheDocument();
+    } finally {
+      vi.mocked(api.listCorpora).mockResolvedValue([]);
+    }
+  });
+
   it('shows no tabs on a screen that is not part of a section', async () => {
     health.mockResolvedValue(healthy);
     window.location.hash = '#/access';
