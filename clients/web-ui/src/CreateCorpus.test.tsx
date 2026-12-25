@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CorporaView } from './App';
+import { useState, type ComponentProps } from 'react';
+import { CorporaView, NO_CORPORA_FILTER, type CorporaFilter } from './App';
 import { ApiError, type Corpus, type EmbeddingModelInfo } from './api';
 
 /**
@@ -41,6 +42,12 @@ function model(name: string, measured: EmbeddingModelInfo['measured'] = null): E
 
 const props = { corpora: [], live: {}, onRefresh: async () => {}, onOpen: vi.fn() };
 
+/** The list with its filter held in state, as App holds it. */
+function Listed(p: Omit<ComponentProps<typeof CorporaView>, 'filter' | 'onFilter'>) {
+  const [filter, setFilter] = useState<CorporaFilter>(NO_CORPORA_FILTER);
+  return <CorporaView {...p} filter={filter} onFilter={setFilter} />;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   createCorpus.mockResolvedValue({});
@@ -66,7 +73,7 @@ beforeEach(() => {
 
 async function openCreate() {
   const user = userEvent.setup();
-  render(<CorporaView {...props} />);
+  render(<Listed {...props} />);
 
   await user.click(screen.getByRole('button', { name: /new corpus/i }));
   const dialog = await screen.findByRole('dialog');
@@ -217,7 +224,7 @@ describe('creating a corpus', () => {
     // An empty picker with no reason reads as a provider with no models.
     listEmbeddingModels.mockRejectedValue(new ApiError(503, 'Embedding provider unreachable', 'Ollama did not answer.'));
     const user = userEvent.setup();
-    render(<CorporaView {...props} />);
+    render(<Listed {...props} />);
 
     await user.click(screen.getByRole('button', { name: /new corpus/i }));
     const dialog = await screen.findByRole('dialog');
@@ -233,7 +240,7 @@ describe('the list of corpora', () => {
       fileCount: 0, chunkCount: 0, skippedCount: 0, failedCount: 0, sources: [], chunkSets: [],
     } as unknown as Corpus;
 
-    render(<CorporaView {...props} corpora={[fresh]} />);
+    render(<Listed {...props} corpora={[fresh]} />);
 
     expect(screen.getByText('not indexed yet')).toBeInTheDocument();
     expect(screen.queryByText(/indexed never/)).not.toBeInTheDocument();
@@ -254,7 +261,7 @@ describe('finding a corpus in the list', () => {
 
   it('matches the text in a name or a description, ignoring case and padding, and says how many match', async () => {
     const user = userEvent.setup();
-    render(<CorporaView {...props} corpora={list} />);
+    render(<Listed {...props} corpora={list} />);
 
     await user.type(screen.getByRole('searchbox', { name: 'Name or description contains' }), '  PDF ');
     expect(names()).toEqual(['books']);
@@ -267,7 +274,7 @@ describe('finding a corpus in the list', () => {
 
   it('keeps the corpora in any of the states ticked', async () => {
     const user = userEvent.setup();
-    render(<CorporaView {...props} corpora={list} />);
+    render(<Listed {...props} corpora={list} />);
 
     await user.click(screen.getByRole('button', { name: 'State: Any state' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Degraded' }));
@@ -279,18 +286,34 @@ describe('finding a corpus in the list', () => {
 
   it('says when nothing matches and clears both filters on request', async () => {
     const user = userEvent.setup();
-    render(<CorporaView {...props} corpora={list} />);
+    render(<Listed {...props} corpora={list} />);
 
     await user.type(screen.getByRole('searchbox', { name: 'Name or description contains' }), 'nothing like this');
     expect(screen.getByText('No corpus matches')).toBeInTheDocument();
+
+    expect(screen.getByText('No corpus has that text in its name or description.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Clear the filters' }));
     expect(names()).toEqual(['books', 'docs', 'history']);
     expect(screen.queryByText(/of 3 corpora/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    [false, 'No corpus is in the states chosen.'],
+    [true, 'No corpus in the states chosen has that text in its name or description.'],
+  ])('names only the filters that are set when nothing matches (text set: %s)', async (withText, hint) => {
+    const user = userEvent.setup();
+    render(<Listed {...props} corpora={list} />);
+
+    if (withText) await user.type(screen.getByRole('searchbox', { name: 'Name or description contains' }), 'books');
+    await user.click(screen.getByRole('button', { name: 'State: Any state' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Unavailable' }));
+
+    expect(screen.getByText(hint)).toBeInTheDocument();
+  });
+
   it('shows no filters while there are no corpora', () => {
-    render(<CorporaView {...props} />);
+    render(<Listed {...props} />);
 
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(screen.getByText('No corpora yet')).toBeInTheDocument();

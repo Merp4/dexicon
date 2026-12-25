@@ -179,6 +179,8 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const [healthStale, setHealthStale] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [selected, setSelected] = useState<string | null>(initial.corpus ?? null);
+  // Kept here, not in CorporaView, so the list's filters survive opening a corpus and coming back.
+  const [corporaFilter, setCorporaFilter] = useState<CorporaFilter>(NO_CORPORA_FILTER);
 
   // State to URL. Assigning only when it differs is what stops this and the listener below
   // from handing the same value back and forth; assigning at all is what puts an entry in
@@ -412,7 +414,14 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         {/* `corporaListed` is defensive: it is false only when the corpus list failed to load, and the scope is empty then (nothing can be selected and Search again leaves it open), so it does not change the result today. */}
         {ready && view === 'search' && <SearchView corpora={corpora} corporaListed={corporaListed} onError={setError} store={search} />}
         {ready && view === 'corpora' && !selected && (
-          <CorporaView corpora={corpora} live={live} onRefresh={refreshCorpora} onOpen={setSelected} />
+          <CorporaView
+            corpora={corpora}
+            live={live}
+            onRefresh={refreshCorpora}
+            onOpen={setSelected}
+            filter={corporaFilter}
+            onFilter={setCorporaFilter}
+          />
         )}
         {ready && view === 'corpora' && selected && (
           <CorpusDetail
@@ -1078,10 +1087,14 @@ export function SearchView({
 /** The corpus states, in the order the State filter lists them, as the API sends them. */
 const CORPUS_STATES = ['ready', 'indexing', 'degraded', 'unavailable'];
 
+/** What the Corpora list is filtered by: text in a name or description, and the states to keep (none means any). */
+export interface CorporaFilter { text: string; states: string[] }
+export const NO_CORPORA_FILTER: CorporaFilter = { text: '', states: [] };
+
 /**
  * The corpora whose name or description contains `text` (ignoring case and padding) and whose state is one of
- * `states`; an empty `states` matches every state. The list endpoint returns every corpus, so filtering here
- * misses none.
+ * `states`; an empty `states` matches every state. `GET /api/corpora` returns every corpus the caller can read,
+ * unpaged, so filtering here misses none of them.
  */
 export function corporaMatching(corpora: Corpus[], text: string, states: string[]): Corpus[] {
   const needle = text.trim().toLowerCase();
@@ -1095,17 +1108,23 @@ export function CorporaView({
   live,
   onRefresh,
   onOpen,
+  filter,
+  onFilter,
 }: {
   corpora: Corpus[];
   live: Record<string, Progress>;
   onRefresh: () => Promise<void>;
   onOpen: (name: string) => void;
+  filter: CorporaFilter;
+  onFilter: (next: CorporaFilter) => void;
 }) {
   const [creating, setCreating] = useState(false);
-  const [text, setText] = useState('');
-  const [states, setStates] = useState<string[]>([]);
+  const { text, states } = filter;
+  const byText = text.trim() !== '';
   const shown = corporaMatching(corpora, text, states);
-  const filtered = text.trim() !== '' || states.length > 0;
+  const noMatch = byText && states.length > 0
+    ? 'No corpus in the states chosen has that text in its name or description.'
+    : byText ? 'No corpus has that text in its name or description.' : 'No corpus is in the states chosen.';
 
   return (
     <div className="grid gap-4">
@@ -1122,7 +1141,7 @@ export function CorporaView({
             aria-label="Name or description contains"
             placeholder="Name or description"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => onFilter({ ...filter, text: e.target.value })}
           />
           <MultiSelect
             className="min-w-36"
@@ -1132,12 +1151,13 @@ export function CorporaView({
             options={CORPUS_STATES}
             labelOf={(s) => s[0].toUpperCase() + s.slice(1)}
             value={states}
-            onToggle={(s, on) => setStates((now) => CORPUS_STATES.filter((x) => (x === s ? on : now.includes(x))))}
-            onClear={() => setStates([])}
+            onToggle={(s, on) => onFilter({ ...filter, states: CORPUS_STATES.filter((x) => (x === s ? on : states.includes(x))) })}
+            onClear={() => onFilter({ ...filter, states: [] })}
           />
-          {filtered && (
-            <span className="dim text-xs" aria-live="polite">{shown.length} of {count(corpora.length, 'corpus', 'corpora')}</span>
-          )}
+          {/* Always mounted: a live region inserted with its first content is often not announced. */}
+          <span className="dim text-xs" aria-live="polite">
+            {byText || states.length > 0 ? `${shown.length} of ${count(corpora.length, 'corpus', 'corpora')}` : ''}
+          </span>
         </div>
       )}
 
@@ -1150,8 +1170,8 @@ export function CorporaView({
       ) : shown.length === 0 ? (
         <Empty
           title="No corpus matches"
-          hint="No corpus has that text in its name or description in the states chosen."
-          action={<Button onClick={() => { setText(''); setStates([]); }}>Clear the filters</Button>}
+          hint={noMatch}
+          action={<Button onClick={() => onFilter(NO_CORPORA_FILTER)}>Clear the filters</Button>}
         />
       ) : (
         <div className="grid gap-3">
