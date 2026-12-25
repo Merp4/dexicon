@@ -120,7 +120,7 @@ was measured. Rank alone cannot express that one list is worse than the other, s
 match at rank 3 counted for as much as a semantic match at rank 3: a question about
 event-driven architecture returned a chapter on C# delegates, the word "event" being in all
 of them. DBSF normalises each list's scores before combining, so a weak match contributes in
-proportion to how weak it is — and it has no weight either, so the original objection does
+proportion to how weak it is. DBSF has no weight either, so the original objection does
 not apply to it. Measured better on conceptual questions, on verbatim passages and on exact
 identifiers; the numbers are in [D-06](decisions.md#d-06-score-fusion-server-side).
 
@@ -388,8 +388,8 @@ and loses the answer. On the same corpus, with a 1,500-character window:
 So a head-cut preview would have carried none of what the query matched for one hit in
 eight. Centring fixes that. The window grows outwards from the matching line, is cut on line
 boundaries, and marks an elision with `…` so a window is distinguishable from a whole chunk.
-When a chunk has no usable line breaks near the match — a PDF page extracted as one line, a
-minified file — it is cut on characters instead.
+When a chunk has no usable line breaks near the match (a PDF page extracted as one line, a
+minified file), it is cut on characters instead.
 
 `maxCharsPerHit` sets the budget, default 1,500. `0` returns whole chunks, which is what
 comparing two extractions of one title wants and what an agent almost never does. On the

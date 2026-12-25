@@ -26,7 +26,7 @@ catalogue is authoritative and Qdrant is a derived view that can be rebuilt from
 | **Chunk** | One embedded span of a file, produced by one chunk set. The unit stored in Qdrant and returned by search. |
 
 **The split that matters.** Bytes, extracted text and chunking are three separate
-things, deliberately:
+things:
 
 ```
   blobs              the bytes            content-addressed, stored once
@@ -604,7 +604,7 @@ built from uploads may have no file to open.
 
 ## Identifier conventions
 
-- Corpus, source, file, job, token ids: **ULID** — sortable, URL-safe, no coordination.
+- Corpus, source, file, job, token ids: **ULID** (sortable, URL-safe, no coordination).
 - Qdrant point ids: deterministic UUIDs, derived as above. Never random.
 - Paths: always forward slashes, always relative to the source root, never absolute. An
   absolute host path in a payload is a leak.

@@ -203,7 +203,7 @@ Two properties this depends on, both of which should be re-checked:
 
 - **Unhandled exceptions are redacted by the MCP SDK.** Only `McpException` has its message
   surfaced; anything else becomes `An error occurred invoking '<tool>'.` Every message a
-  caller can read is therefore one this repository wrote deliberately. That is the SDK's
+  caller can read is therefore one this repository wrote for callers to read. That is the SDK's
   behaviour rather than a setting here, so **re-run the probes after upgrading
   `ModelContextProtocol`**, because the day it starts forwarding `ex.Message` is the day a
   Qdrant connection failure starts naming `dexicon-qdrant:6334` to a model.
