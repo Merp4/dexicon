@@ -86,8 +86,8 @@ public sealed class ConfigExportTests : IAsyncLifetime
         });
 
         // One flag true in each set but the default, which has them all, so a flag that is swapped or fixed shows.
-        papers.ChunkSets.Add(PapersSet("set-z", "Zed", unit: true));
-        papers.ChunkSets.Add(PapersSet("set-g", "gamma", heading: true));
+        papers.ChunkSets.Add(PapersSet("set-z", "Zed", unit: true, titles: false));
+        papers.ChunkSets.Add(PapersSet("set-g", "gamma", heading: true, titles: true));
         papers.ChunkSets.Add(PapersSet("set-p", "default", unit: true, sentence: true, heading: true, isDefault: true,
             description: "the first", size: 512, overlap: 64, boundary: "custom", pattern: "^## "));
         papers.ChunkSets.Add(PapersSet("set-b", "beta", sentence: true));
@@ -134,7 +134,7 @@ public sealed class ConfigExportTests : IAsyncLifetime
 
     private static ChunkSet PapersSet(string id, string name, bool unit = false, bool sentence = false, bool heading = false,
         bool isDefault = false, string? description = null, int size = 256, int overlap = 32, string boundary = "language-aware",
-        string? pattern = null) =>
+        string? pattern = null, bool? titles = null) =>
         new()
         {
             Id = id,
@@ -152,6 +152,7 @@ public sealed class ConfigExportTests : IAsyncLifetime
             UnitAware = unit,
             SentenceAware = sentence,
             HeadingContext = heading,
+            TitleContext = titles,
             IsDefault = isDefault,
             State = CorpusState.Ready,
             CreatedUtc = Now,
@@ -203,9 +204,9 @@ public sealed class ConfigExportTests : IAsyncLifetime
             new ExportedChunkSet("default", "the first", "ollama", "embeddinggemma", 512, 64, "custom", "^## ",
                 UnitAware: true, SentenceAware: true, HeadingContext: true, IsDefault: true),
             new ExportedChunkSet("gamma", null, "ollama", "embeddinggemma", 256, 32, "language-aware", null,
-                UnitAware: false, SentenceAware: false, HeadingContext: true, IsDefault: false),
+                UnitAware: false, SentenceAware: false, HeadingContext: true, IsDefault: false, TitleContext: true),
             new ExportedChunkSet("Zed", null, "ollama", "embeddinggemma", 256, 32, "language-aware", null,
-                UnitAware: true, SentenceAware: false, HeadingContext: false, IsDefault: false),
+                UnitAware: true, SentenceAware: false, HeadingContext: false, IsDefault: false, TitleContext: false),
         };
         Written(papers.ChunkSets).ShouldBe(Written(expected));
     }

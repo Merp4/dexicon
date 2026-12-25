@@ -1977,6 +1977,7 @@
           "unitAware",
           "sentenceAware",
           "headingContext",
+          "titleContext",
           "isDefault",
           "state",
           "fileCount",
@@ -2038,6 +2039,12 @@
           },
           "headingContext": {
             "type": "boolean"
+          },
+          "titleContext": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "isDefault": {
             "type": "boolean"
@@ -2816,6 +2823,12 @@
               "null",
               "boolean"
             ]
+          },
+          "titleContext": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -2870,6 +2883,12 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "titleContext": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         }
@@ -3192,6 +3211,12 @@
           },
           "isDefault": {
             "type": "boolean"
+          },
+          "titleContext": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -5207,6 +5232,12 @@
             ]
           },
           "headingContext": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "titleContext": {
             "type": [
               "null",
               "boolean"

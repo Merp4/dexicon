@@ -110,6 +110,9 @@ public static class ChunkSetEndpoints
             UnitAware = body.UnitAware ?? template?.UnitAware ?? false,
             SentenceAware = body.SentenceAware ?? template?.SentenceAware ?? false,
             HeadingContext = body.HeadingContext ?? template?.HeadingContext ?? false,
+            // On unless the request or the default set says off. A default set made before the option
+            // existed holds null, which says neither.
+            TitleContext = body.TitleContext ?? template?.TitleContext ?? true,
             // NOT default by default. A set with no vectors in it yet would answer
             // every search with nothing, which is the outage this design exists to
             // avoid. Promote it once it has finished backfilling.
@@ -204,6 +207,7 @@ public static class ChunkSetEndpoints
         if (body.UnitAware is { } ua) { rechunk |= ua != set.UnitAware; set.UnitAware = ua; }
         if (body.SentenceAware is { } sa) { rechunk |= sa != set.SentenceAware; set.SentenceAware = sa; }
         if (body.HeadingContext is { } hc) { rechunk |= hc != set.HeadingContext; set.HeadingContext = hc; }
+        if (body.TitleContext is { } tc) { rechunk |= tc != (set.TitleContext ?? false); set.TitleContext = tc; }
         if (body.Description is not null) set.Description = body.Description;
 
         if (Validate(set, touched) is { } invalid) return invalid;
@@ -211,7 +215,9 @@ public static class ChunkSetEndpoints
         await db.SaveChangesAsync(ct);
 
         // The fingerprint mixes every one of these in, so a plain refresh is enough:
-        // every file in this set now looks changed, and nothing in any other does.
+        // every file in this set now looks changed, and nothing in any other does. Titles reach it
+        // through the document template, so files are unchanged where the template has no {title},
+        // and so is git history.
         //
         // Not cancellable: the change is saved, and sending the same values again reads as no change,
         // so a cancel before the job left a set whose files nothing re-chunks.

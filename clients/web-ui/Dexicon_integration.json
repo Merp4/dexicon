@@ -245,6 +245,7 @@
           "unitAware",
           "sentenceAware",
           "headingContext",
+          "titleContext",
           "isDefault",
           "state",
           "fileCount",
@@ -306,6 +307,12 @@
           },
           "headingContext": {
             "type": "boolean"
+          },
+          "titleContext": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "isDefault": {
             "type": "boolean"

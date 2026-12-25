@@ -228,7 +228,7 @@ public static class ModelCanary
         {
             // Raw: the canary measures the model, and a framing edit already rebuilds the set.
             var vectors = await embedder.EmbedAsync(
-                set.Target(), EmbedPurpose.Raw, [Text], "model canary", ct);
+                set.Target(), EmbedPurpose.Raw, [Text], source: "model canary", ct: ct);
 
             return vectors is [{ Length: > 0 } vector] ? vector : null;
         }

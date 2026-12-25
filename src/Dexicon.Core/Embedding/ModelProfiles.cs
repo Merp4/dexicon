@@ -17,7 +17,10 @@ public enum EmbedPurpose
     Raw = 2,
 }
 
-/// <param name="Document">Template for indexed text. Must contain <c>{text}</c>.</param>
+/// <param name="Document">
+/// Template for indexed text. Must contain <c>{text}</c>, and may contain <c>{title}</c>, which takes the
+/// file's title in a chunk set with <see cref="ChunkSet.TitleContext"/> on and <see cref="NoTitle"/> elsewhere.
+/// </param>
 /// <param name="Query">Template for search queries. Must contain <c>{text}</c>.</param>
 /// <param name="Origin">Where this came from, so the UI can say whether it is saved or assumed.</param>
 public sealed record ModelTemplates(string Document, string Query, TemplateOrigin Origin)
@@ -25,11 +28,28 @@ public sealed record ModelTemplates(string Document, string Query, TemplateOrigi
     /// <summary>The no-op: text through unchanged.</summary>
     public static readonly ModelTemplates Raw = new("{text}", "{text}", TemplateOrigin.None);
 
+    /// <summary>What <c>{title}</c> becomes for text with no title: the word EmbeddingGemma's model card gives.</summary>
+    public const string NoTitle = "none";
+
     public bool IsRaw => Document == "{text}" && Query == "{text}";
 
-    public string Apply(EmbedPurpose purpose, string text) => purpose switch
+    /// <summary>Whether the document template has a place for a title. Without one, a set's title setting changes nothing.</summary>
+    public bool TakesTitle => Document.Contains("{title}", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The templates as a chunk set uses them. With titles off, <c>{title}</c> is written out as
+    /// <see cref="NoTitle"/>, so the template and the fingerprint are the ones the set had before
+    /// <c>{title}</c> existed.
+    /// </summary>
+    public ModelTemplates WithTitles(bool on) =>
+        on || !TakesTitle ? this : this with { Document = Document.Replace("{title}", NoTitle, StringComparison.Ordinal) };
+
+    /// <param name="title">The title for <c>{title}</c> in the document template. Null writes <see cref="NoTitle"/>.</param>
+    public string Apply(EmbedPurpose purpose, string text, string? title = null) => purpose switch
     {
-        EmbedPurpose.Document => Document.Replace("{text}", text, StringComparison.Ordinal),
+        // Split at {text} first, so a file name or a chunk that contains a placeholder is not expanded.
+        EmbedPurpose.Document => string.Join(text, Document.Split("{text}")
+            .Select(part => part.Replace("{title}", title ?? NoTitle, StringComparison.Ordinal))),
         EmbedPurpose.Query => Query.Replace("{text}", text, StringComparison.Ordinal),
         _ => text,
     };
@@ -56,7 +76,7 @@ public enum TemplateOrigin
 /// Most embedding models are trained with a task instruction wrapped around the input, and
 /// they are NOT optional: nomic-embed-text wants <c>search_document:</c> on indexed text
 /// and <c>search_query:</c> on queries, EmbeddingGemma wants
-/// <c>title: none | text: …</c> and <c>task: search result | query: …</c>. Send raw text
+/// <c>title: … | text: …</c> and <c>task: search result | query: …</c>. Send raw text
 /// instead and nothing fails; retrieval is worse, and worse by different amounts
 /// per model, which also makes any comparison between two models meaningless.
 ///
@@ -113,16 +133,16 @@ public sealed class ModelProfiles(CatalogDbContext db, IMemoryCache cache) : IMo
         ["nomic-embed-text-v2-moe"] = new("search_document: {text}", "search_query: {text}", TemplateOrigin.BuiltIn),
 
         // EmbeddingGemma: https://ai.google.dev/gemma/docs/embeddinggemma. The document form
-        // wraps rather than prefixes, which is why these are templates.
-        ["embeddinggemma"] = new("title: none | text: {text}", "task: search result | query: {text}", TemplateOrigin.BuiltIn),
+        // wraps rather than prefixes, which is why these are templates. {title} is "none" unless the
+        // chunk set embeds titles (D-60).
+        ["embeddinggemma"] = new("title: {title} | text: {text}", "task: search result | query: {text}", TemplateOrigin.BuiltIn),
 
         // EmbeddingGemma 2 (Ollama: `embeddinggemma-2`, hyphenated, which is a different family
         // key from the one above). Its card keeps the first generation's strings: the `Document`
         // and `SearchQuery` prompts in config_sentence_transformers.json are `title: none | text: `
         // and `task: search result | query: `. https://huggingface.co/google/embeddinggemma-2
-        // The card also recommends the titled document form and a code-retrieval query prompt,
-        // which a template cannot express because it carries only {text} (D-45).
-        ["embeddinggemma-2"] = new("title: none | text: {text}", "task: search result | query: {text}", TemplateOrigin.BuiltIn),
+        // The card also gives a code-retrieval query prompt, which is not used (D-45).
+        ["embeddinggemma-2"] = new("title: {title} | text: {text}", "task: search result | query: {text}", TemplateOrigin.BuiltIn),
 
         // Instruction-aware; the instruction belongs on the QUERY side only.
         ["qwen3-embedding"] = new(

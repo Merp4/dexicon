@@ -414,7 +414,7 @@ public sealed class HealthReportTests : IAsyncLifetime
 
         public Task<IReadOnlyList<float[]>> EmbedAsync(
             EmbeddingTarget target, EmbedPurpose purpose, IReadOnlyList<string> inputs,
-            string? source = null, CancellationToken ct = default) =>
+            string? source = null, string? title = null, CancellationToken ct = default) =>
             throw new NotSupportedException();
     }
 

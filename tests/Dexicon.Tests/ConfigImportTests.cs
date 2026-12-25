@@ -264,6 +264,31 @@ public sealed class ConfigImportTests : IAsyncLifetime
         (stored.ChunkSize, stored.ChunkOverlap, stored.BoundaryMode).ShouldBe((256, 32, "language-aware"), "import changed nothing about the set");
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task ACorpusIsMadeWithTheTitlesOfTheFileAndWithThemOnWhenItDoesNotSay(bool? written, bool stored)
+    {
+        var file = File(Corpus("Papers", sets: [Set() with { TitleContext = written }]));
+
+        await RunAsync(file, apply: true);
+        var again = await RunAsync(file, apply: true);
+
+        (await StoredAsync("Papers")).ChunkSets.ShouldHaveSingleItem().TitleContext.ShouldBe(stored);
+        Outcomes(again, "chunk set").ShouldBe("Papers: default=unchanged");
+    }
+
+    [Fact]
+    public async Task AChunkSetHereWithOtherTitlesThanTheFilesIsReported()
+    {
+        await RunAsync(File(Corpus("Papers", sets: [Set() with { TitleContext = false }])), apply: true);
+
+        var result = await RunAsync(File(Corpus("Papers", sets: [Set() with { TitleContext = true }])), apply: true);
+
+        result.Items.Single(i => i.Kind == "chunk set").Outcome.ShouldBe("not imported");
+    }
+
     [Fact]
     public async Task AFileWithAFilterBlockLeftOutIsReadAsOneThatSetsNone()
     {
@@ -970,7 +995,7 @@ public sealed class ConfigImportTests : IAsyncLifetime
     private sealed class EmbedderThatIsAway : IEmbeddingService
     {
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default) =>
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default) =>
             throw new EmbeddingUnavailableException("the provider is away");
 
         public Task<int?> CountTokensAsync(EmbeddingTarget target, string text, CancellationToken ct = default) =>

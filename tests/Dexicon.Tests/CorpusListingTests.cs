@@ -38,7 +38,7 @@ public class CorpusListingTests
             EmbeddingModel: "embeddinggemma", EmbeddingDimensions: 768,
             CollectionName: $"dexicon_{name}", ChunkSize: 2065, ChunkOverlap: 258,
             BoundaryMode: "blank-line", CustomBoundaryPattern: null,
-            UnitAware: true, SentenceAware: true, HeadingContext: true,
+            UnitAware: true, SentenceAware: true, HeadingContext: true, TitleContext: true,
             IsDefault: isDefault, State: "ready", FileCount: 19, ChunkCount: chunks,
             PendingCount: 0, FailedCount: 0,
             CreatedUtc: DateTime.UnixEpoch, LastIndexedUtc: DateTime.UnixEpoch);

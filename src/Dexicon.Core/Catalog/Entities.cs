@@ -240,6 +240,14 @@ public sealed class ChunkSet
     /// </summary>
     public bool HeadingContext { get; set; }
 
+    /// <summary>
+    /// Embed each chunk of a file under the file's title, for a model whose document template has
+    /// <c>{title}</c> (<see cref="Embedding.ModelTemplates.WithTitles"/>). Git history has no titles. Null for a
+    /// set made before the option existed: its chunks are embedded without titles, and a set that
+    /// inherits its settings has titles on. A set made with titles off stores false, which is inherited.
+    /// </summary>
+    public bool? TitleContext { get; set; }
+
     /// <summary>The set search uses when none is named. Exactly one per corpus.</summary>
     public bool IsDefault { get; set; }
 
@@ -549,7 +557,7 @@ public sealed class EmbeddingModelProfile
     public required string Provider { get; set; }
     public required string Model { get; set; }
 
-    /// <summary>Template for indexed text. Contains <c>{text}</c>.</summary>
+    /// <summary>Template for indexed text. Contains <c>{text}</c>, and <c>{title}</c> where the model takes a title.</summary>
     public required string DocumentTemplate { get; set; }
 
     /// <summary>Template for search queries. Contains <c>{text}</c>.</summary>

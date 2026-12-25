@@ -409,12 +409,12 @@ public sealed class SettledFileTests
         public int Inputs => Volatile.Read(ref _inputs);
 
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default)
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default)
         {
             if (Down) throw new EmbeddingUnavailableException("the embedding service is down");
 
             if (!IndexingHarness.IsCanary(inputs)) Interlocked.Add(ref _inputs, inputs.Count);
-            return _inner.EmbedAsync(target, purpose, inputs, source, ct);
+            return _inner.EmbedAsync(target, purpose, inputs, source, title, ct);
         }
 
         public Task<int?> CountTokensAsync(EmbeddingTarget t, string text, CancellationToken ct = default) =>

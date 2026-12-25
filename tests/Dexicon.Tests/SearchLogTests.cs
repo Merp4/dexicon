@@ -614,7 +614,7 @@ public sealed class SearchLogTests : IAsyncLifetime
     private sealed class EmbedderThatIsAway : IEmbeddingService
     {
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default) =>
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default) =>
             throw new EmbeddingUnavailableException("the provider is away");
 
         public Task<int?> CountTokensAsync(EmbeddingTarget target, string text, CancellationToken ct = default) =>

@@ -213,6 +213,7 @@ export function ChunkSetsPanel({
                   {set.unitAware && ' · unit-aware'}
                   {set.sentenceAware && ' · sentence-aware'}
                   {set.headingContext && ' · heading context'}
+                  {set.titleContext && ' · title context'}
                 </div>
 
                 <div className="dim text-xs mt-1">
@@ -351,6 +352,8 @@ function ChunkSetModal({
   const [unitAware, setUnitAware] = useState(template?.unitAware ?? false);
   const [sentenceAware, setSentenceAware] = useState(template?.sentenceAware ?? false);
   const [headingContext, setHeadingContext] = useState(template?.headingContext ?? false);
+  // Null is a set made before the option existed: off for that set, and on for a new one that copies it.
+  const [titleContext, setTitleContext] = useState(template?.titleContext ?? !existing);
 
   // Whether the chunk size on screen is still ours to move. The moment someone types a
   // size they have made a decision, and a later model change must not quietly undo it.
@@ -399,6 +402,7 @@ function ChunkSetModal({
           unitAware: changed(unitAware, existing.unitAware),
           sentenceAware: changed(sentenceAware, existing.sentenceAware),
           headingContext: changed(headingContext, existing.headingContext),
+          titleContext: changed(titleContext, existing.titleContext ?? false),
         });
       } else {
         await api.createChunkSet(corpus.id, {
@@ -413,6 +417,7 @@ function ChunkSetModal({
           unitAware,
           sentenceAware,
           headingContext,
+          titleContext,
         });
       }
       onSaved();
@@ -430,6 +435,7 @@ function ChunkSetModal({
   const chosenProvider = providers.find((p) => p.name === provider);
   const chosenModel = models.find((m) => sameModelName(m.name, model));
   const measured = chosenModel?.measured ?? null;
+  const takesTitle = chosenModel?.documentTemplate.includes('{title}');
 
   // What this model was measured to accept, in the same unit the field is in. The chunker
   // budgets characters at a flat 4 per token, so that is the conversion that decides
@@ -582,6 +588,18 @@ function ChunkSetModal({
           onChange={setHeadingContext}
           label="Heading context"
           hint="Embed each chunk together with its headings, so the vector reflects the section it came from. The stored text is unchanged."
+        />
+        <CheckField
+          checked={titleContext}
+          onChange={setTitleContext}
+          label="Title context"
+          hint={
+            'Embed each chunk together with the title of its file: the file name for a PDF, Word, PowerPoint, EPUB or HTML file, '
+            + 'and the path for any other. Commit history has no titles. The stored text is unchanged.'
+            + (takesTitle === false
+              ? ` It has no effect with ${chosenModel?.name.split(':')[0]}, whose framing has no {title}.`
+              : '')
+          }
         />
         <CheckField
           checked={unitAware}
@@ -1073,7 +1091,7 @@ function FramingModal({
   const [saved, setSaved] = useState<{ reindexing: string[]; note: string | null } | null>(null);
 
   const valid =
-    documentTemplate.includes('{text}') && queryTemplate.includes('{text}');
+    documentTemplate.includes('{text}') && queryTemplate.includes('{text}') && !queryTemplate.includes('{title}');
 
   const save = async () => {
     setSaving(true);
@@ -1127,7 +1145,9 @@ function FramingModal({
             {model.templateOrigin === 'none' && 'This model has no framing: text is embedded exactly as it is. '}
             {model.templateOrigin === 'builtin' && 'Currently using a built-in default. Saving overrides it. '}
             {model.templateOrigin === 'configured' && 'Configured here. '}
-            Put <span className="mono">{'{text}'}</span> where the content goes. <span className="mono">{'{text}'}</span> alone embeds the content unchanged.
+            Put <span className="mono">{'{text}'}</span> where the content goes. <span className="mono">{'{text}'}</span> alone embeds the content unchanged.{' '}
+            <span className="mono">{'{title}'}</span> in the indexed text takes the title of the file, in chunk sets with title context on, and
+            is <span className="mono">none</span> in the others.
           </p>
 
           <Field label="Indexed text" hint="Applied to every chunk as it is indexed.">
@@ -1154,8 +1174,14 @@ function FramingModal({
 
           {!valid && (
             <Notice tone="warn" className="mb-3.5 text-xs">
-              Both templates must contain <span className="mono">{'{text}'}</span>. Without it, every input would
-              be embedded as the same text.
+              {queryTemplate.includes('{title}') ? (
+                <>A query has no title, so <span className="mono">{'{title}'}</span> can only be in the indexed text.</>
+              ) : (
+                <>
+                  Both templates must contain <span className="mono">{'{text}'}</span>. Without it, every input would
+                  be embedded as the same text.
+                </>
+              )}
             </Notice>
           )}
 

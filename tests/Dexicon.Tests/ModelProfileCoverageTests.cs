@@ -135,7 +135,9 @@ public class ModelProfileCoverageTests
         var v1 = profiles.Suggest("embeddinggemma").ShouldNotBeNull();
         var v2 = profiles.Suggest("embeddinggemma-2").ShouldNotBeNull();
 
-        v2.Document.ShouldBe("title: none | text: {text}");
+        v2.Document.ShouldBe("title: {title} | text: {text}");
+        // The card's own string, and the one every set without titles was embedded with.
+        v2.WithTitles(false).Document.ShouldBe("title: none | text: {text}");
         v2.Query.ShouldBe("task: search result | query: {text}");
         v2.ShouldBe(v1);
         profiles.Suggest("embeddinggemma-2:270m").ShouldBe(v2);

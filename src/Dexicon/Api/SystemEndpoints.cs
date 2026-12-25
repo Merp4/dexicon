@@ -1293,6 +1293,12 @@ public static class SystemEndpoints
                     statusCode: 400);
         }
 
+        if (body.QueryTemplate.Contains("{title}", StringComparison.Ordinal))
+            return Results.Problem(
+                title: "queryTemplate cannot contain {title}",
+                detail: "A query has no title. {title} is for documentTemplate, where it becomes the file's title.",
+                statusCode: 400);
+
         var provider = string.IsNullOrWhiteSpace(body.Provider) ? opts.Value.Embedding.Provider : body.Provider;
 
         // Stored under the lower-case name without `:latest`. The Embedding models screen sends the name
@@ -1593,7 +1599,7 @@ public static class SystemEndpoints
             if (ModelFraming.Differs(r.FramingRecorded, templates))
                 changed.Add(new ChangedFraming(
                     $"{r.Corpus}:{r.Name}", r.EmbeddingProvider, r.EmbeddingModel,
-                    r.FramingRecorded!, templates.Document));
+                    r.FramingRecorded!, ModelFraming.Of(templates)));
         }
 
         return changed;

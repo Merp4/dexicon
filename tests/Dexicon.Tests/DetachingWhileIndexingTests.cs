@@ -180,11 +180,11 @@ public sealed class DetachingWhileIndexingTests
         private int _acted;
 
         public async Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
-            IReadOnlyList<string> inputs, string? source = null, CancellationToken ct = default)
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default)
         {
             // The first document, not the first call: a pass checks the model's canary before it writes.
             if (!IndexingHarness.IsCanary(inputs) && Interlocked.Exchange(ref _acted, 1) == 0) await act();
-            return await _inner.EmbedAsync(target, purpose, inputs, source, ct);
+            return await _inner.EmbedAsync(target, purpose, inputs, source, title, ct);
         }
 
         public Task<int?> CountTokensAsync(EmbeddingTarget t, string text, CancellationToken ct = default) =>

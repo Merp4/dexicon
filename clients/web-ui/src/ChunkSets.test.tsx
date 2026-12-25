@@ -60,6 +60,7 @@ function chunkSet(over: Partial<ChunkSet> = {}): ChunkSet {
     unitAware: false,
     sentenceAware: false,
     headingContext: false,
+    titleContext: null,
     isDefault: true,
     state: 'ready',
     fileCount: 12,
@@ -287,6 +288,57 @@ describe('the Add a chunk set form', () => {
     await waitFor(() => expect(updateChunkSet).toHaveBeenCalled());
     const sent = updateChunkSet.mock.calls[0][2];
     expect(Object.keys(sent).filter((k) => sent[k] !== undefined)).toEqual(['headingContext']);
+  });
+
+  it.each([
+    ['on when the default set was made before the option', null, true],
+    ['off when the default set has it off', false, false],
+    ['on when the default set has it on', true, true],
+  ])('has title context %s', async (_, inherited, expected) => {
+    createChunkSet.mockResolvedValue({});
+    const { dialog, user } = await openAddModal([chunkSet({ titleContext: inherited })]);
+
+    await user.type(within(dialog).getByLabelText('Name'), 'fine');
+    await user.click(within(dialog).getByRole('button', { name: /^Add set$/ }));
+
+    await waitFor(() => expect(createChunkSet).toHaveBeenCalled());
+    expect(createChunkSet.mock.calls[0][1]).toMatchObject({ titleContext: expected });
+  });
+
+  it('shows title context off for a set made before the option, and sends it when it is turned on', async () => {
+    updateChunkSet.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<ChunkSetsPanel corpus={corpus([chunkSet()])} onChanged={vi.fn()} open onOpenChange={vi.fn()} />);
+    expect(screen.queryByText(/title context/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    const box = within(dialog).getByLabelText('Title context');
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await user.click(within(dialog).getByRole('button', { name: 'Save and re-chunk' }));
+
+    await waitFor(() => expect(updateChunkSet).toHaveBeenCalled());
+    const sent = updateChunkSet.mock.calls[0][2];
+    expect(Object.keys(sent).filter((k) => sent[k] !== undefined)).toEqual(['titleContext']);
+    expect(sent.titleContext).toBe(true);
+  });
+
+  it('says when title context has no effect with the chosen model', async () => {
+    listEmbeddingModels.mockResolvedValue({
+      provider: 'ollama', managed: true, configured: 'nomic-embed-text', note: null,
+      models: [
+        model('nomic-embed-text:latest'),
+        model('embeddinggemma:latest', { documentTemplate: 'title: {title} | text: {text}' }),
+      ],
+    });
+    const { dialog, user } = await openAddModal();
+    expect(await within(dialog).findByText(/no effect with nomic-embed-text, whose framing has no \{title\}/)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByLabelText('Embedding model'));
+    await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: /embeddinggemma/ }));
+
+    expect(within(dialog).queryByText(/no effect with/)).not.toBeInTheDocument();
   });
 
   it('adds a set to the corpus by id', async () => {

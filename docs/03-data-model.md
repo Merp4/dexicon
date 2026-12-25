@@ -73,8 +73,8 @@ The listing is logical. It follows the EF Core model (`CatalogDbContext` and
 
 The listing was compared with the `sqlite_master` of a catalogue created by the shipped
 migrations (through `KeyReachIsExplicit`) for table, column, nullability, type,
-foreign-key action and index. The four `chunk_sets` columns added after it
-(`ChunkSetsRecordAModelCanary` and `ChunkSetsRecordTheirFraming`, all nullable, no `DEFAULT`)
+foreign-key action and index. The five `chunk_sets` columns added after it
+(`ChunkSetsRecordAModelCanary`, `ChunkSetsRecordTheirFraming` and `ChunkSetsCanEmbedTitles`, all nullable, no `DEFAULT`)
 and the `search_log` table (`SearchesAreRecorded`) were taken from those migrations and the model snapshot.
 
 ```sql
@@ -160,6 +160,7 @@ CREATE TABLE chunk_sets (
   unit_aware              INTEGER NOT NULL,    -- page/chapter/slide forces a split
   sentence_aware          INTEGER NOT NULL,    -- cut at a sentence, not a word
   heading_context         INTEGER NOT NULL,    -- embed under the heading trail
+  title_context           INTEGER,             -- embed under the file's title; NULL = made before the option, off
   -- Exactly one per corpus. It is what an unqualified corpus name resolves to, and
   -- promotion — flipping this flag — is the only moment search changes.
   is_default              INTEGER NOT NULL,
@@ -177,7 +178,8 @@ CREATE TABLE chunk_sets (
   -- The document template the model's profile gave when the set's vectors were last all embedded with one
   -- framing (ModelFraming). NULL until the first check records it, which precedes the set's first write; a full
   -- or rebuild pass replaces it under the condition that replaces canary_vector. /healthz compares it with the
-  -- template the profile gives at read time, so no flag is stored. The query template is not kept: it changes
+  -- template the profile gives at read time, so no flag is stored. {title} is written as none, so title_context
+  -- does not show here. The query template is not kept: it changes
   -- what a search sends and leaves the stored vectors as they are.
   framing_recorded        TEXT,
   UNIQUE (corpus_id, name)
@@ -316,7 +318,7 @@ CREATE TABLE file_texts (
 CREATE TABLE model_profiles (
   provider          TEXT NOT NULL,
   model             TEXT NOT NULL,
-  document_template TEXT NOT NULL,          -- contains {text}
+  document_template TEXT NOT NULL,          -- contains {text}, and may contain {title}
   query_template    TEXT NOT NULL,          -- contains {text}
   notes             TEXT,
   created_utc       TEXT NOT NULL,
