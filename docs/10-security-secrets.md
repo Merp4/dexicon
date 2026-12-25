@@ -235,8 +235,8 @@ Covered operationally in [09](09-deployment.md); the security-relevant points:
   OpenAI embedding provider where the operator has configured one
   ([04](04-ingestion.md#embedding-providers)). No telemetry and no update check. Models
   download in the Ollama container: the configured embedding model on first start
-  (`scripts/provision-models.sh`), and any model an administrator pulls from the Models
-  screen.
+  (`scripts/provision-models.sh`), and any model an administrator pulls from the Embedding
+  models screen.
 
 ## Input handling
 

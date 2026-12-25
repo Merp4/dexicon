@@ -157,7 +157,7 @@ describe('the navigation', () => {
     expect(screen.getByRole('tab', { name: 'Search history' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('opens General from Settings, moves to Models by its tab, and keeps Settings current on both', async () => {
+  it('opens General from Settings, moves to the other tabs, and keeps Settings current on each', async () => {
     health.mockResolvedValue(healthy);
     const user = userEvent.setup();
     render(<App />);
@@ -167,7 +167,16 @@ describe('the navigation', () => {
     expect(window.location.hash).toBe('#/settings');
     expect(screen.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
 
-    await user.click(screen.getByRole('tab', { name: 'Models' }));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('General');
+
+    await user.click(screen.getByRole('tab', { name: 'Dependencies' }));
+
+    expect(window.location.hash).toBe('#/dependencies');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Dependencies');
+    expect(screen.getByRole('button', { name: 'Check connectivity' })).toBeInTheDocument();
+    expect(within(nav()).getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+
+    await user.click(screen.getByRole('tab', { name: 'Embedding models' }));
 
     expect(window.location.hash).toBe('#/models');
     expect(screen.getByText('Models screen')).toBeInTheDocument();
@@ -177,7 +186,7 @@ describe('the navigation', () => {
   it.each([
     ['#/jobs', 'Activity', 'Jobs'],
     ['#/searches', 'Activity', 'Search history'],
-    ['#/models', 'Settings', 'Models'],
+    ['#/models', 'Settings', 'Embedding models'],
     ['#/settings', 'Settings', 'General'],
   ])('opens %s on a link made before the regrouping', async (hash, section, tab) => {
     health.mockResolvedValue(healthy);
@@ -222,6 +231,18 @@ describe('the navigation', () => {
     } finally {
       vi.mocked(api.listCorpora).mockResolvedValue([]);
     }
+  });
+
+  it('opens Dependencies from the link in the health panel, and closes the panel', async () => {
+    health.mockResolvedValue(healthy);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', { name: /qdrant/ }));
+    await user.click(await screen.findByRole('link', { name: 'Open Dependencies' }));
+
+    expect(await screen.findByRole('tab', { name: 'Dependencies' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('link', { name: 'Open Dependencies' })).not.toBeInTheDocument();
   });
 
   it('shows no tabs on a screen that is not part of a section', async () => {
@@ -274,7 +295,7 @@ describe('which screens wait for the corpus list', () => {
     expect(screen.getByRole('main').textContent?.trim()).toBe('Loading…');
   });
 
-  it.each(['#/settings', '#/models'])('%s does not', async (hash) => {
+  it.each(['#/settings', '#/dependencies', '#/models'])('%s does not', async (hash) => {
     health.mockResolvedValue(healthy);
     window.location.hash = hash;
     vi.mocked(api.listCorpora).mockReturnValue(new Promise(() => {}));

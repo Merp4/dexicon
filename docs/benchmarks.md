@@ -356,7 +356,7 @@ of chunks per file, so part of the docs gain may be that fewer chunks compete wi
 The answer is in the top chunk for 0.60 of the answerable queries, against 0.30 at 1,200 characters, and
 the top three chunks carry 41,210 characters, 16 times the 2,599 at 1,200.
 
-**The size the Models screen suggests is outside what was measured.** The UI suggests for a new chunk set 90%
+**The size the Embedding models screen suggests is outside what was measured.** The UI suggests for a new chunk set 90%
 of the model's measured context as its chunk size (`CodeChunker.UsableContext`), held to 64 to 8,192 tokens.
 Test limits suggested 1,805 tokens for `embeddinggemma` and 7,335 tokens for `embeddinggemma-2:q8_0` (its
 character budget is 31,232, two thirds of the 46,848 characters of prose measured). The largest arm here is

@@ -1483,7 +1483,7 @@ character in their names, so the model a set uses should be confirmed.
 separate key from `embeddinggemma`, and its card gives the same two strings. The lookup removes a
 `:tag` and nothing else, so `embeddinggemma-2:270m` and `embeddinggemma-2:740m` are recognised, while a
 Hugging Face path such as `hf.co/ggml-org/embeddinggemma-2-GGUF:Q8_0` or an alias made with `ollama cp`
-is an unrecognised name and is embedded raw until a row is saved for it on the Models screen. It is not the
+is an unrecognised name and is embedded raw until a row is saved for it on the Embedding models screen. It is not the
 default: on this repository's own queries it scored no better than the first generation, and the
 tags Ollama serves can be repointed
 ([D-45](decisions.md#d-45-embeddinggemma-2-has-a-built-in-framing-and-is-not-the-default)).
@@ -1499,7 +1499,7 @@ Resolution, in order:
 2. **a built-in suggestion** for a recognised name — correct out of the box
 3. **nothing** — the text goes through unchanged
 
-Models are added at **runtime**, through the Models screen, so built-ins are a fallback
+Models are added at **runtime**, through the Embedding models screen, so built-ins are a fallback
 rather than the mechanism: any can be overridden by saving a row, and the UI states which of
 the three applies, so "no framing for this model; text is embedded unchanged" is visible on screen. An unrecognised model
 is embedded raw and reports that. Inferring a prefix would be worse than using none: the
@@ -1614,7 +1614,7 @@ key cannot be backed up casually, and Dexicon's backup instructions direct the o
 copy the catalogue.
 
 A provider that is configured but missing its credential is reported as such in the
-Models screen and in `/api/embedding-providers`.
+Embedding models screen and in `/api/embedding-providers`.
 
 The model travels as a **per-call argument**, never bound into a client at startup. Chunk
 sets choose models at runtime, so anything resolved from configuration at boot, including

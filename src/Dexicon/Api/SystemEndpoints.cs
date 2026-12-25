@@ -1294,7 +1294,7 @@ public static class SystemEndpoints
 
         var provider = string.IsNullOrWhiteSpace(body.Provider) ? opts.Value.Embedding.Provider : body.Provider;
 
-        // Stored under the lower-case name without `:latest`. The Models screen sends the name
+        // Stored under the lower-case name without `:latest`. The Embedding models screen sends the name
         // Ollama lists (`embeddinggemma:latest`) and a chunk set records `embeddinggemma` or
         // whatever was typed; one model, so one row, and the one the indexer finds.
         var target = new EmbeddingTarget(provider, body.Model.Trim());

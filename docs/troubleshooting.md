@@ -15,7 +15,7 @@ reported as empty rather than indexed as blank.
 If the status is `indexed` but search still misses content that is definitely in the file,
 check the chunk count. A book-sized document with a handful of chunks means the text
 arrived as very few very long lines, and the end of each was silently truncated by the
-embedding model. Run **Test limits** on the model in the Models screen: it will tell you
+embedding model. Run **Test limits** on the model on the Embedding models screen: it will tell you
 the real ceiling and whether the model truncates or errors.
 
 ---
@@ -59,7 +59,7 @@ the scopes the key has.
 
 ## "Search returns nothing, but the corpus says it is indexed"
 
-Check `/healthz` or the Settings → **Check connectivity** button. They report on the default model
+Check `/healthz` or the **Check connectivity** button under Settings → Dependencies. They report on the default model
 only, and a chunk set may use another. For Ollama the answer can be up to 15 seconds old, and shows
 that Ollama answers and lists the model, so a model that fails to load shows there as reachable. For
 a hosted provider a success can be up to an hour old. The `degradedReason` of a search has the
