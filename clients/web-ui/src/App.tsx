@@ -327,15 +327,17 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     return () => { cancelled = true; };
   }, []);
 
+  const jobsHeard = useRef(new Set<string>());
   useEffect(
     () =>
       subscribeToProgress(
         (p) => {
           setLive((prev) => ({ ...prev, [p.corpusId]: p }));
-          // A job reaching a terminal state changes the corpus counts too. This asked
-          // for `p.state`, which the event has never carried, so the guard was false on
-          // every event and the counts only moved on the next poll.
-          if (!isRunning(p)) void refreshCorpora();
+          // The list carries the state badges, the counts and whether a set can be promoted, so it is read when a
+          // job is first heard of and when it ends.
+          const started = !jobsHeard.current.has(p.jobId);
+          jobsHeard.current.add(p.jobId);
+          if (started || !isRunning(p)) void refreshCorpora();
         },
         () => setConnected(false),
         () => setConnected(true),
@@ -1610,7 +1612,8 @@ export function CorpusDetail({
   // yet and the counts on screen are still a partial tally from a run already underway.
   const indexing = isRunning(job) || corpus?.state === 'indexing';
 
-  // Reload when the run ENDS, once. This waited for `phase` to go absent, and it never
+  // Reload when the run starts, unless the page already shows it, so the badges and Promote follow it. And reload
+  // when the run ends, once. This waited for `phase` to go absent, and it never
   // does: the last event of a run carries the state name in that field, so the counts
   // sat at whatever they were before the run for as long as the page was open.
   //
@@ -1620,10 +1623,13 @@ export function CorpusDetail({
   // fetched the corpus twice for the rest of the session.
   const reloadedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!job || isRunning(job) || reloadedFor.current === job.jobId) return;
-    reloadedFor.current = job.jobId;
+    if (!job || job.phase === 'queued') return;
+    const running = isRunning(job);
+    const reached = `${job.jobId} ${running ? 'running' : 'ended'}`;
+    if (reloadedFor.current === reached || (running && corpus?.state === 'indexing')) return;
+    reloadedFor.current = reached;
     void load();
-  }, [job, load]);
+  }, [job, load, corpus?.state]);
 
   if (!corpus) return <Empty title="Loading…" />;
 
