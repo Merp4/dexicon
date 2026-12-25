@@ -98,7 +98,8 @@ export function SearchesView({
         setNext(page.nextBefore ?? null);
       })
       .catch((e) => { if (!cancelled) onError(e); });
-    return () => { cancelled = true; };
+    // Closing the screen drops a page of older searches still on its way, as a changed filter does.
+    return () => { cancelled = true; generation.current += 1; };
   }, [filters, reload, onError]);
 
   async function loadMore() {
@@ -111,7 +112,7 @@ export function SearchesView({
       setMore((rows) => [...rows, ...page.items]);
       setNext(page.nextBefore ?? null);
     } catch (e) {
-      onError(e);
+      if (asked === generation.current) onError(e);
     } finally {
       setLoadingMore(false);
     }

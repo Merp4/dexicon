@@ -152,6 +152,42 @@ describe('the search screen inside the app', () => {
     await waitFor(() => expect(screen.queryByText(/list failed/)).not.toBeInTheDocument());
   });
 
+  it('says on Corpora that the list did not load, and reads it again on request', async () => {
+    vi.mocked(api.listCorpora).mockRejectedValueOnce(new Error('list failed')).mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText(/list failed/)).toBeInTheDocument();
+    expect(screen.queryByText(/No corpora yet/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Dismiss error' }));
+    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Corpora' }));
+
+    expect(await screen.findByText('The corpus list did not load')).toBeInTheDocument();
+    expect(screen.queryByText('No corpora yet')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('No corpora yet')).toBeInTheDocument();
+  });
+
+  it('does not report a page of older searches that fails after Search history is closed', async () => {
+    const page = await listSearches();
+    let fail: (e: Error) => void = () => {};
+    listSearches.mockReset()
+      .mockResolvedValueOnce({ ...page, nextBefore: 1 })
+      .mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('tab', { name: 'Search history' }));
+    await user.click(await screen.findByRole('button', { name: 'Older searches' }));
+    expect(listSearches).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole('tab', { name: 'Jobs' }));
+    fail(new Error('older failed'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.queryByText(/older failed/)).not.toBeInTheDocument();
+  });
+
   it('runs a history row from Search again in the screen it opens', async () => {
     const user = userEvent.setup();
     render(<App />);

@@ -244,13 +244,14 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     const mine = ++againClick.current;
     let list: Corpus[] = [];
     let listed = true;
+    const read = ++listRead.current;
     try {
       // Its own answer decides, even when a later read of the list is applied to the shell instead.
-      const read = ++listRead.current;
       list = await api.listCorpora();
       if (read === listRead.current) { setCorpora(list); setCorporaListed(true); setListError(null); }
-    } catch {
+    } catch (e) {
       listed = false;
+      if (read === listRead.current) setListError(e);
     }
     if (mine !== againClick.current || viewNow.current !== 'searches') return;
     const { draft, scopeNotice } = draftFromLog(row, list, listed);
@@ -427,11 +428,12 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         {!ready && (
           <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
         )}
-        {/* `corporaListed` is defensive: it is false only when the corpus list failed to load, and the scope is empty then (nothing can be selected and Search again leaves it open), so it does not change the result today. */}
+        {/* While the list has not loaded the scope is empty (nothing can be selected and Search again leaves it open), so `corporaListed` changes only the hint of the empty screen. */}
         {ready && view === 'search' && <SearchView corpora={corpora} corporaListed={corporaListed} store={search} />}
         {ready && view === 'corpora' && !selected && (
           <CorporaView
             corpora={corpora}
+            listed={corporaListed}
             live={live}
             onRefresh={refreshCorpora}
             onOpen={setSelected}
@@ -1102,7 +1104,7 @@ export function SearchView({
       {!result && !busy && (
         <Empty
           title="Search your indexed content"
-          hint={corpora.length === 0 ? 'No corpora yet. Create one under Corpora first.' : 'Hybrid blends meaning with exact terms. Keyword works even when embeddings are down.'}
+          hint={corporaListed && corpora.length === 0 ? 'No corpora yet. Create one under Corpora first.' : 'Hybrid blends meaning with exact terms. Keyword works even when embeddings are down.'}
         />
       )}
     </div>
@@ -1132,6 +1134,7 @@ export function corporaMatching(corpora: Corpus[], text: string, states: string[
 
 export function CorporaView({
   corpora,
+  listed = true,
   live,
   onRefresh,
   onOpen,
@@ -1139,6 +1142,8 @@ export function CorporaView({
   onFilter,
 }: {
   corpora: Corpus[];
+  /** Whether the list has loaded. Until it has, an empty list says nothing about the corpora there are. */
+  listed?: boolean;
   live: Record<string, Progress>;
   onRefresh: () => Promise<void>;
   onOpen: (name: string) => void;
@@ -1188,7 +1193,9 @@ export function CorporaView({
         </div>
       )}
 
-      {corpora.length === 0 ? (
+      {!listed ? (
+        <Empty title="The corpus list did not load" action={<Button onClick={() => void onRefresh()}><RefreshCw />Try again</Button>} />
+      ) : corpora.length === 0 ? (
         <Empty
           title="No corpora yet"
           hint="A corpus is a named body of content: a repository, a folder of docs, a PDF library."
