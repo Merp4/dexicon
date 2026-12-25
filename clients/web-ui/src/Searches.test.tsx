@@ -92,6 +92,21 @@ describe('the searches screen', () => {
     expect(within(rows[1]).getByText('keyword only')).toBeInTheDocument();
   });
 
+  it('keeps a table row with a cell for every column when a narrow screen lays it out as a block', async () => {
+    listSearches.mockResolvedValue(page([item({ hits: 0, topScore: null })]));
+
+    render(<SearchesView onError={vi.fn()} />);
+
+    // jsdom applies no stylesheet, so this reads what the stylesheet acts on: the written roles, which stand in for the
+    // ones a browser drops with the table layout, and the absence of a class that takes a cell out of the row.
+    const table = await screen.findByRole('table');
+    expect(table).toHaveAttribute('role', 'table');
+    expect(table.querySelectorAll('thead:not([role]), tbody:not([role]), tr:not([role]), th:not([role]), td:not([role])')).toHaveLength(0);
+    const cells = table.querySelectorAll('td');
+    expect(cells).toHaveLength(table.querySelectorAll('th').length);
+    for (const cell of cells) expect(cell).not.toHaveClass('max-lg:hidden');
+  });
+
   it('flags a search that did not name its interface', async () => {
     listSearches.mockResolvedValue(page([item({ surface: 'Other' })]));
 

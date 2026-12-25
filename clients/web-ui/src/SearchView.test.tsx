@@ -64,7 +64,7 @@ function result(over: Partial<SearchResult> = {}): SearchResult {
 
 async function searchFor(text: string) {
   const user = userEvent.setup();
-  render(<SearchView corpora={corpora} onError={vi.fn()} />);
+  render(<SearchView corpora={corpora} />);
 
   await user.type(screen.getByPlaceholderText(/Ask a question/), text);
   await user.click(screen.getByRole('button', { name: 'Search' }));
@@ -115,7 +115,7 @@ describe('searching', () => {
   });
 
   it('will not search for nothing', async () => {
-    render(<SearchView corpora={corpora} onError={vi.fn()} />);
+    render(<SearchView corpora={corpora} />);
 
     expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
     expect(search).not.toHaveBeenCalled();
@@ -123,7 +123,7 @@ describe('searching', () => {
 
   it('submits on Enter, because the box asks a question', async () => {
     const user = userEvent.setup();
-    render(<SearchView corpora={corpora} onError={vi.fn()} />);
+    render(<SearchView corpora={corpora} />);
 
     await user.type(screen.getByPlaceholderText(/Ask a question/), 'chunk sets{Enter}');
 
@@ -375,21 +375,16 @@ describe('when the request fails', () => {
   it('reports it rather than taking the screen down', async () => {
     // The regression that blanked the page: a rejected call resolved to undefined, went
     // into state, and the next `.map` threw. This is the screen's half of that.
-    const onError = vi.fn();
     search.mockRejectedValue(new ApiError(404, 'Unknown corpus', "Unknown corpus 'api'."));
 
     const user = userEvent.setup();
-    render(<SearchView corpora={corpora} onError={onError} />);
+    render(<SearchView corpora={corpora} />);
 
     await user.type(screen.getByPlaceholderText(/Ask a question/), 'chunk sets');
     await user.click(screen.getByRole('button', { name: 'Search' }));
 
-    await waitFor(() => expect(onError).toHaveBeenCalledTimes(2));
-
-    // The first call clears the error of an earlier search. The second is the server's own message, which is written
-    // for a person to act on.
-    expect(onError.mock.calls[0][0]).toBeNull();
-    expect(String(onError.mock.calls[1][0])).toContain("Unknown corpus 'api'.");
+    // The server's own message, which is written for a person to act on.
+    expect(await screen.findByRole('alert')).toHaveTextContent("Unknown corpus 'api'.");
     // And the screen is still a search screen.
     expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
   });
@@ -399,7 +394,7 @@ describe('when the request fails', () => {
     search.mockRejectedValueOnce(new ApiError(503, 'Unavailable', 'Qdrant is unreachable.'));
 
     const user = userEvent.setup();
-    render(<SearchView corpora={corpora} onError={vi.fn()} />);
+    render(<SearchView corpora={corpora} />);
 
     await user.type(screen.getByPlaceholderText(/Ask a question/), 'chunk sets');
     await user.click(screen.getByRole('button', { name: 'Search' }));
@@ -422,7 +417,7 @@ describe('filtering a commit history by section', () => {
 
   async function open(list: Corpus[] = mixed) {
     const user = userEvent.setup();
-    render(<SearchView corpora={list} onError={vi.fn()} />);
+    render(<SearchView corpora={list} />);
     return user;
   }
 

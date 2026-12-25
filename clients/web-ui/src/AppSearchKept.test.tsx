@@ -103,7 +103,7 @@ describe('the search screen inside the app', () => {
     expect(screen.queryByText(/first search failed/)).not.toBeInTheDocument();
   });
 
-  it('drops an error when another screen is opened', async () => {
+  it('keeps the error of a failed search with the search, and off the other screens', async () => {
     search.mockRejectedValueOnce(new Error('first search failed'));
     const user = userEvent.setup();
     render(<App />);
@@ -114,22 +114,42 @@ describe('the search screen inside the app', () => {
 
     expect(await screen.findByRole('heading', { name: 'Jobs' })).toBeInTheDocument();
     expect(screen.queryByText(/first search failed/)).not.toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Search' }));
+    expect(await screen.findByText(/first search failed/)).toBeInTheDocument();
   });
 
-  it('reads a corpus list that has not loaded again when another screen is opened, and shows why it failed', async () => {
-    vi.mocked(api.listCorpora).mockRejectedValueOnce(new Error('first read failed')).mockRejectedValueOnce(new Error('second read failed'));
+  it('drops the error of one screen when another is opened', async () => {
+    listSearches.mockRejectedValue(new Error('history failed'));
     const user = userEvent.setup();
     render(<App />);
-    expect(await screen.findByText(/first read failed/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('tab', { name: 'Search history' }));
+    expect(await screen.findByText(/history failed/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Jobs' }));
+
+    expect(await screen.findByRole('heading', { name: 'Jobs' })).toBeInTheDocument();
+    expect(screen.queryByText(/history failed/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the error of a failed corpus list across screens and a search, until a read succeeds', async () => {
+    vi.mocked(api.listCorpora).mockRejectedValueOnce(new Error('list failed'));
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText(/list failed/)).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText(/Ask a question/), 'query{Enter}');
+    expect(await screen.findByText('a.md:1-2')).toBeInTheDocument();
+    expect(screen.getByText(/list failed/)).toBeInTheDocument();
     const nav = within(screen.getByRole('navigation'));
 
     await user.click(nav.getByRole('button', { name: 'Corpora' }));
-    expect(await screen.findByText(/second read failed/)).toBeInTheDocument();
-    expect(screen.queryByText(/first read failed/)).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Corpora' })).toBeInTheDocument();
+    expect(screen.getByText(/list failed/)).toBeInTheDocument();
 
-    await user.click(nav.getByRole('button', { name: 'Documents' }));
-    await waitFor(() => expect(screen.queryByText(/second read failed/)).not.toBeInTheDocument());
-    expect(api.listCorpora).toHaveBeenCalledTimes(3);
+    // Search reads the list on opening, and this read succeeds.
+    await user.click(nav.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(screen.queryByText(/list failed/)).not.toBeInTheDocument());
   });
 
   it('runs a history row from Search again in the screen it opens', async () => {
@@ -148,10 +168,9 @@ describe('the search screen inside the app', () => {
   });
 
   it('does not run a history row when the corpus list did not load, and says so', async () => {
-    // The load at sign-in, the reads on opening Jobs and Search history and the read at the click all fail.
+    // The load at sign-in, the read on opening Search history and the read at the click all fail.
     const failed = new Error('listing failed');
-    vi.mocked(api.listCorpora).mockRejectedValueOnce(failed).mockRejectedValueOnce(failed)
-      .mockRejectedValueOnce(failed).mockRejectedValueOnce(failed);
+    vi.mocked(api.listCorpora).mockRejectedValueOnce(failed).mockRejectedValueOnce(failed).mockRejectedValueOnce(failed);
     const user = userEvent.setup();
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Activity' }));

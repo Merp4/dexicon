@@ -13,7 +13,7 @@ vi.mock('./api', async (importOriginal) => ({
 const corpora = [{ id: 'c1', name: 'docs' }] as Corpus[];
 
 function open(extra?: React.ReactNode) {
-  render(<><SearchView corpora={corpora} onError={vi.fn()} />{extra}</>);
+  render(<><SearchView corpora={corpora} />{extra}</>);
   return { user: userEvent.setup(), box: screen.getByPlaceholderText(/Ask a question/) };
 }
 

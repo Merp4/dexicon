@@ -35,7 +35,7 @@ function answer(hits: Hit[]): SearchResult {
 async function show(hits: Hit[]) {
   search.mockResolvedValue(answer(hits));
   const user = userEvent.setup();
-  render(<SearchView corpora={corpora} onError={vi.fn()} />);
+  render(<SearchView corpora={corpora} />);
   await user.type(screen.getByPlaceholderText(/Ask a question/), 'refresh');
   await user.click(screen.getByRole('button', { name: 'Search' }));
   await screen.findAllByRole('article');
@@ -95,7 +95,7 @@ describe('Copy all as context', () => {
   it('is offered only when there are hits', async () => {
     search.mockResolvedValue(answer([]));
     const user = userEvent.setup();
-    render(<SearchView corpora={corpora} onError={vi.fn()} />);
+    render(<SearchView corpora={corpora} />);
     await user.type(screen.getByPlaceholderText(/Ask a question/), 'refresh');
     await user.click(screen.getByRole('button', { name: 'Search' }));
 

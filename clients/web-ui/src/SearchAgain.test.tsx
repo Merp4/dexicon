@@ -181,7 +181,7 @@ function Shell() {
           }}
         />
       )}
-      {view === 'search' && <SearchView corpora={corpora} onError={vi.fn()} store={store} />}
+      {view === 'search' && <SearchView corpora={corpora} store={store} />}
     </>
   );
 }

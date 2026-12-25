@@ -43,7 +43,7 @@ type User = ReturnType<typeof userEvent.setup>;
 
 function open() {
   const user = userEvent.setup();
-  render(<SearchView corpora={corpora} onError={vi.fn()} />);
+  render(<SearchView corpora={corpora} />);
   return user;
 }
 

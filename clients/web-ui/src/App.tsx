@@ -177,7 +177,9 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const [live, setLive] = useState<Record<string, Progress>>({});
   const [connected, setConnected] = useState(true);
   const [healthStale, setHealthStale] = useState(false);
+  // What a screen reported. A failed read of the corpus list is held apart, because the list serves several screens.
   const [error, setError] = useState<unknown>(null);
+  const [listError, setListError] = useState<unknown>(null);
   const [selected, setSelected] = useState<string | null>(initial.corpus ?? null);
   // Kept here, not in CorporaView, so the list's filters survive opening a corpus and coming back.
   const [corporaFilter, setCorporaFilter] = useState<CorporaFilter>(NO_CORPORA_FILTER);
@@ -207,10 +209,17 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const listRead = useRef(0);
   const readCorpora = useCallback(async (): Promise<Corpus[] | null> => {
     const mine = ++listRead.current;
-    const list = await api.listCorpora();
+    let list: Corpus[];
+    try {
+      list = await api.listCorpora();
+    } catch (e) {
+      if (mine !== listRead.current) return null;
+      throw e;
+    }
     if (mine !== listRead.current) return null;
     setCorpora(list);
     setCorporaListed(true);
+    setListError(null);
     return list;
   }, []);
 
@@ -218,7 +227,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     try {
       await readCorpora();
     } catch (e) {
-      setError(e);
+      setListError(e);
     } finally {
       setCorporaLoaded(true);
     }
@@ -239,7 +248,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
       // Its own answer decides, even when a later read of the list is applied to the shell instead.
       const read = ++listRead.current;
       list = await api.listCorpora();
-      if (read === listRead.current) { setCorpora(list); setCorporaListed(true); }
+      if (read === listRead.current) { setCorpora(list); setCorporaListed(true); setListError(null); }
     } catch {
       listed = false;
     }
@@ -250,8 +259,8 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     setSelected(null);
   }, [search]);
 
-  // An error belongs to the screen it happened on. Declared before the effect that reads the corpus list for a newly
-  // opened screen, so a failure of that read is shown.
+  // An error belongs to the screen it happened on. A failed read of the corpus list stays until a read succeeds, and a
+  // failed search is kept with the search.
   useEffect(() => { setError(null); }, [view, selected]);
 
   // Its own callback, so a decision on the Approvals screen can refresh the count it moved
@@ -274,14 +283,13 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
 
   // Search and Search history decide a scope against the corpus list: Search again checks the logged names and the kept
   // scope drops deleted corpora. A corpus deleted elsewhere (an MCP client, the API, another tab) reaches this list only by a
-  // read, so opening either screen reads it again. So does opening any screen while no read has succeeded, which would
-  // otherwise show an empty list without the error that explains it. The first render is left to the load below.
+  // read, so opening either screen reads it again. The first render is left to the load below.
   const viewSeen = useRef(view);
   useEffect(() => {
     if (viewSeen.current === view) return;
     viewSeen.current = view;
-    if (view === 'search' || view === 'searches' || !corporaListed) void refreshCorpora();
-  }, [view, corporaListed, refreshCorpora]);
+    if (view === 'search' || view === 'searches') void refreshCorpora();
+  }, [view, refreshCorpora]);
 
   useEffect(() => {
     void refreshCorpora();
@@ -405,6 +413,11 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
       </header>
 
       <main className="mx-auto w-full max-w-[1180px] flex-1 p-4">
+        {listError != null && (
+          <div className="mb-4">
+            <ErrorBanner error={listError} onDismiss={() => setListError(null)} />
+          </div>
+        )}
         {error != null && (
           <div className="mb-4">
             <ErrorBanner error={error} onDismiss={() => setError(null)} />
@@ -415,7 +428,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
         )}
         {/* `corporaListed` is defensive: it is false only when the corpus list failed to load, and the scope is empty then (nothing can be selected and Search again leaves it open), so it does not change the result today. */}
-        {ready && view === 'search' && <SearchView corpora={corpora} corporaListed={corporaListed} onError={setError} store={search} />}
+        {ready && view === 'search' && <SearchView corpora={corpora} corporaListed={corporaListed} store={search} />}
         {ready && view === 'corpora' && !selected && (
           <CorporaView
             corpora={corpora}
@@ -781,19 +794,17 @@ const SCORING: Record<string, string> = {
 export function SearchView({
   corpora,
   corporaListed = true,
-  onError,
   store,
 }: {
   corpora: Corpus[];
   /** Whether `corpora` was read from the server. A scope is checked against the list only when it was. */
   corporaListed?: boolean;
-  onError: (e: unknown) => void;
   /** The shell's store, which keeps the form and the results across screens. A screen without one keeps its own. */
   store?: SearchStore;
 }) {
   const own = useSearchStore();
   const { state, setState, begin, isLatest } = store ?? own;
-  const { draft, result, explain, filtersOpen, busy, scopeNotice, pendingRun } = state;
+  const { draft, result, error, explain, filtersOpen, busy, scopeNotice, pendingRun } = state;
   const [viewing, setViewing] = useState<{ corpus: string; path: string; line?: number; through?: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -845,14 +856,12 @@ export function SearchView({
       setState((s) => ({ ...s, busy: false }));
       return;
     }
-    setState((s) => ({ ...s, busy: true, scopeNotice: null }));
-    // The error of an earlier search, which this one replaces.
-    onError(null);
+    setState((s) => ({ ...s, busy: true, error: null, scopeNotice: null }));
     try {
       const answer = await api.search(toRequest(draft, corpora, corporaListed));
       if (isLatest(mine)) setState((s) => ({ ...s, result: answer }));
     } catch (err) {
-      if (isLatest(mine)) onError(err);
+      if (isLatest(mine)) setState((s) => ({ ...s, error: err }));
     } finally {
       if (isLatest(mine)) setState((s) => ({ ...s, busy: false }));
     }
@@ -950,6 +959,7 @@ export function SearchView({
         />
       </form>
 
+      <ErrorBanner error={error} onDismiss={() => setState((s) => ({ ...s, error: null }))} />
       {scopeNotice && <Notice tone="warn">{scopeNotice}</Notice>}
       {dropped.length > 0 && <Notice tone="warn">{droppedScopeNotice(dropped, scope.length)}</Notice>}
 

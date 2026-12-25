@@ -53,7 +53,7 @@ function Shell({ list = corpora, listed = true }: { list?: Corpus[]; listed?: bo
   return (
     <>
       <button onClick={() => setOnSearch((v) => !v)}>{onSearch ? 'Leave' : 'Return'}</button>
-      {onSearch && <SearchView corpora={list} corporaListed={listed} onError={vi.fn()} store={store} />}
+      {onSearch && <SearchView corpora={list} corporaListed={listed} store={store} />}
     </>
   );
 }

@@ -259,7 +259,7 @@ export function SearchesView({
                     </td>
                     <td
                       role="cell"
-                      className={`px-3 py-2 text-right tabular-nums max-lg:p-0 ${r.topScore == null ? 'max-lg:hidden' : ''}`}
+                      className={`px-3 py-2 text-right tabular-nums max-lg:p-0 ${r.topScore == null ? 'max-lg:sr-only' : ''}`}
                       title={`Score of the first hit, in the units of the ${r.mode} mode`}
                     >
                       <span aria-hidden className="text-muted-foreground lg:hidden">Top score </span>
