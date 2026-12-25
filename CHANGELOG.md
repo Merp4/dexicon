@@ -26,7 +26,7 @@ with no section here fails its release rather than publishing an undescribed one
 - **One migration**, `ChunkSetsCanEmbedTitles`, adds a nullable column to `chunk_sets`. No chunker version or extractor version changed. The hooks and the skill (`dexicon-skill-version: 12`) are unchanged, no key's scopes or reach change, no dependency changed, and the image runs the same .NET 11.0.1 as 0.11.0.
 - **API.** `titleContext` is an optional field when a corpus or chunk set is created and when a set is changed, and a field of the chunk set in responses, where it can be null; a configuration export carries it. The export of a set made before the option existed gives no value, so importing it as a new corpus turns title context on; set `titleContext` to `false` in the file to keep it off. `/healthz` gains `version`. `GET /api/searches` accepts `surface` more than once, and a request with one value works as before; the OpenAPI type of the parameter is now an array, which changes a generated client. The OpenAPI documents are stamped 0.12, and the integration document gains `titleContext` on a chunk set.
 - **Coming from 0.10.1 or earlier**, the first start also rewrites the keyword vectors as the 0.11.0 notes describe.
-- **Rolling back to 0.11.0** needs nothing undone in the catalogue; 0.11.0 ignores the new column. A set with title context on that uses a built-in template is embedded again without titles at its next refresh, and with them after the next upgrade. 0.11.0 sends the text `{title}` in a saved model profile as it stands, so take it out of the profile before rolling back. Saving the profile rebuilds every chunk set on that model; let the rebuild finish first.
+- **Rolling back to 0.11.0** needs nothing undone in the catalogue; 0.11.0 ignores the new column. A set with title context on that uses a built-in template is embedded again without titles at its next refresh, and with them after the next upgrade. 0.11.0 sends the text `{title}` in a saved model profile as it stands, so take it out of the profile before rolling back. Saving the profile rebuilds every chunk set on that model; let the rebuild finish first. Those sets get no titles after the next upgrade until `{title}` is put back, which rebuilds them again.
 
 ### Changes
 
@@ -60,7 +60,7 @@ The rollback test, the rehearsal and the walk ran on an image built from main at
 
 ### Known issue
 
-- **A new chunk set can be promoted before its first pass has listed its files.** The check counts files waiting to be indexed, and until that pass starts there are none, so the set is accepted while empty and a search of the corpus returns nothing until it is indexed. 0.11.0 does the same. Promote a set once it is `ready`; promoting the previous set again switches back.
+- **A new chunk set can be promoted before its first pass has listed all its files.** The check counts files waiting to be indexed, and a pass lists them one source at a time. Before the first list, or between two sources, there can be none, so an empty or partly built set is accepted, and a search of the corpus returns nothing or incomplete results until the pass finishes. 0.11.0 does the same. Promote a set once it is `ready`; promoting the previous set again switches back.
 
 ## 0.11.0 — 2026-12-24
 
