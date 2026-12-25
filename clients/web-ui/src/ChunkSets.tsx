@@ -63,17 +63,6 @@ function ConfirmModal({
 }
 
 /**
- * Why a set cannot be promoted yet, or null. The server decides and gives the reason. A count of pending files is
- * worded here instead, in the corpus's own unit, unless the set is unavailable, which needs fixing first.
- */
-function promoteBlocker(corpus: Corpus, set: ChunkSet): string | null {
-  if (set.promoteBlocker && set.pendingCount > 0 && set.state !== 'unavailable')
-    return `${set.pendingCount.toLocaleString()} ${unitFor(corpus.sources, set.pendingCount)} still to index; promoting now would make search incomplete`;
-  // The server leaves a null field out of its JSON, so no reason arrives as undefined.
-  return set.promoteBlocker ?? null;
-}
-
-/**
  * A corpus's chunk sets, as a disclosure: one line naming the set search uses, the full list
  * when opened.
  *
@@ -258,10 +247,11 @@ export function ChunkSetsPanel({
 
                 {!set.isDefault && (
                   <Button
-                    disabled={busy === set.id || promoteBlocker(corpus, set) !== null}
+                    // The server decides. It leaves a null field out of its JSON, so no reason arrives as undefined.
+                    disabled={busy === set.id || !!set.promoteBlocker}
                     // Disabled rather than hidden while work is outstanding: the reason is
                     // the point, and a button that vanishes teaches nothing.
-                    title={promoteBlocker(corpus, set) ?? 'Make this the set that search uses'}
+                    title={set.promoteBlocker ?? 'Make this the set that search uses'}
                     onClick={() => setPromoting(set)}
                   >
                     {busy === set.id ? <Spinner /> : 'Promote'}

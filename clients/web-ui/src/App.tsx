@@ -1065,7 +1065,8 @@ export function SearchView({
                       <Button
                         className="px-2 py-0.5 text-xs"
                         onClick={() => setViewing({
-                          corpus: h.corpusId,
+                          // The name, because it carries the set: `docs:fine` opens that set's copy of the file.
+                          corpus: h.corpusName ?? h.corpusId,
                           path: h.filePath,
                           line: h.startLine,
                           through: h.endLine,

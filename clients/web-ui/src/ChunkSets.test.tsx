@@ -578,7 +578,7 @@ describe('the chunk set list', () => {
     // separately exists to prevent.
     render(
       <ChunkSetsPanel
-        corpus={corpus(twoSets({ pendingCount: 10, chunkCount: 40, promoteBlocker: 'still has 10 files to index' }))}
+        corpus={corpus(twoSets({ pendingCount: 10, chunkCount: 40, promoteBlocker: "'fine' has 10 still to index." }))}
         onChanged={vi.fn()}
         open
         onOpenChange={vi.fn()}
@@ -588,7 +588,7 @@ describe('the chunk set list', () => {
     const promote = screen.getByRole('button', { name: 'Promote' });
     expect(promote).toBeDisabled();
     // Disabled rather than hidden: the reason is the point.
-    expect(promote).toHaveAttribute('title', expect.stringContaining('10'));
+    expect(promote).toHaveAttribute('title', "'fine' has 10 still to index.");
   });
 
   it('disables promotion with the reason the server gives', () => {
@@ -604,7 +604,7 @@ describe('the chunk set list', () => {
     expect(promote).toHaveAttribute('title', "'fine' has not finished being indexed.");
   });
 
-  it('gives the reason a set is unavailable ahead of its pending files', () => {
+  it('gives the server\'s reason for a set with pending files and an unusable source', () => {
     render(
       <ChunkSetsPanel
         corpus={corpus(twoSets({ state: 'unavailable', pendingCount: 1, promoteBlocker: "'fine' could not index every source." }))}

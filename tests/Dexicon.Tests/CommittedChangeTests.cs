@@ -75,7 +75,7 @@ public sealed class CommittedChangeTests
             var text = command.CommandText;
             if ((text.Contains("UPDATE", StringComparison.OrdinalIgnoreCase)
                  || text.Contains("INSERT", StringComparison.OrdinalIgnoreCase))
-                && text.Contains(table, StringComparison.OrdinalIgnoreCase))
+                && text.Contains($"\"{table}\"", StringComparison.Ordinal))   // quoted: a column name can contain the table's
                 _written = true;
         }
 

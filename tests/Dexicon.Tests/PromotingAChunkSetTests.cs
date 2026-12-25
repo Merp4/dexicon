@@ -58,7 +58,7 @@ public sealed class PromotingAChunkSetTests
         var refused = result.ShouldBeOfType<ProblemHttpResult>();
         refused.StatusCode.ShouldBe(409);
         refused.ProblemDetails.Title.ShouldBe("Chunk set is not ready");
-        refused.ProblemDetails.Detail.ShouldNotBeNull().ShouldContain("still has 1 file to index");
+        refused.ProblemDetails.Detail.ShouldNotBeNull().ShouldContain("has 1 still to index");
         await using var check = harness.NewContext();
         (await check.ChunkSets.Where(s => s.IsDefault).Select(s => s.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).ShouldBe(["set-1"]);
     }
@@ -196,8 +196,12 @@ public sealed class PromotingAChunkSetTests
         await using var harness = await IndexingHarness.StartAsync("notes");
         await harness.WriteFileAsync("one.md", IndexingHarness.Prose("one"));
         await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
+        // At the first write only: a later one would make the source newer than the end of the first set's pass too.
+        var added = false;
         harness.Vectors.OnUpsertAsync = async (_, _, ct) =>
         {
+            if (added) return;
+            added = true;
             await using var other = harness.NewContext();
             await other.Sources.ExecuteUpdateAsync(u => u.SetProperty(s => s.CreatedUtc, DateTime.UtcNow), ct);
         };

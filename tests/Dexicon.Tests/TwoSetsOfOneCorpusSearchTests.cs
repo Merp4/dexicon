@@ -54,6 +54,28 @@ public sealed class TwoSetsOfOneCorpusSearchTests : IAsyncLifetime
         result.Context.ShouldContain("set-2 chunk 1");
     }
 
+    [Fact]
+    public async Task ContextReadsOneFileFoundInBothSetsFromEach()
+    {
+        const string shared = "shared.md";
+        await _harness.Vectors.UpsertAsync(IndexingHarness.Collection,
+            [Stored("set-1", 0, shared), Stored("set-1", 1, shared), Stored("set-2", 0, shared), Stored("set-2", 1, shared)], [],
+            TestContext.Current.CancellationToken);
+        _harness.Vectors.OnSearch = q => new SearchResponse
+        {
+            Hits = [Found("set-1", 0.9f, shared), Found("set-2", 0.8f, shared)],
+            Mode = q.Mode,
+        };
+        await using var db = _harness.NewContext();
+        var context = new ContextService(NewSearch(db), new ScopeResolver(db), _harness.Vectors, new DocumentReader(db));
+
+        var result = await context.BuildAsync(Reader,
+            new ContextRequest { Query = "text", Corpus = BothSets, Neighbours = 1, DistinctTitles = false }, TestContext.Current.CancellationToken);
+
+        result.Context.ShouldContain("set-1 chunk 1");
+        result.Context.ShouldContain("set-2 chunk 1");
+    }
+
     private SearchService NewSearch(CatalogDbContext db) =>
         new(new ScopeResolver(db), _harness.Vectors, _harness.Embedder, _harness.Profiles,
             new MemoryCache(new MemoryCacheOptions()), NullLogger<SearchService>.Instance);
@@ -61,12 +83,12 @@ public sealed class TwoSetsOfOneCorpusSearchTests : IAsyncLifetime
     // A file of its own per set: the same document found in both sets is one result.
     private static string PathIn(string set) => $"{set}.md";
 
-    private static Chunk Stored(string set, int index) => new()
+    private static Chunk Stored(string set, int index, string? path = null) => new()
     {
         CorpusId = IndexingHarness.CorpusId,
         ChunkSetId = set,
         SourceId = IndexingHarness.SourceId,
-        FilePath = PathIn(set),
+        FilePath = path ?? PathIn(set),
         FileHash = "h",
         ChunkIndex = index,
         StartLine = index + 1,
@@ -74,12 +96,12 @@ public sealed class TwoSetsOfOneCorpusSearchTests : IAsyncLifetime
         Content = $"{set} chunk {index}",
     };
 
-    private static SearchHit Found(string set, float score) => new()
+    private static SearchHit Found(string set, float score, string? path = null) => new()
     {
         CorpusId = IndexingHarness.CorpusId,
         ChunkSetId = set,
         SourceId = IndexingHarness.SourceId,
-        FilePath = PathIn(set),
+        FilePath = path ?? PathIn(set),
         ChunkIndex = 0,
         StartLine = 1,
         EndLine = 1,

@@ -1583,12 +1583,13 @@ Promoting a half-built set is precisely the outage that building it separately p
 `promote` answers `409` for a set that:
 
 - is unavailable, because its last pass could not reach or walk a source;
-- still has pending files, with a count of what is left;
+- has files still to index, with their number;
 - has not finished a pass over every source of the corpus. A pass lists files one source at a
   time, so before the first list and between two sources nothing is pending. A pass that is
   cancelled, fails or cannot reach a source does not count, and one with files that failed does;
-- has not started and finished one since the corpus's newest source was added;
-- has failed files and no indexed file with chunks.
+- has not started and finished one since the corpus's newest source was added. For a set last
+  indexed by 0.11.0 or earlier the end of its last pass counts, because its start was not recorded;
+- has failed files and a chunk count of zero.
 
 `sources_covered_utc` on the set records the pass, and the set's `promoteBlocker` in the API gives
 the reason. A set with some failed files can be promoted, and so can a set that has finished a pass

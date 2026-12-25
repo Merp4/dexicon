@@ -189,7 +189,7 @@ public sealed class ContextService(
     ///
     /// One read per distinct file, reused across every hit in that file. The scope is
     /// resolved again here rather than carried through the search result, because the
-    /// collection and chunk set a file's chunks live in are not part of a search result.
+    /// collection a file's chunks live in is not part of a search result.
     /// It is resolved from the caller's own corpus list, which carries the `corpus:set`
     /// qualification; resolving the hits' corpus ids instead drops it and lands on the
     /// default set.
