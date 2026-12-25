@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChunkSet, Corpus, SearchHit, SearchResult } from './api';
-import { CompareSetsModal, movement, rankedAgainst } from './CompareSets';
+import { CompareSetsModal, documentOf, movement, rankedAgainst } from './CompareSets';
 
 const search = vi.fn();
 
@@ -31,10 +31,20 @@ const ask = async (user: ReturnType<typeof userEvent.setup>, text = 'how is a fi
 beforeEach(() => { search.mockReset(); });
 
 describe('ranking one set against another', () => {
-  it('ranks files and not passages, each at its best passage', () => {
-    const ranked = rankedAgainst([hit('a.md', 5), hit('a.md', 90), hit('b.md')], [hit('b.md', 30), hit('b.md', 60), hit('a.md')]);
+  it('matches a document by its title, whichever passage and format answered', () => {
+    const ranked = rankedAgainst([hit('shelf/Book.pdf', 5), hit('run.ps1')], [hit('run.sh'), hit('shelf/book.epub', 90)]);
 
-    expect(ranked.map((f) => [f.hit.filePath, f.hit.startLine, f.rank, f.otherRank])).toEqual([['a.md', 5, 1, 2], ['b.md', 1, 2, 1]]);
+    expect(ranked.map((d) => [d.hit.filePath, d.rank, d.otherRank])).toEqual([['shelf/Book.pdf', 1, 2], ['run.ps1', 2, null]]);
+  });
+
+  it.each([
+    ['a/guide.PDF', 'a/guide.htm', true],
+    ['a/guide.docx', 'b/guide.docx', false],
+    ['Button.tsx', 'Button.css', false],
+    ['a\\b.pptx', 'a/b.html', true],
+    ['a/.pdf', 'a/.epub', false],
+  ])('holds %s and %s to the title rule of the server', (one, other, same) => {
+    expect(documentOf(hit(one)) === documentOf(hit(other))).toBe(same);
   });
 
   it('keeps files of the same path in two sources apart', () => {
@@ -46,7 +56,7 @@ describe('ranking one set against another', () => {
   it('names the movement from the other set to this one', () => {
     const at = (rank: number, otherRank: number | null) => movement({ hit: hit('a.md'), rank, otherRank }).text;
 
-    expect([at(1, 4), at(4, 1), at(2, 2), at(3, null)]).toEqual(['up from 4', 'down from 1', 'same', 'new']);
+    expect([at(1, 4), at(4, 1), at(2, 2), at(3, null)]).toEqual(['up from 4', 'down from 1', 'same', 'only here']);
   });
 });
 
@@ -61,11 +71,11 @@ describe('the comparison dialog', () => {
 
     const before = within(await screen.findByRole('region', { name: 'docs:default' })).getAllByRole('listitem');
     const after = within(screen.getByRole('region', { name: 'docs:titled' })).getAllByRole('listitem');
-    expect(before[0]).toHaveTextContent('a.md:1-2 not in titled');
-    expect(before[1]).not.toHaveTextContent('not in');
+    expect(before[0]).toHaveTextContent('a.md:1-2 only here');
+    expect(before[1]).not.toHaveTextContent('only here');
     expect(after[0]).toHaveTextContent('b.md:1-2 up from 2');
-    expect(after[1]).toHaveTextContent('c.md:1-2 new');
-    expect(screen.getByRole('status')).toHaveTextContent('1 of 2 files from titled are also in the results from default.');
+    expect(after[1]).toHaveTextContent('c.md:1-2 only here');
+    expect(screen.getByRole('status')).toHaveTextContent('1 document in both lists, of 2 from docs:default and 2 from docs:titled.');
     expect(search.mock.calls.map(([body]) => body)).toEqual([
       { query: 'how is a file chunked', mode: 'hybrid', limit: 10, corpus: ['docs:default'] },
       { query: 'how is a file chunked', mode: 'hybrid', limit: 10, corpus: ['docs:titled'] },
@@ -84,16 +94,27 @@ describe('the comparison dialog', () => {
     expect(screen.getByRole('button', { name: 'Compare' })).toBeEnabled();
   });
 
-  it('says when a set answered without its embeddings, and when it is still indexing', async () => {
-    search.mockResolvedValueOnce(answer([])).mockResolvedValueOnce(answer([], { degraded: true, degradedReason: 'Ollama is unreachable.' }));
+  it('shows the warnings of an answer on the set they are about', async () => {
+    search
+      .mockResolvedValueOnce(answer([hit('a.md')], { note: 'Files failed to embed.' }))
+      .mockResolvedValueOnce(answer([], { degraded: true, degradedReason: 'Ollama is unreachable.' }));
     const user = userEvent.setup();
-    open(set('titled', { pendingCount: 3 }));
+    open();
 
-    expect(screen.getByText(/titled is still indexing/)).toBeInTheDocument();
     await ask(user);
 
-    expect(await screen.findByText('Ollama is unreachable.')).toBeInTheDocument();
-    expect(screen.getByText('Neither set returned a result.')).toBeInTheDocument();
+    const current = within(await screen.findByRole('region', { name: 'docs:default' }));
+    const candidate = within(screen.getByRole('region', { name: 'docs:titled' }));
+    expect(current.getByText('Files failed to embed.')).toBeInTheDocument();
+    expect(current.queryByText('Ollama is unreachable.')).not.toBeInTheDocument();
+    expect(candidate.getByText('Ollama is unreachable.')).toBeInTheDocument();
+    expect(candidate.getByText('No results.')).toBeInTheDocument();
+  });
+
+  it('says before a search that the set has files still to index', () => {
+    open(set('titled', { pendingCount: 3 }));
+
+    expect(screen.getByText(/3 files still to index in titled/)).toBeInTheDocument();
   });
 
   it('runs one comparison at a time', async () => {

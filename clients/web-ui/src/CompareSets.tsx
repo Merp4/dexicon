@@ -8,37 +8,51 @@ import { Badge, Button, ErrorBanner, Input, Modal, Notice, Segmented, Spinner } 
 /** How many results each set is asked for. */
 const RESULTS = 10;
 
-/** A file in one set's results: its best passage, its place, and its place in the other set's results. */
-export interface RankedFile {
+/** A document in one set's results: its passage, its place, and its place in the other set's results. */
+export interface RankedHit {
   hit: SearchHit;
   rank: number;
-  /** Null when the other set's results do not hold the file. */
+  /** Null when the other set's results do not hold the document. */
   otherRank: number | null;
 }
 
-const fileOf = (hit: SearchHit) => `${hit.sourceId ?? ''}\n${hit.filePath}`;
+/** The extensions the server extracts text from, which its title rule drops. */
+const DOCUMENT_FORMAT = /(?<=[^/])\.(pdf|docx|pptx|epub|html?)$/i;
 
-/** The files of a result list in order, each once, at its best passage. */
-function filesOf(hits: SearchHit[]): Map<string, SearchHit> {
-  const files = new Map<string, SearchHit>();
-  for (const hit of hits) if (!files.has(fileOf(hit))) files.set(fileOf(hit), hit);
-  return files;
+/**
+ * What makes two hits the same document, as `SearchPresentation.TitleKey` has it on the server. A result list holds one hit per
+ * document, and with the PDF and the EPUB of one book in a corpus, each set may answer with a different one.
+ */
+export function documentOf(hit: SearchHit): string {
+  const path = hit.filePath.replaceAll('\\', '/').replace(DOCUMENT_FORMAT, '');
+  return `${hit.sourceRoot ?? hit.sourceId ?? ''} ${path}`.toLowerCase();
 }
 
 /**
- * One list's files with their places in the other. By file, because two sets cut the same file into different passages, and
- * by place, because scores from different models or framings are not on one scale.
+ * One list's documents with their places in the other. By document, because two sets cut the same file into different passages,
+ * and by place, because scores from different models or framings are not on one scale.
  */
-export function rankedAgainst(hits: SearchHit[], other: SearchHit[]): RankedFile[] {
-  const places = new Map([...filesOf(other).keys()].map((key, i) => [key, i + 1]));
-  return [...filesOf(hits)].map(([key, hit], i) => ({ hit, rank: i + 1, otherRank: places.get(key) ?? null }));
+export function rankedAgainst(hits: SearchHit[], other: SearchHit[]): RankedHit[] {
+  const places = new Map(other.map((hit, i) => [documentOf(hit), i + 1]));
+  return hits.map((hit, i) => ({ hit, rank: i + 1, otherRank: places.get(documentOf(hit)) ?? null }));
 }
 
-/** What a file's place in the candidate set is against its place in the current one. */
-export function movement({ rank, otherRank }: RankedFile): { text: string; tone: 'ok' | 'warn' | undefined } {
-  if (otherRank == null) return { text: 'new', tone: 'ok' };
+type Mark = { text: string; tone: 'ok' | 'warn' | undefined };
+
+/** Only in this list of results. The other set may hold the document further down. */
+const ONLY_HERE: Mark = { text: 'only here', tone: 'warn' };
+
+/** What a document's place in the candidate set is against its place in the current one. */
+export function movement({ rank, otherRank }: RankedHit): Mark {
+  if (otherRank == null) return ONLY_HERE;
   if (otherRank === rank) return { text: 'same', tone: undefined };
   return otherRank > rank ? { text: `up from ${otherRank}`, tone: 'ok' } : { text: `down from ${otherRank}`, tone: 'warn' };
+}
+
+/** A set's answer with the name it was asked under, so an answer on screen is not relabelled when the default changes. */
+interface Answer {
+  name: string;
+  result: SearchResult;
 }
 
 /**
@@ -60,7 +74,7 @@ export function CompareSetsModal({
   const [mode, setMode] = useState<SearchMode>('hybrid');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [answers, setAnswers] = useState<{ current: SearchResult; candidate: SearchResult } | null>(null);
+  const [answers, setAnswers] = useState<{ current: Answer; candidate: Answer } | null>(null);
 
   async function compare(e: FormEvent) {
     e.preventDefault();
@@ -70,7 +84,10 @@ export function CompareSetsModal({
     setBusy(true);
     setError(null);
     setAnswers(null);
-    const search = (set: ChunkSet) => api.search({ query: text, mode, limit: RESULTS, corpus: [`${corpus.name}:${set.name}`] });
+    const search = async (set: ChunkSet): Promise<Answer> => {
+      const name = `${corpus.name}:${set.name}`;
+      return { name, result: await api.search({ query: text, mode, limit: RESULTS, corpus: [name] }) };
+    };
     try {
       const [a, b] = await Promise.all([search(current), search(candidate)]);
       setAnswers({ current: a, candidate: b });
@@ -81,9 +98,9 @@ export function CompareSetsModal({
     }
   }
 
-  const before = answers && rankedAgainst(answers.current.hits, answers.candidate.hits);
-  const after = answers && rankedAgainst(answers.candidate.hits, answers.current.hits);
-  const degraded = answers && (answers.current.degradedReason ?? answers.candidate.degradedReason);
+  const before = answers && rankedAgainst(answers.current.result.hits, answers.candidate.result.hits);
+  const after = answers && rankedAgainst(answers.candidate.result.hits, answers.current.result.hits);
+  const both = after?.filter((d) => d.otherRank != null).length ?? 0;
 
   return (
     <Modal title={`Compare ${corpus.name}:${current.name} with ${candidate.name}`} onClose={onClose} width={1000}>
@@ -107,66 +124,54 @@ export function CompareSetsModal({
               { value: 'keyword', label: 'keyword' },
             ]}
           />
-          <Button type="submit" variant="primary" disabled={busy || !query.trim()}>{busy ? <Spinner /> : 'Compare'}</Button>
+          <Button type="submit" variant="primary" disabled={busy || !query.trim()} aria-label={busy ? 'Comparing' : 'Compare'}>{busy ? <Spinner /> : 'Compare'}</Button>
         </form>
 
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
         {candidate.pendingCount > 0 && (
           <Notice tone="warn">
-            {candidate.name} is still indexing, so its results are incomplete.
+            {count(candidate.pendingCount, 'file')} still to index in {candidate.name}, so its results are incomplete.
           </Notice>
         )}
-        {degraded && <Notice tone="warn">{degraded}</Notice>}
-
-        {before && after && (
-          <>
-            <p className="dim m-0 text-xs" role="status">
-              {before.length === 0 && after.length === 0
-                ? 'Neither set returned a result.'
-                : `${after.filter((f) => f.otherRank != null).length} of ${count(after.length, 'file')} from ${candidate.name} are also in the results from ${current.name}. Each set was asked for ${RESULTS} results; a file is listed once, at its best passage.`}
-            </p>
-            <div className="grid gap-4 md:grid-cols-2">
-              <Column title={`${corpus.name}:${current.name}`} note="search uses this set" files={before} badge={(f) => (f.otherRank == null ? { text: `not in ${candidate.name}`, tone: 'warn' } : null)} />
-              <Column title={`${corpus.name}:${candidate.name}`} files={after} badge={movement} />
-            </div>
-          </>
+        {/* Always mounted: a live region inserted with its first content is often not announced. */}
+        <p className="dim m-0 text-xs empty:hidden" role="status">
+          {answers && before && after
+            && `${count(both, 'document')} in both lists, of ${before.length} from ${answers.current.name} and ${after.length} from ${answers.candidate.name}. Each set was asked for ${RESULTS}.`}
+        </p>
+        {answers && before && after && (
+          <div className="grid gap-4 md:grid-cols-2">
+            <Column answer={answers.current} hits={before} mark={(d) => (d.otherRank == null ? ONLY_HERE : null)} />
+            <Column answer={answers.candidate} hits={after} mark={movement} />
+          </div>
         )}
       </div>
     </Modal>
   );
 }
 
-function Column({
-  title,
-  note,
-  files,
-  badge,
-}: {
-  title: string;
-  note?: string;
-  files: RankedFile[];
-  badge: (file: RankedFile) => { text: string; tone: 'ok' | 'warn' | undefined } | null;
-}) {
+function Column({ answer, hits, mark }: { answer: Answer; hits: RankedHit[]; mark: (hit: RankedHit) => Mark | null }) {
+  const { name, result } = answer;
   return (
-    <section aria-label={title} className="min-w-0">
-      <h3 className="mono m-0 text-sm [overflow-wrap:anywhere]">
-        {title}
-        {note && <span className="dim font-sans text-xs font-normal"> {note}</span>}
-      </h3>
-      {files.length === 0 && <p className="dim mt-2 mb-0 text-sm">No results.</p>}
-      <ol className="m-0 mt-2 grid list-none gap-1.5 p-0">
-        {files.map((file) => {
-          const mark = badge(file);
+    <section aria-label={name} className="grid min-w-0 content-start gap-2">
+      <h3 className="mono m-0 text-sm [overflow-wrap:anywhere]">{name}</h3>
+      {/* On the set they are about: with two models, one can answer without its embeddings while the other does not. */}
+      {result.degraded && <Notice tone="warn">{result.degradedReason}</Notice>}
+      {result.note && <Notice tone="warn">{result.note}</Notice>}
+      {hits.length === 0 && <p className="dim m-0 text-sm">No results.</p>}
+      <ol className="m-0 grid list-none gap-1.5 p-0">
+        {hits.map((ranked) => {
+          const { hit, rank } = ranked;
+          const badge = mark(ranked);
           return (
-            <li key={fileOf(file.hit)}>
+            <li key={documentOf(hit)}>
               <details className="rounded-md border border-border px-2.5 py-1.5 text-sm">
                 <summary className="cursor-pointer">
-                  <span className="tabular-nums">{file.rank}.</span>{' '}
-                  <span className="mono [overflow-wrap:anywhere]">{citationOf(file.hit)}</span>{' '}
-                  {mark && <Badge tone={mark.tone}>{mark.text}</Badge>}
-                  {file.hit.section && <span className="dim block text-xs [overflow-wrap:anywhere]">{file.hit.section}</span>}
+                  <span className="tabular-nums">{rank}.</span>{' '}
+                  <span className="mono [overflow-wrap:anywhere]">{citationOf(hit)}</span>{' '}
+                  {badge && <Badge tone={badge.tone}>{badge.text}</Badge>}
+                  {hit.section && <span className="dim block text-xs [overflow-wrap:anywhere]">{hit.section}</span>}
                 </summary>
-                <p className="mt-1.5 mb-0 max-h-60 overflow-y-auto text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{file.hit.content}</p>
+                <p className="mt-1.5 mb-0 max-h-60 overflow-y-auto text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{hit.content}</p>
               </details>
             </li>
           );

@@ -92,7 +92,7 @@ export function ChunkSetsPanel({
   const [editing, setEditing] = useState<ChunkSet | null>(null);
   const [deleting, setDeleting] = useState<ChunkSet | null>(null);
   const [promoting, setPromoting] = useState<ChunkSet | null>(null);
-  const [comparing, setComparing] = useState<ChunkSet | null>(null);
+  const [comparingId, setComparingId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -113,6 +113,8 @@ export function ChunkSetsPanel({
   };
 
   const searched = corpus.chunkSets.find((s) => s.isDefault) ?? corpus.chunkSets[0];
+  // Looked up in the list as it is now, so the dialog follows a refresh and closes when its set is deleted or becomes the default.
+  const comparing = corpus.chunkSets.find((s) => s.id === comparingId && s !== searched);
   const others = corpus.chunkSets.length - (searched ? 1 : 0);
   const needsAttention = corpus.chunkSets.filter(
     (s) => s !== searched && (s.state !== 'ready' || s.pendingCount > 0 || s.failedCount > 0),
@@ -234,7 +236,7 @@ export function ChunkSetsPanel({
                   <Button
                     disabled={set.chunkCount === 0}
                     title={set.chunkCount === 0 ? 'Nothing is indexed in this set yet' : `Search this set and ${searched.name} with one query`}
-                    onClick={() => setComparing(set)}
+                    onClick={() => setComparingId(set.id)}
                   >
                     Compare
                   </Button>
@@ -314,7 +316,7 @@ export function ChunkSetsPanel({
       )}
 
       {comparing && searched && (
-        <CompareSetsModal corpus={corpus} current={searched} candidate={comparing} onClose={() => setComparing(null)} />
+        <CompareSetsModal corpus={corpus} current={searched} candidate={comparing} onClose={() => setComparingId(null)} />
       )}
 
       {adding && (

@@ -431,7 +431,8 @@ describe('comparing a set with the one search uses', () => {
       chunkSet({ id: 's2', name: 'fine', isDefault: false }),
       chunkSet({ id: 's3', name: 'fresh', isDefault: false, chunkCount: 0 }),
     ];
-    render(<ChunkSetsPanel corpus={corpus(sets)} onChanged={vi.fn()} open onOpenChange={vi.fn()} />);
+    const panel = (now: ChunkSet[]) => <ChunkSetsPanel corpus={corpus(now)} onChanged={vi.fn()} open onOpenChange={vi.fn()} />;
+    const { rerender } = render(panel(sets));
 
     const buttons = screen.getAllByRole('button', { name: 'Compare' });
     expect(buttons).toHaveLength(2);
@@ -439,6 +440,10 @@ describe('comparing a set with the one search uses', () => {
     await user.click(buttons[0]);
 
     expect(await screen.findByRole('dialog', { name: 'Compare docs:default with fine' })).toBeInTheDocument();
+
+    // Promoted elsewhere while the dialog was open: there is nothing left to compare it with.
+    rerender(panel([{ ...sets[0], isDefault: false }, { ...sets[1], isDefault: true }, sets[2]]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });
 
