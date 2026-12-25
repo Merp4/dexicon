@@ -941,7 +941,7 @@ public sealed class ConfigImportTests : IAsyncLifetime
     [Fact]
     public async Task TwoSpellingsOfARootThePlatformCannotReadAreStillOneSource()
     {
-        (await RefusedAsync(File(Corpus("Papers", [Source("a b"), Source("a b/")])))).ShouldBe("A source is listed twice");
+        (await RefusedAsync(File(Corpus("Papers", [Source("a\0b"), Source("a\0b/")])))).ShouldBe("A source is listed twice");
     }
 
     [Fact]
