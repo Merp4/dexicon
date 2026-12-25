@@ -245,6 +245,6 @@ public static class SearchPresentation
         var dot = file.LastIndexOf('.');
         if (dot > 0 && ExtractorRegistry.For(file) is not null) file = file[..dot];
 
-        return $"{hit.SourceRoot ?? hit.SourceId ?? string.Empty} {dir}{file}";
+        return $"{hit.SourceRoot ?? hit.SourceId ?? string.Empty}\0{dir}{file}";
     }
 }
