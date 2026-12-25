@@ -355,8 +355,6 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
       <header
         className="relative flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2.5"
       >
-        <strong className="text-base">Dexicon</strong>
-
         {/* Its own width, never shrunk. As a shrinking flex-1 item the chips wrapped inside
             the bar into two ragged rows whenever the bar was narrower than about 1,056px,
             which a browser at half of a 1920 screen always is. Unshrunk, the bar wraps the
@@ -480,6 +478,10 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         {view === 'dependencies' && <DependenciesView health={health} />}
         {view === 'settings' && <SettingsView />}
       </main>
+      {/* The version is absent until the first health answer, and from a server older than the field. */}
+      <footer className="dim px-4 py-3 text-center text-xs">
+        Dexicon{health?.version ? ` v${health.version}` : ''}
+      </footer>
     </div>
   );
 }

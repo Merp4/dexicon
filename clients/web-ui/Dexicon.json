@@ -3821,6 +3821,7 @@
       "HealthResponse": {
         "required": [
           "status",
+          "version",
           "qdrant",
           "ollama",
           "corpora",
@@ -3832,6 +3833,9 @@
         "type": "object",
         "properties": {
           "status": {
+            "type": "string"
+          },
+          "version": {
             "type": "string"
           },
           "qdrant": {
