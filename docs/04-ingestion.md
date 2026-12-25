@@ -1588,7 +1588,7 @@ Promoting a half-built set is precisely the outage that building it separately p
   time, so before the first list and between two sources nothing is pending. A pass that is
   cancelled, fails or cannot reach a source does not count, and one with files that failed does;
 - has not started and finished one since the corpus's newest source was added. For a set last
-  indexed by 0.11.0 or earlier the end of its last pass counts, because its start was not recorded;
+  indexed by 0.11.0 or earlier the end of its last pass without failures counts, because no start was recorded;
 - has failed files and a chunk count of zero.
 
 `sources_covered_utc` on the set records the pass, and the set's `promoteBlocker` in the API gives

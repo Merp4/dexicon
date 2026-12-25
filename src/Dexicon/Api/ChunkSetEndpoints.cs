@@ -347,7 +347,7 @@ public static class ChunkSetEndpoints
         if (pending > 0)
             return ("Chunk set is not ready",
                 $"'{set.Name}' has {pending:N0} still to index. Promoting now would make search " +
-                " return incomplete results. Wait for the backfill to finish.");
+                "return incomplete results. Wait for its job to finish, or refresh the corpus if no job is running.");
 
         // A pass writes a source's rows when it reaches that source, so before the first list and between two
         // sources nothing is pending. A set last indexed by a version without SourcesCoveredUtc has LastIndexedUtc.
@@ -364,7 +364,7 @@ public static class ChunkSetEndpoints
         if (failed > 0 && chunks == 0)
             return ("Chunk set holds no chunks",
                 $"'{set.Name}' has a chunk count of zero and {failed:N0} failed to index, so search " +
-                " would return little or nothing. See index_status for the reason, fix it, and refresh the corpus.");
+                "would return little or nothing. See index_status for the reason, fix it, and refresh the corpus.");
 
         return null;
     }

@@ -60,7 +60,7 @@ describe('a hit card', () => {
 
     await user.click(screen.getByRole('button', { name: 'Open' }));
 
-    expect(fileText).toHaveBeenCalledWith('docs:fine', 'src/Auth/TokenService.cs');
+    expect(fileText).toHaveBeenCalledWith('c1:fine', 'src/Auth/TokenService.cs');
   });
 
   it('shows nothing about the chunk when the hit carries no index', async () => {

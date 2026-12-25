@@ -364,6 +364,7 @@ public sealed class PromotingAChunkSetTests
         var refused = result.ShouldBeOfType<ProblemHttpResult>();
         refused.StatusCode.ShouldBe(409);
         refused.ProblemDetails.Title.ShouldBe(title);
+        refused.ProblemDetails.Detail.ShouldNotBeNull().ShouldNotContain("  ");
         await using var check = harness.NewContext();
         (await check.ChunkSets.Where(s => s.IsDefault).Select(s => s.Id).ToListAsync(TestContext.Current.CancellationToken))
             .ShouldBe(["set-1"]);

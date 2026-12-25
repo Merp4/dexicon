@@ -255,7 +255,7 @@ describe('opening a hit past the first window', () => {
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByText('line 5');
 
-    expect(fileText.mock.calls.map((c) => [c[0], c[2]])).toEqual([['docs', undefined], ['docs', 300]]);
+    expect(fileText.mock.calls.map((c) => [c[0], c[2]])).toEqual([['c1', undefined], ['c1', 300]]);
     const marked = [...dialog.querySelectorAll('pre > span')]
       .filter((s) => s.className.includes('accent-soft'))
       .map((s) => s.lastChild?.textContent);
