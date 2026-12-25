@@ -201,18 +201,17 @@ public sealed class ContextService(
         if (hits.Count == 0) return [];
 
         var scope = await scopes.ResolveReadableAsync(principal, ScopeForExpansion(requested, hits), ct);
-        // One target per corpus, which SearchService assumes as well. Left to throw on a
-        // duplicate rather than grouped and picked from: choosing arbitrarily between two
-        // sets of one corpus is the same silent-wrong-set failure this change removes.
-        var targets = scope.Targets.ToDictionary(t => t.Corpus.Id, StringComparer.Ordinal);
+        // By set, because a scope can hold two sets of one corpus and a chunk index means different
+        // things in each.
+        var targets = scope.Targets.ToDictionary(t => t.Set.Id, StringComparer.Ordinal);
 
-        var files = new Dictionary<(string Corpus, string Path), IReadOnlyList<SearchHit>>();
+        var files = new Dictionary<(string Set, string Path), IReadOnlyList<SearchHit>>();
         var docs = new Dictionary<(string Corpus, string Set, string? Source, string Path), string[]?>();
         var candidates = new List<ContextCandidate>(hits.Count);
 
         foreach (var hit in hits)
         {
-            if (!targets.TryGetValue(hit.CorpusId, out var target))
+            if (!targets.TryGetValue(hit.ChunkSetId, out var target))
             {
                 candidates.Add(new ContextCandidate(hit, [hit]));
                 continue;
@@ -229,7 +228,7 @@ public sealed class ContextService(
             }
             else
             {
-                var key = (hit.CorpusId, hit.FilePath);
+                var key = (hit.ChunkSetId, hit.FilePath);
                 if (!files.TryGetValue(key, out var chunks))
                 {
                     chunks = await vectors.GetFileChunksAsync(
