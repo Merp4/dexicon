@@ -79,6 +79,7 @@ public sealed record UpdateChunkSetRequest(
 /// Whether each file's chunks are embedded under its title. Null for a set made before the option existed, which
 /// embeds without titles.
 /// </param>
+/// <param name="PromoteBlocker">Why promoting the set would be refused with a 409 now, or null.</param>
 public sealed record ChunkSetSummary(
     string Id,
     string Name,
@@ -102,7 +103,8 @@ public sealed record ChunkSetSummary(
     int PendingCount,
     int FailedCount,
     DateTime CreatedUtc,
-    DateTime? LastIndexedUtc);
+    DateTime? LastIndexedUtc,
+    string? PromoteBlocker);
 
 public sealed record PullModelRequest(string Model, string? Provider = null);
 
@@ -749,13 +751,15 @@ public static class Mapping
     /// Taken from <see cref="IndexingActivity"/>, not read off the row. The row holds the last
     /// outcome, and whether the set is being indexed now is not stored.
     /// </param>
+    /// <param name="newestSource">When the corpus's newest source was added (see <see cref="ChunkSetEndpoints.PromoteBlocker"/>).</param>
     public static ChunkSetSummary ToSummary(this ChunkSet s,
-        int fileCount, int chunkCount, int pendingCount, int failedCount, CorpusState state) =>
+        int fileCount, int chunkCount, int pendingCount, int failedCount, CorpusState state, DateTime? newestSource) =>
         new(s.Id, s.Name, s.Description, s.EmbeddingProvider, s.EmbeddingModel, s.EmbeddingDimensions, s.CollectionName,
             s.ChunkSize, s.ChunkOverlap, s.BoundaryMode, s.CustomBoundaryPattern,
             s.UnitAware, s.SentenceAware, s.HeadingContext, s.TitleContext, s.IsDefault,
             state.ToString().ToLowerInvariant(),
-            fileCount, chunkCount, pendingCount, failedCount, s.CreatedUtc, s.LastIndexedUtc);
+            fileCount, chunkCount, pendingCount, failedCount, s.CreatedUtc, s.LastIndexedUtc,
+            ChunkSetEndpoints.PromoteBlocker(s, pendingCount, failedCount, chunkCount, newestSource)?.Detail);
 
     public static JobSummary ToSummary(this IndexJob j) =>
         new(j.Id, j.CorpusId, j.ChunkSetId, j.Kind.ToString().ToLowerInvariant(), j.State.ToString().ToLowerInvariant(),

@@ -1985,7 +1985,8 @@
           "pendingCount",
           "failedCount",
           "createdUtc",
-          "lastIndexedUtc"
+          "lastIndexedUtc",
+          "promoteBlocker"
         ],
         "type": "object",
         "properties": {
@@ -2078,6 +2079,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "promoteBlocker": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

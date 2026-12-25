@@ -255,6 +255,14 @@ public sealed class ChunkSet
     public DateTime CreatedUtc { get; set; }
     public DateTime? LastIndexedUtc { get; set; }
 
+    /// <summary>
+    /// When the latest pass that reached the end of every source for this set started, whether or not some files
+    /// failed. <see cref="LastIndexedUtc"/> is written only by a pass without an embedding failure, so it cannot
+    /// say this of a set with a file that never embeds. A pass that is cancelled, fails or cannot reach a source
+    /// leaves it as it was. Null until then, and in a set last indexed by a version without the column.
+    /// </summary>
+    public DateTime? SourcesCoveredUtc { get; set; }
+
     public List<FileChunkState> Files { get; set; } = [];
 }
 

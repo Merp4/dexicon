@@ -735,7 +735,8 @@ public static class CorpusEndpoints
                 chunkCount: rows.Sum(r => r.Chunks),
                 pendingCount: rows.Where(r => r.Status == FileStatus.Pending).Sum(r => r.Count),
                 failedCount: rows.Where(r => r.Status == FileStatus.Failed).Sum(r => r.Count),
-                state: activity.Of(s));
+                state: activity.Of(s),
+                newestSource: sources.Max(x => (DateTime?)x.CreatedUtc));
         }).ToList();
 
         // The corpus-level figures describe the DEFAULT set, because that is what a search

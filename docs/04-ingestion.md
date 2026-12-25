@@ -1582,17 +1582,18 @@ would mean twenty minutes of half-populated results, so instead:
 Promoting a half-built set is precisely the outage that building it separately prevents, so
 `promote` answers `409` for a set that:
 
-- still has pending files, with a count of what is left;
-- has not finished its first pass. A pass lists files one source at a time, so before the first
-  list and between two sources nothing is pending. A set counts as finished once a pass without an
-  embedding failure has completed (`last_indexed_utc`), or when the latest finished job that covered
-  it is `Succeeded` or `Degraded`. A cancelled, failed or interrupted first pass does not count: refresh
-  the corpus;
 - is unavailable, because its last pass could not reach or walk a source;
+- still has pending files, with a count of what is left;
+- has not finished a pass over every source of the corpus. A pass lists files one source at a
+  time, so before the first list and between two sources nothing is pending. A pass that is
+  cancelled, fails or cannot reach a source does not count, and one with files that failed does;
+- has not finished one since the corpus's newest source was added;
 - has failed files and no chunks.
 
-A set with some failed files can be promoted, and so can a finished set while a refresh of the
-corpus is queued or running, unless that refresh has files pending in it.
+`sources_covered_utc` on the set records the pass, and the set's `promoteBlocker` in the API gives
+the reason. A set with some failed files can be promoted, and so can a set that has finished a pass
+while a refresh is queued or running, unless the refresh has a file pending in it. Adding a set with
+`makeDefault: true` makes it the default at once, without these checks.
 
 It is also the natural home for "the same document, chunked two ways". That worked before
 only by duplicating the corpus, which duplicated its grants and its sources along with it.

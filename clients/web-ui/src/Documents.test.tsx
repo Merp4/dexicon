@@ -71,7 +71,7 @@ function corpus(name: string, over: Partial<Corpus> = {}): Corpus {
         pendingCount: 0,
         failedCount: 0,
         createdUtc: new Date().toISOString(),
-        lastIndexedUtc: null,
+        lastIndexedUtc: null, promoteBlocker: null,
       },
     ],
     ...over,

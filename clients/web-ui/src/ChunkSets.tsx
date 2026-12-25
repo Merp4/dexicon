@@ -62,17 +62,11 @@ function ConfirmModal({
   );
 }
 
-/**
- * Why a set cannot be promoted yet, or null. The server decides (PromoteAsync), and also refuses a set whose first
- * pass was cancelled or failed part-way, which this summary cannot tell from a pass that finished with failures.
- */
+/** Why a set cannot be promoted yet, or null. The server's reason, except that a pending count is given in the corpus's own unit. */
 function promoteBlocker(corpus: Corpus, set: ChunkSet): string | null {
-  if (set.pendingCount > 0)
+  if (set.promoteBlocker && set.pendingCount > 0)
     return `${set.pendingCount.toLocaleString()} ${unitFor(corpus.sources, set.pendingCount)} still to index; promoting now would make search incomplete`;
-  if (!set.lastIndexedUtc && set.state === 'indexing') return 'Still being indexed; promoting now would make search incomplete';
-  if (set.chunkCount > 0) return null;
-  if (set.failedCount > 0) return 'No file could be indexed; promoting now would leave search with nothing';
-  return set.lastIndexedUtc ? null : 'Not indexed yet; refresh the corpus to index it';
+  return set.promoteBlocker;
 }
 
 /**

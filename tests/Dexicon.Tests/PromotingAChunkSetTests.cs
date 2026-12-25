@@ -45,6 +45,7 @@ public sealed class PromotingAChunkSetTests
     {
         await using var harness = await IndexingHarness.StartAsync("notes");
         await harness.SeedCorpusAsync(SourceKind.Upload, sets: 2);
+        await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
         await using var db = harness.NewContext();
         var documents = harness.NewDocumentService(db);
         var stored = await documents.StoreAsync(new MemoryStream("one document"u8.ToArray()), "doc.txt", TestContext.Current.CancellationToken);
@@ -55,6 +56,7 @@ public sealed class PromotingAChunkSetTests
         var refused = result.ShouldBeOfType<ProblemHttpResult>();
         refused.StatusCode.ShouldBe(409);
         refused.ProblemDetails.Title.ShouldBe("Chunk set is not ready");
+        refused.ProblemDetails.Detail.ShouldNotBeNull().ShouldContain("still has 1 file to index");
         await using var check = harness.NewContext();
         (await check.ChunkSets.Where(s => s.IsDefault).Select(s => s.Id).ToListAsync(cancellationToken: TestContext.Current.CancellationToken)).ShouldBe(["set-1"]);
     }
@@ -94,6 +96,11 @@ public sealed class PromotingAChunkSetTests
         await using var db = harness.NewContext();
         (await db.ChunkSets.Where(s => s.Name == "alt-1").Select(s => s.LastIndexedUtc)
             .SingleAsync(TestContext.Current.CancellationToken)).ShouldBeNull("the pass had an embedding failure");
+
+        // Neither a queued refresh nor one that was cancelled before it did anything takes back what the first pass built.
+        await harness.RunRefreshTickAsync();
+        (await db.Jobs.CountAsync(j => j.State == JobState.Queued, TestContext.Current.CancellationToken)).ShouldBe(1);
+        await RunCancelledBeforeAnyFileAsync(harness);
 
         var result = await PromoteAsync(harness, db, "alt-1");
 
@@ -141,89 +148,94 @@ public sealed class PromotingAChunkSetTests
         (await PromoteAsync(harness, after, "alt-1")).ShouldBeOfType<Ok<ChunkSetPromoted>>();
     }
 
-    [Theory]
-    [InlineData(JobState.Queued, false)]
-    [InlineData(JobState.Running, false)]
-    [InlineData(JobState.Failed, false)]
-    [InlineData(JobState.Cancelled, false)]
-    [InlineData(JobState.Degraded, true)]
-    [InlineData(JobState.Succeeded, true)]
-    public async Task ASetWithNoCleanPassIsJudgedByItsLatestJob(JobState latest, bool promoted)
-    {
-        // The files that were indexed have rows and none is pending, as between two sources of a first pass.
-        await using var harness = await IndexingHarness.StartAsync("notes");
-        await harness.WriteFileAsync("one.md", IndexingHarness.Prose("one"));
-        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
-        var job = await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
-        await using var db = harness.NewContext();
-        await ForgetCleanPassAsync(db);
-        var finished = latest is JobState.Queued or JobState.Running ? null : job.FinishedUtc;
-        await db.Jobs.ExecuteUpdateAsync(u => u.SetProperty(j => j.State, latest).SetProperty(j => j.FinishedUtc, finished),
-            TestContext.Current.CancellationToken);
-
-        var result = await PromoteAsync(harness, db, "alt-1");
-
-        if (promoted) result.ShouldBeOfType<Ok<ChunkSetPromoted>>();
-        else await ShouldBeRefusedAsync(harness, result, "Chunk set is not ready");
-    }
-
     [Fact]
-    public async Task ACancelledPassAfterOneWithFailuresIsRefused()
+    public async Task ASetWhoseFirstPassWasCancelledIsRefusedUntilAPassFinishes()
     {
         await using var harness = await IndexingHarness.StartAsync("notes");
         await harness.WriteFileAsync("one.md", IndexingHarness.Prose("one"));
         await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
-        var first = await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
-        var second = await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+        await RunCancelledBeforeAnyFileAsync(harness);
         await using var db = harness.NewContext();
-        await ForgetCleanPassAsync(db);
-        await db.Jobs.Where(j => j.Id == first.Id)
-            .ExecuteUpdateAsync(u => u.SetProperty(j => j.State, JobState.Degraded), TestContext.Current.CancellationToken);
-        await db.Jobs.Where(j => j.Id == second.Id)
-            .ExecuteUpdateAsync(u => u.SetProperty(j => j.State, JobState.Cancelled), TestContext.Current.CancellationToken);
+        (await db.FileChunkStates.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(0);
 
         await ShouldBeRefusedAsync(harness, await PromoteAsync(harness, db, "alt-1"), "Chunk set is not ready");
-    }
 
-    [Fact]
-    public async Task AJobThatDoesNotCoverTheSetDoesNotCount()
-    {
-        await using var harness = await IndexingHarness.StartAsync("notes");
-        await harness.WriteFileAsync("one.md", IndexingHarness.Prose("one"));
-        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
-        var job = await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
-        await using var db = harness.NewContext();
-        await ForgetCleanPassAsync(db);
-
-        // A whole-corpus job queued before the set was created.
-        await db.ChunkSets.Where(s => s.Name == "alt-1").ExecuteUpdateAsync(
-            u => u.SetProperty(s => s.CreatedUtc, job.QueuedUtc.AddSeconds(1)), TestContext.Current.CancellationToken);
-        await ShouldBeRefusedAsync(harness, await PromoteAsync(harness, db, "alt-1"), "Chunk set is not ready");
-
-        // A job for the other set of the corpus.
-        await db.ChunkSets.ExecuteUpdateAsync(
-            u => u.SetProperty(s => s.CreatedUtc, job.QueuedUtc.AddSeconds(-1)), TestContext.Current.CancellationToken);
-        await db.Jobs.ExecuteUpdateAsync(u => u.SetProperty(j => j.ChunkSetId, "set-1"), TestContext.Current.CancellationToken);
-        await ShouldBeRefusedAsync(harness, await PromoteAsync(harness, db, "alt-1"), "Chunk set is not ready");
-
-        // The set's own job.
-        await db.Jobs.ExecuteUpdateAsync(u => u.SetProperty(j => j.ChunkSetId, "set-2"), TestContext.Current.CancellationToken);
+        await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
         (await PromoteAsync(harness, db, "alt-1")).ShouldBeOfType<Ok<ChunkSetPromoted>>();
     }
 
     [Fact]
-    public async Task ACompleteSetIsPromotedWhileARefreshOfTheCorpusIsQueued()
+    public async Task ASetNotIndexedSinceASourceWasAddedIsRefusedUntilAPassCoversIt()
     {
-        // Promoting the previous set again is how a promotion is undone, so a routine refresh does not block it.
+        await using var harness = await IndexingHarness.StartAsync("notes", "more");
+        await harness.WriteFileAsync("one.md", IndexingHarness.Prose("one"));
+        await harness.WriteFileAsync("two.md", IndexingHarness.Prose("two"), source: 1);
+        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
+        await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+        await using var db = harness.NewContext();
+        await db.Sources.Where(s => s.RootPath == "more").ExecuteUpdateAsync(
+            u => u.SetProperty(s => s.CreatedUtc, DateTime.UtcNow), TestContext.Current.CancellationToken);
+
+        await ShouldBeRefusedAsync(harness, await PromoteAsync(harness, db, "alt-1"), "Chunk set is not ready");
+
+        await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+        (await PromoteAsync(harness, db, "alt-1")).ShouldBeOfType<Ok<ChunkSetPromoted>>();
+    }
+
+    [Fact]
+    public async Task ABuiltSetWhoseRebuildFailedToEmbedEveryFileIsRefused()
+    {
+        // A rebuild deletes a file's vectors before it embeds the file again.
+        await using var harness = await IndexingHarness.StartAsync("notes");
+        await harness.WriteFileAsync("bad.md", IndexingHarness.Prose("bad"));
+        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
+        await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+        harness.Embedder = new JobDegradedReasonTests.FailsOn("bad");
+        await harness.RunIndexAsync(JobKind.Rebuild, cancel: TestContext.Current.CancellationToken);
+        await using var db = harness.NewContext();
+        (await db.FileChunkStates.SumAsync(s => s.ChunkCount, TestContext.Current.CancellationToken)).ShouldBe(0);
+
+        await ShouldBeRefusedAsync(harness, await PromoteAsync(harness, db, "alt-1"), "Chunk set holds no chunks");
+    }
+
+    [Fact]
+    public async Task ASetLastIndexedByAnEarlierVersionIsPromoted()
+    {
         await using var harness = await IndexingHarness.StartAsync("notes");
         await harness.WriteFileAsync("one.md", IndexingHarness.Prose("one"));
         await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
         await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
-        await harness.RunRefreshTickAsync();
         await using var db = harness.NewContext();
-        (await db.Jobs.CountAsync(j => j.State == JobState.Queued, TestContext.Current.CancellationToken)).ShouldBe(1);
+        await db.ChunkSets.ExecuteUpdateAsync(
+            u => u.SetProperty(s => s.SourcesCoveredUtc, (DateTime?)null), TestContext.Current.CancellationToken);
 
         (await PromoteAsync(harness, db, "alt-1")).ShouldBeOfType<Ok<ChunkSetPromoted>>();
+    }
+
+    [Fact]
+    public async Task ASetOfACorpusWithNoFilesIsPromotedOnceAPassHasFinished()
+    {
+        await using var harness = await IndexingHarness.StartAsync("notes");
+        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
+        await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+        await using var db = harness.NewContext();
+
+        (await PromoteAsync(harness, db, "alt-1")).ShouldBeOfType<Ok<ChunkSetPromoted>>();
+    }
+
+    [Fact]
+    public async Task TheSummaryOfASetGivesTheReasonAPromotionWouldBeRefused()
+    {
+        await using var harness = await IndexingHarness.StartAsync("notes");
+        await harness.WriteFileAsync("one.md", IndexingHarness.Prose("one"));
+        await harness.SeedCorpusAsync(SourceKind.Workspace, sets: 2);
+        await using var db = harness.NewContext();
+
+        var refused = (await PromoteAsync(harness, db, "alt-1")).ShouldBeOfType<ProblemHttpResult>();
+        (await BlockerAsync(harness)).ShouldNotBeNull().ShouldBe(refused.ProblemDetails.Detail);
+
+        await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+        (await BlockerAsync(harness)).ShouldBeNull();
     }
 
     [Fact]
@@ -238,11 +250,22 @@ public sealed class PromotingAChunkSetTests
         result.ShouldBeOfType<ProblemHttpResult>().StatusCode.ShouldBe(404);
     }
 
-    /// <summary>What the rows of a set say when no pass over it has finished without an embedding failure.</summary>
-    private static Task<int> ForgetCleanPassAsync(CatalogDbContext db) =>
-        db.ChunkSets.ExecuteUpdateAsync(
-            u => u.SetProperty(s => s.LastIndexedUtc, (DateTime?)null).SetProperty(s => s.State, CorpusState.Degraded),
-            TestContext.Current.CancellationToken);
+    private static async Task<string?> BlockerAsync(IndexingHarness harness)
+    {
+        await using var db = harness.NewContext();
+        var summary = await CorpusEndpoints.Summarise(db, await db.Corpora.SingleAsync(TestContext.Current.CancellationToken),
+            harness.Settings.Value.Indexing, TestContext.Current.CancellationToken);
+        return summary.ChunkSets.Single(s => s.Name == "alt-1").PromoteBlocker;
+    }
+
+    /// <summary>A pass cancelled at its first profile lookup, which is before any source is walked.</summary>
+    private static async Task RunCancelledBeforeAnyFileAsync(IndexingHarness harness)
+    {
+        using var stop = new CancellationTokenSource();
+        harness.Profiles.OnLookup = stop.Cancel;
+        try { (await harness.RunIndexAsync(cancel: stop.Token)).State.ShouldBe(JobState.Cancelled); }
+        finally { harness.Profiles.OnLookup = null; }
+    }
 
     private static async Task ShouldBeRefusedAsync(IndexingHarness harness, IResult result, string title)
     {
