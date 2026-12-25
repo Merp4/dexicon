@@ -3453,21 +3453,22 @@ history is left untitled.
 **Existing sets are left alone** because the gain is small and the cost is an embedding of every chunk: about 15 hours for the
 686,212 chunks measured. With the setting off, `{title}` is written out as `none` before the template enters a file's fingerprint
 (`ModelTemplates.WithTitles`), so the fingerprints are the ones the set already has and an upgrade embeds nothing again. The exception is a set whose model has a
-saved profile that already held the text `{title}`, which was sent as it stood: its files are embedded again with `none`.
+saved profile that already held the text `{title}`, which was sent as it stood: its files are embedded again with `none`, and `/healthz`
+lists the set in `changedFramings` until a full reindex.
 
 **The framing record leaves titles out.** `FramingRecorded` ([D-47](#d-47-a-chunk-set-records-the-document-template-it-was-embedded-with)) and the
 comparison `/healthz` makes hold the template with `none`. The setting belongs to the set and not to the model's profile, and a
-change to it reaches the vectors through the fingerprints, as heading context does. A profile edit that only adds or removes `{title}`
-is therefore not reported when the rebuild it queues fails; the next refresh of a set with titles finds its files changed.
+change to it reaches the vectors through the fingerprints, as heading context does. A profile edit that only replaces `none` with
+`{title}`, or the reverse, is therefore not reported when the rebuild it queues fails; the next refresh of a set with titles finds its files changed.
 
 **Consequences.**
 
 - A set whose model has a saved profile without `{title}` gets no titles until the profile is edited, and saving the profile rebuilds
   every set on the model. The chunk set form says when the chosen model's template has no `{title}`.
 - A search over a set with titles and one without compares vectors embedded with different framings. The effect was not measured.
-- 0.11.0 and earlier ignore the column. After a rollback, a set with titles on that uses a built-in template is embedded again without
-  them at its next refresh. A saved profile that holds `{title}` is sent with that text as it stands, so take it out of the profile
-  before rolling back.
+- 0.11.0 and earlier ignore the column. After a rollback, a set with titles on that uses the built-in template of `embeddinggemma` or
+  `embeddinggemma-2` is embedded again without them at its next refresh. A saved profile that holds `{title}` is sent with that text as
+  it stands for new and changed files, so take it out of the profile before rolling back.
 - An import makes a corpus with the title context the file gives, and with it on when the file gives none.
 
 **Not measured.** `embeddinggemma-2` with titles in hybrid search, other embedding models, titles for commit history other than the

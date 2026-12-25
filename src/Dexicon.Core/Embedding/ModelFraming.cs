@@ -9,7 +9,7 @@ namespace Dexicon.Core.Embedding;
 /// Records the document template a chunk set's vectors were embedded with, so a change to the template
 /// the model's profile gives is reported (D-47).
 ///
-/// A set stores no template. The template comes from the model's profile when a file is embedded and again
+/// A set has no template setting. The template comes from the model's profile when a file is embedded and again
 /// when a query is sent, so editing a profile, or a release adding a built-in entry for the model, changes
 /// the queries of every set on it while their stored vectors stay as they were. Saving a profile with a new
 /// or changed template queues a rebuild; a built-in entry added by an upgrade queues nothing, and the set answers with framed queries
@@ -20,8 +20,8 @@ namespace Dexicon.Core.Embedding;
 ///
 /// The record leaves out whether the set embeds titles (<see cref="Of"/>). That is a setting of the set
 /// and not of the model's profile, and changing it re-embeds through the file fingerprints where the template
-/// has <c>{title}</c>, as heading context does. A profile edit that only adds or removes <c>{title}</c> is not
-/// reported either: the fingerprints of a set with titles carry it.
+/// has <c>{title}</c>, as heading context does. A profile edit that only replaces "none" with <c>{title}</c>, or the
+/// reverse, is not reported either: the fingerprints of a set with titles carry it.
 ///
 /// Advisory, like <see cref="ModelCanary"/>: nothing here fails a pass. It needs no embedding call, so it
 /// is recorded and compared whether or not the provider answers.
