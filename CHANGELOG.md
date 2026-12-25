@@ -16,6 +16,52 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## 0.12.0 — 2026-12-25
+
+### ⚠️ Upgrading
+
+- **New corpora embed each file's chunks under its title (D-60, #456).** Every corpus created after the upgrade has title context on, through the web UI, the API, MCP or an import file that does not say otherwise. It has an effect where the model's document template has `{title}`: the built-in templates of `embeddinggemma` and `embeddinggemma-2` do, and a saved model profile without it gives no titles until it is edited. A new chunk set in an existing corpus takes the setting from the corpus's default set, and has it on when that set was made before the option existed. To embed as 0.11.0 did, create the corpus through the API or an import file with `titleContext: false`, or turn title context off in the chunk set form afterwards, which embeds the set's files again.
+- **Existing chunk sets keep embedding as they did, and nothing is reindexed.** Their title context is unset, which embeds without titles and gives the same file fingerprints as before. The exception is a model whose saved profile already held the text `{title}` in its document template: that text was sent as it stood and is now a placeholder, so the files of the sets on that model are embedded again at their next refresh, and `/healthz` lists those sets in `changedFramings` until a full reindex.
+- **Turning title context on for an existing set embeds every file of it again**, except commit history, where the model's document template has `{title}`. To compare first, add a second chunk set with it on, use **Compare** (#458), and promote the set if it is better. A search over sets with and without titles compares vectors embedded with different framings; the effect was not measured.
+- **One migration**, `ChunkSetsCanEmbedTitles`, adds a nullable column to `chunk_sets`. No chunker version or extractor version changed. The hooks and the skill (`dexicon-skill-version: 12`) are unchanged, no key's scopes or reach change, no dependency changed, and the image runs the same .NET 11.0.1 as 0.11.0.
+- **API.** `titleContext` is an optional field when a corpus or chunk set is created and when a set is changed, and a field of the chunk set in responses, where it can be null; a configuration export carries it. The export of a set made before the option existed gives no value, so importing it as a new corpus turns title context on; set `titleContext` to `false` in the file to keep it off. `/healthz` gains `version`. `GET /api/searches` accepts `surface` more than once, and a request with one value works as before; the OpenAPI type of the parameter is now an array, which changes a generated client. The OpenAPI documents are stamped 0.12, and the integration document gains `titleContext` on a chunk set.
+- **Coming from 0.10.1 or earlier**, the first start also rewrites the keyword vectors as the 0.11.0 notes describe.
+- **Rolling back to 0.11.0** needs nothing undone in the catalogue; 0.11.0 ignores the new column. A set with title context on that uses a built-in template is embedded again without titles at its next refresh, and with them after the next upgrade. 0.11.0 sends the text `{title}` in a saved model profile as it stands, so take it out of the profile before rolling back. Saving the profile rebuilds every chunk set on that model; let the rebuild finish first. Those sets get no titles after the next upgrade until `{title}` is put back, which rebuilds them again.
+
+### Changes
+
+- **Title context (D-60, #456).** A model's document template can contain `{title}`, and the built-in templates of `embeddinggemma` and `embeddinggemma-2` are now `title: {title} | text: {text}`. The title is the file name without its extension for a PDF, DOCX, PPTX, EPUB or HTML file and the path for any other file, at most 200 characters; commit history has none and is embedded with `none`, as before. With a template that has no `{title}` the option changes nothing. Measured with `embeddinggemma` on 204 logged queries, on top of the keyword weighting of 0.11.0: nDCG@10 +0.023 (95% interval +0.013 to +0.034), 105 queries better and 45 worse, and success@3 0.779 with titles against 0.789 without ([docs/benchmarks.md](docs/benchmarks.md)). The measured vectors also titled commits with their subject lines, which scored lower on the 21 commit history queries and is left out here. A query template that contains `{title}` is refused with a 400.
+- **Compare a chunk set with the default (#458).** **Compare**, on every chunk set that holds chunks except the default, runs one query against both sets and lists the two answers side by side, 10 results each, with the place each document held in the default set's list. Each list shows its own warnings, such as a set that answered by keyword alone, and a notice says when either set still has files to index.
+- **Search scope as a multi-select dropdown (#450).** It lists the corpora and their other chunk sets, stays open while items are ticked, and replaces the tick boxes that were under Filters. The notices shown when a corpus in the scope no longer exists say in plain terms what was removed, and **Search again** in Search history is an icon button.
+- **Search history filters by several interfaces (#451)**, and below 1024 px shows each search as a block instead of a table that scrolls sideways (#457).
+- **The Corpora list filters by text and state (#452).** The text matches names and descriptions.
+- **Settings has a Dependencies tab, and Models is named Embedding models (#454).** The address of Embedding models is still `#/models`. The health popover links to the Dependencies tab.
+- **The running version is in a footer (#455)**, "Dexicon v" and the version, and the header no longer shows the application's name.
+
+### Fixes
+
+- **An error from one screen no longer stays on the others (#457).** The page banner clears when another screen or corpus is opened. A failed search is kept with the search and shown on return to Search. A failed read of the corpus list stays until a read succeeds or it is dismissed, and Corpora then says that the list did not load; it said "No corpora yet" before.
+- Two source files held raw NUL bytes inside string literals, which made grep treat them as binary. They are written as escapes, with no change in behaviour (#459).
+
+### Documentation
+
+- docs/04 describes title context and `{title}` in model templates, D-60 records the decision, and docs/08 covers the changed screens.
+- A prose pass over README, CONTRIBUTING and `docs/`, with two diagram borders corrected (#453), and a new README screenshot (#457).
+
+### Verified against 0.11.0
+
+The rollback test, the rehearsal and the walk ran on an image built from main at `19adef5`, which holds every change above.
+
+- **Tests.** CI on main at `19adef5`: 4,152 .NET tests (4,150 passed, 2 skipped, 0 failed) and 824 web UI tests in 35 files passed.
+- **Rollback.** The image opened a copy of the live catalogue taken before the 0.11.0 deploy, stored and indexed an upload, searched it and created a key (0 failures, 0 ERR/FTL lines); the 0.11.0 image then opened the same volume, listed the corpora and the 11 keys including the new one, found the document, and `integrity_check` was ok.
+- **Titles across a rollback.** On corpora made by the previous build, a refresh after the upgrade skipped 16 of 16 and 2 of 2 files and wrote no chunks. Rolled back and forward again on the same data, sets without titles were skipped and a set with titles was embedded again each way. This ran on a build of #456 before it was merged.
+- **Upgrade rehearsal.** The same image on that catalogue copy, Qdrant v1.21.0, with the smoke, sweep, detach and restart steps: one migration added, `integrity_check` ok, 0 smoke failures, no 5xx in the sweep, 0 evidence failures and 0 detach smoke failures. The application log has the same 3 ERR lines as the 0.11.0 rehearsal and 30 warning lines against 33; the restart log has 3 ERR lines in both. The rehearsal leaves the embedding service unreachable and starts with empty collections, so it embeds nothing.
+- **Web UI and API.** On a throwaway instance with nine of this repository's documents: a new corpus and a set added to it had title context on, and a set created with `titleContext: false` had it off; `surface=api&surface=mcp` was accepted and an unknown value refused with a 400; the footer showed the version; Compare listed 8 documents from each set with their places and reported no console errors.
+
+### Known issue
+
+- **A new chunk set can be promoted before its first pass has listed all its files.** The check counts files waiting to be indexed, and a pass lists them one source at a time. Before the first list, or between two sources, there can be none, so an empty or partly built set is accepted, and a search of the corpus returns nothing or incomplete results until the pass finishes. 0.11.0 does the same. Promote a set once it is `ready`; promoting the previous set again switches back.
+
 ## 0.11.0 — 2026-12-24
 
 ### ⚠️ Upgrading
