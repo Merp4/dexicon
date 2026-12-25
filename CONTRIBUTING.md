@@ -167,8 +167,8 @@ reappears. It holds each name as a hash of its words, not the name itself, so ad
 publishes nothing; its class comment says how to compute one.
 
 This applies most easily to the place it is easiest to forget: pasting a probe's output
-into a pull request, which is exactly where raw evidence is most valuable and least
-reviewed. Anonymise it there before it is published, not afterwards — an edit removes a
+into a pull request, where raw evidence is most valuable and least
+reviewed. Anonymise it there before it is published, not afterwards: an edit removes a
 PR body from view, not from anyone's inbox.
 
 ## Reporting a vulnerability

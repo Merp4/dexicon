@@ -26,7 +26,7 @@ scope granted to a key reaches its agent's tool list when the client reconnects
 
 Multi Round-Trip Requests (`resultType: "input_required"`) replace elicitation. Dexicon has
 one plausible use, asking which corpus was meant when a name is ambiguous, and
-deliberately does not use it in v1: an ambiguous scope is an error with the candidates
+does not use it in v1: an ambiguous scope is an error with the candidates
 listed in the message, which every client handles today.
 
 ## Connecting
@@ -244,7 +244,7 @@ It also reports files no source covers. A file outside every source root has no 
 of the counts above: it is not skipped and not failed, it is absent, and a search for it
 returns other documents instead. The check reports a directory when **two or more of the
 corpus's sources share it as their parent**, which is the case where the children were
-enumerated deliberately and a file left loose among them was passed over. One source under
+listed individually and a file left loose among them was passed over. One source under
 a directory says nothing about that directory and is not reported, so a corpus that indexes
 a single folder stays silent.
 
@@ -256,7 +256,7 @@ a single folder stays silent.
 
 The directory has no source, so it has no include or exclude globs to apply. What is
 applied is what holds for any path: the always-exclude list, a `.gitignore`, a `.dexiconignore` and a
-`.git/info/exclude` in the directory itself — only that one, since this does not descend —
+`.git/info/exclude` in the directory itself (only that one, since this does not descend),
 the size caps and binary sniffing. A reported file is one that would have been indexed had
 a source covered it, so a file git excludes locally is not reported as missing. Five files
 are listed per directory and the rest counted (`    ... and 3 more`).

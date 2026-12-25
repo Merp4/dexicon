@@ -134,12 +134,12 @@ a document corpus and again over a code corpus, recorded in
 │   Claude Code ──MCP/HTTP──┐                                   │
 │   Other agents ───────────┤                                   │
 │   Browser ─────HTTP───────┤                                   │
-│                           ▼                                   │
+│                           v                                   │
 │                     ┌───────────┐   ┌──────────┐              │
-│                     │  dexicon  │──▶│  qdrant  │              │
+│                     │  dexicon  │──>│  qdrant  │              │
 │                     │ UI+API+MCP│   └──────────┘              │
 │                     │ + indexer │   ┌──────────┐              │
-│                     └─────┬─────┘──▶│  ollama  │              │
+│                     └─────┬─────┘──>│  ollama  │              │
 │                           │         └──────────┘              │
 │                    /workspaces (ro)                           │
 └───────────────────────────────────────────────────────────────┘

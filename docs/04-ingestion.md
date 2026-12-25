@@ -24,7 +24,7 @@ Discovery walks the tree and applies, **in order**:
    - File names: `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`.
 
    `.git` carries no trailing slash because in a linked worktree and in a submodule it is
-   a file, holding `gitdir: <absolute host path>` — and an absolute host path in a payload
+   a file holding `gitdir: <absolute host path>`, and an absolute host path in a payload
    is a leak ([03](03-data-model.md#identifier-conventions)). A directory-only pattern
    indexed it as content.
 
@@ -45,7 +45,7 @@ Discovery walks the tree and applies, **in order**:
    being walked; a **link**, since `.git`, `info` and `exclude` are not read when any of
    them is one (links are not followed, below); and a **source rooted below the
    repository**, which has no `.git` of its own and so does not get the repository's
-   rules — exactly as it does not get its `.gitignore`. `core.excludesFile`, git's third
+   rules, as it does not get its `.gitignore`. `core.excludesFile`, git's third
    layer, is per-user and outside the workspace entirely; it is not read at all.
 3. **`.gitignore`** — honoured by default, in every directory the walk reaches, not only
    at the source root. Disable per source with `use_gitignore: false`, which turns off `2`
@@ -68,7 +68,7 @@ Discovery walks the tree and applies, **in order**:
 Within `2`, `3` and `4` the later file wins, which is git's precedence: a `!generated/` in
 `.gitignore` re-includes what `info/exclude` dropped, and a deeper file outranks a
 shallower one. `exclude_globs` go on the end of whatever set is in force, so a source's
-own filters keep winning over anything a repository says about itself — including a file
+own filters keep winning over anything a repository says about itself, including a file
 two directories down that the operator has never seen.
 
 **A nested file says what it means relative to itself**, so its patterns are anchored to
@@ -274,7 +274,7 @@ it. An element is refused when it is empty, holds a null character, or is a path
 - a rooted path: one starting with `//`, or one whose path starts with `/` after pathspec magic,
   such as `:(glob)/docs`. Git accepts a rooted path that names a place inside the repository
   (`//tmp/repo/docs` when the repository is `/tmp/repo`), and the check cannot know where the
-  repository is when a list is saved, so every rooted path is refused deliberately.
+  repository is when a list is saved, so every rooted path is refused.
 - an element starting with `/:`. Removing its slash would turn the name into pathspec magic
   (`/:(exclude)docs` would exclude `docs`), so it is refused and is passed to git as written if
   one was stored earlier.
@@ -360,7 +360,7 @@ replaced with `?`, because the text comes from the indexed tree and reaches logs
 
 Worktrees are the case that prompted `2`. Reported against a checkout with four of them:
 22,004 files walked to 5,463 tracked ones, and search returning the same document at two
-older commits. That is worse than noise — a hit from a stale copy carries a real path and
+older commits. That is worse than noise: a hit from a stale copy carries a real path and
 a real line and says something that stopped being true. This repository has the same
 shape: 239 tracked files, six worktrees under `.claude/worktrees/`, excluded by
 `.git/info/exclude` and by nothing in `.gitignore`.
@@ -410,7 +410,7 @@ is created, sets none and follows the corpus for all four. The corpus summary re
 bottom layer as `configured`, with the separate cap for PDF, DOCX, PPTX, EPUB, HTML and Claude Code transcript
 files, so a form can show what following a default gives before anything is saved.
 
-**Null and empty are different, and the difference is the whole of it.** An unset field
+**Null and empty are different.** An unset field
 inherits; an empty glob list is a decision, meaning "none, whatever the corpus says". A
 source under a corpus that excludes `**/*.pdf` needs the second to say it wants those PDFs
 after all. Over the API, an omitted field leaves a value alone and `clear` returns it to
@@ -771,8 +771,8 @@ sections ([D-49](decisions.md#d-49-a-history-document-is-cut-in-sections-and-sea
 
 An oversized patch is **reported, not cut**: a diff truncated mid-hunk reads as a complete
 change that did something other than what it did. The cap is measured over the patch
-alone, in UTF-8 bytes, and the stat is kept when the patch is dropped — it is the cheap
-half and it is what still answers "which files" without it.
+alone, in UTF-8 bytes, and the stat is kept when the patch is dropped, because it is the cheap
+half and it still answers "which files" without it.
 
 The source's include globs become git pathspecs, so they mean whose history and narrow the
 diff at the same time. A leading `/` is removed first, as described under the glob rules above.
@@ -794,14 +794,13 @@ can change what a call returns or whether it works: the four that set how a path
 change what every include means, `GIT_DIFF_OPTS` adds patch context that the pinned configuration
 does not, `GIT_DIR` and `GIT_WORK_TREE` name another repository, and `GIT_CONFIG_COUNT` sets any
 key the pins do not name. Excludes are not passed: git's exclude pathspec syntax is its own,
-and mapping one glob language onto another quietly is how a filter comes to mean something
-else.
+and mapping one glob language onto another can change what a filter means without notice.
 
 **A refresh over a tip that has not moved reads nothing.** `git log --format` gives shas
 and dates and is the inventory; everything else is asked for in a second call, for the
 commits the catalogue does not already have. A commit cannot change, so its fingerprint is
 its sha, the version of its document's sections and what these settings say a document contains, and that is knowable without
-asking git for the body — which is why the staleness check for this source runs *before*
+asking git for the body. That is why the staleness check for this source runs *before*
 the read rather than after it, as a file's must. Measured on this repository: 77ms to
 enumerate 201 commits, 1,069ms to read all of them with their patches.
 
@@ -980,13 +979,13 @@ leave the index on the next refresh, as for any rewritten history.
 repository belongs to somebody else and git refuses it outright with "detected dubious
 ownership". Every call therefore passes `-c safe.directory=<the repository>`: one
 invocation's configuration, naming one repository, rather than a global setting that
-outlives the call. Measured rather than assumed — `docker run -u 10001:10001 -v
+outlives the call. Measured: `docker run -u 10001:10001 -v
 <repo>:/w alpine/git` fails exactly that way and succeeds with the flag. Without it
 every history source reports unavailable on a normal deployment while every test
 passes, because a test runs as the user who owns the repository.
 
 The git binary is in the image (`apk add git`) rather than a native library. Alpine is not
-the reason — `LibGit2Sharp.NativeBinaries` ships musl builds — and neither is the process
+the reason (`LibGit2Sharp.NativeBinaries` ships musl builds), and neither is the process
 count. The reason is that the document is `git show`'s layout, and a library returns
 structured objects, so using one means writing the hunk headers and the stat columns by
 hand and re-indexing every commit the day they differ. What that costs is weighed against
@@ -1019,7 +1018,7 @@ carries executable configuration:
   directory is elsewhere. Links are not followed anywhere (above).
 - **How a diff is presented is pinned.** A document is settled by its sha and the
   source's settings, so a repository that changes its own config must not change the text
-  of a commit already indexed — the pre-read skip would hold a document git no longer
+  of a commit already indexed: the pre-read skip would hold a document git no longer
   produces, and that is the path that avoids looking. Measured with `core.quotePath`,
   which turns `漢.txt` into `"\346\274\242.txt"` in the stat. Nine keys are pinned to
   git's own defaults, so a repository that has not set them sees no change;
@@ -1030,7 +1029,7 @@ carries executable configuration:
   Three gaps, stated rather than left to be found. `diff.orderFile` reorders the files
   within a diff and `-c diff.orderFile=` is an error, so pinning it needs a temporary
   file per call. `diff.statNameWidth` and `diff.statGraphWidth` size the columns either
-  side of the name and have no option that does not also change the output — on git
+  side of the name and have no option that does not also change the output. On git
   2.31.1 neither took effect at all, while `--stat=80,12` truncated as expected, so the
   config path is simply not honoured there and a newer git may differ.
   `diff.renameLimit` silently stops rename detection on a large commit, which changes
@@ -1048,7 +1047,7 @@ carries executable configuration:
   makes the sha an identity at all.
 - **The inventory carries a sha and a date and nothing else.** The subject was in it and
   nothing read it, and it was the one field there whose size a caller controls, on the
-  one call with no ceiling — there is no commit count to size a ceiling from before the
+  one call with no ceiling, because there is no commit count to size a ceiling from before the
   call that discovers the count. Truncating in the format pads as well as cuts, so
   bounding it would have made every ordinary repository's inventory larger to cap a
   pathological one.
@@ -1062,7 +1061,7 @@ one folder, including commits that never touched it. The top level has to equal 
 git's own output.** The message is read under `--no-patch`; the stat and patch are read
 under a format carrying only a marker and a sha, so everything between two markers is
 git's. A body line beginning `diff --git ` used to read as the start of a patch, and a
-body holding the record separator split a record in two and lost a commit — which the
+body holding the record separator split a record in two and lost a commit, which the
 shared reconcile would then have seen as vanished and deleted the vectors of.
 
 A history source is swept like a workspace one: the inventory pass records a row per
@@ -1829,7 +1828,7 @@ rather than implying call-graph fidelity.
 - A chunk that still fails after the retries fails its **file**, not the scan: the file is
   recorded `failed` with the reason, the pass continues with the next file, and the job
   ends `degraded`. Nothing pauses the job and no retry time is reported. The file's hash is
-  deliberately not written, so the next scan retries it. One oversized chunk must never be
+  not written, so the next scan retries it. One oversized chunk must never be
   able to starve the rest of a repository.
 
 ### Model choice

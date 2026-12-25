@@ -66,7 +66,7 @@ curl -s http://127.0.0.1:8477/api/corpora \
 The key reaches every corpus when it is set to, and otherwise the corpora it is mapped to,
 which may be none.
 Naming a corpus it cannot read is a 400 that names what is visible, rather than a result
-set quietly narrowed to what was permitted. The other failures are listed under
+set narrowed without notice to what was permitted. The other failures are listed under
 [Errors](#errors).
 
 ## `POST /api/context`
@@ -163,7 +163,7 @@ has `partial: true`, `omittedChars` and the lines actually present, the passage 
 4,000 characters. Its citation reports the lines actually present. Raise maxChars for the
 whole chunk.` `degraded` says the embedding service was unavailable and the results are keyword
 matches, which matters most here: a script pastes this into a prompt without reading it.
-`note` carries anything else worth knowing, including a corpus still indexing, and the
+`note` carries anything else the caller should know, including a corpus still indexing, and the
 case where nothing fitted:
 
 ```json
@@ -275,7 +275,7 @@ is a gap rather than a decision: nothing about the endpoint is UI-specific.
 `get_context(corpus, filePath, aroundLine, before, after)` is a lookup: it takes a place
 and returns what is there. `POST /api/context` takes a *query*, runs the search, and packs
 the results into one passage that stops at `maxChars` (D-29). Its handle is a question,
-not a location, and there is no MCP tool for it — an agent already has a loop, so it
+not a location, and there is no MCP tool for it: an agent already has a loop, so it
 searches and then reads.
 
 The two lookups answer the same need with different arguments, and the arguments are not
@@ -286,10 +286,10 @@ cover: it is how the file viewer pages through a book of two or three million ch
 not a line-addressed read.
 
 Where the text comes from is the same question for all of them, and the answer has two
-cases. Where an extracted document is stored — anything that went through an extractor, so
-every PDF, EPUB and uploaded document — the passage is read from it and the chunks only
+cases. Where an extracted document is stored (anything that went through an extractor, so
+every PDF, EPUB and uploaded document), the passage is read from it and the chunks only
 decide which lines. Where none is, which is code and plain text on a mount, because
-reading those IS the extraction and nothing is cached, the passage is stitched back
+reading those *is* the extraction and nothing is cached, the passage is stitched back
 together from the chunk payloads, and it can then carry the gaps the chunker left, which
 `get_context` and the file endpoint both disclose in the text as `… lines N-M not indexed …`.
 `POST /api/context` follows the same split for each hit.

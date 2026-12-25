@@ -392,8 +392,8 @@ word counting (worse approximation, same class of error).
 
 **Amended by [D-31](#d-31-a-chunk-is-an-index-entry-and-the-model-decides-how-big-it-can-be).** No tokenizer still holds, for a
 firmer reason: parity with the loaded model cannot be shown, and chunking by tokens couples
-the index to a tokenizer. What does not hold is "a rounding error" — one index run logged
-212 truncations across 74 files — nor the character conversion itself, which D-31 replaces
+the index to a tokenizer. What does not hold is "a rounding error" (one index run logged
+212 truncations across 74 files), nor the character conversion itself, which D-31 replaces
 with the provider's own refusal.
 
 **Amended in the shipped chunker.** The character conversion remains, and uses the measured
@@ -405,7 +405,7 @@ been measured.
 
 ### D-17 Name
 
-**Decision.** **Dexicon** — `dex` (index) + `lexicon`. Repository `Merp4/dexicon`, image
+**Decision.** **Dexicon**: `dex` (index) + `lexicon`. Repository `Merp4/dexicon`, image
 `ghcr.io/merp4/dexicon`, config prefix `DEXICON__`, tenant header `X-Dexicon-Tenant`, token
 prefix `dex_`, collections `dexicon__{model}__{dims}`, MCP resources `dexicon://`.
 
@@ -1437,7 +1437,7 @@ version of this retraction said either. At 256 tokens with no overlap, passage a
 
 So widening costs at a tight budget and pays at a wide one. 0.636 is the best figure
 anywhere in the sweep, and at that setting the passage arm beats the chunks arm at the
-same realised length — 0.636 against 0.564 — which is the only place in thirty rows where
+same realised length (0.636 against 0.564), which is the only place in thirty rows where
 the two come apart in the passage's favour. At five neighbours it falls away again: past
 some width the budget is spent on one document's surroundings rather than on other
 documents.
@@ -1449,7 +1449,7 @@ either side, and only when the budget can hold them.
 This is still not the experiment this entry asks for. What was tested is chunk-neighbour
 expansion inside one shared budget; what the entry proposes is that the chunk is an entry
 point and the caller reads the passage out of the whole document. Until recently that
-could not be tried at all — the only copy of a workspace file's extracted text was its
+could not be tried at all: the only copy of a workspace file's extracted text was its
 chunk payloads, so there was no document to read a window from. `file_texts` gives one,
 and `get_context` reads it, taking the caller's line range out of the document rather than
 the chunks overlapping it. `POST /api/context`, which the benchmark's passage arm calls,
@@ -1461,14 +1461,14 @@ neighbours: 256 with no overlap beats 256 with the shipped 100 at both budgets, 
 against 0.418 at 1,500 and 0.600 against 0.564 at 6,000. It costs a chunk count, vectors
 and embedding time, and returns nothing measurable.
 
-At 768 the picture is less clean — overlap 100 edges ahead of none at a wide budget, 0.600
-against 0.582 — but half-overlap is worse than either, 0.473, and 768 is not the size this
+At 768 the picture is less clean: overlap 100 edges ahead of none at a wide budget, 0.600
+against 0.582, but half-overlap is worse than either, 0.473, and 768 is not the size this
 entry recommends. Nothing here argues for carrying more overlap at the size that shipped.
 
 **What the evidence does not cover.** One corpus of 16 documents and 55 queries, on one
 model. Containment is a floor and not a quality score: text holding the answer can still be
-padded with noise and this does not say so. The self-sizing default this entry describes —
-starting from the whole document and subdividing on refusal — was never implemented and
+padded with noise and this does not say so. The self-sizing default this entry describes
+(starting from the whole document and subdividing on refusal) was never implemented and
 therefore was not tested; what shipped is the configured target with the refusal behind it.
 And the ground truth is authored, which is its weakest point: 15 of the 55 spans were
 unique and still identified the wrong fact until review and a full re-read caught them.
@@ -1613,7 +1613,7 @@ and the `IndexedFile` row can only go once the last set has let go of it, which 
 touches none, so a sweep that removed rows would strand the vectors those rows named. A
 sweep only ever adds.
 
-There is deliberately no exemption for rows that look empty. `Pending` is not evidence
+There is no exemption for rows that look empty. `Pending` is not evidence
 that a file has no vectors: the upsert runs before the status is set to `Indexed`, and the
 save is throttled to about a second, so a crash between them leaves a durable `Pending`
 beside vectors that exist. A sweep deleting on that reading would strand exactly what the
@@ -1710,8 +1710,8 @@ being small enough to configure by hand.
 
 **Decision.** A repository's history is indexed as one document per commit, by a source
 of its own kind. The document is laid out the way `git show` lays one out; its path is
-`commits/<yyyy-MM-dd>-<sha[..12]>`; and what it contains — message, stat, patch, and the
-per-commit cap on the patch — is configured per source.
+`commits/<yyyy-MM-dd>-<sha[..12]>`; and what it contains (message, stat, patch, and the
+per-commit cap on the patch) is configured per source.
 
 **Why one commit.** The alternatives both index the wrong thing. One file at a revision
 multiplies a repository by its history and re-indexes text that did not change: a
@@ -1777,13 +1777,13 @@ stored source keeps its meaning. Offering only `since` was the alternative: it n
 same commits every day, so it never removes one by moving, but a count is what people
 reach for first, and a window is a fair choice once it says what it does.
 
-**Rejected.** LibGit2Sharp — though not for the reason first recorded here, and not as
+**Rejected.** LibGit2Sharp, though not for the reason first recorded here, and not as
 comfortably as that reason suggested.
 
 Alpine is not the obstacle: `LibGit2Sharp.NativeBinaries` ships musl builds for x64, arm
 and arm64 beside the glibc ones. The obstacle is the document. It is `git show`'s layout,
 chosen so that a model recognises it without being taught, and libgit2 returns structured
-objects rather than that text — so using it means writing the hunk headers and the stat
+objects rather than that text, so using it means writing the hunk headers and the stat
 columns by hand, and any difference from what git prints re-indexes every commit in every
 history corpus.
 
@@ -1801,7 +1801,7 @@ A flag on the workspace source rather than a kind. It makes one source mean two 
 and every count, filter and status on it then needs to know which.
 
 Indexing the working tree at each commit, so that history search returns file content as
-of a date. That is a different product — time-travel over a corpus — and it needs the
+of a date. That is a different product (time-travel over a corpus) and it needs the
 storage to match.
 
 One extraction unit per changed file. A unit number is rendered as a citation anchor, and

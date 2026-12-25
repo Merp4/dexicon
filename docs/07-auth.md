@@ -145,7 +145,7 @@ A key holding `configure-with-approval` reaches the same, one approved change at
 corpora read them. Revoking a key leaves what it asked for waiting; reject it on the Approvals
 screen.
 
-The mapping is read from the catalogue on every request and is deliberately not carried on
+The mapping is read from the catalogue on every request and is not carried on
 the cached principal: that cache has a 60-second TTL, and an operator who ticks a corpus and
 watches an agent keep missing it for a minute concludes the feature is broken. Ticking a
 corpus therefore lands on the agent's next call, with no restart and no change to its

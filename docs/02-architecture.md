@@ -6,8 +6,8 @@ Three containers. Dexicon is the only one we build.
 
 ```
                       ┌──────────────────────────────────────────┐
-  Browser ───────────▶│ dexicon  (ASP.NET Core, .NET 11)         │
-  MCP clients ───────▶│                                          │
+  Browser ───────────>│ dexicon  (ASP.NET Core, .NET 11)         │
+  MCP clients ───────>│                                          │
                       │  /            SPA (static, wwwroot)      │
                       │  /api/*       REST + SSE                 │
                       │  /mcp         MCP streamable HTTP        │
@@ -21,14 +21,15 @@ Three containers. Dexicon is the only one we build.
                       │  │ catalog.db (SQLite, volume)        │  │
                       │  └────────────────────────────────────┘  │
                       └──────┬──────────────────────┬────────────┘
-                             │ gRPC 6334 (unpublished)  │ HTTP 11434 (unpublished)
-                      ┌──────▼──────┐        ┌──────▼──────┐
+                             │ gRPC 6334            │ HTTP 11434
+                             │ (unpublished)        │ (unpublished)
+                      ┌──────v──────┐        ┌──────v──────┐
                       │   qdrant    │        │   ollama    │
                       │ (vectors)   │        │ (embeddings)│
                       └─────────────┘        └─────────────┘
 
-  mounts:       ${WORKSPACE_ROOT} ─▶ /workspaces  (bind mount, read-only)
-                dexicon_data      ─▶ /data        (named volume: catalog.db, uploads)
+  mounts:       ${WORKSPACE_ROOT} ─> /workspaces  (bind mount, read-only)
+                dexicon_data      ─> /data        (named volume: catalog.db, uploads)
 ```
 
 **Why one container for UI + API + MCP + indexer.** The alternative, a separate indexer
