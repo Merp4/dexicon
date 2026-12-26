@@ -1,14 +1,14 @@
 ---
-# dexicon-skill-version: 13
+# dexicon-skill-version: 14
 name: dexicon-search
 description: Search indexed code and documents by meaning using the Dexicon MCP server. Use when looking for where something is implemented, how a concept is handled, or what a document says about a topic. Use it whenever you know the idea but not the term. Also covers reading an indexed file back, diagnosing an empty result, and changing what is indexed, including adding folders and corpora, and asking for a removal, when the key allows it.
 ---
 
 # Dexicon
 
-Semantic and keyword search over corpora someone has chosen to index: source trees, specs,
-manuals, books. Dexicon is a **remote MCP server**; if its tools are not present, it is not
-connected, and nothing in this file applies.
+Dexicon searches source trees, specs, manuals and books by meaning and by keyword. They are grouped into
+corpora (named sets of indexed files). It is a remote MCP server. If its tools are not present, it is not
+connected and you cannot use it.
 
 A tool listed by name only, as deferred, is present but its schema is not loaded, and a call
 made before loading it can fail or go out with missing arguments. Load the tools the task needs in one
@@ -32,9 +32,8 @@ repeating back.
 
 ## The tools
 
-Start with `list_corpora`. It returns the names you are allowed to pass, their sizes, their
-state and what each holds, and those names are the only legal values for `search_index`'s
-`corpus`. Guessing one wastes a call.
+Start with `list_corpora`. It returns the name, size, state and description of each corpus you can
+access. The `corpus` argument of `search_index` accepts only these names, so do not guess one.
 
 ## When to search instead of grep
 
@@ -53,9 +52,8 @@ best-ranked matches and grep returns every match, so when you need *every* occur
 The two work well together: search to find the right part of the tree, then grep to find every
 occurrence in it.
 
-A corpus can hold documents that exist nowhere on disk: uploaded PDFs, EPUBs, scraped
-pages. For those there is no grep to fall back to, so search is not the faster option, it
-is the only one.
+A corpus can also contain documents that are not on your disk, such as uploaded PDFs and EPUBs. You
+cannot use grep on those, so search for them with Dexicon.
 
 ## Searching
 
@@ -66,31 +64,32 @@ search_index(query, corpus?, mode?, limit?, pathPrefix?, source?, language?, sym
 Write the query as a **question or a description**, not keywords. "how are refresh tokens
 revoked" outperforms "refresh token revoke", because the embedding model was trained on prose.
 
-`mode` is `hybrid` by default, which blends meaning with exact terms and is the right
-choice almost always. Use `semantic` when the wording in the source is certainly different
-from yours; `keyword` when you want exact-match behaviour, or when embeddings are down.
+`mode` is `hybrid` by default, which uses both the meaning and the words of the query. Use it unless
+you have a reason not to. Use `semantic` when the source certainly uses different words from yours. Use
+`keyword` when you want results that contain your words, or when embeddings are unavailable.
 
-Add `phrase` when the words themselves are what you need, such as an error message or a
-term of art. Only chunks that hold those words in that order come back, ignoring case and
-punctuation: `refresh token` finds `refresh_token` but not `RefreshAsync`, because a
-run of letters and digits is one word. Every chunk in scope that holds the phrase is
-considered, so a short result is a complete one. That is read from the text of every chunk
-in scope, which takes seconds on a large corpus: name the corpus first. `mode: keyword` is
-cheaper but only considers chunks that share a word with `query`, so use it with the phrase
-alone or with a query that has the phrase's distinctive word in it. Send `query` as an empty
-string to search for the phrase alone (the argument is still required), or give both to rank
-the chunks that hold the phrase by a question.
+Add `phrase` when you need exact words, such as an error message or a technical term. Search then returns only
+chunks that contain those words next to each other, in that order. Case and punctuation are ignored: `refresh token`
+finds `refresh_token` but not `RefreshAsync`, because letters and digits without a gap count as one word.
 
-Narrow with `pathPrefix`, `source`, `language` or `symbol` before raising `limit`. Twenty
-results across the whole index is usually worse than eight from `src/Auth/`. `pathPrefix` is
-relative to a source's root, so it cannot select a folder that is itself a source's root;
-`source` does that. `pathPrefix` takes a folder or a file, matched at whole path segments
-and ignoring case, from the source's root: `src/Auth` finds `src/Auth/a.cs` and not
-`lib/src/Auth/b.cs` or `src/Authorization/c.cs`, and a bare `Auth` finds only a root-level `Auth`. A result names its source's root (`· in books/manuals/Architecture` after
-the path) when the results span several sources, and a source that matches nothing is
-refused with an error that lists them, up to 1,500 characters and then how many more.
-A `source` that names a parent folder covers every source beneath it:
-`books/manuals` covers each topic folder under it.
+- To search for the phrase alone, send `query` as an empty string. The argument is still required.
+- To rank the matching chunks by a question, send both.
+- In `hybrid` and `semantic` mode every matching chunk is considered, so if fewer results than `limit` come
+  back, there are no others. This reads the text of every chunk in scope and takes seconds on a large corpus,
+  so name the corpus.
+- `mode: keyword` is faster, but only considers chunks that share a word with `query`. Use it with the phrase
+  alone, or with a query that contains the most distinctive word of the phrase.
+
+Use `pathPrefix`, `source`, `language` or `symbol` to narrow a search before you raise `limit`. Eight results
+from `src/Auth/` are usually more useful than twenty from the whole index.
+
+- `pathPrefix` searches only one folder or file. Give the path from the root of its source, with full folder
+  names. Case is ignored. `src/Auth` finds `src/Auth/a.cs`, but not `lib/src/Auth/b.cs` or
+  `src/Authorization/c.cs`, and `Auth` finds only an `Auth` folder at the root.
+- `source` searches only one source folder, such as `books/manuals/Architecture`. Use it instead of `pathPrefix`
+  when the folder is itself the root of a source. To search several sources at once, give the folder that contains
+  them, such as `books/manuals`. When results come from several sources, each one names its source after the path
+  (`· in books/manuals/Architecture`). If no source matches, the error lists the available ones.
 
 A corpus of git history holds one document per commit, cut in three sections that `section`
 selects: `message` (the commit's sha, author, date and message), `stat` (the files it touched)
@@ -100,13 +99,10 @@ corpus whose source leaves the diff out has no `diff` chunks. A source with its 
 holds one document per stash, cut in the same sections, and one per distinct version of an untracked file
 a stash holds (under `stashes/`). Each result of such a corpus names its section after the location.
 
-Omitting `corpus` searches everything visible to you, and with several corpora of different
-kinds that is noisy: asked of five corpora, a question about one project's design drew 6 of
-its top 10 hits from the four that did not hold the answer. Pick the one or two whose
-descriptions fit and name them. A targeted search ranks better, because every result it ranks
-comes from a corpus that could hold the answer. Search everything when no description fits,
-or when a targeted search came back empty or thin and you need to know whether the answer is
-elsewhere.
+If you leave out `corpus`, every corpus you can access is searched, and unrelated ones can fill the results. In one test
+over five corpora, 6 of the top 10 results for a question about one project came from the four corpora that did not
+have the answer. Name the one or two corpora whose descriptions fit. Search all of them only when no description fits,
+or when the first search found little and you need to know whether the answer is somewhere else.
 
 ### Chunk sets: `corpus:set`
 
@@ -119,8 +115,8 @@ search_index(query: "...", corpus: ["handbook"])        # the default set
 search_index(query: "...", corpus: ["handbook:large"])  # a specific one
 ```
 
-`list_corpora` marks the default with `*`. You almost always want the default; a named set
-is for comparing two chunkings deliberately, or for reaching one that is still backfilling.
+`list_corpora` marks the default with `*`. Use the default unless you want to compare two sets, or to
+search a new set that is still being built.
 
 ## Reading around a hit
 
@@ -138,8 +134,7 @@ from the `lines 120-160` span the hit prints: `120` for the hit itself, `160` to
 it. This returns the surrounding lines and reports any gap in them.
 
 If the corpus indexes a local source tree you can also just read the file directly. That
-is usually better, because it is the live file and Dexicon's copy is as old as the last
-index. Use `get_context` when the file is not on your disk (an uploaded document), or when
+is usually better, because Dexicon's copy is only as recent as the last time the corpus was indexed. Use `get_context` when the file is not on your disk (an uploaded document), or when
 you want the same view the index has.
 
 To read a whole indexed file, the resource is:
@@ -149,8 +144,7 @@ dexicon://corpus/{name}/file/{path}
 dexicon://corpus/{name}              # the corpus's config and counts, as JSON
 ```
 
-Both are exact lookups, not relevance searches, so a file comes back whole rather than as its
-best-matching chunks.
+Both need the exact name and path. The first returns the whole file.
 
 ## When search comes back empty
 
@@ -162,8 +156,8 @@ Do not conclude the content is absent. There are five common reasons for an empt
 - **Indexed, but the query missed.** Try `keyword` mode with a term you are sure appears.
   If keyword finds it and hybrid did not, your phrasing was too far from the source.
 - **Degraded.** A `! DEGRADED:` line after the result header means embeddings were
-  unavailable and you got **keyword-only** results. They are real, but they are not semantic, so do not report
-  "nothing found" from a degraded search without saying it was degraded.
+  unavailable and you got **keyword-only** results. If
+  such a search finds nothing, say in your reply that it was keyword-only.
 - **Left out.** A filter excluded the file, it was over the size limit, it failed to
   extract or held no text (a scanned PDF), or no source covers its folder. `index_status`
   with a corpus **named** lists each source with its filters, and the files skipped, failed
@@ -219,20 +213,24 @@ as `.gitignore`, including `!` to re-include, and is read after it, so a `!` lin
 back a file `.gitignore` excludes. It cannot bring back one that a source's exclude filter,
 include filter or size limit leaves out: those apply after it.
 
-Write it as UTF-8 text (a UTF-16 or UTF-32 byte order mark is also read), with lines of at most 500 characters, and a
-class such as `[a-z]` with its range the right way round. A `.dexiconignore` with a line that cannot be read (`[z-a]`,
-`[]`, or a POSIX class such as `[[:alpha:]]`), a line over 500 characters, a file over 1 MiB, more than 5,000 rules in
-all the ignore files of the source or 16 MiB of ignore files read, invalid UTF-8, a NUL, a carriage return inside a
-line, two files in one folder whose names differ only in case, or a link or pipe in place of the file stops that source
-from being indexed until it is fixed, so that nothing the file meant to exclude gets in. `index_status` shows the corpus
-as unavailable, with an `error:` line that names the source, the file and the line (lines count from 1), and what was
-already indexed stays. A `.gitignore` is git's file, so a line in it that cannot be read, or is over 500 characters, is
-skipped and logged, and the rest of the file applies; one over 1 MiB, or past the same rule limit, stops the source as
-well, and so does a total over the limit for the source's ignore files (5,000 rules, or 60,000 pattern parts, where a
-class counts 16 and one for each member and every other character, wildcard or `?` counts 1; the message names the
-three files that used most). Patterns follow
-git, with a few differences (`**` that is not a whole path segment crosses `/`, case is always ignored, a backslash
-outside a class is a plain character): the list is in `docs/04-ingestion.md`.
+Save it as UTF-8 text (UTF-16 or UTF-32 with a byte order mark also works). If Dexicon cannot read a
+`.dexiconignore`, it stops indexing that source until the file is fixed, so that files you meant to exclude are not
+indexed. What was already indexed stays. `index_status` then shows the corpus as unavailable, with an `error:` line that
+names the source, the file and the line. Any of these stops it:
+
+- a pattern that is not valid, such as `[z-a]`, `[]` or a POSIX class such as `[[:alpha:]]`;
+- a line over 500 characters, a carriage return inside a line, a NUL character or invalid UTF-8;
+- a file over 1 MiB, more than 5,000 rules in all the ignore files of the source, or more than 16 MiB of ignore
+  files in total;
+- two files in one folder whose names differ only in case, or a link or pipe in place of the file.
+ A line in a `.gitignore` that is not valid, or is over 500 characters, is skipped and logged, and the rest of the file
+applies. A `.gitignore` over 1 MiB, or one that takes the source past the limits for ignore files, stops the source in
+the same way. Those limits are 5,000 rules and 60,000 pattern parts (a class counts as 16 plus one for each member,
+and every other character or wildcard as 1). The message names the three files that used most.
+
+Patterns work as they do in git, with three main differences: `**` that is not a whole path segment also matches `/`,
+case is always ignored, and a backslash outside a class is an ordinary character. `docs/04-ingestion.md` has the
+full list.
 
 If your key lists `configure_corpus` and `configure_source`, you can make the other changes
 yourself, or, where it also lists `configure_status`, ask for them (see below). `list_folders` shows what is mounted, which folders are git repositories, and
@@ -241,17 +239,14 @@ folder, and without `create` changes that folder's source: `exclude`, `include`,
 `gitignore`, `maxFileKb`, or for a history source (`kind: "history"`) the `history`
 settings. `configure_corpus(corpus, create: true, description: ...)` makes a corpus, and
 without `create` changes its description or the filters its sources inherit. A `description`
-is one line of at most 500 characters, counted as UTF-16 code units (a character outside the Basic Multilingual Plane, such as most
-emoji, counts two), with
-no line break or other control character; a longer one is refused with a message ending
-`description is at most 500 characters; this one is <n>.` Settings you
-leave out keep their value; `reset` returns one to its default. A new or widened source
+is one line of at most 500 characters. Most emoji count as two. Settings that you
+leave out do not change, and `reset` sets one back to its default. A new or widened source
 starts indexing when the change is applied, which for a large tree takes a long time, so tell
 the user what you added. These tools cannot remove a corpus or a source, though narrowing a filter removes
 the files it no longer selects from the index at the next refresh, and widening it again
-indexes them again. `gitignore` can be set to true but not turned off. Prefer a
-`.dexiconignore` for files that should never be indexed from a repository, since the file is
-stored in the tree itself, and a source's filters for files that only this corpus leaves out.
+indexes them again. `gitignore` can be set to true but not turned off. Use a
+`.dexiconignore` file for files that no corpus should index, and the filters of a source for files that only this
+corpus should leave out.
 
 If your key lists `propose_removal`, you can ask for something to be removed: a source, a
 chunk set, an uploaded document or a whole corpus. Nothing is removed by the call. It records
@@ -282,7 +277,6 @@ which field, and the value, with the current one from `index_status`.
 
 ## Reporting what you find
 
-Cite the path and line from the hit, so it can be checked. Dexicon returns ranked
-approximate matches: a top result is the best match, not a correct answer. Read it before
-you rely on it, especially in a prose corpus, where a confidently-worded passage may be
-answering a different question from the one you asked.
+Cite the path and line from the hit, so it can be checked. The first result is the
+closest match, but it may not answer the question. Read it before you rely on it, especially in books and
+other prose, where a passage can be about a different question.

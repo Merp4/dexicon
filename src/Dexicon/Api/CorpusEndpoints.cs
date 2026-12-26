@@ -482,7 +482,7 @@ public static class CorpusEndpoints
         }
         catch (GitHistoryException ex)
         {
-            return new ConfigRefusal("git could not be asked", ex.Message, 503);
+            return new ConfigRefusal("Could not run git", ex.Message, 503);
         }
 
         return new ConfigRefusal(

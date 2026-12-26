@@ -54,7 +54,7 @@ public sealed class DexiconResources
         Title = "Indexed file text",
         MimeType = "text/plain")]
     [System.ComponentModel.Description(
-        "The extracted text of one indexed file, whole. Use the file path exactly as search_index reports it.")]
+        "The full extracted text of one indexed file. Use the file path exactly as search_index gives it.")]
     public static async Task<string> FileAsync(
         RequestContext rc,
         ScopeResolver scopes,

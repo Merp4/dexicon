@@ -204,8 +204,8 @@ public sealed class ScopeResolver(CatalogDbContext db, TimeProvider? clock = nul
             throw new ScopeResolutionException(
                 $"No source at '{Shown(rootPath)}' in the corpora searched. " +
                 (roots.Count == 0
-                    ? "They have no workspace sources at all; only uploaded documents, which have no path."
-                    : $"Sources: {Listed(roots)}. A parent matches everything beneath it."),
+                    ? "They contain only uploaded documents, which have no source folder."
+                    : $"Sources: {Listed(roots)}. To search several sources at once, give the folder that contains them."),
                 roots);
         }
 

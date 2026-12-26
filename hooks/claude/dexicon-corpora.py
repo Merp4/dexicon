@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# dexicon-hook-version: 2
+# dexicon-hook-version: 3
 """Dexicon SessionStart hook: say what is indexed.
 
 An agent that does not search because it does not know anything is indexed looks exactly
@@ -95,10 +95,10 @@ def main() -> int:
         # Searching all of them lets hits from the corpora that cannot hold the answer take
         # the places of the one that can: 6 of the top 10 for a question about one project's
         # design, asked of five corpora, came from the other four.
-        print("Pass the one or two whose descriptions fit the question as the corpus argument. "
-              "Omitting it searches all of them, and hits from the others crowd out the answer.")
+        print("Set the corpus argument to the one or two whose descriptions fit the question. "
+              "If you leave it out, all of them are searched, and unrelated results can push the answer down the list.")
     else:
-        print("Pass that name as the corpus argument, or omit it.")
+        print("Use that name as the corpus argument, or leave the argument out.")
     return 0
 
 

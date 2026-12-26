@@ -528,8 +528,8 @@ public sealed class CorpusConfiguration(
                 body.UseGitignore, body.MaxFileBytes, body.ExcludeGlobs) is { } unusable)
             return new ConfigRefusal(
                 "Not a file source",
-                $"{unusable} apply to a folder being walked, and a history source is "
-                + "walked by git log. Include globs work there, as pathspecs.",
+                $"{unusable} apply only to a source that indexes files. A commit history source can use "
+                + "include patterns, which git reads as pathspecs.",
                 400);
 
         if (body.MaxFileBytes is <= 0)
@@ -622,7 +622,7 @@ public sealed class CorpusConfiguration(
 
         if (source.Kind == SourceKind.Upload)
             return new ConfigRefusal("Not a walked source",
-                "Filters apply to a folder being walked. An upload source has no tree to filter.", 400);
+                "Uploaded documents have no filters. Filters apply only to a folder source.", 400);
 
         if (body.Git is not null && source.Kind != SourceKind.GitHistory)
             return new ConfigRefusal(
@@ -641,8 +641,8 @@ public sealed class CorpusConfiguration(
             is { } inapplicable)
             return new ConfigRefusal(
                 "Not a file source",
-                $"Source '{sourceId}' indexes commits, so {inapplicable} would be stored "
-                + "and never read. Include globs work there, as pathspecs.",
+                $"Source '{sourceId}' indexes commits, and {inapplicable} apply only to a source that indexes "
+                + "files. A commit history source can use include patterns, which git reads as pathspecs.",
                 400);
 
         // A list the request clears is not stored, so it is not judged.
@@ -807,12 +807,12 @@ public sealed class CorpusConfiguration(
         // leave it in a state whose only exit is creating a set by hand.
         if (setCount == 1)
             return new ConfigRefusal("Cannot delete the only chunk set",
-                $"'{set.Name}' is the only way '{corpus.Name}' is indexed. Delete the corpus instead, " +
+                $"'{set.Name}' is the only chunk set of '{corpus.Name}'. Delete the corpus instead, " +
                 "or add another set and promote it first.", 409);
 
         if (isDefault)
             return new ConfigRefusal("Cannot delete the default chunk set",
-                "Promote another set first; search would otherwise have nothing to fall back to.", 409);
+                "Search uses this set. Promote another set first.", 409);
 
         return null;
     }

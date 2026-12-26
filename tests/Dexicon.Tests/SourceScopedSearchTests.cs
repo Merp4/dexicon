@@ -130,7 +130,7 @@ public sealed class SourceScopedSearchTests : IDisposable
         var error = await Should.ThrowAsync<ScopeResolutionException>(
             () => _scopes.SourceIdsAsync(["books"], "books/manuals/AI"));
 
-        error.Message.ShouldContain("no workspace sources at all");
+        error.Message.ShouldContain("only uploaded documents");
         error.VisibleNames.ShouldBeEmpty();
     }
 

@@ -104,7 +104,7 @@ public sealed class ProposalService(
         var why = (reason ?? string.Empty).ReplaceLineEndings(" ").Trim();
         if (why.Length == 0)
             return new ConfigRefusal("A reason is required",
-                "Say in a line why this should be removed: the person deciding reads it beside what would go.", 400);
+                "Give a reason of one line that says why this should be removed. The person who decides reads it.", 400);
         if (why.Length > ReasonMax)
             return new ConfigRefusal("The reason is too long",
                 $"A reason is at most {ReasonMax} characters and this one is {why.Length}.", 400);
@@ -204,11 +204,11 @@ public sealed class ProposalService(
                     // Refused now rather than left to fail when approved: an agent can act on it.
                     if (sets.Count == 1)
                         return new ConfigRefusal("Cannot remove the only chunk set",
-                            $"'{Line(set.Name)}' is the only way '{Line(corpus.Name)}' is indexed. Propose removing the corpus, "
+                            $"'{Line(set.Name)}' is the only chunk set of '{Line(corpus.Name)}'. Propose removing the corpus, "
                             + "or add another set and promote it first.", 409);
                     if (set.IsDefault)
                         return new ConfigRefusal("Cannot remove the default chunk set",
-                            "Search would have nothing to fall back to. The default has to be changed in the UI first.", 409);
+                            "Search uses this set. Another set has to be promoted in the UI first.", 409);
                     return (set.Id, set.Name);
                 }
 

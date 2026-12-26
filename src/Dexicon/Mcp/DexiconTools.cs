@@ -34,19 +34,19 @@ public sealed class DexiconTools
     public static async Task<string> SearchIndexAsync(
         RequestContext rc,
         SearchService search,
-        [Description("Natural language question or code fragment. Always required: send an empty string when searching by phrase alone.")] string query,
-        [Description("Corpus names to search. With several corpora, name the one or two whose list_corpora descriptions fit the question: searching all of them lets hits from the others crowd out the answer. Omit to search everything visible to you.")] string[]? corpus = null,
-        [Description("hybrid blends meaning with exact terms; semantic is meaning only; keyword is exact-match only and keeps working when embeddings are unavailable.")] string mode = "hybrid",
+        [Description("A question in natural language, or a code fragment. Always send this argument. To search by phrase alone, send an empty string.")] string query,
+        [Description("Corpus names to search. If there are several corpora, choose the one or two whose list_corpora descriptions fit the question, because unrelated results from the others can push the answer down the list. Leave this out to search every corpus you can access.")] string[]? corpus = null,
+        [Description("How to search. hybrid uses both the meaning and the words of the query. semantic uses only the meaning. keyword uses only the words, and also works when embeddings are unavailable.")] string mode = "hybrid",
         [Description("Maximum results, 1-50.")] int limit = 10,
-        [Description("Restrict to files under this path: a folder or a file, matched at whole path segments and ignoring case, relative to the source root, not the corpus. `src/Auth` finds `src/Auth/a.cs` and not `src/Authorization/c.cs` or `lib/src/Auth/b.cs`. Use `source` to narrow by folder instead when the folder is a source's root.")] string? pathPrefix = null,
-        [Description("Restrict to one source, by the root path a search result cites, e.g. books/manuals/Architecture. A parent matches everything beneath it, so books/manuals covers every topic folder under it. list_corpora does not list these; run a search first, or pass a wrong one and the error lists them, up to 1,500 characters and then how many more.")] string? source = null,
-        [Description("Restrict to a language, e.g. csharp, or several separated by commas, e.g. csharp,typescript. An unknown name is refused with the list of names.")] string? language = null,
-        [Description("Restrict to chunks declaring this symbol, e.g. TokenService.")] string? symbol = null,
-        [Description("Restrict to one section of the documents, by its exact name. In a git history corpus: message (the commit's sha, author, date and message), stat (the files it touched) or diff (the patch). Use message to ask why something changed and diff to find a code fragment. A diff exists only where the source indexes diffs. In a Markdown file the section is the heading, e.g. Installation.")] string? section = null,
-        [Description("Keep only results that contain these words in this order, ignoring case and punctuation: \"chunk set id\" finds chunk_set_id, but \"refresh\" does not find RefreshAsync. In hybrid and semantic mode every chunk in scope containing it is a candidate, so a short result is a complete one. Slower on a large corpus: name the corpus. Keyword mode is cheapest, but only considers chunks that share a word with the query. Send query as an empty string to search for the phrase alone.")] string? phrase = null,
-        [Description("Characters of each result to return, centred on the matching passage. The default is enough to read the match in context; raise it when a hit is clearly the right passage and you need more of it, or use get_context. 0 returns whole chunks, which on a book corpus is about 8,000 characters each.")]
+        [Description("Only search this folder or file. Give the path relative to the root of its source, with full folder names. Case is ignored. `src/Auth` finds `src/Auth/a.cs`, but not `src/Authorization/c.cs` or `lib/src/Auth/b.cs`. If the folder is itself the root of a source, use `source` instead.")] string? pathPrefix = null,
+        [Description("Only search files from this source folder, e.g. books/manuals/Architecture. To search several sources at once, give the folder that contains them, e.g. books/manuals. Search results name the source folder when they come from several sources, and index_status lists the sources of a corpus. If no source matches, the error lists the available ones.")] string? source = null,
+        [Description("Only search files of this type, e.g. csharp or markdown. Separate several with commas, e.g. csharp,typescript. If a name is unknown, the error lists the valid names.")] string? language = null,
+        [Description("Only search code that declares a class, function or other symbol with this name, e.g. TokenService. Case matters.")] string? symbol = null,
+        [Description("Only search the section with exactly this name. In git history, the sections of a commit are message (its sha, author, date and message), stat (the files it changed) and diff (the changed lines, if the source indexes them). Use message to find out why something changed, and diff to find a code fragment. In a Markdown file, the section is the heading, e.g. Installation.")] string? section = null,
+        [Description("Only return results that contain these words next to each other, in this order. Case and punctuation are ignored: \"chunk set id\" finds chunk_set_id, but \"refresh\" does not find RefreshAsync. In hybrid and semantic mode every matching chunk is considered, so if fewer results than limit come back, there are no others. This can be slow on a large corpus, so name the corpus. Keyword mode is faster, but only considers chunks that share a word with the query. To search for the phrase alone, send an empty query.")] string? phrase = null,
+        [Description("How many characters of each result to return, centred on the matching passage. If you need more text around a result, raise this or use get_context. 0 returns whole chunks, which can be about 8,000 characters each for books.")]
         int maxCharsPerHit = SearchRequest.DefaultMaxCharsPerHit,
-        [Description("Collapse results that are the same document in another format, e.g. a book held as both PDF and EPUB. On by default. Turn it off to compare how the two were extracted.")]
+        [Description("Return one result per file. The same document in two formats in one folder, e.g. a book as PDF and EPUB, counts as one file. Set this to false to see every matching passage of a file.")]
         bool distinctTitles = true,
         CancellationToken ct = default)
     {
@@ -175,7 +175,7 @@ public sealed class DexiconTools
     }
 
     [McpServerTool(Name = "list_corpora")]
-    [Description("List the corpora you can search, what each one holds, and whether it has any indexed content. Call this first when you do not already know which corpus answers a question. The names it returns are the valid values for search_index's corpus parameter.")]
+    [Description("List the corpora you can search, with a description of each and whether it has indexed content. Call this first if you do not know which corpus to search. Use the names it returns as the corpus argument of search_index.")]
     public static async Task<string> ListCorporaAsync(
         RequestContext rc,
         ScopeResolver scopes,
@@ -268,7 +268,7 @@ public sealed class DexiconTools
     }
 
     [McpServerTool(Name = "get_context")]
-    [Description("Return the indexed lines surrounding a location. Use after search_index when a hit needs its surroundings, including reading on past the end of a hit, by centring further down the file.")]
+    [Description("Return the indexed lines around a line of a file. Use this after search_index when you need more text around a result. To read past the end of a result, give a line further down the file.")]
     public static async Task<string> GetContextAsync(
         RequestContext rc,
         ScopeResolver scopes,
@@ -276,10 +276,10 @@ public sealed class DexiconTools
         DocumentReader documents,
         [Description("Corpus name, as given by list_corpora.")] string corpus,
         [Description("File path exactly as returned by search_index.")] string filePath,
-        [Description("Line number to centre on, as search_index reports it for the hit.")] int aroundLine,
-        [Description("Lines of context before.")] int before = 30,
-        [Description("Lines of context after.")] int after = 30,
-        [Description("Prefix each line with its number. On by default: quoting or editing a passage needs the line, and counting down from the header is where that goes wrong.")]
+        [Description("The line to read around, e.g. a line number that search_index gave for the result.")] int aroundLine,
+        [Description("How many lines to return before that line.")] int before = 30,
+        [Description("How many lines to return after that line.")] int after = 30,
+        [Description("Put the line number in front of each line, so that you can cite or edit the right line. On by default.")]
         bool lineNumbers = true,
         CancellationToken ct = default)
     {
@@ -369,13 +369,13 @@ public sealed class DexiconTools
         file.Warning is { } warning ? $"! {Echo(warning, MessageMax)}\n" : string.Empty;
 
     [McpServerTool(Name = "index_refresh")]
-    [Description("Queue a reindex of a corpus and return immediately. Use when you know the files have changed and search looks stale.")]
+    [Description("Start indexing the changed files of a corpus. The call returns at once and indexing runs in the background. Use this when files have changed and search still returns the old text.")]
     public static async Task<string> IndexRefreshAsync(
         RequestContext rc,
         ScopeResolver scopes,
         IndexJobQueue queue,
         [Description("Corpus name, as given by list_corpora.")] string corpus,
-        [Description("Re-embed everything, ignoring content hashes. Slow; only for a corpus you believe is corrupt.")] bool full = false,
+        [Description("Index every file again, including unchanged ones. This is slow, so use it only if you think the index of the corpus is damaged.")] bool full = false,
         CancellationToken ct = default)
     {
         Require(rc, Scopes.Ingest);
@@ -392,13 +392,13 @@ public sealed class DexiconTools
     }
 
     [McpServerTool(Name = "index_status")]
-    [Description("Report indexing state, counts and last error. Answers 'why did search return nothing'.")]
+    [Description("Show whether a corpus is ready or still being indexed, how many files it has, and its last error. Use this to find out why a search returned nothing.")]
     public static async Task<string> IndexStatusAsync(
         RequestContext rc,
         ScopeResolver scopes,
         CatalogDbContext db,
         IOptions<DexiconOptions> opts,
-        [Description("Corpus name. Omit for every corpus you can see.")] string? corpus = null,
+        [Description("Corpus name. Leave this out for every corpus you can access. Name one to see its sources, and the files that were skipped or failed.")] string? corpus = null,
         CancellationToken ct = default)
     {
         Require(rc, Scopes.Search);

@@ -183,7 +183,7 @@ public sealed class SearchService(
                     log.LogWarning(ex, "Embedding unavailable; degrading search to keyword-only");
                     degraded = true;
                     degradedGroups++;
-                    degradedReason = "embedding service unavailable; keyword-only results";
+                    degradedReason = "the embedding service is unavailable, so only keyword results are shown";
                 }
             }
 

@@ -44,7 +44,7 @@ public sealed class UnknownEmbeddingProviderException(string provider, IEnumerab
     : Exception(
         $"No embedding provider named '{provider}' is configured. " +
         $"Configured: {string.Join(", ", configured.DefaultIfEmpty("(none)"))}. " +
-        "Add it under Dexicon:Embedding:Providers, or point the chunk set at one that exists.");
+        "Add it under Dexicon:Embedding:Providers, or add a chunk set that uses a configured provider and promote it.");
 
 /// <summary>
 /// Produces an <see cref="IEmbeddingGenerator{TInput,TEmbedding}"/> for a target, caching

@@ -319,8 +319,8 @@ public sealed class ConfigureToolsTests : IAsyncLifetime
         // drops it from the index on the refresh, as it does in the UI.
         await using var db = _harness.NewContext();
 
-        (await SourceAsync(db, Configurer, "notes", exclude: ["**/*.tmp"])).ShouldContain("leave the index when the refresh runs");
-        (await CorpusAsync(db, Configurer, "notes", exclude: ["**/*.bak"])).ShouldContain("leave the index when the refresh runs");
+        (await SourceAsync(db, Configurer, "notes", exclude: ["**/*.tmp"])).ShouldContain("The refresh removes indexed files or commits that the new settings exclude");
+        (await CorpusAsync(db, Configurer, "notes", exclude: ["**/*.bak"])).ShouldContain("The refresh removes indexed files or commits that the new settings exclude");
     }
 
     [Fact]

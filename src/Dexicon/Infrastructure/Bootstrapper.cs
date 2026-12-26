@@ -195,7 +195,7 @@ public static class Bootstrapper
             job.State = JobState.Failed;
             job.Phase = null;
             job.FinishedUtc = DateTime.UtcNow;
-            job.Error = "Interrupted: Dexicon restarted while this job was running. Re-run the index.";
+            job.Error = "Interrupted: Dexicon restarted while this job was running. Run a refresh to index the rest.";
         }
 
         await db.SaveChangesAsync();

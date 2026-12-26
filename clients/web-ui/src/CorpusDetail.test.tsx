@@ -1823,7 +1823,7 @@ describe('choosing what a history source follows', () => {
   });
 
   it('falls back to typing a ref when the branches cannot be listed', async () => {
-    repositoryRefs.mockRejectedValue(new ApiError(503, 'git could not be asked', 'git could not be started.'));
+    repositoryRefs.mockRejectedValue(new ApiError(503, 'Could not run git', 'git could not be started.'));
     addSource.mockResolvedValue({});
     const { user, dialog } = await openAddHistory();
 
@@ -1865,7 +1865,7 @@ describe('choosing what a history source follows', () => {
   });
 
   it('says what the checked-out branch means when it is chosen without a listing', async () => {
-    repositoryRefs.mockRejectedValue(new ApiError(503, 'git could not be asked', 'git could not be started.'));
+    repositoryRefs.mockRejectedValue(new ApiError(503, 'Could not run git', 'git could not be started.'));
     const { user, dialog } = await openAddHistory();
     await within(dialog).findByText(/branches could not be listed/);
 

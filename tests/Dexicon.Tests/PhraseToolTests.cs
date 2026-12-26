@@ -123,7 +123,7 @@ public sealed class PhraseToolTests : IAsyncLifetime
             Phrase = "it is to be",
             Mode = SearchMode.Keyword,
             Degraded = true,
-            DegradedReason = "embedding service unavailable; keyword-only results",
+            DegradedReason = "the embedding service is unavailable, so only keyword results are shown",
             Scope = [new SearchResult.ScopeEntry("c1", "notes", CorpusState.Ready)],
             Hits = [],
         };

@@ -31,15 +31,15 @@ public sealed class ProposeTools
     private const int AcrossCorpora = 20;
 
     [McpServerTool(Name = "propose_removal")]
-    [Description("Ask for a source, chunk set, document or corpus to be removed. Nothing is removed by this call: whoever runs Dexicon approves or rejects it, and removal_status shows how it was decided.")]
+    [Description("Ask for a source, chunk set, document or corpus to be removed. This call does not remove anything. The person who runs Dexicon approves or rejects the request, and removal_status shows the decision.")]
     public static async Task<string> ProposeRemovalAsync(
         RequestContext rc,
         ScopeResolver scopes,
         ProposalService proposals,
         [Description("What to remove: source, chunk_set, document or corpus.")] string kind,
-        [Description("The corpus it is in, as list_corpora names it. For kind corpus, the one to remove.")] string corpus,
-        [Description("One line on why, at most 300 characters. Required: the person deciding reads it beside what would go.")] string reason,
-        [Description("What to remove from that corpus. A source: its folder as index_status shows it, with files: or history: in front when both read the folder. A chunk set: its name. A document: its path. Leave out for a corpus.")] string? target = null,
+        [Description("The name of the corpus that contains it, from list_corpora. To remove a whole corpus, give the name of that corpus.")] string corpus,
+        [Description("Why it should be removed, in one line of at most 300 characters. The person who decides reads this. Required.")] string reason,
+        [Description("Which one to remove. For a source, give its folder as index_status shows it. If the folder has both a files and a history source, put files: or history: in front. For a chunk set, give its name. For a document, give its path. Leave this out to remove a whole corpus.")] string? target = null,
         CancellationToken ct = default)
     {
         DexiconTools.Require(rc, Scopes.Propose);
@@ -68,7 +68,7 @@ public sealed class ProposeTools
     }
 
     [McpServerTool(Name = "removal_status")]
-    [Description("The removals this key has asked for with propose_removal, and how each was decided: waiting, approved (it has been removed), rejected (it stays) or could not be done. Waiting ones come first. Works after the corpus asked about is gone.")]
+    [Description("List the removals you have requested with propose_removal, and the decision on each: waiting, approved (it was removed), rejected (it was kept), or could not be done. Requests that are still waiting come first. A request stays in the list after its corpus is removed.")]
     public static async Task<string> RemovalStatusAsync(RequestContext rc, CatalogDbContext db, CancellationToken ct = default)
     {
         DexiconTools.Require(rc, Scopes.Propose);

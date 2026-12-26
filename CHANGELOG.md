@@ -27,6 +27,8 @@ with no section here fails its release rather than publishing an undescribed one
 - A corpus that is unavailable or degraded says what that means and where to find the reason.
 - Approvals name each setting in words, for example **Size limit (KB)** in place of `maxFileKb`.
 - Search history suggests key and corpus names in its filters. The Jobs tab names the chunk set that a job is limited to, and describes its phase in words.
+- **The MCP tool descriptions, the server's error messages and the `dexicon-search` skill are rewritten in plain words.** No argument, default or limit changed. The reason in a `! DEGRADED:` line is now `the embedding service is unavailable, so only keyword results are shown`, and the title of the 503 that a git failure returns is `Could not run git`. A client that compares these texts exactly needs the new ones.
+- **The skill is at `dexicon-skill-version: 14` and `dexicon-corpora.py` at `dexicon-hook-version: 3`**, with wording changes only, so updating is optional. To update, run `scripts/install-mcp.ps1 -What skill` and `scripts/install-mcp.ps1 -What hooks`.
 - Hints and labels are corrected on the Search, corpus, chunk set, access and dependencies screens. Among them, the **Default filters** dialog says that saving rescans the corpus, and the new corpus form always says that the embedding model cannot be changed later.
 
 ## 0.13.0 — 2026-12-26

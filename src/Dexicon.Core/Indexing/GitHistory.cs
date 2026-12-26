@@ -487,7 +487,7 @@ public static partial class GitHistory
     /// <see cref="RefsAsync"/> that cannot be picked.
     /// </summary>
     internal static string? RefProblem(string? value) =>
-        IsAcceptableRef(value) ? null : $"'{value}' is not a usable ref. A branch, a tag or an object name.";
+        IsAcceptableRef(value) ? null : $"'{value}' is not a usable ref. Give a branch, a tag or a commit hash.";
 
     private static string? OptionsProblem(GitHistoryOptions options)
     {
