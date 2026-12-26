@@ -5,12 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchView } from './App';
 import { SearchesView } from './Searches';
 import { useSearchStore } from './searchStore';
-import { canSearchAgain, draftFromLog } from './searchState';
+import { canSearchAgain, draftFromLog, filterLabels, limitOptions, toRequest } from './searchState';
 import type { Corpus, SearchLogItem, SearchLogPage, SearchResult } from './api';
 import { pickScope, scopeControl } from './test/scope';
 
 /**
- * Searching again from the log: the row's text, scope and mode go into the form, every other filter is at its default,
+ * Searching again from the log: the row's text, scope, mode, limit and filters go into the form,
  * and the search runs once.
  */
 const search = vi.fn();
@@ -35,7 +35,7 @@ function row(over: Partial<SearchLogItem> = {}): SearchLogItem {
   return {
     id: 1, atUtc: '2026-11-20T09:00:00Z', keyName: 'agent', surface: 'Mcp', corpora: 'docs,books',
     mode: 'semantic', query: 'how are keys stored', queryChars: 19, hits: 3, topScore: 0.8, tookMs: 4,
-    degraded: false, noted: false, ...over,
+    degraded: false, noted: false, filters: null, ...over,
   };
 }
 
@@ -154,14 +154,58 @@ describe('the form a log row stands for', () => {
     expect(draftFromLog(row({ mode: 'keyword', degraded: true }), corpora).draft.mode).toBe('hybrid');
   });
 
-  it('sets no filter the log does not record', () => {
+  it('sets no filter for a row from before the log recorded them', () => {
     const { draft } = draftFromLog(row(), corpora);
     expect(draft).toMatchObject({
       pathPrefix: '', source: '', language: '', symbol: '', phrase: '', maxChars: '', distinctTitles: null, section: ':any',
     });
   });
 
+  it('restores the limit and the filters', () => {
+    const { draft, scopeNotice } = draftFromLog(row({ filters: {
+      limit: 7, pathPrefix: 'src/Auth', source: 'manuals', language: 'csharp', symbol: 'Bar', phrase: 'exact words',
+      distinctTitles: false, cut: false,
+    } }), corpora);
+    expect(draft).toMatchObject({
+      limit: 7, pathPrefix: 'src/Auth', source: 'manuals', language: 'csharp', symbol: 'Bar', phrase: 'exact words',
+      distinctTitles: false, section: ':any',
+    });
+    expect(scopeNotice).toBeNull();
+  });
+
+  it('restores a commit section when the scope has a commit history, and otherwise waits and says why', () => {
+    const history = [
+      ...corpora, { id: 'h', name: 'log', chunkSets: [{ name: 'default', isDefault: true }], sources: [{ kind: 'githistory' }] },
+    ] as unknown as Corpus[];
+    const filters = { limit: 10, section: 'diff', distinctTitles: true, cut: false };
+    expect(draftFromLog(row({ corpora: 'log', filters }), history)).toMatchObject({ draft: { section: 'diff' }, scopeNotice: null });
+
+    const elsewhere = draftFromLog(row({ corpora: 'docs', filters }), history);
+    // Held for when a corpus with a history is ticked, and not sent until then.
+    expect(elsewhere.draft.section).toBe('diff');
+    expect(toRequest(elsewhere.draft, history)).not.toHaveProperty('section');
+    expect(toRequest({ ...elsewhere.draft, scope: ['log'] }, history)).toMatchObject({ section: 'diff' });
+    expect(elsewhere.scopeNotice).toContain('the section "diff", which applies only when the scope has a commit history');
+
+    const heading = draftFromLog(row({ corpora: 'log', filters: { ...filters, section: 'Upgrading' } }), history);
+    expect(heading.draft.section).toBe(':any');
+    expect(heading.scopeNotice).toContain('the section "Upgrading", which this form cannot set');
+  });
+
+  it('offers a logged limit beside the usual ones', () => {
+    expect(limitOptions(10)).toEqual([5, 10, 20, 50]);
+    expect(limitOptions(7)).toEqual([5, 7, 10, 20, 50]);
+  });
+
+  it('lists only the filters that were set', () => {
+    expect(filterLabels(undefined)).toEqual(['filters not recorded']);
+    expect(filterLabels({ limit: 5, distinctTitles: true, cut: false })).toEqual([]);
+    expect(filterLabels({ limit: 5, pathPrefix: 'src', section: 'diff', distinctTitles: false, cut: true }))
+      .toEqual(['path: src', 'section: diff', 'every copy of a document', 'text cut by the log']);
+  });
+
   it('allows the action only for whole stored text', () => {
+    expect(canSearchAgain({ query: 'abc', queryChars: 3, filters: { limit: 5, distinctTitles: true, cut: true } })).toBe(false);
     expect(canSearchAgain({ query: 'abc', queryChars: 3 })).toBe(true);
     expect(canSearchAgain({ query: 'abc', queryChars: 400 })).toBe(false);
     expect(canSearchAgain({ query: null, queryChars: 3 })).toBe(false);
@@ -215,6 +259,21 @@ describe('searching again', () => {
     expect(search).toHaveBeenCalledWith({
       query: 'how are keys stored', mode: 'semantic', limit: 10, corpus: ['docs', 'books'],
     });
+  });
+
+  it('shows the filters under the query and searches with them', async () => {
+    listed({ filters: { limit: 7, pathPrefix: 'src/Auth', distinctTitles: true, cut: false } });
+    const user = userEvent.setup();
+    render(<Shell />);
+    expect(await screen.findByText('path: src/Auth')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Search again/ }));
+
+    await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    expect(search).toHaveBeenCalledWith({
+      query: 'how are keys stored', mode: 'semantic', limit: 7, corpus: ['docs', 'books'], pathPrefix: 'src/Auth',
+    });
+    expect(screen.getByRole('combobox', { name: 'Result limit' })).toHaveTextContent('7 results');
   });
 
   it('does not run again when the screen is left and opened by hand', async () => {

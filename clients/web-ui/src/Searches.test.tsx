@@ -34,6 +34,7 @@ function item(over: Partial<SearchLogItem> = {}): SearchLogItem {
     tookMs: 42,
     degraded: false,
     noted: false,
+    filters: null,
     ...over,
   };
 }
@@ -131,7 +132,7 @@ describe('the searches screen', () => {
 
     render(<SearchesView onError={vi.fn()} />);
 
-    expect(await screen.findByText(/Query text is not stored, only its length/)).toBeInTheDocument();
+    expect(await screen.findByText(/Query and filter text is not stored/)).toBeInTheDocument();
     expect(screen.getByText(/Kept for 7 days/)).toBeInTheDocument();
   });
 

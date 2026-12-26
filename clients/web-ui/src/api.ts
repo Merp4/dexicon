@@ -151,6 +151,7 @@ export type {
   ModelCapabilities,
   SearchApiRequest,
   SearchHit,
+  SearchLogFilters,
   SearchLogItem,
   SearchLogPage,
   SearchResult,

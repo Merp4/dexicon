@@ -298,6 +298,7 @@ public sealed class SearchService(
             Mode = (degraded ? SearchMode.Keyword : request.Mode).ToString().ToLowerInvariant(),
             Query = queryText,
             QueryChars = queryText.Length,
+            Filters = SearchLogFilters.Of(request, phrase),
             Hits = ordered.Count,
             TopScore = ordered.Count > 0 ? ordered[0].Score : null,
             TookMs = sw.ElapsedMilliseconds,

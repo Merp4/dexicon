@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -312,6 +313,10 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             e.Property(x => x.Corpora).HasMaxLength(Search.SearchLog.MaxCorporaChars).IsRequired();
             e.Property(x => x.Mode).HasMaxLength(20).IsRequired();
             e.Property(x => x.Query).HasMaxLength(Search.SearchLog.MaxQueryChars);
+            // One JSON value: the screen and Search again read the filters together, and no query selects by one.
+            e.Property(x => x.Filters).HasConversion(
+                f => JsonSerializer.Serialize(f, JsonSerializerOptions.Web),
+                s => JsonSerializer.Deserialize<Search.SearchLogFilters>(s, JsonSerializerOptions.Web));
             e.HasIndex(x => x.AtUtc);
             e.HasIndex(x => new { x.Hits, x.Id });
         });

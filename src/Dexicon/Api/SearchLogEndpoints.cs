@@ -77,7 +77,7 @@ public static class SearchLogEndpoints
         var settings = options.Value.SearchLog;
         return Results.Ok(new SearchLogPage(
             [.. rows.Select(r => new SearchLogItem(
-                r.Id, r.AtUtc, r.TokenName, r.Surface, r.Corpora, r.Mode, r.Query, r.QueryChars,
+                r.Id, r.AtUtc, r.TokenName, r.Surface, r.Corpora, r.Mode, r.Query, r.QueryChars, r.Filters,
                 r.Hits, r.TopScore, r.TookMs, r.Degraded, r.Noted))],
             more ? rows[^1].Id : null,
             count,

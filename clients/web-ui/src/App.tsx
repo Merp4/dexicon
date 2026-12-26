@@ -45,7 +45,8 @@ import { citationOf, contextBlock } from './hitContext';
 import { slashFocusesSearch } from './shortcut';
 import { useSearchStore, type SearchStore } from './searchStore';
 import {
-  ANY_SECTION, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, scopeHasHistory, scopeOptions, toggleScope, toRequest,
+  ANY_SECTION, HISTORY_SECTIONS, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, limitOptions, scopeHasHistory, scopeOptions,
+  toggleScope, toRequest,
   type LoggedSearch, type SearchDraft,
 } from './searchState';
 import { SearchesView } from './Searches';
@@ -55,12 +56,6 @@ import { ConfigUpload } from './ConfigUpload';
 // The list and the parsing live in route.ts, so the URL and the switch below cannot
 // drift apart.
 type View = RouteView;
-
-/**
- * The sections of a git-history document, as the `section` filter of a search takes them: the message with the commit's
- * sha, author and date, the files it touched, and the patch.
- */
-const HISTORY_SECTIONS = ['message', 'stat', 'diff'] as const;
 
 /**
  * The UI exists to answer four questions and to do nothing else:
@@ -941,7 +936,7 @@ export function SearchView({
             onValueChange={(v) => patch({ limit: Number(v) })}
             aria-label="Result limit"
           >
-            {[5, 10, 20, 50].map((n) => (
+            {limitOptions(limit).map((n) => (
               <SelectItem key={n} value={String(n)}>{n} results</SelectItem>
             ))}
           </Select>

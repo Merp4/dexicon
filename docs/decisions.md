@@ -3069,7 +3069,7 @@ first, pages by row id, and filters by key, corpus, surface and "no results" in 
 | Variable | Default | Effect |
 |---|---|---|
 | `DEXICON__SEARCHLOG__ENABLED` | `true` | `false` records nothing. Rows already written stay until retention removes them. |
-| `DEXICON__SEARCHLOG__STOREQUERYTEXT` | `true` | `false` keeps each query's length and drops its text. |
+| `DEXICON__SEARCHLOG__STOREQUERYTEXT` | `true` | `false` keeps each query's length and drops its text and the filters' text. |
 | `DEXICON__SEARCHLOG__RETENTIONDAYS` | `30` | Rows older than this are deleted daily. `0`, or a negative number, keeps every row. A value above 36,500 counts as 36,500. |
 
 **Why.** Nothing recorded what agents asked or whether the index could answer. A query that returns nothing leaves no trace
@@ -3085,6 +3085,14 @@ typed into one. Queries an agent sends over MCP are stored whether or not the ho
 of it carry them for the retention period ([10](10-security-secrets.md#what-the-search-log-holds)). The score is in the
 units of the mode that ran, a cosine for `semantic`, the fused value for `hybrid`, so it is compared within a mode. The key
 and the corpora are stored by the names they had then, with no foreign key, so a row outlives both.
+
+**Filters, added 2026-12-26.** A row also holds the result limit, the path prefix, source, language, symbol, section and
+phrase, each text cut at 500 characters, and whether every copy of a document was asked for, as one JSON value in `Filters`
+(migration `SearchLogRecordsFilters`). Search history lists the filters, and Search again restores them and the limit. The characters returned per
+hit are not recorded, because they do not change which hits are found. Rows written earlier hold NULL, which does not mean
+that the search had no filter. Whether a caller then opened a result is not recorded: in 35 days of agent transcripts a
+result was opened after 140 of 537 searches, and 10 of those reads went through Dexicon. The rest read the file from disk,
+which the server cannot see.
 
 **Consequences.**
 

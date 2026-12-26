@@ -17,7 +17,7 @@ catalogue is authoritative and Qdrant is a derived view that can be rebuilt from
 |---|---|
 | **Key** | An agent's credential. Carries one or more of `search`, `ingest`, `configure` or `configure-with-approval`, `propose` and `destroy`, never `admin`, and maps to the corpora it may reach. |
 | **Proposal** | A removal an agent asked for and a person has yet to decide, or the record of how it was decided. Holds no foreign keys, so it outlives what it names. |
-| **Search log row** | One search that ran: who asked, by which surface, what, and how it went. Holds the first 500 characters of the query unless `DEXICON__SEARCHLOG__STOREQUERYTEXT` is false. Removed after `DEXICON__SEARCHLOG__RETENTIONDAYS` days, 30 by default; 0 or less keeps every row ([D-52](decisions.md#d-52-every-search-that-ran-is-recorded-and-an-administrator-can-read-the-record), [10](10-security-secrets.md#what-the-search-log-holds)). No foreign keys. |
+| **Search log row** | One search that ran: who asked, by which surface, what, and how it went. Holds the first 500 characters of the query and of each filter unless `DEXICON__SEARCHLOG__STOREQUERYTEXT` is false. Removed after `DEXICON__SEARCHLOG__RETENTIONDAYS` days, 30 by default; 0 or less keeps every row ([D-52](decisions.md#d-52-every-search-that-ran-is-recorded-and-an-administrator-can-read-the-record), [10](10-security-secrets.md#what-the-search-log-holds)). No foreign keys. |
 | **Corpus** | A named, searchable body of content. The unit of reindexing and of search scope. It has no owner: which keys reach it is a property of those keys. |
 | **Chunk set** | One way of cutting and embedding a corpus: a model, a vector space, a chunking strategy. A corpus carries one or more, over the same documents. Addressed as `corpus:set`. |
 | **Source** | Where a corpus gets its content: a `workspace` mount path, a `githistory` repository under a mount (its commits), or `upload` (files pushed through the UI/API). A corpus has one or more. |
@@ -75,7 +75,7 @@ The listing was compared with the `sqlite_master` of a catalogue created by the 
 migrations (through `KeyReachIsExplicit`) for table, column, nullability, type,
 foreign-key action and index. The six `chunk_sets` columns added after it
 (`ChunkSetsRecordAModelCanary`, `ChunkSetsRecordTheirFraming`, `ChunkSetsCanEmbedTitles` and `ChunkSetsRecordCoveredSources`, all nullable, no `DEFAULT`), the
-`jobs` index on state (`JobsHaveAStateIndex`) and the `search_log` table (`SearchesAreRecorded`) were taken from those migrations and the model snapshot.
+`jobs` index on state (`JobsHaveAStateIndex`) and the `search_log` table (`SearchesAreRecorded` and `SearchLogRecordsFilters`) were taken from those migrations and the model snapshot.
 
 ```sql
 -- Identity ------------------------------------------------------------------
@@ -426,6 +426,8 @@ CREATE TABLE search_log (
   mode        TEXT NOT NULL,                      -- the mode that ran: keyword when embeddings were unavailable
   query       TEXT,                               -- cut at 500 characters; NULL when STOREQUERYTEXT is off
   query_chars INTEGER NOT NULL,                   -- the whole query's length
+  filters     TEXT,                               -- JSON: the limit and the filters; without their text when STOREQUERYTEXT is off;
+                                                  -- NULL on rows from before 0.13.0
   hits        INTEGER NOT NULL,
   top_score   REAL,                               -- the first hit's score, in the units of `mode`; NULL with no hits
   took_ms     INTEGER NOT NULL,
