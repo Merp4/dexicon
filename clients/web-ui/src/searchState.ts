@@ -295,7 +295,7 @@ export function draftFromLog(row: LoggedSearch, corpora: Corpus[], listed = true
   const problems: string[] = [];
   if (!listed) problems.push('The corpus list did not load, so the corpora of the original search could not be restored.');
   else {
-    if (merged) problems.push('A chunk set the original search named is now its corpus\'s default, so two entries of its scope are the same set.');
+    if (merged) problems.push('A chunk set the original search named is now its corpus\'s default, so two entries of its scope are the same set. To search the previous default as well, tick it in Corpus scope.');
     if (read.cut) problems.push('The search log holds only part of the original search\'s corpus list.');
     if (read.unmatched.length > 0) {
       const one = read.unmatched.length === 1;
