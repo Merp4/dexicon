@@ -36,8 +36,8 @@ with no section here fails its release rather than publishing an undescribed one
 - The search log records the result limit and the filters of each search: path, source,
   language, symbol, section, phrase, and whether every copy of a document was asked for.
   Search history lists the filters under the query, and **Search again** restores them.
-  Before, it searched without them. The search form cannot set every section, so **Search
-  again** waits and shows a notice when it cannot restore one.
+  Before, it searched without them. When the section of the original search cannot be set for
+  the scope, **Search again** waits and shows a notice.
 - `GET /api/searches` returns the limit and the filters as `filters`. With
   `DEXICON__SEARCHLOG__STOREQUERYTEXT=false`, the text of the filters is dropped with the
   text of the query.

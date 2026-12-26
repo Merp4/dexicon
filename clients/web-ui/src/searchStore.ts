@@ -19,7 +19,7 @@ export interface SearchState {
   filtersOpen: boolean;
   /** Whether a search is running, so that a screen opened mid-request shows it. Cleared when the latest answer lands. */
   busy: boolean;
-  /** What the person has to check about the scope that Search again restored, shown until they search or change the scope. */
+  /** What the person has to check about the scope and the section that Search again restored, shown until they search or change the scope. */
   scopeNotice: string | null;
   /** Set by another screen to have the Search screen run the form as it stands. The Search screen clears it as it runs. */
   pendingRun: boolean;

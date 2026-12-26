@@ -75,7 +75,7 @@ The listing was compared with the `sqlite_master` of a catalogue created by the 
 migrations (through `KeyReachIsExplicit`) for table, column, nullability, type,
 foreign-key action and index. The six `chunk_sets` columns added after it
 (`ChunkSetsRecordAModelCanary`, `ChunkSetsRecordTheirFraming`, `ChunkSetsCanEmbedTitles` and `ChunkSetsRecordCoveredSources`, all nullable, no `DEFAULT`), the
-`jobs` index on state (`JobsHaveAStateIndex`) and the `search_log` table (`SearchesAreRecorded`) were taken from those migrations and the model snapshot.
+`jobs` index on state (`JobsHaveAStateIndex`) and the `search_log` table (`SearchesAreRecorded` and `SearchLogRecordsFilters`) were taken from those migrations and the model snapshot.
 
 ```sql
 -- Identity ------------------------------------------------------------------

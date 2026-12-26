@@ -5,12 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchView } from './App';
 import { SearchesView } from './Searches';
 import { useSearchStore } from './searchStore';
-import { canSearchAgain, draftFromLog, filterLabels, limitOptions } from './searchState';
+import { canSearchAgain, draftFromLog, filterLabels, limitOptions, toRequest } from './searchState';
 import type { Corpus, SearchLogItem, SearchLogPage, SearchResult } from './api';
 import { pickScope, scopeControl } from './test/scope';
 
 /**
- * Searching again from the log: the row's text, scope and mode go into the form, every other filter is at its default,
+ * Searching again from the log: the row's text, scope, mode, limit and filters go into the form,
  * and the search runs once.
  */
 const search = vi.fn();
@@ -181,7 +181,10 @@ describe('the form a log row stands for', () => {
     expect(draftFromLog(row({ corpora: 'log', filters }), history)).toMatchObject({ draft: { section: 'diff' }, scopeNotice: null });
 
     const elsewhere = draftFromLog(row({ corpora: 'docs', filters }), history);
-    expect(elsewhere.draft.section).toBe(':any');
+    // Held for when a corpus with a history is ticked, and not sent until then.
+    expect(elsewhere.draft.section).toBe('diff');
+    expect(toRequest(elsewhere.draft, history)).not.toHaveProperty('section');
+    expect(toRequest({ ...elsewhere.draft, scope: ['log'] }, history)).toMatchObject({ section: 'diff' });
     expect(elsewhere.scopeNotice).toContain('limited to the section "diff"');
 
     const heading = draftFromLog(row({ corpora: 'log', filters: { ...filters, section: 'Upgrading' } }), history);
@@ -195,7 +198,7 @@ describe('the form a log row stands for', () => {
   });
 
   it('lists only the filters that were set', () => {
-    expect(filterLabels(undefined)).toEqual([]);
+    expect(filterLabels(undefined)).toEqual(['filters not recorded']);
     expect(filterLabels({ limit: 5, distinctTitles: true, cut: false })).toEqual([]);
     expect(filterLabels({ limit: 5, pathPrefix: 'src', section: 'diff', distinctTitles: false, cut: true }))
       .toEqual(['path: src', 'section: diff', 'every copy of a document', 'text cut by the log']);

@@ -3088,7 +3088,7 @@ and the corpora are stored by the names they had then, with no foreign key, so a
 
 **Filters, added 2026-12-26.** A row also holds the result limit, the path prefix, source, language, symbol, section and
 phrase, each text cut at 500 characters, and whether every copy of a document was asked for, as one JSON value in `Filters`
-(migration `SearchLogRecordsFilters`). Search history lists them and Search again restores them. The characters returned per
+(migration `SearchLogRecordsFilters`). Search history lists the filters, and Search again restores them and the limit. The characters returned per
 hit are not recorded, because they do not change which hits are found. Rows written earlier hold NULL, which does not mean
 that the search had no filter. Whether a caller then opened a result is not recorded: in 35 days of agent transcripts a
 result was opened after 140 of 537 searches, and 10 of those reads went through Dexicon. The rest read the file from disk,

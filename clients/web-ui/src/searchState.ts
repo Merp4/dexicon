@@ -233,9 +233,12 @@ export function limitOptions(current: number): number[] {
   return [...new Set([5, 10, 20, 50, current])].sort((a, b) => a - b);
 }
 
-/** The filters of a logged search as they are listed under its text, without the ones that were not set. */
+/**
+ * The filters of a logged search as they are listed under its text, without the ones that were not set. A row from before
+ * the log recorded filters says so, since its search may have had some.
+ */
 export function filterLabels(filters: SearchLogFilters | null | undefined): string[] {
-  if (!filters) return [];
+  if (!filters) return ['filters not recorded'];
   const named: [string, string | null | undefined][] = [
     ['path', filters.pathPrefix], ['source', filters.source], ['language', filters.language],
     ['symbol', filters.symbol], ['section', filters.section], ['phrase', filters.phrase],
@@ -347,8 +350,12 @@ export function draftFromLog(row: LoggedSearch, corpora: Corpus[], listed = true
     distinctTitles: filters?.distinctTitles === false ? false : null,
   };
   if (section !== null) {
-    if (HISTORY_SECTIONS.includes(section) && scopeHasHistory(restored, corpora, listed)) restored.section = section;
-    else problems.push(`The original search was limited to the section "${section}", which this form cannot set.`);
+    // Kept without a history in scope as well: toRequest leaves it out then, and it applies once one is ticked.
+    const offered = HISTORY_SECTIONS.includes(section);
+    if (offered) restored.section = section;
+    if (!offered || !scopeHasHistory(restored, corpora, listed)) {
+      problems.push(`The original search was limited to the section "${section}", which cannot be set for this scope, so a search now covers every section.`);
+    }
   }
 
   const scopeNotice = problems.length === 0

@@ -153,7 +153,7 @@ export function SearchesView({
           {settings.retentionDays <= 0 ? 'Kept indefinitely.' : `Kept for ${count(settings.retentionDays, 'day')}.`}{' '}
           {settings.storesQueryText
             ? 'Query and filter text is stored, including each prompt the context hook sends, and is included in backups of the catalogue.'
-            : 'Query and filter text is not stored, only the length of the query.'}
+            : 'Query and filter text is not stored. The length of the query is.'}
           {settings.dropped > 0 && <> {count(settings.dropped, 'search', 'searches')} could not be recorded since the server started.</>}
         </Notice>
       )}
@@ -254,7 +254,10 @@ export function SearchesView({
                     <td role="cell" className="px-3 py-2 [overflow-wrap:anywhere] max-lg:order-first max-lg:basis-full max-lg:p-0 lg:max-w-[34ch]">
                       <span className={r.query == null ? 'text-muted-foreground' : undefined}>{whatWasAsked(r)}</span>
                       {filterLabels(r.filters).length > 0 && (
-                        <span className="block text-xs text-muted-foreground">{filterLabels(r.filters).join(' · ')}</span>
+                        <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                          {/* Text a caller typed: isolated, so one value cannot reorder or run into the next. */}
+                          {filterLabels(r.filters).map((label) => <bdi key={label}>{label}</bdi>)}
+                        </span>
                       )}
                     </td>
                     <td role="cell" className="px-3 py-2 text-right max-lg:p-0">

@@ -15,8 +15,8 @@ public interface ISearchLog
 }
 
 /// <summary>
-/// What narrowed a search, as the search log keeps it. Search history lists it and Search again restores it. The characters
-/// returned per hit are left out: they change how a hit is shown and not which hits are found.
+/// What narrowed a search, as the search log keeps it. Search history lists the filters, and Search again restores them
+/// and the limit. The characters returned per hit are left out: they change how a hit is shown and not which hits are found.
 /// </summary>
 public sealed record SearchLogFilters
 {
