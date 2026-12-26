@@ -201,7 +201,7 @@ describe('the form a log row stands for', () => {
     expect(filterLabels(undefined)).toEqual(['filters not recorded']);
     expect(filterLabels({ limit: 5, distinctTitles: true, cut: false })).toEqual([]);
     expect(filterLabels({ limit: 5, pathPrefix: 'src', section: 'diff', distinctTitles: false, cut: true }))
-      .toEqual(['path: src', 'section: diff', 'every copy of a document', 'shortened filter text']);
+      .toEqual(['path: src', 'section: diff', 'every copy of a document', 'some filter text was shortened']);
   });
 
   it('allows the action only for whole stored text', () => {

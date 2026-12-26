@@ -196,7 +196,7 @@ function FileFilterFields({ value, onChange, fallback, documentMaxBytes }: {
 
       <CheckField
         label="Respect .gitignore"
-        hint="Leave out files that .gitignore excludes. Files that .dexiconignore excludes, and common build and dependency folders such as bin and node_modules, are left out even if you turn this off."
+        hint="Do not index files that .gitignore or .git/info/exclude excludes. If you turn this off, .dexiconignore still applies, and build and dependency folders such as bin and node_modules are still skipped."
         checked={value.followGitignore ? useGitignore.value : value.useGitignore}
         disabled={value.followGitignore}
         onChange={(v) => set('useGitignore', v)}
@@ -400,7 +400,7 @@ function HistoryFields({ git, onGitChange, paths, onPathsChange, fallback, repos
         />
         <CheckField
           label="The diff"
-          hint="The changed lines. They make the documents much longer: about 13 times in a sample of 201 commits."
+          hint="The changed lines. In a sample of 201 commits, they made the documents about 13 times as long."
           checked={git.includeDiff}
           onChange={(v) => set('includeDiff', v)}
         />

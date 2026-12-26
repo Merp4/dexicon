@@ -290,7 +290,7 @@ export function SearchesView({
                     <td
                       role="cell"
                       className={`px-3 py-2 text-right tabular-nums max-lg:p-0 ${r.topScore == null ? 'max-lg:sr-only' : ''}`}
-                      title={'Score of the top result. Only compare scores from the same search'}
+                      title="Score of the top result. Do not compare it with the score of another search."
                     >
                       <span aria-hidden className="text-muted-foreground lg:hidden">Top score </span>
                       {score(r)}

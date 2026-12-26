@@ -141,7 +141,7 @@ export function WorkspacePicker({
             {entries.length === 0 && (
               <p className="px-2 py-3 text-xs opacity-60">
                 {segments.length === 0
-                  ? 'The workspace has no subfolders. Choose workspace root to index the files in it, or set WORKSPACE_ROOT to another folder.'
+                  ? 'The workspace has no subfolders. Choose workspace root to index it, or set WORKSPACE_ROOT to another folder.'
                   : 'This folder has no subfolders. You can still choose it.'}
               </p>
             )}

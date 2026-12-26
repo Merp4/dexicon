@@ -267,7 +267,7 @@ export function filterLabels(filters: SearchLogFilters | null | undefined): stri
   return [
     ...named.filter(([, value]) => value).map(([name, value]) => `${name}: ${value}`),
     ...(filters.distinctTitles === false ? ['every copy of a document'] : []),
-    ...(filters.cut ? ['shortened filter text'] : []),
+    ...(filters.cut ? ['some filter text was shortened'] : []),
   ];
 }
 

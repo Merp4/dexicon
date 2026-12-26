@@ -639,8 +639,8 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
                   <strong className="mono">{m.model}</strong> is gone from{' '}
                   <span className="mono">{m.provider}</span>, and{' '}
                   {m.sets.length === 1 ? 'a chunk set needs it' : `${m.sets.length} chunk sets need it`}:{' '}
-                  <span className="mono">{m.sets.join(', ')}</span>. Searching{' '}
-                  {m.sets.length === 1 ? 'it' : 'them'} returns nothing until the model is
+                  <span className="mono">{m.sets.join(', ')}</span>. Searches of{' '}
+                  {m.sets.length === 1 ? 'it' : 'them'} use keywords only until the model is
                   pulled again.
                 </Notice>
               ))}
@@ -685,9 +685,8 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
           )}
           {!health.ollama.reachable && (
             <p className="dim mt-2 mx-0 mb-0">
-              While this model is unavailable, hybrid and semantic searches of its chunk sets use keywords only. Files
-              that cannot be embedded are marked as failed, and
-              the next refresh tries them again.
+              While the default model is unavailable, hybrid and semantic searches of its chunk sets use keywords
+              only. Files that cannot be embedded are marked as failed, and the next refresh tries them again.
             </p>
           )}
           <p className="mt-3 mx-0 mb-0">
@@ -3553,8 +3552,9 @@ function DependenciesView({ health }: { health: Health | null }) {
               </Row>
               {!checked.health.ollama.reachable && (
                 <p className="dim m-0 text-xs">
-                  While this model is unavailable, hybrid and semantic searches of its chunk sets use keywords only,
-                  and the response says so. Files that cannot be embedded are marked as failed, and the next refresh tries them again.
+                  While the default model is unavailable, hybrid and semantic searches of its chunk sets use keywords
+                  only, and the response says so. Files that cannot be embedded are marked as failed, and the next
+                  refresh tries them again.
                 </p>
               )}
             </div>
