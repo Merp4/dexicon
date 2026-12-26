@@ -16,6 +16,19 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## Unreleased
+
+### Changed
+
+- **A search refuses a language that it does not know.** `language` in `POST /api/search`, `POST /api/context` and `search_index` returned no results for an unknown name, such as `C#`. It now answers with an error and the list of names (a 400 over REST). The argument also ignores case and takes several names separated by commas, such as `csharp,typescript`.
+- **The Language filter on the Search screen lists the languages in the scope**, with the number of files in each, and takes several. The **Source** filter suggests the folders of the corpora in scope, and **Path prefix** and **Symbol** say what to type.
+- `GET /api/languages` is new. It lists the languages of the files in the corpora the caller can search.
+- **The reason a chunk set cannot be promoted is written under its buttons.** It was in the tooltip of a disabled button, which is not shown.
+- A corpus that is unavailable or degraded says what that means and where to find the reason.
+- Approvals name each setting as the source form does, for example **Size limit (KB)** in place of `maxFileKb`.
+- Search history suggests key and corpus names in its filters. The Jobs tab names the chunk set that a job is limited to, and describes its phase in words.
+- Hints and labels are corrected on the Search, corpus, chunk set, access and dependencies screens. Among them, the **Default filters** dialog says that saving rescans the corpus, and the new corpus form always says that the embedding model cannot be changed later.
+
 ## 0.13.0 — 2026-12-26
 
 A security fix for the admin sign-in, a daily cleanup of old job records, and search filters in the search history.
