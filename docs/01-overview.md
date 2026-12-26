@@ -92,7 +92,7 @@ Dexicon v1 is done when, on a clean machine:
 - A repository of tens of thousands of files indexes without manual intervention, and the
   cost of a later refresh is in proportion to what changed. Measured: one unattended pass
   over a repository of 27,001 files indexed 26,992 of them, as 63,540 chunks. A later refresh
-  found one changed file and re-embedded only its 11 chunks. No particular file count is
-  required.
+  found one changed file and re-embedded only its 11 chunks. These two properties are the
+  criterion, and the exact file count is not part of it.
 - A key cannot read content from a corpus it does not reach, through any interface, and a
   test checks this.

@@ -109,7 +109,7 @@ Scripts and CI jobs can ask for a single cited passage of limited length over HT
 ### Indexing
 
 A refresh skips a file whose content and index settings are unchanged. If you change a chunk
-set's settings or a model's document template, or upgrade to a version that reads or splits
+set's settings or a model's templates, or upgrade to a version that reads or splits
 files differently, the next refresh re-embeds the files affected.
 
 Git history is searchable one commit at a time, including stashes if you turn them on
