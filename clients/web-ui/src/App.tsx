@@ -672,9 +672,9 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
               {reframed.map((c) => (
                 <Notice key={c.set} tone="warn" className="text-xs">
                   <strong className="mono">{c.set}</strong> was last fully embedded with the document framing{' '}
-                  <span className="mono">{c.recorded}</span>. The framing of{' '}
-                  <span className="mono">{c.model}</span> is now <span className="mono">{c.current}</span>.
-                  Framing is the text added around each chunk before it is embedded. Results from this set may
+                  <span className="mono">{c.recorded}</span> (the text added around each chunk before it is
+                  embedded). The framing of <span className="mono">{c.model}</span> is now{' '}
+                  <span className="mono">{c.current}</span>. Results from this set may
                   be less accurate until you run a full reindex of its corpus.
                 </Notice>
               ))}
@@ -685,7 +685,8 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
           )}
           {!health.ollama.reachable && (
             <p className="dim mt-2 mx-0 mb-0">
-              Searches use keywords only until the embedding service is back. Files that cannot be embedded are marked as failed, and
+              While this model is unavailable, hybrid and semantic searches of its chunk sets use keywords only. Files
+              that cannot be embedded are marked as failed, and
               the next refresh tries them again.
             </p>
           )}
@@ -937,7 +938,7 @@ export function SearchView({
             value={scope}
             onToggle={(o, on) => patch({ scope: toggleScope(draft.scope, o, on, corpora, corporaListed) })}
             onClear={() => patch({ scope: [] })}
-            footer="The name docs:fine means the chunk set fine of the corpus docs. A name without a colon uses the default set."
+            footer="A name such as docs:fine means the chunk set “fine” of the corpus “docs”. A name without a colon uses the default set."
           />
 
           {hasHistory && (
@@ -2724,7 +2725,7 @@ function FullReindexModal({
       </p>
 
       <p className="text-sm">
-        A {unitFor(corpus.sources, 1)} that is now excluded, too large, empty or unreadable is not embedded, and is
+        A {unitFor(corpus.sources, 1)} that is now excluded, too large, empty, encrypted or corrupt is not embedded, and is
         removed from search.
       </p>
 
@@ -3243,7 +3244,7 @@ function ScopeField({ value, onChange }: { value: string[]; onChange: (scopes: s
           once the agent adds it to one it reaches. */}
       {value.includes('configure') && (
         <Notice tone="warn">
-          With configure, the agent can add any mounted folder to a corpus that it can reach or creates. Limiting the
+          With configure, the agent can add any mounted folder to any corpus that it can reach, including one that it creates. Limiting the
           key to certain corpora does not limit which folders it can add. Any key with search that can reach that
           corpus can then search those folders, including this key if you also tick search.
         </Notice>
@@ -3552,8 +3553,8 @@ function DependenciesView({ health }: { health: Health | null }) {
               </Row>
               {!checked.health.ollama.reachable && (
                 <p className="dim m-0 text-xs">
-                  Hybrid and semantic searches use keyword search instead, and the response says so. Files that cannot
-                  be embedded are marked as failed, and the next refresh tries them again.
+                  While this model is unavailable, hybrid and semantic searches of its chunk sets use keywords only,
+                  and the response says so. Files that cannot be embedded are marked as failed, and the next refresh tries them again.
                 </p>
               )}
             </div>

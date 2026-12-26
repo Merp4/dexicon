@@ -536,7 +536,7 @@ describe('adding a source', () => {
 
     expect(within(dialog).queryByText(/indexes everything in the workspace/)).not.toBeInTheDocument();
     // Nor that it indexes everything beneath the folder, which is what a file source does.
-    expect(within(dialog).queryByText(/everything beneath it/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/Indexing everything/)).not.toBeInTheDocument();
     expect(within(dialog).getByText(/Reading the commit history of the repository at the workspace root/)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /^Add source$/ })).toBeEnabled();
   });
@@ -879,7 +879,7 @@ describe('removing a source', () => {
     expect(within(dialog).getByText(/3 documents leave the index immediately, in every chunk set of docs/)).toBeInTheDocument();
     expect(within(dialog).getByText(/uploaded documents are deleted unless another corpus uses them/)).toBeInTheDocument();
     expect(within(dialog).queryByText(/folder/)).not.toBeInTheDocument();
-    expect(within(dialog).queryByText(/from scratch/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/indexed again/)).not.toBeInTheDocument();
   });
 
   it('says it removes one uploaded document in the singular', async () => {
@@ -1684,7 +1684,7 @@ describe('editing a history source', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit source api-repo' }));
     const dialog = await screen.findByRole('dialog');
 
-    expect(within(dialog).queryByText(/leave the index on the refresh/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/removes every commit except/)).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('checkbox', { name: /Keep commits once indexed/ }));
     expect(within(dialog).getByText(/the refresh removes every commit except the newest\s+500\s+from the index/)).toBeInTheDocument();
   });
@@ -1930,7 +1930,7 @@ describe('choosing what a history source follows', () => {
 
     expect(await within(dialog).findByRole('radio', { name: 'A branch' })).toHaveAttribute('aria-checked', 'true');
     expect(within(dialog).getByRole('combobox', { name: 'Branch' })).toHaveTextContent(/^main/);
-    expect(within(dialog).queryByText(/is also a tag here/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/both a tag and a branch/)).not.toBeInTheDocument();
   });
 
   it('keeps a tag as Other ref, with no note when it hides nothing', async () => {
@@ -1943,7 +1943,7 @@ describe('choosing what a history source follows', () => {
 
     expect(await within(dialog).findByRole('radio', { name: 'Other ref' })).toHaveAttribute('aria-checked', 'true');
     expect(within(dialog).getByLabelText('Ref')).toHaveValue('v1.2.0');
-    expect(within(dialog).queryByText(/is also a tag here/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/both a tag and a branch/)).not.toBeInTheDocument();
   });
 
   it('says a tag hides a branch the listing does not hold', async () => {
@@ -2752,7 +2752,7 @@ describe('the full reindex', () => {
     const text = (await screen.findByRole('dialog')).textContent?.replace(/\s+/g, ' ') ?? '';
 
     expect(text).toContain('embedded again if its text can be read');
-    expect(text).toContain('excluded, too large, empty or unreadable is not embedded, and is removed from search');
+    expect(text).toContain('excluded, too large, empty, encrypted or corrupt is not embedded, and is removed from search');
     expect(text).not.toContain('Every file is read, chunked and embedded again');
   });
 

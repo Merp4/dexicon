@@ -810,7 +810,7 @@ export function Modal({
         ref={(node) => {
           if (node) origins.set(node, origin);
         }}
-        className="max-h-[85vh] overflow-y-auto"
+        className="max-h-[85vh] grid-cols-1 overflow-y-auto"
         style={{ maxWidth: `min(calc(100% - 2rem), ${width}px)` }}
         // Not every modal has a summary line, and a described-by pointing at nothing is
         // worse than none at all.

@@ -195,8 +195,8 @@ function FileFilterFields({ value, onChange, fallback, documentMaxBytes }: {
       </Field>
 
       <CheckField
-        label="Respect .gitignore and .dexiconignore"
-        hint="If you turn this off, build output and dependencies are indexed too."
+        label="Respect .gitignore"
+        hint="Leave out files that .gitignore excludes. Files that .dexiconignore excludes, and common build and dependency folders such as bin and node_modules, are left out even if you turn this off."
         checked={value.followGitignore ? useGitignore.value : value.useGitignore}
         disabled={value.followGitignore}
         onChange={(v) => set('useGitignore', v)}
@@ -357,7 +357,7 @@ function HistoryFields({ git, onGitChange, paths, onPathsChange, fallback, repos
         {git.maxCommits != null && (
           <CheckField
             label="Keep commits once indexed"
-            hint="When this is off, only the newest commits stay in the index, up to the limit above. When it is on, each refresh still adds only that many of the newest commits, but commits that are already indexed stay. They are removed only if the branch or ref no longer contains them, or if the date, paths or merge setting excludes them."
+            hint="When this is off, only the newest commits stay in the index, up to the limit above. When it is on, commits that are already indexed also stay, for as long as the branch or ref, date, paths and merge setting include them."
             checked={git.keepIndexed}
             onChange={(v) => set('keepIndexed', v)}
           />
@@ -400,7 +400,7 @@ function HistoryFields({ git, onGitChange, paths, onPathsChange, fallback, repos
         />
         <CheckField
           label="The diff"
-          hint="The changed lines. These make most documents much longer: in a sample of 201 commits with message and stat, the average was about 2,000 characters without the diff and about 13 times that with it."
+          hint="The changed lines. They make the documents much longer: about 13 times in a sample of 201 commits."
           checked={git.includeDiff}
           onChange={(v) => set('includeDiff', v)}
         />
@@ -712,12 +712,12 @@ export function EditHistorySourceModal({ corpus, source, onClose, onSaved }: {
 
         {rewrites ? (
           <Notice tone="warn" className="text-xs">
-            These changes affect the text of every document, so saving reads and embeds every commit again.
+            These changes affect the text of the documents, so saving reads and embeds every commit again.
           </Notice>
         ) : (
           <Notice tone="neutral" className="text-xs">
-            Saving refreshes the corpus. Commits and stashes that now match these settings are added, and those that
-            no longer match are removed. The rest are not indexed again.
+            Saving refreshes the corpus. Commits and stashes that
+            these settings now include are added, and those that they no longer include are removed. The rest are not indexed again.
           </Notice>
         )}
 
@@ -806,7 +806,7 @@ export function CorpusDefaultsModal({ corpus, onClose, onSaved }: {
       <form onSubmit={submit}>
         <p className="mt-0 mb-3.5 text-sm text-muted-foreground">
           Every source in this corpus uses these filters unless it has its own.
-          {hasHistory && ' A commit history source uses Include to choose commits by the paths they changed. The other filters apply only to files in its stashes.'}
+          {hasHistory && ' A commit history source uses Include to choose commits by the paths they changed. Exclude and the size limit apply only to the untracked files in its stashes.'}
         </p>
 
         <FileFilterFields value={filters} onChange={setFilters} fallback={fallback}
@@ -817,7 +817,7 @@ export function CorpusDefaultsModal({ corpus, onClose, onSaved }: {
             {overriding === 1
               ? '1 source has some filters of its own, which do not change.'
               : `${overriding} sources have some filters of their own, which do not change.`}{' '}
-            To use these defaults for a field instead, edit the source and tick the default beside that field.
+            To use these defaults for a field instead, edit the source and tick Corpus default beside that field.
           </Notice>
         )}
 

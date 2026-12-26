@@ -28,7 +28,7 @@ with no section here fails its release rather than publishing an undescribed one
 - Approvals name each setting in words, for example **Size limit (KB)** in place of `maxFileKb`.
 - Search history suggests key and corpus names in its filters. The Jobs tab names the chunk set that a job is limited to, and describes its phase in words.
 - Hints and labels are corrected on the Search, corpus, chunk set, access and dependencies screens. Among them, the **Default filters** dialog says that saving rescans the corpus, and the new corpus form always says that the embedding model cannot be changed later.
-- **Hints, warnings and messages across the web UI are rewritten in plain words.** Each hint says what the field does and what an empty value does. The **Explain** button of a search is named **Search details**, and **Read on** in the file viewer is named **Show more**.
+- **Hints, warnings and messages across the web UI are rewritten in plain words.** Each hint says what the field does . The **Explain** button of a search is named **Search details**, and **Read on** in the file viewer is named **Show more**.
 
 ## 0.13.0 — 2026-12-26
 

@@ -290,7 +290,7 @@ export function SearchesView({
                     <td
                       role="cell"
                       className={`px-3 py-2 text-right tabular-nums max-lg:p-0 ${r.topScore == null ? 'max-lg:sr-only' : ''}`}
-                      title={r.mode === 'hybrid' ? 'Score of the top result. Hybrid scores cannot be compared between searches' : 'Score of the top result'}
+                      title={'Score of the top result. Only compare scores from the same search'}
                     >
                       <span aria-hidden className="text-muted-foreground lg:hidden">Top score </span>
                       {score(r)}

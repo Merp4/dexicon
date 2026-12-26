@@ -79,7 +79,7 @@ const SETTING_LABEL: Record<string, string> = {
   description: 'Description',
   include: 'Include',
   exclude: 'Exclude',
-  gitignore: 'Respect .gitignore and .dexiconignore',
+  gitignore: 'Respect .gitignore',
   maxFileKb: 'Size limit (KB)',
   follow: 'Follow',
   message: 'Commit message',
@@ -267,7 +267,7 @@ export function ApprovalsView({ onError, onDecided }: {
               )}
               {tab === 'waiting' && c.gone && (
                 <Notice tone="warn">
-                  The item in this request no longer exists. If you approve it, nothing changes and the request is marked as failed.
+                  What this request would change no longer exists. If you approve it, nothing changes and the request is marked as failed.
                 </Notice>
               )}
               {tab === 'waiting' && c.blocker && (
@@ -337,7 +337,7 @@ export function ApprovalsView({ onError, onDecided }: {
 
               {tab === 'waiting' && p.gone && (
                 <Notice tone="warn">
-                  The item in this request no longer exists. If you approve it, nothing is removed and the request is marked as failed.
+                  What this request would remove no longer exists. If you approve it, nothing is removed and the request is marked as failed.
                 </Notice>
               )}
               {tab === 'waiting' && p.facts?.blocker && (
@@ -432,7 +432,7 @@ function ApproveChangeModal({ change: c, onClose, onApproved }: {
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       {outcome !== null && <Notice tone="warn">{outcome}</Notice>}
       {c.gone
-        ? <p className="mt-0 text-sm">The item in this request no longer exists, so nothing will change.</p>
+        ? <p className="mt-0 text-sm">What this request would change no longer exists, so nothing will change.</p>
         : <>
             <Changes lines={c.changes} />
             {consequence(c) && <p className="text-sm">{consequence(c)}</p>}
@@ -487,7 +487,7 @@ function ApproveModal({ proposal: p, onClose, onApproved }: {
       {outcome !== null && <Notice tone="warn">{outcome}</Notice>}
       <p className="mt-0 text-sm">
         {p.gone
-          ? 'The item in this request no longer exists, so nothing will be removed. The request is marked as failed.'
+          ? 'What this request would remove no longer exists, so nothing will be removed. The request is marked as failed.'
           : <>
               {amount ? <>This removes {amount}. </> : null}
               {p.kind === 'document'

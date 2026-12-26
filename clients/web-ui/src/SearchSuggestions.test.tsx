@@ -108,7 +108,7 @@ describe('the File type filter', () => {
 
     await user.type(languageBox(), 'cs');
     expect(await sent(user)).toHaveProperty('language', 'markdown');
-    expect(screen.getByRole('alert')).toHaveTextContent('This is not a file type, so the search does not use it.');
+    expect(screen.getByRole('alert')).toHaveTextContent('The search does not use the text in this box.');
     await user.type(languageBox(), 's');
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -117,7 +117,7 @@ describe('the File type filter', () => {
     const user = await open();
     await user.type(languageBox(), 'zzz{Enter}');
     expect(search).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('This is not a file type, so the search does not use it.');
+    expect(screen.getByRole('alert')).toHaveTextContent('The search does not use the text in this box.');
   });
 
   it('does not take a chosen language off when its name is typed again', async () => {

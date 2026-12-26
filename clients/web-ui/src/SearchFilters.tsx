@@ -109,7 +109,7 @@ function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: st
       />
       {unused && (
         <p role="alert" className="m-0 text-xs text-[var(--danger-text)]">
-          This is not a file type, so the search does not use it. Choose a file type from the list.
+          The search does not use the text in this box. Choose a file type from the list.
         </p>
       )}
       {chosen.length > 0 && (
@@ -200,7 +200,7 @@ export function SearchFilterPanel({
           <Field label="File type" hint="Only search these types of file, such as C#, Markdown or SQL. You can choose several.">
             <LanguageFilter scope={scope} value={draft.language} onChange={(language) => onChange({ language })} />
           </Field>
-          <Field label="Symbol" hint="Only search code that declares a class, function or other symbol with this name, such as SearchService. Leave out the namespace, and use the same upper and lower case as the code. Works for C#, TypeScript, JavaScript, Python, Go, Rust and Java.">
+          <Field label="Symbol" hint="Only search code that declares this class, function or other name, such as SearchService. Leave out the namespace, and use the same upper and lower case as the code. Works for C#, TypeScript, JavaScript, Python, Go, Rust and Java, but does not find class methods in TypeScript or JavaScript.">
             <Input value={draft.symbol} onChange={(e) => onChange({ symbol: e.target.value })} />
           </Field>
           <Field label="Exact phrase" hint="Only show results that contain these words next to each other, in this order. You can leave the query empty and search for the phrase alone.">
