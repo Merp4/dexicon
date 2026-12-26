@@ -70,8 +70,9 @@ public sealed class SignInThrottleHost : IDisposable
         var ct = TestContext.Current.CancellationToken;
         var throttle = factory.Services.GetRequiredService<LoginThrottle>();
 
-        // Four failures put the delay at 4 s, longer than a waiting attempt stays.
-        for (var i = 0; i < 4; i++) throttle.RecordFailure();
+        // Five failures put the delay at 8 s, so a request that reaches the server several seconds after
+        // the first still finds the turn taken.
+        for (var i = 0; i < 5; i++) throttle.RecordFailure();
 
         var answers = await Task.WhenAll(Enumerable.Range(0, 6).Select(n =>
             client.PostAsJsonAsync("/api/session", new { password = $"wrong-{n}" }, ct)));
@@ -80,7 +81,7 @@ public sealed class SignInThrottleHost : IDisposable
         var refused = answers.Where(a => a.StatusCode == HttpStatusCode.TooManyRequests).ToList();
         refused.Count.ShouldBe(5);
         refused.ShouldAllBe(a => a.Headers.RetryAfter != null);
-        throttle.Failures.ShouldBe(5, "a refused attempt is not judged, so it is not a failure");
+        throttle.Failures.ShouldBe(6, "a refused attempt is not judged, so it is not a failure");
 
         // The turn was released, so the operator signs in once it is free.
         throttle.Reset();

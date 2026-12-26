@@ -91,16 +91,15 @@ public sealed class AdminSessions(TimeProvider clock) : IDisposable
 /// to guess, and in a single container every caller arrives from the same gateway address,
 /// which makes the source address useless as a discriminator rather than merely imperfect.
 ///
-/// A delay and not a lockout. With one shared credential a lockout is a denial of service
-/// that anyone able to reach the port can inflict on the owner, whereas a delay never locks
-/// the legitimate operator out; it only makes them wait, and the cap bounds how long.
+/// A delay rather than a lockout after repeated failures. With one shared credential a lockout is a
+/// denial of service that anyone able to reach the port can inflict on the owner.
 ///
 /// Held in memory, so a restart clears it. That is a real limit and an acceptable one: a
 /// restart needs host access, and host access already defeats this model (docs/07).
 ///
 /// One attempt is judged at a time (<see cref="EnterAsync"/>), so the delay also separates attempts
-/// sent together. Another attempt is refused rather than queued, because a queue would put the
-/// operator behind every guess already sent. The cost is that callers who keep the turn occupied can
+/// sent together. Another attempt is refused after <see cref="Patience"/> rather than queued without
+/// limit, because a queue would put the operator behind every guess already sent. The cost is that callers who keep the turn occupied can
 /// have the operator refused for as long as they continue.
 /// </summary>
 public sealed class LoginThrottle(TimeProvider clock) : IDisposable
@@ -116,11 +115,9 @@ public sealed class LoginThrottle(TimeProvider clock) : IDisposable
 
     private readonly SemaphoreSlim _turn = new(1, 1);
 
-    public void Dispose()
-    {
-        _turn.Dispose();
-        _cache.Dispose();
-    }
+    // _turn is not disposed: a request still holding the turn at shutdown releases it afterwards, and a
+    // SemaphoreSlim whose AvailableWaitHandle is unused has nothing to free.
+    public void Dispose() => _cache.Dispose();
 
     /// <summary>How long an attempt waits for the one ahead of it before it is refused.</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);

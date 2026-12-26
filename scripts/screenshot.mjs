@@ -91,6 +91,9 @@ async function adminSession() {
   if (response.status === 401) {
     await fail(response, `${BASE} did not accept the admin password (HTTP 401). Is DEXICON_ADMIN_PASSWORD current?`);
   }
+  if (response.status === 429) {
+    await fail(response, `${BASE} is checking another sign-in (HTTP 429). Try again shortly.`);
+  }
   if (!response.ok) {
     await fail(response, `${BASE}/api/session answered HTTP ${response.status}. Is this the right instance?`);
   }

@@ -109,6 +109,8 @@ def sign_in(base: str, password: str) -> str:
                 "If the catalogue was recreated, the server printed a new one:\n"
                 "    docker compose logs dexicon | grep -A 2 'admin password'"
             )
+        if e.code == 429:
+            sys.exit(f"{base} is checking another sign-in (HTTP 429). Try again shortly.")
         sys.exit(f"{base} answered HTTP {e.code}. Is this the right instance?")
     except urllib.error.URLError as e:
         sys.exit(f"Cannot reach {base}: {e.reason}\n    docker compose ps")
