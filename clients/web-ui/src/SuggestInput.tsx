@@ -1,0 +1,134 @@
+import { useId, useState } from 'react';
+import { Check } from 'lucide-react';
+import { cn } from 'cn';
+import { Input } from './ui';
+
+export interface Suggestion {
+  value: string;
+  /** What the list shows and typing is matched against, where it differs from the value. */
+  label?: string;
+  /** Shown at the end of the row. */
+  note?: string;
+}
+
+/** The suggestions whose value or label holds the text, ignoring case. All of them while the box is empty. */
+export function matching(options: Suggestion[], text: string): Suggestion[] {
+  const needle = text.trim().toLowerCase();
+  if (needle === '') return options;
+  return options.filter((o) => o.value.toLowerCase().includes(needle) || (o.label ?? '').toLowerCase().includes(needle));
+}
+
+/**
+ * A text box that lists the values it can take, narrowed by what is typed.
+ *
+ * With `selected`, it chooses any number of them: the list stays open and ticks what is chosen. Without it, choosing one
+ * replaces the text, and text that is not in the list is kept, because the list is only a suggestion.
+ */
+export function SuggestInput({
+  text,
+  onText,
+  options,
+  onPick,
+  selected,
+  placeholder,
+  onBlur,
+}: {
+  text: string;
+  onText: (text: string) => void;
+  options: Suggestion[];
+  onPick: (value: string) => void;
+  selected?: string[];
+  placeholder?: string;
+  onBlur?: () => void;
+}) {
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  // The box holds a value from the list after a choice, which would narrow the list to that value alone.
+  const chosen = !selected && options.some((o) => o.value === text);
+  const shown = chosen ? options : matching(options, text);
+  const listed = open && shown.length > 0;
+  const current = listed && active >= 0 && active < shown.length ? active : -1;
+
+  function pick(value: string) {
+    onPick(value);
+    setActive(-1);
+    if (!selected) setOpen(false);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setOpen(true);
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      const from = current < 0 && step < 0 ? 0 : current;
+      if (shown.length) setActive((from + step + shown.length) % shown.length);
+    } else if (e.key === 'Enter' && current >= 0) {
+      // Chooses the row. Without one, Enter submits the form as it does in any other field.
+      e.preventDefault();
+      pick(shown[current].value);
+    } else if (e.key === 'Escape' && listed) {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      setActive(-1);
+    }
+  }
+
+  return (
+    <div className="relative">
+      <Input
+        role="combobox"
+        autoComplete="off"
+        aria-autocomplete="list"
+        aria-expanded={listed}
+        aria-controls={listed ? listId : undefined}
+        aria-activedescendant={current >= 0 ? `${listId}-${current}` : undefined}
+        placeholder={placeholder}
+        value={text}
+        onChange={(e) => {
+          onText(e.target.value);
+          setOpen(true);
+          // Several are chosen by typing part of a name and pressing Enter. A single box may keep text that is not listed,
+          // so there Enter submits what was typed unless a row was reached with the arrow keys.
+          setActive(selected && e.target.value.trim() !== '' ? 0 : -1);
+        }}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
+        onBlur={() => {
+          setOpen(false);
+          setActive(-1);
+          onBlur?.();
+        }}
+        onKeyDown={onKeyDown}
+      />
+      {listed && (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label="Suggestions"
+          aria-multiselectable={selected ? true : undefined}
+          className="absolute inset-x-0 top-full z-50 m-0 mt-1 max-h-64 list-none overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+        >
+          {shown.map((o, i) => (
+            <li
+              key={o.value}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={selected ? selected.includes(o.value) : o.value === text}
+              ref={i === current ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined}
+              className={cn('flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm wrap-anywhere hover:bg-accent', i === current && 'bg-accent text-accent-foreground')}
+              // Kept from taking the focus, which would close the list before the click arrives.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(o.value)}
+            >
+              {selected && <Check aria-hidden className={cn('size-4 shrink-0', !selected.includes(o.value) && 'invisible')} />}
+              <span className="min-w-0 flex-1">{o.label ?? o.value}</span>
+              {o.note && <span className="dim shrink-0 text-xs">{o.note}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

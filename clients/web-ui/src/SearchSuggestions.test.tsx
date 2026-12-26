@@ -1,0 +1,154 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SearchView } from './App';
+import type { Corpus, SearchResult } from './api';
+import { languagesOf, sourceSuggestions } from './searchState';
+import { matching } from './SuggestInput';
+import { pickScope } from './test/scope';
+
+/** The Language and Source filters suggest what the corpora in scope hold. */
+const search = vi.fn();
+const listLanguages = vi.fn();
+
+vi.mock('./api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./api')>();
+  return {
+    ...actual,
+    api: {
+      search: (...a: unknown[]) => search(...a),
+      listLanguages: (...a: unknown[]) => listLanguages(...a),
+      fileText: vi.fn(),
+    },
+  };
+});
+
+const corpora = [
+  { id: 'c1', name: 'docs', chunkSets: [], sources: [{ id: 's1', kind: 'workspace', rootPath: 'repos/app/docs' }, { id: 's0', kind: 'upload', rootPath: null }] },
+  { id: 'c2', name: 'code', chunkSets: [], sources: [{ id: 's2', kind: 'workspace', rootPath: 'repos/app' }] },
+  { id: 'c3', name: 'log', chunkSets: [], sources: [{ id: 's3', kind: 'githistory', rootPath: 'repos/app' }] },
+] as unknown as Corpus[];
+
+const answer = { query: 'q', mode: 'Hybrid', degraded: false, scope: [], hits: [], tookMs: 5 } as unknown as SearchResult;
+
+const languageBox = () => screen.getByRole('combobox', { name: 'Language' });
+const sourceBox = () => screen.getByRole('combobox', { name: 'Source' });
+const options = () => within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent);
+
+async function open() {
+  const user = userEvent.setup();
+  render(<SearchView corpora={corpora} />);
+  await user.type(screen.getByPlaceholderText(/Ask a question/), 'q');
+  await user.click(screen.getByRole('button', { name: /^Filters/ }));
+  await waitFor(() => expect(listLanguages).toHaveBeenCalled());
+  return user;
+}
+
+async function sent(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(search).toHaveBeenCalled());
+  return search.mock.calls[search.mock.calls.length - 1][0] as Record<string, unknown>;
+}
+
+beforeEach(() => {
+  search.mockReset().mockResolvedValue(answer);
+  listLanguages.mockReset().mockResolvedValue([
+    { language: 'csharp', files: 1200 }, { language: 'markdown', files: 40 }, { language: 'css', files: 1 },
+  ]);
+});
+
+describe('the Language filter', () => {
+  it('lists the languages in scope with their file counts, and sends every one chosen', async () => {
+    const user = await open();
+    await user.click(languageBox());
+    expect(options()).toEqual(['csharp (C#)1,200 files', 'markdown40 files', 'css1 file']);
+
+    await user.click(screen.getByRole('option', { name: /csharp/ }));
+    // Still open, for the next one.
+    await user.click(screen.getByRole('option', { name: /markdown/ }));
+    expect(screen.getByRole('option', { name: /csharp/ })).toHaveAttribute('aria-selected', 'true');
+
+    expect(await sent(user)).toMatchObject({ language: 'csharp,markdown' });
+  });
+
+  it('finds a language by the way a person writes it, and Enter chooses it without searching', async () => {
+    const user = await open();
+    await user.type(languageBox(), 'c#');
+    expect(options()).toEqual(['csharp (C#)1,200 files']);
+    await user.keyboard('{Enter}');
+
+    expect(search).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Remove csharp' })).toBeInTheDocument();
+    expect(languageBox()).toHaveValue('');
+  });
+
+  it('takes a name off again', async () => {
+    const user = await open();
+    await user.type(languageBox(), 'css{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Remove css' }));
+    expect(await sent(user)).not.toHaveProperty('language');
+  });
+
+  it('uses text that fits one language, and says when it does not use the text', async () => {
+    const user = await open();
+    await user.type(languageBox(), 'markd');
+    expect(await sent(user)).toMatchObject({ language: 'markdown' });
+
+    await user.type(languageBox(), 'cs');
+    expect(await sent(user)).toMatchObject({ language: 'markdown' });
+    expect(screen.getByRole('alert')).toHaveTextContent('The search does not use this text.');
+    await user.type(languageBox(), 's');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('asks again when the scope changes', async () => {
+    const user = await open();
+    expect(listLanguages).toHaveBeenLastCalledWith([]);
+    await pickScope(user, 'code');
+    await waitFor(() => expect(listLanguages).toHaveBeenLastCalledWith(['code']));
+  });
+
+  it('takes a typed name when the list cannot be read', async () => {
+    listLanguages.mockRejectedValue(new Error('offline'));
+    const user = await open();
+    await user.type(languageBox(), 'python');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(await sent(user)).toMatchObject({ language: 'python' });
+  });
+
+  it('closes on Escape and keeps what was chosen', async () => {
+    const user = await open();
+    await user.type(languageBox(), 'css{Enter}');
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove css' })).toBeInTheDocument();
+  });
+});
+
+describe('the Source filter', () => {
+  it('suggests the folders of the corpora in scope, and one is chosen with the arrow keys', async () => {
+    const user = await open();
+    await user.click(sourceBox());
+    expect(options()).toEqual(['repos/appcode, log', 'repos/app/docsdocs']);
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    expect(sourceBox()).toHaveValue('repos/app/docs');
+    expect(await sent(user)).toMatchObject({ source: 'repos/app/docs' });
+  });
+
+  it('keeps text that is not in the list, and Enter searches with it', async () => {
+    const user = await open();
+    await user.type(sourceBox(), 'repos{Enter}');
+    await waitFor(() => expect(search).toHaveBeenCalled());
+    expect(search.mock.calls[0][0]).toMatchObject({ source: 'repos' });
+  });
+
+  it('is limited to the scope, by corpus also for a named chunk set', () => {
+    expect(sourceSuggestions(['docs:fine'], corpora)).toEqual([{ value: 'repos/app/docs', note: 'docs' }]);
+  });
+});
+
+it('reads the names of a language filter once each', () => {
+  expect(languagesOf(' csharp, ,css,csharp')).toEqual(['csharp', 'css']);
+  expect(matching([{ value: 'css' }, { value: 'csharp', label: 'csharp (C#)' }], ' C# ')).toHaveLength(1);
+});

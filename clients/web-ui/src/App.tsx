@@ -46,7 +46,7 @@ import { slashFocusesSearch } from './shortcut';
 import { useSearchStore, type SearchStore } from './searchStore';
 import {
   ANY_SECTION, HISTORY_SECTIONS, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, limitOptions, scopeHasHistory, scopeOptions,
-  toggleScope, toRequest,
+  sourceSuggestions, toggleScope, toRequest,
   type LoggedSearch, type SearchDraft,
 } from './searchState';
 import { SearchesView } from './Searches';
@@ -956,6 +956,8 @@ export function SearchView({
           onChange={patch}
           open={filtersOpen}
           onOpenChange={(open) => setState((st) => ({ ...st, filtersOpen: open }))}
+          scope={scope}
+          sources={sourceSuggestions(scope, corpora)}
         />
       </form>
 

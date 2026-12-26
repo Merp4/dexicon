@@ -182,7 +182,7 @@ export function SearchesView({
         <form className="flex flex-wrap items-center gap-2" onSubmit={applyText}>
           <Input
             aria-label="Key name"
-            placeholder="Key name"
+            placeholder="Key contains"
             className="w-40"
             value={keyDraft}
             onChange={(e) => setKeyDraft(e.target.value)}

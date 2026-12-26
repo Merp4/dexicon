@@ -1,10 +1,113 @@
-import { useId } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { ChevronRight, X } from 'lucide-react';
 import { cn } from 'cn';
+import { api, type LanguageFiles } from './api';
+import { SuggestInput, matching, type Suggestion } from './SuggestInput';
 import { CheckField, Field, Input } from './ui';
 import {
-  MAX_CHARS_PER_HIT, activeFilterCount, charsPerHitProblem, type SearchDraft,
+  MAX_CHARS_PER_HIT, activeFilterCount, charsPerHitProblem, languagesOf, type SearchDraft,
 } from './searchState';
+
+/** What to show for a language whose name in the index is not how a person would write it. */
+const LANGUAGE_LABEL: Record<string, string> = {
+  cpp: 'cpp (C++)',
+  csharp: 'csharp (C#)',
+  fsharp: 'fsharp (F#)',
+  text: 'text (documents, commits, plain text)',
+  vb: 'vb (Visual Basic)',
+};
+
+/**
+ * Chooses the languages a hit may be in, from those the corpora in scope hold. When that list cannot be read, a name can
+ * still be typed, and the server refuses one that it does not know.
+ */
+function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: string; onChange: (value: string) => void }) {
+  const [text, setText] = useState('');
+  const [found, setFound] = useState<LanguageFiles[] | null>(null);
+  /** The box was left with text that names no single language, so it is not part of the search. */
+  const [unused, setUnused] = useState(false);
+  const chosen = languagesOf(value);
+  const key = scope.join(',');
+
+  useEffect(() => {
+    let left = false;
+    void (async () => {
+      try {
+        const answer = await api.listLanguages(scope);
+        if (!left) setFound(answer);
+      } catch {
+        if (!left) setFound(null);
+      }
+    })();
+    return () => { left = true; };
+    // `key` is the scope's content: the list is a new array on each render.
+  }, [key]);
+
+  const options: Suggestion[] = (found ?? []).map((l) => ({
+    value: l.language,
+    label: LANGUAGE_LABEL[l.language],
+    note: `${l.files.toLocaleString()} ${l.files === 1 ? 'file' : 'files'}`,
+  }));
+
+  const set = (names: string[]) => onChange(names.join(','));
+  const toggle = (name: string) => {
+    set(chosen.includes(name) ? chosen.filter((c) => c !== name) : [...chosen, name]);
+    setText('');
+    setUnused(false);
+  };
+
+  return (
+    <>
+      <SuggestInput
+        text={text}
+        onText={(typed) => {
+          setText(typed);
+          setUnused(false);
+        }}
+        options={options}
+        selected={chosen}
+        onPick={toggle}
+        placeholder={chosen.length ? 'Add another language' : 'Any language'}
+        onBlur={() => {
+          // A name typed and not chosen would be left out of the search without a word. One that fits a single language is
+          // taken as chosen, and so is any text when there is no list to check it against.
+          const typed = text.trim();
+          if (typed === '') return;
+          const fits = matching(options, typed);
+          const exact = fits.find((o) => o.value.toLowerCase() === typed.toLowerCase());
+          const name = exact?.value ?? (fits.length === 1 ? fits[0].value : options.length === 0 ? typed : null);
+          if (name !== null) {
+            if (!chosen.includes(name)) set([...chosen, name]);
+            setText('');
+          } else {
+            setUnused(true);
+          }
+        }}
+      />
+      {unused && (
+        <p role="alert" className="m-0 text-xs text-[var(--danger-text)]">
+          The search does not use this text. Choose a language from the list.
+        </p>
+      )}
+      {chosen.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {chosen.map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-label={`Remove ${name}`}
+              onClick={() => toggle(name)}
+              className="flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs wrap-anywhere outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              {name}
+              <X aria-hidden className="size-3" />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 
 /**
  * The search form's less-used filters, behind a disclosure that says how many are set, whether it is open or closed.
@@ -17,11 +120,17 @@ export function SearchFilterPanel({
   onChange,
   open,
   onOpenChange,
+  scope = [],
+  sources = [],
 }: {
   draft: SearchDraft;
   onChange: (patch: Partial<SearchDraft>) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The corpora and chunk sets searched, which decide the languages offered. Empty is every corpus. */
+  scope?: string[];
+  /** The folders of the corpora searched, which the Source field suggests. */
+  sources?: Suggestion[];
 }) {
   const panelId = useId();
   const active = activeFilterCount(draft);
@@ -49,16 +158,22 @@ export function SearchFilterPanel({
 
       {open && (
         <div id={panelId} className="grid gap-x-4 gap-y-0 sm:grid-cols-2">
-          <Field label="Path prefix" hint="Files under a folder or a file, relative to the source root, such as src/Auth.">
+          <Field label="Path prefix" hint="A folder or a file inside the source, such as src/Auth. Leave out the source's own folder.">
             <Input value={draft.pathPrefix} onChange={(e) => onChange({ pathPrefix: e.target.value })} />
           </Field>
-          <Field label="Source" hint="A source root as search results cite it. A parent folder matches everything beneath it.">
-            <Input value={draft.source} onChange={(e) => onChange({ source: e.target.value })} />
+          <Field label="Source" hint="A folder that was added to a corpus. A folder above it matches every source beneath.">
+            <SuggestInput
+              text={draft.source}
+              onText={(source) => onChange({ source })}
+              options={sources}
+              onPick={(source) => onChange({ source })}
+              placeholder="Any source"
+            />
           </Field>
-          <Field label="Language">
-            <Input value={draft.language} onChange={(e) => onChange({ language: e.target.value })} />
+          <Field label="Language" hint="Choose one or more. A result can be in any of them.">
+            <LanguageFilter scope={scope} value={draft.language} onChange={(language) => onChange({ language })} />
           </Field>
-          <Field label="Symbol">
+          <Field label="Symbol" hint="The full name of a class, function or method declared in code, such as SearchService. Upper and lower case matter.">
             <Input value={draft.symbol} onChange={(e) => onChange({ symbol: e.target.value })} />
           </Field>
           <Field label="Exact phrase" hint="Words in this order. Searched on its own when the query is empty.">

@@ -56,6 +56,36 @@ public static class SystemEndpoints
             return Results.Ok(result);
         }).Produces<Dexicon.Core.Search.SearchResult>().WithTags("Search")
           .WithGroupName(OpenApiDocuments.Integration);
+
+        app.MapGet("/api/languages", LanguagesAsync).Produces<IReadOnlyList<LanguageFiles>>().WithTags("Search");
+    }
+
+    /// <summary>
+    /// The languages of the files in the corpora named by <c>corpus</c> (repeated for several, every corpus the caller
+    /// reaches when left out), the ones with the most files first. These are the values the <c>language</c> filter can match there.
+    /// </summary>
+    internal static async Task<IResult> LanguagesAsync(
+        string[]? corpus, RequestContext rc, ScopeResolver scopes, CatalogDbContext db, CancellationToken ct)
+    {
+        if (rc.RequireScope(Scopes.Search) is { } denied) return denied;
+
+        var scope = await scopes.ResolveReadableAsync(rc.RequirePrincipal(), corpus is { Length: > 0 } ? corpus : null, ct);
+        return Results.Ok(await CountLanguagesAsync(db, scope.Corpora.Select(c => c.Id).Distinct().ToList(), ct));
+    }
+
+    internal static async Task<IReadOnlyList<LanguageFiles>> CountLanguagesAsync(
+        CatalogDbContext db, IReadOnlyList<string> corpusIds, CancellationToken ct)
+    {
+        var counted = await db.Files.AsNoTracking()
+            .Join(db.Sources.Where(s => corpusIds.Contains(s.CorpusId)), f => f.SourceId, s => s.Id, (f, _) => f.Language)
+            .Where(language => language != null)
+            .GroupBy(language => language!)
+            .Select(g => new { Language = g.Key, Files = g.Count() })
+            .ToListAsync(ct);
+
+        return counted
+            .OrderByDescending(c => c.Files).ThenBy(c => c.Language, StringComparer.Ordinal)
+            .Select(c => new LanguageFiles(c.Language, c.Files)).ToList();
     }
 
     /// <summary>

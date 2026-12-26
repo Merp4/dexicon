@@ -19,6 +19,7 @@ public sealed record SearchRequest
 
     /// <summary>Files under this path, at whole path segments: see <see cref="SearchQuery.PathPrefix"/>.</summary>
     public string? PathPrefix { get; init; }
+    /// <summary>One language, or several separated by commas: see <see cref="SearchLanguages"/>.</summary>
     public string? Language { get; init; }
     public string? Symbol { get; init; }
 
@@ -109,6 +110,7 @@ public sealed class SearchService(
 
         // Before anything is read: a phrase that cannot match is refused, not searched.
         var phrase = SearchPhrase.Create(request.Phrase);
+        var languages = SearchLanguages.Parse(request.Language);
 
         // A caller who has only the phrase leaves the query blank. It is embedded and
         // encoded as the query, and echoed in the result as the query that ran.
@@ -205,7 +207,7 @@ public sealed class SearchService(
                 Limit = request.DistinctTitles ? Math.Min(request.Limit * 16, 400) : request.Limit,
                 SourceIds = sourceIds,
                 PathPrefix = request.PathPrefix,
-                Language = request.Language,
+                Languages = languages,
                 Symbol = request.Symbol,
                 Section = request.Section,
                 Phrase = phrase?.Text,
@@ -278,7 +280,7 @@ public sealed class SearchService(
 
         if (collapsed)
             notes.Add($"{ordered.Count} of {request.Limit} asked for: the rest were the same documents again. "
-                      + "Pass distinctTitles=false to see every copy.");
+                      + "To see every copy, turn off one hit per title (distinctTitles=false).");
 
         if (TermlessKeywordNote(phrase, sparse.IsEmpty, ordered.Count, request.Mode, groups, degradedGroups) is { } termless)
             notes.Add(termless);
@@ -298,7 +300,7 @@ public sealed class SearchService(
             Mode = (degraded ? SearchMode.Keyword : request.Mode).ToString().ToLowerInvariant(),
             Query = queryText,
             QueryChars = queryText.Length,
-            Filters = SearchLogFilters.Of(request, phrase),
+            Filters = SearchLogFilters.Of(request, phrase, languages),
             Hits = ordered.Count,
             TopScore = ordered.Count > 0 ? ordered[0].Score : null,
             TookMs = sw.ElapsedMilliseconds,
