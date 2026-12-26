@@ -518,7 +518,7 @@ describe('adding a source', () => {
     addSource.mockResolvedValue({});
     const { user, dialog } = await openAddSource();
 
-    await user.click(within(dialog).getByRole('button', { name: '(choose a folder)' }));
+    await user.click(within(dialog).getByRole('button', { name: 'workspace root' }));
 
     expect(within(dialog).getByText(/Indexing the workspace root and everything beneath it/)).toBeInTheDocument();
     expect(within(dialog).getByText(/takes everything under it that no other source/)).toBeInTheDocument();
@@ -531,7 +531,7 @@ describe('adding a source', () => {
   it('does not warn about a history source at the root, which is the repository only', async () => {
     const { user, dialog } = await openAddSource();
 
-    await user.click(within(dialog).getByRole('button', { name: '(choose a folder)' }));
+    await user.click(within(dialog).getByRole('button', { name: 'workspace root' }));
     await user.click(within(dialog).getByRole('radio', { name: 'Commit history' }));
 
     expect(within(dialog).queryByText(/takes everything under it/)).not.toBeInTheDocument();
@@ -738,7 +738,7 @@ describe('adding a source', () => {
     const kind = within(dialog).getByRole('radiogroup', { name: 'What to index' });
     expect(within(kind).getByRole('radio', { name: 'Files' })).toBeChecked();
     // Before the folder picker in reading order.
-    const folder = within(dialog).getByRole('button', { name: '(choose a folder)' });
+    const folder = within(dialog).getByRole('button', { name: 'workspace root' });
     expect(kind.compareDocumentPosition(folder) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
@@ -1201,7 +1201,7 @@ describe('editing a source filter', () => {
     getCorpus.mockResolvedValue(owning());
     render(<CorpusDetail {...props} />);
 
-    expect(await screen.findByText(/some from the corpus/)).toBeInTheDocument();
+    expect(await screen.findByText(/some filters from the corpus/)).toBeInTheDocument();
   });
 
   it('says nothing about inheritance when the source sets everything itself', async () => {
@@ -1214,7 +1214,7 @@ describe('editing a source filter', () => {
     render(<CorpusDetail {...props} />);
 
     await screen.findByText('books/manuals/AI');
-    expect(screen.queryByText(/some from the corpus/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/some filters from the corpus/)).not.toBeInTheDocument();
   });
 
   it('says nothing when the corpus sets no defaults to inherit', async () => {
@@ -1992,6 +1992,11 @@ describe('the corpus default filters', () => {
     return { user, dialog: await screen.findByRole('dialog') };
   }
 
+  it('says that saving rescans, when there is a source to rescan', async () => {
+    const { dialog } = await openDefaults(corpus());
+    expect(within(dialog).getByText(/Saving a change rescans the corpus/)).toBeInTheDocument();
+  });
+
   it('sends globs the sources will inherit', async () => {
     const { user, dialog } = await openDefaults(corpus());
 
@@ -2082,6 +2087,24 @@ describe('the corpus default filters', () => {
  * only ever see that page, so a name that IS in the corpus still came back as no match.
  * The server decides both, and the page can be left.
  */
+describe('a corpus that needs someone to act', () => {
+  it.each([
+    ['Unavailable', /could not index every source/],
+    ['Degraded', /could not embed every file/],
+  ])('says what %s means and where the reason is', async (state, text) => {
+    getCorpus.mockResolvedValue(corpus({ state }));
+    render(<CorpusDetail {...props} />);
+    expect(await screen.findByText(text)).toHaveTextContent('under Activity');
+  });
+
+  it('says nothing for a ready one', async () => {
+    getCorpus.mockResolvedValue(corpus({ state: 'Ready' }));
+    render(<CorpusDetail {...props} />);
+    await screen.findByRole('button', { name: /Default filters/ });
+    expect(screen.queryByText(/The last run could not/)).toBeNull();
+  });
+});
+
 describe('the file list', () => {
   const file = (relativePath: string) => ({
     id: relativePath,

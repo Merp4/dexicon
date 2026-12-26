@@ -74,6 +74,25 @@ function consequence(c: ConfigRequest): string | null {
   return null;
 }
 
+/** A setting as the source form labels it. A request carries the names that the configure tools use. */
+const SETTING_LABEL: Record<string, string> = {
+  description: 'Description',
+  include: 'Include',
+  exclude: 'Exclude',
+  gitignore: 'Respect .gitignore and .dexiconignore',
+  maxFileKb: 'Size limit (KB)',
+  follow: 'Follow',
+  message: 'Commit message',
+  stat: 'Commit stat',
+  diff: 'Commit diff',
+  maxDiffKb: 'Largest diff per commit (KB)',
+  merges: 'Merge commits',
+  maxCommits: 'Newest commits only',
+  keepIndexed: 'Keep commits once indexed',
+  since: 'Committed since',
+  stashes: 'Stashes',
+};
+
 /** The settings a change sets, each with what is there now where there is something to compare. */
 function Changes({ lines }: { lines: ConfigRequest['changes'] }) {
   if (lines.length === 0) return null;
@@ -81,7 +100,7 @@ function Changes({ lines }: { lines: ConfigRequest['changes'] }) {
     <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm">
       {lines.map((l) => (
         <li key={l.setting} className="break-words">
-          <span className="text-muted-foreground">{l.setting}: </span>
+          <span className="text-muted-foreground">{SETTING_LABEL[l.setting] ?? l.setting}: </span>
           {l.from != null && <><span className="whitespace-pre-wrap text-muted-foreground line-through">{l.from}</span>{' → '}</>}
           <span className="whitespace-pre-wrap">{l.to}</span>
         </li>

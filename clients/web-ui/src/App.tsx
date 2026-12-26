@@ -469,6 +469,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         {ready && view === 'jobs' && <JobsView corpora={corpora} live={live} onError={setError} />}
         {ready && view === 'searches' && (
           <SearchesView
+            corpusNames={corpora.map((c) => c.name)}
             onError={setError}
             onSearchAgain={(row) => { void searchAgain(row); }}
           />
@@ -785,6 +786,28 @@ function SearchSkeleton({ count = 3 }: { count?: number }) {
  * search answers in keyword. Hybrid said "reciprocal rank fusion, k=2" after the server
  * moved to DBSF (D-06), which told anyone comparing two scores that the gap meant nothing.
  */
+/** The commit sections as the picker names them. Each leaves out every other document, files included. */
+const SECTION_LABEL: Record<string, string> = {
+  message: 'Commit messages only',
+  stat: 'Commit stats only',
+  diff: 'Commit diffs only',
+};
+
+/** What a corpus state means, for the two that need someone to act. */
+const STATE_REASON: Record<string, string> = {
+  unavailable: 'The last run could not index every source.',
+  degraded: 'The last run could not embed every file.',
+};
+
+/** The phase of a running job, in words. A finished job reports its state here instead, which is shown as it is. */
+const PHASE_LABEL: Record<string, string> = {
+  discover: 'Finding files',
+  extract: 'Reading files',
+  embed: 'Embedding',
+  upsert: 'Saving',
+  reconcile: 'Finishing',
+};
+
 const SCORING: Record<string, string> = {
   hybrid: 'dense and sparse scores, each normalised by its own spread, then summed (DBSF). Comparable within one search, not across searches',
   semantic: 'cosine similarity of the query and chunk embeddings',
@@ -898,9 +921,9 @@ export function SearchView({
             value={mode}
             onChange={(m) => patch({ mode: m })}
             options={[
-              { value: 'hybrid', label: 'hybrid', title: 'Meaning and exact terms together' },
+              { value: 'hybrid', label: 'hybrid', title: 'Meaning and words together' },
               { value: 'semantic', label: 'semantic', title: 'Meaning only' },
-              { value: 'keyword', label: 'keyword', title: 'Exact matches only; works without embeddings' },
+              { value: 'keyword', label: 'keyword', title: 'The words of the query. Works without embeddings. For words in a fixed order, use Exact phrase under Filters' },
             ]}
           />
 
@@ -925,7 +948,7 @@ export function SearchView({
             >
               <SelectItem value={ANY_SECTION}>Any section</SelectItem>
               {HISTORY_SECTIONS.map((name) => (
-                <SelectItem key={name} value={name}>{name}</SelectItem>
+                <SelectItem key={name} value={name}>{SECTION_LABEL[name]}</SelectItem>
               ))}
             </Select>
           )}
@@ -1008,7 +1031,7 @@ export function SearchView({
           {result.hits.length === 0 ? (
             <Empty
               title="Nothing matched"
-              hint="If that is unexpected, check Jobs: the corpus may still be indexing, or the content may not be indexed at all."
+              hint="Check the scope and the filters first. If they are right, the corpus may still be indexing: see Jobs, under Activity."
             />
           ) : (
             <div className="grid gap-3">
@@ -1285,9 +1308,10 @@ function ProgressBar({ job, sources }: {
   // Succeeded only: a run that failed outright can have read nothing and failed no file.
   const noneIndexed = String(job.phase).toLowerCase() === 'succeeded'
     && job.filesDone === 0 && job.filesFailed === 0 && job.chunksWritten === 0;
+  const phase = PHASE_LABEL[String(job.phase).toLowerCase()] ?? job.phase;
   const caption = noneIndexed
-    ? `${job.phase} · no ${unit} re-indexed, ${job.filesTotal.toLocaleString()} checked (counted once per chunk set)`
-    : `${job.phase} · ${processed.toLocaleString()}/${job.filesTotal.toLocaleString()}` +
+    ? `${phase} · no ${unit} re-indexed, ${job.filesTotal.toLocaleString()} checked (counted once per chunk set)`
+    : `${phase} · ${processed.toLocaleString()}/${job.filesTotal.toLocaleString()}` +
       ` ${unit} · ${count(job.chunksWritten, 'chunk')}`;
 
   return (
@@ -1405,13 +1429,14 @@ function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCrea
         <Field
           label="Embedding model"
           hint={
-            measured
+            'Cannot be changed after the corpus is created. To use another model later, add a chunk set. ' +
+            (measured
               ? (measured.maxInputChars != null
                   ? `Measured input limit ${measured.maxInputChars.toLocaleString()} characters`
                   : 'Measured: no limit found up to the largest size tested') +
                 `${measured.charsPerToken ? ` · ${measured.charsPerToken} chars/token` : ''}` +
                 ` · chunks of ${usableChunkTokens(measured.recommendedChunkTokens).toLocaleString()} tokens`
-              : 'Cannot be changed after the corpus is created. To use another model later, add a chunk set. Run Test limits on the Embedding models tab to measure a model.'
+              : 'Run Test limits under Settings, Embedding models, to measure a model.')
           }
         >
           {models.length > 0 ? (
@@ -1434,7 +1459,7 @@ function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCrea
         >
           {/* The root here means no source yet, which is what the request sends for it, so
               the picker is told nothing is chosen rather than that the root is. */}
-          <WorkspacePicker value={path || null} onChange={setPath} emptyLabel="(add sources later)" disabled={busy} />
+          <WorkspacePicker value={path || null} onChange={setPath} emptyText="No folder chosen. You can add sources later, from the corpus page." disabled={busy} />
         </Field>
         <div className="flex gap-2 justify-end mt-4">
           <Button type="button" onClick={onClose}>Cancel</Button>
@@ -1667,7 +1692,7 @@ export function CorpusDetail({
         </Button>
         <Badge tone={stateTone(corpus.state)}>{corpus.state}</Badge>
         <span className="flex-1" />
-        <Button onClick={async () => { try { await api.reindex(corpus.id); } catch (e) { onError(e); } }}><RefreshCw />Refresh</Button>
+        <Button title="Index new and changed files" onClick={async () => { try { await api.reindex(corpus.id); } catch (e) { onError(e); } }}><RefreshCw />Refresh</Button>
         {/* Asks first. Refresh is cheap and idempotent; this one re-embeds a corpus that
             may have taken hours, and it sat one click away from it with nothing between. */}
         <Button onClick={() => { leavingForChunkSets.current = false; setConfirmFullReindex(true); }}><RotateCcw />Full reindex</Button>
@@ -1675,6 +1700,10 @@ export function CorpusDetail({
       </div>
 
       {job?.phase && <div className="card p-3.5"><ProgressBar job={job} sources={corpus.sources} /></div>}
+
+      {STATE_REASON[corpus.state.toLowerCase()] && (
+        <Notice tone="warn">{STATE_REASON[corpus.state.toLowerCase()]} The reason is on the job, under Activity.</Notice>
+      )}
 
       <CoverageNotice
         gaps={gaps}
@@ -1817,7 +1846,7 @@ export function CorpusDetail({
                       {/* Which of those the source would keep if the corpus default moved.
                           Without it a reader reads every value as one they typed here, and
                           editing the corpus default looks like it did nothing. */}
-                      {inheritsFromCorpus(s, corpus.defaults) && ' · some from the corpus'}
+                      {inheritsFromCorpus(s, corpus.defaults) && ' · some filters from the corpus'}
                     </span>
                   )}
                   {/* Adding a folder was one click; removing one meant deleting the whole
@@ -1867,8 +1896,8 @@ export function CorpusDetail({
         <Row label="In searches">
           <span className="mono">{corpus.name}</span>
           <span className="dim">
-            {' '}searches the default chunk set below; <span className="mono">{corpus.name}:name</span> searches
-            another.
+            {' '}searches the default chunk set. For another set, use <span className="mono">{corpus.name}:</span> followed by the
+            set's name.
           </span>
         </Row>
         <Row label="Contents">
@@ -1925,7 +1954,7 @@ export function CorpusDetail({
               { value: 'status', label: 'status' },
             ]}
           />
-          {problems.length > 0 && <span className="dim text-xs">{problems.length} need attention</span>}
+          {problems.length > 0 && <span className="dim text-xs">{problems.length} on this page not indexed</span>}
         </div>
 
         {files === null ? (
@@ -1935,7 +1964,9 @@ export function CorpusDetail({
         ) : files.length === 0 && totalFiles === 0 && !nameQuery && !filter ? (
           <Empty
             title={`No ${unitFor(corpus.sources, 0)}`}
-            hint="Run a refresh to index this corpus."
+            hint={corpus.sources.length === 0
+              ? 'This corpus has no sources. Add one above, or upload documents on the Documents page.'
+              : 'Run a refresh to index this corpus.'}
           />
         ) : files.length === 0 && filter && !nameQuery ? (
           // A status tab on its own. That nothing has failed is the news, and "no file
@@ -2797,6 +2828,9 @@ function groupRuns(jobs: Job[]): ({ kind: 'job'; job: Job } | { kind: 'quiet'; j
 export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: Record<string, Progress>; onError: (e: unknown) => void }) {
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const names = useMemo(() => Object.fromEntries(corpora.map((c) => [c.id, c.name])), [corpora]);
+  /** The chunk set a job is limited to, or undefined for a job over every set of its corpus. */
+  const setOf = (job: Job) =>
+    corpora.find((c) => c.id === job.corpusId)?.chunkSets?.find((s) => s.id === job.chunkSetId)?.name;
   // The job's own corpus, so its caption counts what that corpus counts.
   const sourcesOf = useMemo(
     () => Object.fromEntries(corpora.map((c) => [c.id, c.sources])), [corpora]);
@@ -2927,6 +2961,7 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
                    just finished is re-read at once rather than at the idle interval. */}
               <Badge tone={stateTone(j.state)}>{j.state}</Badge>
               <Badge>{j.kind}</Badge>
+              {setOf(j) && <span className="dim text-xs">chunk set {setOf(j)}</span>}
               <span className="flex-1" />
               <span className="dim text-xs">
                 {j.finishedUtc
@@ -3037,7 +3072,7 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
                 {t.revokedUtc && <Badge tone="danger">revoked</Badge>}
                 {t.expiresUtc && new Date(t.expiresUtc) < new Date() && <Badge tone="warn">expired</Badge>}
                 <span className="flex-1" />
-                <span className="dim text-xs" title={localTime(t.lastUsedUtc)}>used {relativeTime(t.lastUsedUtc)}</span>
+                <span className="dim text-xs" title={localTime(t.lastUsedUtc)}>{t.lastUsedUtc ? `used ${relativeTime(t.lastUsedUtc)}` : 'never used'}</span>
                 {!t.revokedUtc && (
                   <Button variant="danger" onClick={() => setRevoking(t)}>
                     Revoke
@@ -3401,13 +3436,13 @@ function CreateTokenModal({ onClose, onCreated, corpora }: {
           catch (err) { setError(err); setBusy(false); }
         }}
       >
-        <Field label="Name" hint="Which agent this is for. It appears in the audit log.">
+        <Field label="Name" hint="Which agent this is for. It appears in Search history and in the server log.">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="claude-code" autoFocus />
         </Field>
         <ScopeField value={scopes} onChange={setScopes} />
         <Field
           label="Corpora"
-          hint="The corpora this agent can search. You can change this later without creating a new key."
+          hint="The corpora this key can reach. You can change this later without creating a new key."
         >
           {corpora.length === 0 ? (
             <p className="dim text-xs m-0">No corpora yet. The key will reach every corpus you create.</p>
@@ -3434,6 +3469,12 @@ function CreateTokenModal({ onClose, onCreated, corpora }: {
 // ── Settings ────────────────────────────────────────────────────────────────
 
 /** The services Dexicon needs, whether each answers, and a check on demand. */
+/** Whether a service answers. Before the first health report there is nothing to say, which is not the same as no. */
+function ReachableBadge({ reachable }: { reachable: boolean | undefined }) {
+  if (reachable === undefined) return <Badge>not known yet</Badge>;
+  return <Badge tone={reachable ? 'ok' : 'danger'}>{reachable ? 'reachable' : 'unreachable'}</Badge>;
+}
+
 function DependenciesView({ health }: { health: Health | null }) {
   // The dots in the header are a 15-second poll and keep their last known value on a
   // failure, which is right for a status light and wrong for "is it working NOW". This
@@ -3466,15 +3507,15 @@ function DependenciesView({ health }: { health: Health | null }) {
         {/* Read-only: endpoints come from the environment. Making them editable here
             would mean storing them, and an endpoint is not a user preference. */}
         <div className="grid gap-2 text-sm">
-          <Row label="Qdrant"><span className="mono">{health?.qdrant.endpoint ?? '—'}</span> <Badge tone={health?.qdrant.reachable ? 'ok' : 'danger'}>{health?.qdrant.reachable ? 'reachable' : 'unreachable'}</Badge></Row>
+          <Row label="Qdrant"><span className="mono">{health?.qdrant.endpoint ?? '—'}</span> <ReachableBadge reachable={health?.qdrant.reachable} /></Row>
           <Row label="Embeddings">
             <span className="mono">{health?.ollama.endpoint ?? '—'}</span>{' '}
-            <Badge tone={health?.ollama.reachable ? 'ok' : 'danger'}>{health?.ollama.reachable ? 'reachable' : 'unreachable'}</Badge>{' '}
+            <ReachableBadge reachable={health?.ollama.reachable} />{' '}
             {health?.ollama.provider && <Badge>{health.ollama.provider}</Badge>}
           </Row>
           {/* "Model" implied the deployment had one. It has a default for new corpora;
               every chunk set records the model it was built with and keeps it. */}
-          <Row label="New corpora">
+          <Row label="Default model">
             <span className="mono">{health?.ollama.model ?? '—'}</span>
             {health?.ollama.dimensions ? ` · ${health.ollama.dimensions}d` : ''}
           </Row>

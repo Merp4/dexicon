@@ -249,9 +249,9 @@ export function ChunkSetsPanel({
                   <Button
                     // The server decides. It leaves a null field out of its JSON, so no reason arrives as undefined.
                     disabled={busy === set.id || !!set.promoteBlocker}
-                    // Disabled rather than hidden while work is outstanding: the reason is
-                    // the point, and a button that vanishes teaches nothing.
-                    title={set.promoteBlocker ?? 'Make this the set that search uses'}
+                    // Disabled while work is outstanding, with the reason written below the buttons: a disabled button
+                    // takes no pointer events, so its title is never shown.
+                    title="Make this the set that search uses"
                     onClick={() => setPromoting(set)}
                   >
                     {busy === set.id ? <Spinner /> : 'Promote'}
@@ -270,6 +270,9 @@ export function ChunkSetsPanel({
                 )}
               </div>
             </div>
+            {!set.isDefault && set.promoteBlocker && (
+              <p className="dim m-0 mt-2 text-xs wrap-anywhere">Promote is not available yet. {set.promoteBlocker}</p>
+            )}
           </div>
         ))}
       </div>
@@ -545,7 +548,7 @@ function ChunkSetModal({
                   : 'no limit found up to the largest size tested') +
                 `${measured.charsPerToken ? ` · ${measured.charsPerToken} chars/token` : ''}` +
                 ` · suggested ${usableChunkTokens(measured.recommendedChunkTokens).toLocaleString()}`
-              : 'Estimated at four characters per token. Run Test limits on the Embedding models tab to measure this model.'
+              : 'Estimated at four characters per token. Run Test limits under Settings, Embedding models, to measure this model.'
           }
         >
           <Input
@@ -636,7 +639,7 @@ function ChunkSetModal({
       <div className="flex justify-between items-center mt-4">
         <span className="dim text-xs max-w-[380px]">
           {existing
-            ? 'Saving re-chunks and re-embeds this set. Other sets are untouched.'
+            ? 'Changing any setting except the description chunks and embeds this set again. Other sets are not affected.'
             : changesModel
               ? 'Builds alongside the current default. Search is unaffected until you promote it.'
               : 'Builds in the background. Search keeps using the default set until you promote this one.'}
@@ -648,7 +651,7 @@ function ChunkSetModal({
             disabled={saving || (!existing && name.trim().length === 0)}
             onClick={() => void save()}
           >
-            {saving ? <Spinner /> : existing ? 'Save and re-chunk' : 'Add set'}
+            {saving ? <Spinner /> : existing ? 'Save' : 'Add set'}
           </Button>
         </div>
       </div>

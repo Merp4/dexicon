@@ -32,6 +32,8 @@ export function SuggestInput({
   selected,
   placeholder,
   onBlur,
+  className,
+  'aria-label': ariaLabel,
 }: {
   text: string;
   onText: (text: string) => void;
@@ -40,6 +42,9 @@ export function SuggestInput({
   selected?: string[];
   placeholder?: string;
   onBlur?: () => void;
+  className?: string;
+  /** For a box outside a Field, which names its own control. */
+  'aria-label'?: string;
 }) {
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -76,8 +81,9 @@ export function SuggestInput({
   }
 
   return (
-    <div className="relative">
+    <div className={cn('relative', className)}>
       <Input
+        aria-label={ariaLabel}
         role="combobox"
         autoComplete="off"
         aria-autocomplete="list"
