@@ -316,7 +316,7 @@ export function Field({
 
   return (
     <FieldContext.Provider value={{ id, hintId: hint ? hintId : undefined }}>
-      <div className="mb-3.5 grid gap-1.5">
+      <div className="mb-3.5 grid content-start gap-1.5">
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor={id} className="text-xs font-semibold">
             {label}

@@ -247,14 +247,11 @@ export function ChunkSetsPanel({
 
                 {!set.isDefault && (
                   <Button
-                    disabled={busy === set.id || set.pendingCount > 0}
+                    // The server decides. It leaves a null field out of its JSON, so no reason arrives as undefined.
+                    disabled={busy === set.id || !!set.promoteBlocker}
                     // Disabled rather than hidden while work is outstanding: the reason is
                     // the point, and a button that vanishes teaches nothing.
-                    title={
-                      set.pendingCount > 0
-                        ? `${set.pendingCount.toLocaleString()} ${unitFor(corpus.sources, set.pendingCount)} still to index; promoting now would make search incomplete`
-                        : 'Make this the set that search uses'
-                    }
+                    title={set.promoteBlocker ?? 'Make this the set that search uses'}
                     onClick={() => setPromoting(set)}
                   >
                     {busy === set.id ? <Spinner /> : 'Promote'}

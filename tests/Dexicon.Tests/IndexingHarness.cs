@@ -643,6 +643,7 @@ internal sealed class IndexingHarness : IAsyncDisposable
                 .Select(p => new SearchHit
                 {
                     CorpusId = p.CorpusId,
+                    ChunkSetId = p.ChunkSetId,
                     SourceId = p.SourceId,
                     FilePath = p.FilePath,
                     StartLine = p.StartLine,

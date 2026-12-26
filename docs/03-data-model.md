@@ -73,8 +73,8 @@ The listing is logical. It follows the EF Core model (`CatalogDbContext` and
 
 The listing was compared with the `sqlite_master` of a catalogue created by the shipped
 migrations (through `KeyReachIsExplicit`) for table, column, nullability, type,
-foreign-key action and index. The five `chunk_sets` columns added after it
-(`ChunkSetsRecordAModelCanary`, `ChunkSetsRecordTheirFraming` and `ChunkSetsCanEmbedTitles`, all nullable, no `DEFAULT`)
+foreign-key action and index. The six `chunk_sets` columns added after it
+(`ChunkSetsRecordAModelCanary`, `ChunkSetsRecordTheirFraming`, `ChunkSetsCanEmbedTitles` and `ChunkSetsRecordCoveredSources`, all nullable, no `DEFAULT`)
 and the `search_log` table (`SearchesAreRecorded`) were taken from those migrations and the model snapshot.
 
 ```sql
@@ -167,6 +167,9 @@ CREATE TABLE chunk_sets (
   state                   TEXT NOT NULL,       -- Ready | Degraded | Unavailable, as for corpora
   created_utc             TEXT NOT NULL,
   last_indexed_utc        TEXT,
+  -- When the latest pass that reached the end of every source for the set started, with or without failed
+  -- files. NULL until one has. A version without the column does not write it. Read by promote.
+  sources_covered_utc     TEXT,
   -- What embedding_model answered to a fixed sentence (ModelCanary.Text) when the set was last known to hold
   -- only that model's vectors, as little-endian float32. NULL until the first check records it, which
   -- precedes the set's first write; a full or rebuild pass replaces it. A name does not identify weights.

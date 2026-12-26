@@ -16,6 +16,8 @@ import { api, ApiError, getToken, setToken, type Health } from './api';
 const health = vi.fn();
 const signOut = vi.fn();
 const getCorpus = vi.fn();
+/** Sends one event as the progress stream would. */
+let progress: (p: unknown) => void = () => {};
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
@@ -28,7 +30,7 @@ vi.mock('./api', async (importOriginal) => ({
     getCorpus: (...a: unknown[]) => getCorpus(...a),
     listFiles: () => new Promise(() => {}),
   },
-  subscribeToProgress: () => () => {},
+  subscribeToProgress: (onEvent: (p: unknown) => void) => { progress = onEvent; return () => {}; },
 }));
 
 // The two screens that are not under test here, replaced by a line each so the section tabs can be told from them.
@@ -296,6 +298,41 @@ describe('before the corpus list has arrived', () => {
 
     expect(await screen.findByText(/refused/)).toBeInTheDocument();
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+  });
+});
+
+describe('the corpus list during a job', () => {
+  it('is read when a job is first heard of and when it ends, and not on the events between', async () => {
+    health.mockResolvedValue(healthy);
+    render(<App />);
+    await waitFor(() => expect(api.listCorpora).toHaveBeenCalledTimes(1));
+    const event = (phase: string) => act(async () => { progress({ jobId: 'j1', corpusId: 'c1', phase }); });
+
+    await event('discover');
+    expect(api.listCorpora).toHaveBeenCalledTimes(2);
+    await event('embed');
+    expect(api.listCorpora).toHaveBeenCalledTimes(2);
+    await event('Succeeded');
+    expect(api.listCorpora).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps loading when a job starts during the first read, until the read that replaced it answers', async () => {
+    health.mockResolvedValue(healthy);
+    window.location.hash = '#/corpora';
+    let first!: (list: never[]) => void;
+    let second!: (list: never[]) => void;
+    vi.mocked(api.listCorpora)
+      .mockReturnValueOnce(new Promise((resolve) => { first = resolve; }))
+      .mockReturnValueOnce(new Promise((resolve) => { second = resolve; }));
+    render(<App />);
+    await act(async () => { progress({ jobId: 'j1', corpusId: 'c1', phase: 'discover' }); });
+
+    await act(async () => { first([]); });
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByText(/did not load/)).not.toBeInTheDocument();
+
+    await act(async () => { second([]); });
+    expect(screen.getByText(/No corpora yet/)).toBeInTheDocument();
   });
 });
 

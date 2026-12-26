@@ -157,7 +157,7 @@ public static class ChunkSetEndpoints
         // The reply as well: on the caller's token a cancel here threw from a handler whose set was saved.
         var activity = await IndexingActivity.ReadAsync(db, [corpus.Id], CancellationToken.None);
         return Results.Accepted(CorpusEndpoints.LocationOf(corpus.Name, set.Name),
-            new ChunkSetCreated(set.ToSummary(0, 0, 0, 0, activity.Of(set)), job.ToSummary()));
+            new ChunkSetCreated(set.ToSummary(0, 0, 0, 0, activity.Of(set), newestSource: null), job.ToSummary()));
     }
 
     /// <summary>
@@ -226,7 +226,9 @@ public static class ChunkSetEndpoints
             queued = (await queue.EnqueueAsync(corpus.Id, JobKind.Refresh, set.Id, CancellationToken.None)).ToSummary();
 
         var activity = await IndexingActivity.ReadAsync(db, [corpus.Id], CancellationToken.None);
-        return Results.Ok(new ChunkSetUpdated(set.ToSummary(0, 0, 0, 0, activity.Of(set)), queued));
+        var held = await ReadContentsAsync(db, set, CancellationToken.None);
+        return Results.Ok(new ChunkSetUpdated(
+            set.ToSummary(held.Indexed, held.Chunks, held.Pending, held.Failed, activity.Of(set), held.NewestSource), queued));
     }
 
     public static void MapChunkSetEndpoints(this IEndpointRouteBuilder app)
@@ -294,35 +296,77 @@ public static class ChunkSetEndpoints
 
             if (set is null) return NotFound(corpus, setName);
 
-            // A pass that could not walk a source (an unusable .dexiconignore, a limit passed, a root that is gone)
-            // leaves the set unavailable and writes no state for that source's files, so no row is pending. Counting
-            // pending rows alone would promote a set that search would then find missing the whole source.
-            if (set.State == CorpusState.Unavailable)
-                return Results.Problem(
-                    title: "Chunk set is unavailable",
-                    detail: $"'{set.Name}' could not index every source, so promoting it would remove that source's files " +
-                            "from search. See index_status for the reason, fix it, and let the pass finish.",
-                    statusCode: 409);
+            var held = await ReadContentsAsync(db, set, ct);
 
             // The whole point of the two-step migration: promotion is the only moment
             // search changes, and it is one UPDATE. Refused while the set is still
             // building, because promoting a half-built set is exactly the outage that
             // building it separately was meant to prevent.
-            var pending = await db.FileChunkStates
-                .CountAsync(s => s.ChunkSetId == set.Id && s.Status == FileStatus.Pending, ct);
-
-            if (pending > 0)
-                return Results.Problem(
-                    title: "Chunk set is not ready",
-                    detail: $"'{set.Name}' still has {pending:N0} {(pending == 1 ? "file" : "files")} to index. Promoting now would " +
-                            "make search return incomplete results. Wait for the backfill to finish.",
-                    statusCode: 409);
+            if (PromoteBlocker(set, held.Pending, held.Failed, held.Chunks, held.NewestSource) is { } blocker)
+                return Results.Problem(title: blocker.Title, detail: blocker.Detail, statusCode: 409);
 
             await db.ChunkSets.Where(s => s.CorpusId == corpus.Id)
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.IsDefault, s => s.Id == set.Id), ct);
 
             return Results.Ok(new ChunkSetPromoted(set.Name, corpus.Name));
         }
+    }
+
+    private sealed record SetContents(int Indexed, int Pending, int Failed, int Chunks, DateTime? NewestSource);
+
+    /// <summary>The files and chunks a set holds, and when its corpus's newest source was added.</summary>
+    private static async Task<SetContents> ReadContentsAsync(CatalogDbContext db, ChunkSet set, CancellationToken ct)
+    {
+        var files = await db.FileChunkStates.Where(s => s.ChunkSetId == set.Id)
+            .GroupBy(s => s.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count(), Chunks = g.Sum(s => s.ChunkCount) })
+            .ToListAsync(ct);
+        var newestSource = await db.Sources.Where(s => s.CorpusId == set.CorpusId)
+            .MaxAsync(s => (DateTime?)s.CreatedUtc, ct);
+
+        int With(FileStatus status) => files.Where(f => f.Status == status).Sum(f => f.Count);
+        return new SetContents(With(FileStatus.Indexed), With(FileStatus.Pending), With(FileStatus.Failed),
+            files.Sum(f => f.Chunks), newestSource);
+    }
+
+    /// <summary>
+    /// Why search would lose files if this set became the default now, or null. <see cref="PromoteAsync"/> refuses
+    /// by it, and <see cref="ChunkSetSummary.PromoteBlocker"/> carries the detail so a client can say it first.
+    /// </summary>
+    /// <param name="newestSource">When the corpus's newest source was added, or null when it has none.</param>
+    internal static (string Title, string Detail)? PromoteBlocker(
+        ChunkSet set, int pending, int failed, int chunks, DateTime? newestSource)
+    {
+        // A pass that could not walk a source (an unusable .dexiconignore, a limit passed, a root that is gone)
+        // leaves the set unavailable and writes no state for that source's files, so no row is pending.
+        if (set.State == CorpusState.Unavailable)
+            return ("Chunk set is unavailable",
+                $"'{set.Name}' could not index every source, so promoting it would remove that source's files " +
+                "from search. See index_status for the reason, fix it, and let the pass finish.");
+
+        if (pending > 0)
+            return ("Chunk set is not ready",
+                $"'{set.Name}' has {pending:N0} still to index. Promoting now would make search " +
+                "return incomplete results. Wait for its job to finish, or refresh the corpus if no job is running.");
+
+        // A pass writes a source's rows when it reaches that source, so before the first list and between two
+        // sources nothing is pending. A set last indexed by a version without SourcesCoveredUtc has LastIndexedUtc.
+        if ((set.SourcesCoveredUtc ?? set.LastIndexedUtc) is not { } covered)
+            return ("Chunk set is not ready",
+                $"'{set.Name}' has not finished being indexed. Promoting now would make search return incomplete " +
+                "results or none. Wait for its job to finish, or refresh the corpus if no job is running.");
+
+        if (newestSource > covered)
+            return ("Chunk set is not ready",
+                $"'{set.Name}' has not been indexed since the newest source was added, so promoting it could leave that " +
+                "source's files out of search. Wait for the job to finish, or refresh the corpus if no job is running.");
+
+        if (failed > 0 && chunks == 0)
+            return ("Chunk set holds no chunks",
+                $"'{set.Name}' has a chunk count of zero and {failed:N0} failed to index, so search " +
+                "would return little or nothing. See index_status for the reason, fix it, and refresh the corpus.");
+
+        return null;
     }
 
     private static Task<ChunkSet?> FindSet(CatalogDbContext db, Corpus corpus, string setName, CancellationToken ct) =>

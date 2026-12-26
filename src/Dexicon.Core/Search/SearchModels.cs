@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Dexicon.Core.Search;
 
 public enum SearchMode { Hybrid = 0, Semantic = 1, Keyword = 2 }
@@ -39,6 +41,14 @@ public sealed record Chunk
 public sealed record SearchHit
 {
     public required string CorpusId { get; init; }
+
+    /// <summary>
+    /// The set the chunk is in. One search can take two sets of a corpus (<c>books</c> and <c>books:fine</c>), so
+    /// the corpus does not identify it. Not in the API response: <see cref="CorpusName"/> names the set.
+    /// </summary>
+    [JsonIgnore]
+    public string ChunkSetId { get; init; } = "";
+
     public string? CorpusName { get; set; }
 
     /// <summary>

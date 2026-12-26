@@ -2851,6 +2851,35 @@ describe('a page opened by name', () => {
     expect(coverage.mock.calls.at(-1)?.[0]).toBe('c1');
   });
 
+  it('reads the corpus again when a job starts, once, and when it ends', async () => {
+    const running = (filesDone: number) => ({ c1: { ...ended.c1, phase: 'embed', filesDone } });
+    const view = render(<CorpusDetail {...props} />);
+    await screen.findByText('api-repo');
+    expect(getCorpus).toHaveBeenCalledTimes(1);
+
+    // Waiting its turn: nothing has changed yet.
+    view.rerender(<CorpusDetail {...props} live={{ c1: { ...ended.c1, phase: 'queued' } } as never} />);
+    expect(getCorpus).toHaveBeenCalledTimes(1);
+
+    getCorpus.mockResolvedValue({ ...corpus(), state: 'indexing' });
+    view.rerender(<CorpusDetail {...props} live={running(0) as never} />);
+    expect(await screen.findByText('indexing')).toBeInTheDocument();
+    view.rerender(<CorpusDetail {...props} live={running(1) as never} />);
+    expect(getCorpus).toHaveBeenCalledTimes(2);
+
+    view.rerender(<CorpusDetail {...props} live={ended as never} />);
+    await waitFor(() => expect(getCorpus).toHaveBeenCalledTimes(3));
+  });
+
+  it('does not read the corpus twice when it opens during a job', async () => {
+    getCorpus.mockResolvedValue({ ...corpus(), state: 'indexing' });
+    render(<CorpusDetail {...props} live={{ c1: { ...ended.c1, phase: 'embed' } } as never} />);
+    await screen.findByText('api-repo');
+    await waitFor(() => expect(coverage).toHaveBeenCalled());
+
+    expect(getCorpus).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the rows it has while the same corpus reloads', async () => {
     const user = userEvent.setup();
     listFiles.mockResolvedValue({

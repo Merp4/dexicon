@@ -1579,8 +1579,23 @@ would mean twenty minutes of half-populated results, so instead:
 3. promote when it is complete; promotion is one `UPDATE` and the only moment search changes
 4. drop the old set
 
-Promoting a set that still has pending files is refused, with a count of what is left.
-Promoting a half-built set is precisely the outage that building it separately prevents.
+Promoting a half-built set is precisely the outage that building it separately prevents, so
+`promote` answers `409` for a set that:
+
+- is unavailable, because its last pass could not reach or walk a source;
+- has files still to index, with their number;
+- has not finished a pass over every source of the corpus. A pass lists files one source at a
+  time, so before the first list and between two sources nothing is pending. A pass that is
+  cancelled, fails or cannot reach a source does not count, and one with files that failed does;
+- has not started and finished one since the corpus's newest source was added. For a set last
+  indexed by 0.11.0 or earlier the end of its last pass without embedding failures counts, because no start was recorded;
+- has failed files and a chunk count of zero.
+
+`sources_covered_utc` on the set records the pass, and the set's `promoteBlocker` in the API gives
+the reason. A set with some failed files can be promoted, and so can a set that has finished a pass
+while a refresh is queued or running, unless the refresh has a file pending in it. Adding a set with
+`makeDefault: true` makes it the default at once, without these checks. They also do not see a source
+whose filters changed since the set's last pass: let the refresh finish before promoting.
 
 It is also the natural home for "the same document, chunked two ways". That worked before
 only by duplicating the corpus, which duplicated its grants and its sources along with it.

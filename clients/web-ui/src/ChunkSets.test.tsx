@@ -69,6 +69,7 @@ function chunkSet(over: Partial<ChunkSet> = {}): ChunkSet {
     failedCount: 0,
     createdUtc: new Date().toISOString(),
     lastIndexedUtc: new Date().toISOString(),
+    promoteBlocker: null,
     ...over,
   };
 }
@@ -577,7 +578,7 @@ describe('the chunk set list', () => {
     // separately exists to prevent.
     render(
       <ChunkSetsPanel
-        corpus={corpus(twoSets({ pendingCount: 10, chunkCount: 40 }))}
+        corpus={corpus(twoSets({ pendingCount: 10, chunkCount: 40, promoteBlocker: "'fine' has 10 still to index." }))}
         onChanged={vi.fn()}
         open
         onOpenChange={vi.fn()}
@@ -587,7 +588,45 @@ describe('the chunk set list', () => {
     const promote = screen.getByRole('button', { name: 'Promote' });
     expect(promote).toBeDisabled();
     // Disabled rather than hidden: the reason is the point.
-    expect(promote).toHaveAttribute('title', expect.stringContaining('10'));
+    expect(promote).toHaveAttribute('title', "'fine' has 10 still to index.");
+  });
+
+  it('disables promotion with the reason the server gives', () => {
+    render(
+      <ChunkSetsPanel
+        corpus={corpus(twoSets({ state: 'indexing', chunkCount: 0, promoteBlocker: "'fine' has not finished being indexed." }))}
+        onChanged={vi.fn()} open onOpenChange={vi.fn()}
+      />,
+    );
+
+    const promote = screen.getByRole('button', { name: 'Promote' });
+    expect(promote).toBeDisabled();
+    expect(promote).toHaveAttribute('title', "'fine' has not finished being indexed.");
+  });
+
+  it('gives the server\'s reason for a set with pending files and an unusable source', () => {
+    render(
+      <ChunkSetsPanel
+        corpus={corpus(twoSets({ state: 'unavailable', pendingCount: 1, promoteBlocker: "'fine' could not index every source." }))}
+        onChanged={vi.fn()} open onOpenChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Promote' })).toHaveAttribute('title', "'fine' could not index every source.");
+  });
+
+  it('offers promotion of a built set while a refresh is running', () => {
+    render(<ChunkSetsPanel corpus={corpus(twoSets({ state: 'indexing', chunkCount: 361, failedCount: 2, lastIndexedUtc: null }))} onChanged={vi.fn()} open onOpenChange={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: 'Promote' })).toBeEnabled();
+  });
+
+  it('offers promotion when the response has no reason field, which is how the server sends null', () => {
+    const [current, fine] = twoSets({ chunkCount: 361 });
+    const { promoteBlocker: _, ...sent } = fine!;
+    render(<ChunkSetsPanel corpus={corpus([current!, sent as ChunkSet])} onChanged={vi.fn()} open onOpenChange={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: 'Promote' })).toBeEnabled();
   });
 
   it('offers promotion once the set is complete', () => {

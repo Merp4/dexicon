@@ -411,6 +411,10 @@ public sealed class CorpusIndexer(
                     : embeddingFailed ? CorpusState.Degraded
                     : CorpusState.Ready;
 
+                // The start of the pass, which is before the sources were read, so a source added after that is
+                // newer than this and does not count as covered.
+                if (!unavailable) set.SourcesCoveredUtc = job.StartedUtc;
+
                 if (!embeddingFailed && !unavailable)
                 {
                     set.LastIndexedUtc = DateTime.UtcNow;
@@ -667,6 +671,10 @@ public sealed class CorpusIndexer(
                 }
 
                 await vectors.DeleteFileChunksAsync(set.CollectionName, set.Id, file.SourceId, file.RelativePath, ct);
+
+                // Zero until every batch is stored, so a file that fails after the delete does not count the chunks it
+                // had. Batches stored before the failure stay until the next attempt deletes them, and are not counted.
+                state.ChunkCount = 0;
 
                 var units = Documents.DocumentService.UnitsFrom(cached);
                 var extracted = new ExtractedText(cached.Text, units, cached.Title);
@@ -1866,6 +1874,7 @@ public sealed class CorpusIndexer(
                 // definition, and leaving them produces results pointing at lines that
                 // no longer say what the result claims.
                 await vectors.DeleteFileChunksAsync(set.CollectionName, set.Id, source.Id, candidate.RelativePath, ct);
+                okState.ChunkCount = 0;   // until every batch is stored, as for uploads
 
                 var chunks = pieces.Select(p => new Chunk
                 {

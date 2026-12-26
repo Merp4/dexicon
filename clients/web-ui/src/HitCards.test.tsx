@@ -7,10 +7,11 @@ import type { Corpus, SearchResult } from './api';
 
 /** What a hit card shows beyond its text, and the block "Copy all as context" puts on the clipboard. */
 const search = vi.fn();
+const fileText = vi.fn();
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
-  api: { search: (...a: unknown[]) => search(...a), fileText: vi.fn() },
+  api: { search: (...a: unknown[]) => search(...a), fileText: (...a: unknown[]) => fileText(...a) },
 }));
 
 const corpora = [{ id: 'c1', name: 'docs' }] as Corpus[];
@@ -51,6 +52,15 @@ describe('a hit card', () => {
     const [first, second] = screen.getAllByRole('article');
     expect(within(first).getByText('chunk 0')).toBeInTheDocument();
     expect(within(second).getByText('chunk 7')).toBeInTheDocument();
+  });
+
+  it('opens the file from the chunk set the hit is named for', async () => {
+    fileText.mockReturnValue(new Promise(() => {}));
+    const user = await show([hit({ corpusName: 'docs:fine' })]);
+
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+
+    expect(fileText).toHaveBeenCalledWith('c1:fine', 'src/Auth/TokenService.cs');
   });
 
   it('shows nothing about the chunk when the hit carries no index', async () => {

@@ -129,8 +129,9 @@ public sealed class SearchService(
         // the query had already run against what was there.
         var activity = await scopes.IndexingAsync(scope.Ids, ct);
 
-        // Qualified, so a result from a non-default set says which set it came from.
-        var byId = scope.Targets.ToDictionary(t => t.Corpus.Id, t => t.QualifiedName, StringComparer.Ordinal);
+        // Qualified, so a result from a non-default set says which set it came from. By set, because a
+        // scope can hold two sets of one corpus.
+        var names = scope.Targets.ToDictionary(t => t.Set.Id, t => t.QualifiedName, StringComparer.Ordinal);
         var sparse = SparseEncoder.Encode(queryText);
 
         // Resolved once, against the scope already authorised above, so naming a source
@@ -217,7 +218,7 @@ public sealed class SearchService(
 
             foreach (var hit in response.Hits)
             {
-                hit.CorpusName = byId.TryGetValue(hit.CorpusId, out var name) ? name : hit.CorpusId;
+                hit.CorpusName = names.TryGetValue(hit.ChunkSetId, out var name) ? name : hit.CorpusId;
                 if (hit.SourceId is { } sid && sourceRoots.TryGetValue(sid, out var root))
                     hit.SourceRoot = root;
                 hits.Add(hit);

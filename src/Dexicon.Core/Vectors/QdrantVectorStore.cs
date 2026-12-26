@@ -924,6 +924,7 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
         return new SearchHit
         {
             CorpusId = Str("corpus_id") ?? "",
+            ChunkSetId = Str("chunk_set_id") ?? "",
             SourceId = Str("source_id"),
             FilePath = Str("file_path") ?? "",
             Language = Str("language"),
