@@ -368,6 +368,16 @@ describe('configuration changes', () => {
     listConfigRequests.mockResolvedValue([change()]);
   });
 
+  it('names a setting in words, and one it does not know as it came', async () => {
+    listConfigRequests.mockResolvedValue([change({
+      changes: [{ setting: 'maxFileKb', from: '256', to: '512' }, { setting: 'somethingNew', from: null, to: 'on' }],
+    })]);
+    show();
+
+    expect(await screen.findByText('Size limit (KB):')).toBeInTheDocument();
+    expect(screen.getByText('somethingNew:')).toBeInTheDocument();
+  });
+
   it('shows what would change, who asked, and what it opens up', async () => {
     show();
 

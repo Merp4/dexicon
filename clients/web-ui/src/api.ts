@@ -51,6 +51,7 @@ import {
   getApiJobs,
   getApiConfigRequests,
   getApiProposals,
+  getApiLanguages,
   getApiSearches,
   getApiTokens,
   getApiWorkspaces,
@@ -151,6 +152,7 @@ export type {
   ModelCapabilities,
   SearchApiRequest,
   SearchHit,
+  LanguageFiles,
   SearchLogFilters,
   SearchLogItem,
   SearchLogPage,
@@ -264,6 +266,9 @@ export const api = {
   health: () => call(() => getHealthz()),
 
   search: (body: SearchApiRequest) => call(() => postApiSearch({ body })),
+
+  /** The languages of the files in these corpora, the most common first. No name asks about every corpus. */
+  listLanguages: (corpus: string[] = []) => call(() => getApiLanguages({ query: { corpus } })),
 
   listCorpora: () => call(() => getApiCorpora()),
 

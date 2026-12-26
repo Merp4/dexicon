@@ -11,9 +11,11 @@ import type { SearchLogItem, SearchLogPage } from './api';
  */
 const listSearches = vi.fn();
 
+const listTokens = vi.fn().mockResolvedValue([{ name: 'laptop' }, { name: 'hook' }, { name: 'hook' }]);
+
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
-  api: { listSearches: (...a: unknown[]) => listSearches(...a) },
+  api: { listSearches: (...a: unknown[]) => listSearches(...a), listTokens: () => listTokens() },
 }));
 
 let seq = 0;
@@ -51,7 +53,7 @@ function page(items: SearchLogItem[], over: Partial<SearchLogPage> = {}): Search
 }
 
 beforeEach(() => {
-  listSearches.mockReset();
+  listSearches.mockReset().mockResolvedValue({ items: [], nextBefore: null });
 });
 
 describe('what a row says', () => {
@@ -86,7 +88,7 @@ describe('the searches screen', () => {
     const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText('hook')).toBeInTheDocument();
-    expect(within(rows[0]).getByText('Context')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('Context API')).toBeInTheDocument();
     expect(within(rows[0]).getByText('none')).toBeInTheDocument();
     expect(within(rows[1]).getByText('MCP tool')).toBeInTheDocument();
     expect(within(rows[1]).getByText('910 ms')).toBeInTheDocument();
@@ -222,6 +224,22 @@ describe('what a request for a page carries', () => {
   });
 });
 
+describe('the key and corpus filters', () => {
+  it('suggest the names there are, and filter by the one chosen', async () => {
+    const user = userEvent.setup();
+    render(<SearchesView onError={vi.fn()} corpusNames={['docs', 'books']} />);
+
+    await user.click(screen.getByLabelText('Key name'));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['hook', 'laptop']);
+    await user.click(screen.getByRole('option', { name: 'hook' }));
+    await user.type(screen.getByLabelText('Corpus name'), 'bo{ArrowDown}{Enter}');
+    expect(screen.getByLabelText('Corpus name')).toHaveValue('books');
+    await user.click(screen.getByRole('button', { name: 'Filter' }));
+
+    await vi.waitFor(() => expect(listSearches).toHaveBeenLastCalledWith(expect.objectContaining({ key: 'hook', corpus: 'books' })));
+  });
+});
+
 describe('choosing interfaces', () => {
   const control = () => screen.getByRole('button', { name: /^Interface:/ });
 
@@ -232,7 +250,7 @@ describe('choosing interfaces', () => {
     await screen.findByText('MCP tool');
 
     await user.click(control());
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Context' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Context API' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'MCP tool' }));
 
     await vi.waitFor(() => expect(listSearches).toHaveBeenLastCalledWith(expect.objectContaining({ surface: ['mcp', 'context'] })));
@@ -246,8 +264,8 @@ describe('choosing interfaces', () => {
     await screen.findByText('MCP tool');
 
     await user.click(control());
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'REST' }));
-    expect(control()).toHaveAccessibleName('Interface: REST');
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Web UI or REST API' }));
+    expect(control()).toHaveAccessibleName('Interface: Web UI or REST API');
 
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Any interface' }));
     await vi.waitFor(() => expect(listSearches.mock.lastCall?.[0]).not.toHaveProperty('surface'));

@@ -571,6 +571,10 @@ public sealed record JobSummary(
 /// phrase itself.
 /// Costs query time on a large corpus; docs/05-search.md has the figures.
 /// </param>
+/// <param name="Language">
+/// A language the index records for a file, such as "csharp", or several separated by commas; a hit may be in any of them.
+/// Ignores case. An unknown name is refused with the list of names.
+/// </param>
 public sealed record SearchApiRequest(
     string Query,
     IReadOnlyList<string>? Corpus = null,
@@ -584,6 +588,9 @@ public sealed record SearchApiRequest(
     bool? DistinctTitles = null,
     string? Section = null,
     string? Phrase = null);
+
+/// <summary>A language as the index names it, and how many files of the corpora asked about are in it.</summary>
+public sealed record LanguageFiles(string Language, int Files);
 
 /// <summary>
 /// One assembled passage for a query, for a caller with no agent loop. The filters are
@@ -599,6 +606,7 @@ public sealed record SearchApiRequest(
 /// <param name="Neighbours">Chunks to include either side of each hit, for reading past what matched.</param>
 /// <param name="LineNumbers">Prefix each line with its number in the file. Off by default.</param>
 /// <param name="PathPrefix">As in <see cref="SearchApiRequest"/>: files under this path, at whole path segments.</param>
+/// <param name="Language">As in <see cref="SearchApiRequest"/>: one language, or several separated by commas.</param>
 /// <param name="Phrase">As in <see cref="SearchApiRequest"/>: words every considered hit must contain, in order.</param>
 public sealed record ContextApiRequest(
     string Query,

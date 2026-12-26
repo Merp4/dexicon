@@ -11,7 +11,7 @@ using Microsoft.Data.Sqlite;
 namespace Dexicon.Tests;
 
 /// <summary>
-/// What <c>POST /api/search</c> and <c>POST /api/context</c> answer to the phrase argument, signed in, on
+/// What <c>POST /api/search</c> and <c>POST /api/context</c> answer to the phrase and language arguments, signed in, on
 /// a host whose vector store and embedding service are unreachable. Both refusals below come before either
 /// is needed, which is also what the control shows: a phrase that is valid goes on to the corpus check.
 /// </summary>
@@ -188,5 +188,34 @@ public sealed class PhraseEndpointTests : IDisposable
         status.ShouldBe(HttpStatusCode.BadRequest);
         title.ShouldBe("Invalid phrase");
         detail.ShouldContain("at least one letter or digit");
+    }
+
+    [Theory]
+    [InlineData("/api/search")]
+    [InlineData("/api/context")]
+    public async Task AnUnknownLanguageIsABadRequestThatListsTheNames(string path)
+    {
+        await using var factory = Start();
+        using var client = factory.CreateClient();
+
+        var (status, title, detail) = await PostAsync(client, path, new { query = "tokens", language = "C#" });
+
+        status.ShouldBe(HttpStatusCode.BadRequest);
+        title.ShouldBe("Unknown language");
+        detail.ShouldContain("csharp");
+    }
+
+    [Fact]
+    public async Task TheSearchToolRefusesAnUnknownLanguageWithTheNames()
+    {
+        await using var factory = Start();
+        using var client = factory.CreateClient();
+        var token = await SignInAsync(client);
+
+        var refused = await McpAsync(client, token, "tools/call",
+            """{"name":"search_index","arguments":{"query":"tokens","language":"C#"}}""");
+
+        refused.GetProperty("isError").GetBoolean().ShouldBeTrue();
+        ToolText(refused).ShouldContain("csharp");
     }
 }

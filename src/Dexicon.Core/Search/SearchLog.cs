@@ -23,6 +23,8 @@ public sealed record SearchLogFilters
     public required int Limit { get; init; }
     public string? PathPrefix { get; init; }
     public string? Source { get; init; }
+
+    /// <summary>The languages the search was limited to, separated by commas.</summary>
     public string? Language { get; init; }
     public string? Symbol { get; init; }
     public string? Section { get; init; }
@@ -38,12 +40,12 @@ public sealed record SearchLogFilters
     public bool Cut { get; init; }
 
     /// <summary>The filters of a request. A blank text is no filter, as it is in the search.</summary>
-    internal static SearchLogFilters Of(SearchRequest request, SearchPhrase? phrase) => new()
+    internal static SearchLogFilters Of(SearchRequest request, SearchPhrase? phrase, IReadOnlyList<string> languages) => new()
     {
         Limit = request.Limit,
         PathPrefix = Set(request.PathPrefix),
         Source = Set(request.Source),
-        Language = Set(request.Language),
+        Language = Set(string.Join(',', languages)),
         Symbol = Set(request.Symbol),
         Section = Set(request.Section),
         Phrase = phrase?.Text,

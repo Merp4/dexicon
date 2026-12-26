@@ -25,6 +25,7 @@ export interface SearchDraft {
   section: string;
   pathPrefix: string;
   source: string;
+  /** Language names separated by commas, as the request takes them. */
   language: string;
   symbol: string;
   phrase: string;
@@ -48,6 +49,26 @@ export const emptyDraft: SearchDraft = {
   distinctTitles: null,
   maxChars: '',
 };
+
+/** The languages a draft or a logged search names, each once. */
+export function languagesOf(value: string): string[] {
+  return [...new Set(value.split(',').map((name) => name.trim()).filter(Boolean))];
+}
+
+/** The folders that the corpora in scope read, once each, with the corpora that read them. */
+export function sourceSuggestions(scope: string[], corpora: Corpus[]): { value: string; note: string }[] {
+  const inScope = scope.map(corpusOf);
+  const readBy = new Map<string, string[]>();
+  for (const c of corpora) {
+    if (inScope.length && !inScope.includes(c.name)) continue;
+    for (const s of c.sources ?? []) {
+      if (!s.rootPath) continue;
+      const names = readBy.get(s.rootPath) ?? [];
+      readBy.set(s.rootPath, names.includes(c.name) ? names : [...names, c.name]);
+    }
+  }
+  return [...readBy].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([value, names]) => ({ value, note: names.join(', ') }));
+}
 
 /** The corpus a scope entry names: `docs:fine` is the set `fine` of `docs`. A corpus name has no colon. */
 export function corpusOf(entry: string): string {

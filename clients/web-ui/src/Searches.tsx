@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { RefreshCw, Search } from 'lucide-react';
 import { api, type SearchLogItem, type SearchLogPage } from './api';
 import {
-  Badge, Button, Empty, Input, Notice, MultiSelect, Segmented, Spinner, localTime, relativeTime,
+  Badge, Button, Empty, Notice, MultiSelect, Segmented, Spinner, localTime, relativeTime,
 } from './ui';
 import { count } from './lib/units';
+import { SuggestInput } from './SuggestInput';
 import { canSearchAgain, filterLabels } from './searchState';
 
 /**
@@ -19,8 +20,8 @@ const SURFACES = ['mcp', 'api', 'context', 'other'];
 
 const SURFACE_LABEL: Record<string, string> = {
   Mcp: 'MCP tool',
-  Api: 'REST',
-  Context: 'Context',
+  Api: 'Web UI or REST API',
+  Context: 'Context API',
   Other: 'Unknown',
 };
 
@@ -60,7 +61,10 @@ export function score(item: Pick<SearchLogItem, 'topScore'>): string {
 export function SearchesView({
   onError,
   onSearchAgain,
+  corpusNames = [],
 }: {
+  /** The corpora there are, which the corpus filter suggests. The log also holds names since removed. */
+  corpusNames?: string[];
   onError: (e: unknown) => void;
   /** Opens Search with a row's query and runs it. A row without its whole text has no such action. */
   onSearchAgain?: (row: SearchLogItem) => void;
@@ -73,6 +77,21 @@ export function SearchesView({
   const [keyDraft, setKeyDraft] = useState('');
   const [corpusDraft, setCorpusDraft] = useState('');
   const [text, setText] = useState({ key: '', corpus: '' });
+  const [keyNames, setKeyNames] = useState<string[]>([]);
+
+  // Suggestions for the key filter. The filter takes any text, so a list that cannot be read leaves it as it was.
+  useEffect(() => {
+    let left = false;
+    void (async () => {
+      try {
+        const keys = await api.listTokens();
+        if (!left) setKeyNames([...new Set(keys.map((k) => k.name))].sort());
+      } catch {
+        // No suggestions.
+      }
+    })();
+    return () => { left = true; };
+  }, []);
 
   const [first, setFirst] = useState<SearchLogPage | null>(null);
   const [more, setMore] = useState<SearchLogItem[]>([]);
@@ -180,19 +199,23 @@ export function SearchesView({
           onClear={() => setSurfaces([])}
         />
         <form className="flex flex-wrap items-center gap-2" onSubmit={applyText}>
-          <Input
+          <SuggestInput
             aria-label="Key name"
-            placeholder="Key name"
+            placeholder="Key contains"
             className="w-40"
-            value={keyDraft}
-            onChange={(e) => setKeyDraft(e.target.value)}
+            text={keyDraft}
+            onText={setKeyDraft}
+            options={keyNames.map((value) => ({ value }))}
+            onPick={setKeyDraft}
           />
-          <Input
+          <SuggestInput
             aria-label="Corpus name"
             placeholder="Corpus contains"
             className="w-44"
-            value={corpusDraft}
-            onChange={(e) => setCorpusDraft(e.target.value)}
+            text={corpusDraft}
+            onText={setCorpusDraft}
+            options={corpusNames.map((value) => ({ value }))}
+            onPick={setCorpusDraft}
           />
           <Button type="submit">Filter</Button>
         </form>

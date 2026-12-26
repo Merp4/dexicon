@@ -464,7 +464,7 @@ describe('filtering a commit history by section', () => {
 
   it.each(['message', 'stat', 'diff'])('sends %s when it is chosen', async (name) => {
     const user = await open();
-    await choose(user, 'Commit section', name);
+    await choose(user, 'Commit section', `Commit ${name}s only`);
 
     const sent = await submit(user);
 
@@ -473,7 +473,7 @@ describe('filtering a commit history by section', () => {
 
   it('sends none again after Any section is chosen', async () => {
     const user = await open();
-    await choose(user, 'Commit section', 'diff');
+    await choose(user, 'Commit section', 'Commit diffs only');
     await choose(user, 'Commit section', 'Any section');
 
     const sent = await submit(user);
@@ -484,7 +484,7 @@ describe('filtering a commit history by section', () => {
   it('does not carry a section chosen for a history to a corpus that has none', async () => {
     // The control is gone with the scope, and a value the person can no longer see must not be sent.
     const user = await open();
-    await choose(user, 'Commit section', 'diff');
+    await choose(user, 'Commit section', 'Commit diffs only');
     await pickScope(user, 'docs');
 
     const sent = await submit(user);

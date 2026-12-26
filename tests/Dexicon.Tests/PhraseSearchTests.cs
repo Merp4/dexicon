@@ -79,6 +79,14 @@ public sealed class PhraseSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheLanguagesReachTheVectorStore()
+    {
+        await SearchAsync(new SearchRequest { Query = "tokens", Language = "CSharp, css" });
+
+        _asked.ShouldHaveSingleItem().Languages.ShouldBe(["csharp", "css"]);
+    }
+
+    [Fact]
     public async Task APhraseDoesNotWidenWhatTheStoreIsAskedFor()
     {
         // Every chunk in scope that holds the phrase is already a candidate, since the store filters on it,

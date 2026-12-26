@@ -33,6 +33,12 @@ search(query, scope, mode, limit, filters)
   selects the chunks that can match. The chunks either side of a hit that `neighbours` adds to `POST /api/context` are the adjacent chunks of
   the document, whatever their section.
 
+  `language` keeps the chunks of files in one language, or in any of several separated by commas
+  (`csharp,typescript`). The names are the ones the indexer records from a file's name and extension, in any letter case. An
+  unknown name, such as `C#`, is refused with the list of names. Commit history, PDFs, e-books and files with an
+  unrecognised extension are `text`. An untracked file in an indexed stash has the language of its own name. `GET /api/languages` lists the languages of the files in the corpora that the
+  caller can search, or in those named by `corpus`, with the number of files in each.
+
   `phrase` keeps the chunks whose text holds the given words in that order, which the
   index cannot answer by itself. [Exact phrases](#exact-phrases) has what it matches and
   what it costs.

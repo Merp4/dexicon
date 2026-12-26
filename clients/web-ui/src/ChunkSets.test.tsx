@@ -260,7 +260,7 @@ describe('the Add a chunk set form', () => {
     const description = within(dialog).getByLabelText('Description');
     await user.clear(description);
     await user.type(description, 'read for the fine search');
-    await user.click(within(dialog).getByRole('button', { name: 'Save and re-chunk' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(updateChunkSet).toHaveBeenCalled());
     expect(updateChunkSet.mock.calls[0][0]).toBe('c1');
@@ -297,7 +297,7 @@ describe('the Add a chunk set form', () => {
     await user.click(screen.getByRole('button', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByLabelText('Heading context'));
-    await user.click(within(dialog).getByRole('button', { name: 'Save and re-chunk' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(updateChunkSet).toHaveBeenCalled());
     const sent = updateChunkSet.mock.calls[0][2];
@@ -330,7 +330,7 @@ describe('the Add a chunk set form', () => {
     const box = within(dialog).getByLabelText('Title context');
     expect(box).not.toBeChecked();
     await user.click(box);
-    await user.click(within(dialog).getByRole('button', { name: 'Save and re-chunk' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(updateChunkSet).toHaveBeenCalled());
     const sent = updateChunkSet.mock.calls[0][2];
@@ -601,7 +601,7 @@ describe('the chunk set list', () => {
     const promote = screen.getByRole('button', { name: 'Promote' });
     expect(promote).toBeDisabled();
     // Disabled rather than hidden: the reason is the point.
-    expect(promote).toHaveAttribute('title', "'fine' has 10 still to index.");
+    expect(screen.getByText("'fine' has 10 still to index.", { exact: false })).toBeVisible();
   });
 
   it('disables promotion with the reason the server gives', () => {
@@ -614,7 +614,7 @@ describe('the chunk set list', () => {
 
     const promote = screen.getByRole('button', { name: 'Promote' });
     expect(promote).toBeDisabled();
-    expect(promote).toHaveAttribute('title', "'fine' has not finished being indexed.");
+    expect(screen.getByText("'fine' has not finished being indexed.", { exact: false })).toBeVisible();
   });
 
   it('gives the server\'s reason for a set with pending files and an unusable source', () => {
@@ -625,7 +625,7 @@ describe('the chunk set list', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Promote' })).toHaveAttribute('title', "'fine' could not index every source.");
+    expect(screen.getByText("'fine' could not index every source.", { exact: false })).toBeVisible();
   });
 
   it('offers promotion of a built set while a refresh is running', () => {
