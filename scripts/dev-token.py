@@ -91,8 +91,9 @@ def sign_in(base: str, password: str) -> str:
     is why it is the thing worth handing over.
 
     A wrong password is answered slowly on purpose: the endpoint throttles by a
-    doubling delay counted across the whole install, so a failure here may take up to
-    30 seconds to come back. That is the feature working, not the script hanging.
+    doubling delay counted across the whole install, and checks one attempt at a time, so
+    a failure here may take about 65 seconds to come back (waiting for a turn, then the
+    delay). That is the feature working, not the script hanging.
     """
     body = json.dumps({"password": password}).encode()
     request = urllib.request.Request(
@@ -100,7 +101,7 @@ def sign_in(base: str, password: str) -> str:
         headers={"Content-Type": "application/json"}, method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with urllib.request.urlopen(request, timeout=90) as response:
             return json.load(response)["token"]
     except urllib.error.HTTPError as e:
         if e.code == 401:
@@ -109,6 +110,8 @@ def sign_in(base: str, password: str) -> str:
                 "If the catalogue was recreated, the server printed a new one:\n"
                 "    docker compose logs dexicon | grep -A 2 'admin password'"
             )
+        if e.code == 429:
+            sys.exit(f"{base} is checking another sign-in (HTTP 429). Try again shortly.")
         sys.exit(f"{base} answered HTTP {e.code}. Is this the right instance?")
     except urllib.error.URLError as e:
         sys.exit(f"Cannot reach {base}: {e.reason}\n    docker compose ps")

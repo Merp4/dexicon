@@ -57,9 +57,21 @@ public static class Bootstrapper
         await ReleaseUnheldDocumentsAsync(db, options, log);
         await SweepStrayBlobBytesAsync(db, options, log);
         await VerifyDependenciesAsync(sp, log, options);
+        CheckSignInWait(log, options);
         await EnsureAdminPasswordAsync(sp, log, options);
         await EnsureBootstrapTokenAsync(sp, db, log, options);
         await PurgeLegacyChunksAsync(sp, db, log);
+    }
+
+    /// <summary>Says so when the sign-in wait is outside the range <see cref="LoginThrottle"/> keeps it to.</summary>
+    internal static void CheckSignInWait(ILogger log, DexiconOptions options)
+    {
+        var asked = options.Admin.SignInWaitSeconds;
+        var used = Math.Clamp(asked, AdminOptions.MinSignInWaitSeconds, AdminOptions.MaxSignInWaitSeconds);
+        if (used != asked)
+            log.LogWarning(
+                "DEXICON__ADMIN__SIGNINWAITSECONDS is {Asked}, outside {Min} to {Max}; using {Used}",
+                asked, AdminOptions.MinSignInWaitSeconds, AdminOptions.MaxSignInWaitSeconds, used);
     }
 
     /// <summary>

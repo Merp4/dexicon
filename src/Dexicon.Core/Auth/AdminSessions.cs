@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
+using Dexicon.Core.Configuration;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace Dexicon.Core.Auth;
 
@@ -91,14 +93,18 @@ public sealed class AdminSessions(TimeProvider clock) : IDisposable
 /// to guess, and in a single container every caller arrives from the same gateway address,
 /// which makes the source address useless as a discriminator rather than merely imperfect.
 ///
-/// A delay and not a lockout. With one shared credential a lockout is a denial of service
-/// that anyone able to reach the port can inflict on the owner, whereas a delay never locks
-/// the legitimate operator out; it only makes them wait, and the cap bounds how long.
+/// A delay rather than a lockout after repeated failures. With one shared credential a lockout is a
+/// denial of service that anyone able to reach the port can inflict on the owner.
 ///
 /// Held in memory, so a restart clears it. That is a real limit and an acceptable one: a
 /// restart needs host access, and host access already defeats this model (docs/07).
+///
+/// One attempt is judged at a time (<see cref="EnterAsync"/>), so the delay also separates attempts
+/// sent together. Another attempt is refused after <see cref="Patience"/> rather than queued without
+/// limit, because a queue would put the operator behind every guess already sent. The cost is that callers who keep the turn occupied can
+/// have the operator refused for as long as they continue.
 /// </summary>
-public sealed class LoginThrottle(TimeProvider clock) : IDisposable
+public sealed class LoginThrottle(TimeProvider clock, IOptions<DexiconOptions> options) : IDisposable
 {
     private const string CacheKey = "admin-login-failures";
 
@@ -109,7 +115,15 @@ public sealed class LoginThrottle(TimeProvider clock) : IDisposable
     /// </summary>
     private readonly MemoryCache _cache = new(new MemoryCacheOptions());
 
+    private readonly SemaphoreSlim _turn = new(1, 1);
+
+    // _turn is not disposed: a request still holding the turn at shutdown releases it afterwards, and a
+    // SemaphoreSlim whose AvailableWaitHandle is unused has nothing to free.
     public void Dispose() => _cache.Dispose();
+
+    /// <summary>How long an attempt waits for the one ahead of it before it is refused.</summary>
+    public TimeSpan Patience { get; } = TimeSpan.FromSeconds(Math.Clamp(
+        options.Value.Admin.SignInWaitSeconds, AdminOptions.MinSignInWaitSeconds, AdminOptions.MaxSignInWaitSeconds));
 
     /// <summary>Attempts allowed at full speed before the delay starts growing.</summary>
     public const int Free = 2;
@@ -140,12 +154,31 @@ public sealed class LoginThrottle(TimeProvider clock) : IDisposable
     public void Reset() => _cache.Remove(CacheKey);
 
     /// <summary>
-    /// Wait out the current delay. Cancellation is the caller's request aborting, which
-    /// must not be reported as a failed attempt, so it propagates rather than being caught.
+    /// Takes the sign-in turn and waits out the current delay. Null when another attempt still holds the
+    /// turn after <see cref="Patience"/>. Dispose the result after recording the outcome. Cancellation is
+    /// the caller's request aborting, which must not be reported as a failed attempt, so it propagates
+    /// rather than being caught.
     /// </summary>
-    public Task WaitAsync(CancellationToken ct = default)
+    public async Task<IDisposable?> EnterAsync(CancellationToken ct = default)
     {
-        var delay = Delay();
-        return delay <= TimeSpan.Zero ? Task.CompletedTask : Task.Delay(delay, clock, ct);
+        if (!await _turn.WaitAsync(Patience, ct)) return null;
+
+        var turn = new Turn(_turn);
+        try
+        {
+            var delay = Delay();
+            if (delay > TimeSpan.Zero) await Task.Delay(delay, clock, ct);
+            return turn;
+        }
+        catch
+        {
+            turn.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class Turn(SemaphoreSlim held) : IDisposable
+    {
+        public void Dispose() => held.Release();
     }
 }

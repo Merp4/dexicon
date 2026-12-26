@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Dexicon.Tests;
 
@@ -481,10 +482,15 @@ public sealed class AdminPasswordTests : IAsyncLifetime
         (await _db.TokenCorpora.CountAsync(cancellationToken: TestContext.Current.CancellationToken)).ShouldBe(1);
     }
 
+    private static LoginThrottle Throttle(int? waitSeconds = null) =>
+        new(TimeProvider.System, Options.Create(waitSeconds is { } seconds
+            ? new DexiconOptions { Admin = new AdminOptions { SignInWaitSeconds = seconds } }
+            : new DexiconOptions()));
+
     [Fact]
     public void TheThrottleGrowsThenCapsAndResetsOnSuccess()
     {
-        var throttle = new LoginThrottle(TimeProvider.System);
+        var throttle = Throttle();
 
         // The first attempts are free, so a typo costs nothing.
         throttle.Delay().ShouldBe(TimeSpan.Zero);
@@ -508,6 +514,65 @@ public sealed class AdminPasswordTests : IAsyncLifetime
         throttle.Reset();
         throttle.Failures.ShouldBe(0);
         throttle.Delay().ShouldBe(TimeSpan.Zero);
+    }
+
+    [Fact]
+    public async Task ASecondSignInAttemptIsRefusedOnceItsWaitRunsOut()
+    {
+        using var throttle = Throttle(waitSeconds: 1);
+        var ct = TestContext.Current.CancellationToken;
+
+        var first = await throttle.EnterAsync(ct);
+        first.ShouldNotBeNull();
+        (await throttle.EnterAsync(ct)).ShouldBeNull("the first attempt has not recorded its outcome");
+
+        first.Dispose();
+        using var next = await throttle.EnterAsync(ct);
+        next.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task ASecondSignInAttemptWaitsForItsTurnByDefault()
+    {
+        using var throttle = Throttle();
+        var ct = TestContext.Current.CancellationToken;
+        throttle.Patience.ShouldBeGreaterThan(LoginThrottle.Cap, "one attempt ahead never gets another refused");
+
+        var first = await throttle.EnterAsync(ct);
+        var second = throttle.EnterAsync(ct);
+        second.IsCompleted.ShouldBeFalse();
+
+        first.ShouldNotBeNull().Dispose();
+        using var turn = await second;
+        turn.ShouldNotBeNull();
+    }
+
+    [Theory]
+    [InlineData(-5, 1)]
+    [InlineData(0, 1)]
+    [InlineData(60, 60)]
+    [InlineData(int.MaxValue, 300)]
+    public void TheSignInWaitIsKeptInRange(int asked, int used)
+    {
+        using var throttle = Throttle(asked);
+        throttle.Patience.ShouldBe(TimeSpan.FromSeconds(used));
+    }
+
+    [Fact]
+    public async Task AnAbandonedSignInAttemptReleasesTheTurn()
+    {
+        using var throttle = Throttle();
+        for (var i = 0; i < 20; i++) throttle.RecordFailure();
+        using var abandoned = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var waiting = throttle.EnterAsync(abandoned.Token);
+        await abandoned.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => waiting);
+
+        throttle.Failures.ShouldBe(20, "an aborted request is not a failed attempt");
+        throttle.Reset();
+        using var next = await throttle.EnterAsync(TestContext.Current.CancellationToken);
+        next.ShouldNotBeNull();
     }
 
     [Fact]

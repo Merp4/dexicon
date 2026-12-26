@@ -33,7 +33,8 @@ Dexicon defends against:
 - A key reading a corpus that it is not mapped to, through the API, MCP (the protocol that agents
   use), the UI or a guessed identifier.
 - Guessing the admin password. Each attempt costs 600k PBKDF2 iterations (a deliberately slow way of
-  checking a password), and a doubling delay throttles repeated attempts.
+  checking a password). Attempts are checked one at a time, and a doubling delay throttles repeated
+  failures ([how it works and what it costs](docs/07-auth.md#the-admin-password)).
 - Secrets reaching the repository, the logs or an error response. The exception is a generated admin
   password, which is logged once on first start.
 - Dexicon writing to your source tree. Workspace mounts (the folders that Dexicon reads) are
