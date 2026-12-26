@@ -156,8 +156,8 @@ of a Dexicon tab, and the page stores the session exactly where the sign-in form
 `sessionStorage['dexicon.token']`.
 
 A wrong password is answered slowly, because the endpoint throttles by a doubling delay:
-up to 30 seconds is the guard working, not the script hanging. While another attempt is being
-checked, the endpoint answers 429 instead.
+up to 30 seconds is the guard working, not the script hanging. If another attempt is still being
+checked after 2 seconds, the endpoint answers 429 instead.
 
 What constrains it:
 
