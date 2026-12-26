@@ -77,7 +77,7 @@ public sealed class SearchLanguagesTests
         foreach (var id in new[] { "a", "b" })
         {
             db.Corpora.Add(new Corpus { Id = id, Name = $"corpus-{id}", CreatedUtc = DateTime.UtcNow });
-            db.ChunkSets.Add(new ChunkSet { Id = $"set-{id}", CorpusId = id, Name = "default", EmbeddingModel = "m", IsDefault = true });
+            db.ChunkSets.Add(new ChunkSet { Id = $"set-{id}", CorpusId = id, Name = "default", EmbeddingModel = "m", BoundaryMode = "none", CollectionName = "x", IsDefault = true });
             db.Sources.Add(new Source { Id = $"s-{id}", CorpusId = id, Kind = SourceKind.Workspace, RootPath = id, CreatedUtc = DateTime.UtcNow });
         }
 

@@ -91,6 +91,9 @@ describe('the Language filter', () => {
 
   it('uses a language named in full, and says when it does not use the text', async () => {
     const user = await open();
+    await user.type(languageBox(), 'c#');
+    expect(await sent(user)).toHaveProperty('language', 'csharp');
+    await user.click(screen.getByRole('button', { name: 'Remove csharp' }));
     await user.type(languageBox(), 'Markdown');
     expect(await sent(user)).toMatchObject({ language: 'markdown' });
 
@@ -186,6 +189,7 @@ describe('the Source filter', () => {
     expect(options()).toEqual(['repos/appcode, log', 'repos/app/docsdocs']);
     await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
     expect(sourceBox()).toHaveValue('repos/app/docs');
+    expect(screen.queryByRole('listbox')).toBeNull();
     expect(await sent(user)).toMatchObject({ source: 'repos/app/docs' });
   });
 
