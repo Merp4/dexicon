@@ -25,7 +25,7 @@ public static class SearchLanguages
         var languages = new List<string>();
         foreach (var asked in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            // Refused at the first one, so a long list of anything else is not read to its end.
+            // Refused at the first one, so the rest of a long list is not looked up.
             var name = LanguageMap.Names.FirstOrDefault(n => n.Equals(asked, StringComparison.OrdinalIgnoreCase))
                 ?? throw new UnknownLanguageException(
                     (value.Contains(',') ? "One of the languages is not one that the index uses." : "The language is not one that the index uses.")
