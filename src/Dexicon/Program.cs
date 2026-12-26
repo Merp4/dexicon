@@ -209,6 +209,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles(StaticAssetCaching.Options());
 
 app.UseDexiconAuth();
+app.Use(EncodedSlashInNames.InvokeAsync);
 
 app.MapHealthEndpoints();
 app.MapSearchEndpoints();

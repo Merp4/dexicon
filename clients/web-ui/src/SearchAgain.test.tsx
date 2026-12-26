@@ -59,6 +59,8 @@ describe('the form a log row stands for', () => {
 
   it('keeps a chunk set other than the default', () => {
     expect(draftFromLog(row({ corpora: 'notes:fine' }), corpora).draft.scope).toEqual(['notes:fine']);
+    // The set was promoted since: its corpus is what searches it now.
+    expect(draftFromLog(row({ corpora: 'notes:default' }), corpora)).toMatchObject({ draft: { scope: ['notes'] }, scopeNotice: null });
   });
 
   it('keeps the entries that are listed and says which are not, so the search is not run for the person', () => {

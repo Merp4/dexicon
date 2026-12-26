@@ -53,6 +53,10 @@ books:fine      a named set within it
 match the whole string against corpus names and ids, and a corpus name cannot contain a
 colon.
 
+A corpus or chunk set name is 1 to 200 characters once trimmed, with no colon, control character or
+line break, and it cannot be `.` or `..`: clients remove those from a URL path before sending it, so a
+request for the chunk set `..` would reach its corpus.
+
 A corpus can be cut several ways at once: a coarse set and a fine one, or the live set
 and its replacement on a new model while that replacement backfills
 ([D-21](decisions.md#d-21-chunk-sets-not-corpus-level-chunking)). Qualifying the name

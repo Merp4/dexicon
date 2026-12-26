@@ -296,6 +296,21 @@ describe('finding a corpus in the list', () => {
     await user.click(screen.getByRole('button', { name: 'Clear the filters' }));
     expect(names()).toEqual(['books', 'docs', 'history']);
     expect(screen.queryByText(/of 3 corpora/)).not.toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Name or description contains' })).toHaveFocus();
+  });
+
+  it('clears the filters when a corpus is created, so they cannot hide it', async () => {
+    const user = userEvent.setup();
+    render(<Listed {...props} corpora={list} />);
+    await user.type(screen.getByRole('searchbox', { name: 'Name or description contains' }), 'books');
+    await user.click(screen.getByRole('button', { name: 'New corpus' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.type(within(dialog).getByLabelText(/^Name/), 'fresh');
+    await user.click(within(dialog).getByRole('button', { name: /^Create/ }));
+
+    await waitFor(() => expect(names()).toEqual(['books', 'docs', 'history']));
+    expect(createCorpus).toHaveBeenCalled();
   });
 
   it.each([

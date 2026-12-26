@@ -26,12 +26,21 @@ export interface Route {
 
 const DEFAULT: Route = { view: 'search' };
 
+/** A `%` typed by hand that starts no escape makes decodeURIComponent throw. The segment is then read as it stands. */
+function decode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 /**
  * Parse a location hash. Anything unrecognised is the default screen rather than an error:
  * a hand-edited or stale URL should land somewhere useful, not on a blank page.
  */
 export function parseHash(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decode);
   const [view, ...rest] = parts;
 
   if (!view || !(VIEWS as readonly string[]).includes(view)) return DEFAULT;

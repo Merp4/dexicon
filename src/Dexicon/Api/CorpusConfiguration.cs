@@ -313,13 +313,14 @@ public sealed class CorpusConfiguration(
     }
 
     /// <summary>
-    /// What a corpus name must be, for a new corpus and a renamed one. It is judged trimmed, which is how it
-    /// is stored.
+    /// What a corpus name must be, for a new corpus and a renamed one, and what a new chunk set's name must be,
+    /// with <paramref name="what"/> as the words for it in the message. It is judged trimmed, which is how it is
+    /// stored.
     /// </summary>
-    internal static ConfigRefusal? NameProblem(string? requested)
+    internal static ConfigRefusal? NameProblem(string? requested, string what = "corpus")
     {
         if (string.IsNullOrWhiteSpace(requested))
-            return new ConfigRefusal("Name is required", "A corpus needs a name.", 400);
+            return new ConfigRefusal("Name is required", $"A {what} needs a name.", 400);
 
         var name = requested.Trim();
 
@@ -328,8 +329,8 @@ public sealed class CorpusConfiguration(
         // which an agent can also set, is capped at 500 for the same reason.
         if (name.Length > NameMax)
             return new ConfigRefusal(
-                "A corpus name is too long",
-                $"A corpus name is at most {NameMax} characters; this one is {name.Length}.",
+                $"A {what} name is too long",
+                $"A {what} name is at most {NameMax} characters; this one is {name.Length}.",
                 400);
 
         // Shown on a line of its own in every listing, logged, and typed as an argument, so
@@ -337,7 +338,7 @@ public sealed class CorpusConfiguration(
         // a line too, and char.IsControl does not count them.
         if (name.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029'))
             return new ConfigRefusal(
-                "A corpus name cannot contain a control character",
+                $"A {what} name cannot contain a control character",
                 "A line break, tab or other control character in a name breaks every listing and log line "
                 + "that shows it.",
                 400);
@@ -346,9 +347,18 @@ public sealed class CorpusConfiguration(
         // corpus named with one could be listed and never searched by its name.
         if (name.Contains(':'))
             return new ConfigRefusal(
-                "A corpus name cannot contain ':'",
-                "Colon separates corpus from chunk set in `corpus:set`, so a corpus named with one "
+                $"A {what} name cannot contain ':'",
+                $"Colon separates corpus from chunk set in `corpus:set`, so a {what} named with one "
                 + "could not be addressed by its name.",
+                400);
+
+        // Clients remove `.` and `..` from a path before they send it, percent-encoded or not. A DELETE for the
+        // chunk set `..` arrives as a DELETE for its corpus.
+        if (name is "." or "..")
+            return new ConfigRefusal(
+                $"A {what} cannot be named '{name}'",
+                "In a URL, `.` and `..` mean this folder and the one above, so a request for that name would "
+                + "reach something else.",
                 400);
 
         return null;

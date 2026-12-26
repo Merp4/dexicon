@@ -37,6 +37,10 @@ describe('the screen in the URL', () => {
     }
   });
 
+  it('reads a percent sign that starts no escape as itself', () => {
+    expect(parseHash('#/corpora/100%')).toEqual({ view: 'corpora', corpus: '100%' });
+  });
+
   it('ignores a corpus on a view that has no corpus', () => {
     // `#/jobs/books` is not a screen. Keeping the name would leave state pointing at
     // something the view cannot show.

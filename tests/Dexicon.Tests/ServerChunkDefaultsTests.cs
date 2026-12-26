@@ -463,6 +463,9 @@ public sealed class ServerChunkDefaultsTests : IAsyncLifetime
         taken.Title.ShouldBe("chunkSize must be between 64 and 8192 tokens");
         control.Title.ShouldBe("A corpus name cannot contain a control character");
         colon.Title.ShouldBe("A corpus name cannot contain ':'");
+        foreach (var dots in new[] { ".", " .. " })
+            (await config.CreateCorpusAsync(new CreateCorpusRequest(dots, ChunkSize: 10), TestContext.Current.CancellationToken))
+                .Refusal.ShouldNotBeNull().Title.ShouldBe($"A corpus cannot be named '{dots.Trim()}'");
         probes.Probes.ShouldBe(0);
     }
 
