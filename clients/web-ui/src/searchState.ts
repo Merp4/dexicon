@@ -303,8 +303,9 @@ export interface LoggedDraft {
 /**
  * The form a log row stands for: the text, the scope that resolved, the mode that ran, the limit and the filters. The
  * characters per hit are not logged, and neither are the filters of a row from before they were recorded; those fields are
- * at their defaults and are not carried over from what the form held before. A section the form does not offer for the
- * scope cannot be restored, so it is a problem that stops the search as a missing scope entry does.
+ * at their defaults and are not carried over from what the form held before. A commit section is held
+ * and is sent once the scope has a commit history. Until then it is a problem that stops the search, as a missing scope
+ * entry is, and so is any other section, which the form cannot hold.
  * The scope is the logged entries that name a listed corpus or chunk set. A scope the log cut, or that names an entry no
  * longer listed, is not the original, and a search with fewer entries (or none, which is every corpus) would answer a wider
  * question, so `scopeNotice` says what is missing and the search is not started for the person. A degraded search logs the
@@ -354,7 +355,7 @@ export function draftFromLog(row: LoggedSearch, corpora: Corpus[], listed = true
     const offered = HISTORY_SECTIONS.includes(section);
     if (offered) restored.section = section;
     if (!offered || !scopeHasHistory(restored, corpora, listed)) {
-      problems.push(`The original search was limited to the section "${section}", which cannot be set for this scope, so a search now covers every section.`);
+      problems.push(`The original search was limited to the section "${section}", which ${offered ? 'applies only when the scope has a commit history' : 'this form cannot set'}.`);
     }
   }
 

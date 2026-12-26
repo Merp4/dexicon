@@ -185,11 +185,11 @@ describe('the form a log row stands for', () => {
     expect(elsewhere.draft.section).toBe('diff');
     expect(toRequest(elsewhere.draft, history)).not.toHaveProperty('section');
     expect(toRequest({ ...elsewhere.draft, scope: ['log'] }, history)).toMatchObject({ section: 'diff' });
-    expect(elsewhere.scopeNotice).toContain('limited to the section "diff"');
+    expect(elsewhere.scopeNotice).toContain('the section "diff", which applies only when the scope has a commit history');
 
     const heading = draftFromLog(row({ corpora: 'log', filters: { ...filters, section: 'Upgrading' } }), history);
     expect(heading.draft.section).toBe(':any');
-    expect(heading.scopeNotice).toContain('limited to the section "Upgrading"');
+    expect(heading.scopeNotice).toContain('the section "Upgrading", which this form cannot set');
   });
 
   it('offers a logged limit beside the usual ones', () => {
