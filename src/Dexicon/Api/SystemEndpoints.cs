@@ -1139,7 +1139,7 @@ public static class SystemEndpoints
                     title: "Model is in use",
                     detail: $"'{model}' is the embedding model for " +
                             string.Join(", ", usedBy.Select(u => $"{u.Corpus}:{u.Name}")) +
-                            ". A chunk set cannot change its model. In each of those corpora, add a chunk set with another model, promote it, and delete the old one.",
+                            ". A chunk set cannot change its model, so delete these sets first. To delete a default set, first add a set with another model and promote it.",
                     statusCode: 409);
 
             if (ModelNames.SameListedModel(model, opts.Value.Embedding.Model)

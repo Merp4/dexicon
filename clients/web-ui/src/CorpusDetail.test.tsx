@@ -83,7 +83,7 @@ function refs(over: Partial<GitRefListing> = {}): GitRefsResponse {
           },
           {
             name: 'refs/heads/feat+x', shortName: 'feat+x', sha: 'b'.repeat(40), committedUtc: at,
-            refusal: "'refs/heads/feat+x' is not a usable ref. A branch, a tag or an object name.",
+            refusal: "'refs/heads/feat+x' is not a usable ref. Give a branch, a tag or a commit hash.",
           },
         ],
       },
@@ -648,7 +648,7 @@ describe('adding a source', () => {
    */
   it('shows a refusal in the dialog, which stays open', async () => {
     addSource.mockRejectedValue(new ApiError(400, 'Unusable history settings',
-      "'main..other' is not a usable ref. A branch, a tag or an object name."));
+      "'main..other' is not a usable ref. Give a branch, a tag or a commit hash."));
     const { user, dialog } = await openAddSource();
 
     await user.click(await within(dialog).findByRole('button', { name: /api-repo/ }));
@@ -1424,7 +1424,7 @@ describe('editing a history source', () => {
     // What the server says of a ref git cannot be asked with. Reported anywhere else, it
     // lands behind the dialog, and closing it would say the save had worked.
     updateSource.mockRejectedValue(new ApiError(400, 'Unusable history settings',
-      "'main..other' is not a usable ref. A branch, a tag or an object name."));
+      "'main..other' is not a usable ref. Give a branch, a tag or a commit hash."));
     const { user, dialog } = await openEditor();
 
     await typeRef(user, dialog, 'main..other');
@@ -1769,7 +1769,7 @@ describe('choosing what a history source follows', () => {
     const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
     expect(options).toEqual([
       'main · 52 behind origin/main',
-      "feat+x · cannot be followed. 'refs/heads/feat+x' is not a usable ref. A branch, a tag or an object name.",
+      "feat+x · cannot be followed. 'refs/heads/feat+x' is not a usable ref. Give a branch, a tag or a commit hash.",
       'origin/main · last commit 3d ago',
       'origin/main (prefetched) · last commit 3d ago, differs from origin/main',
     ]);
@@ -1802,7 +1802,7 @@ describe('choosing what a history source follows', () => {
   });
 
   it('says why an upstream it cannot follow is not offered instead', async () => {
-    const reason = "'refs/remotes/origin/feat+x' is not a usable ref. A branch, a tag or an object name.";
+    const reason = "'refs/remotes/origin/feat+x' is not a usable ref. Give a branch, a tag or a commit hash.";
     const listing = refs().listing!;
     const [main, ...rest] = listing.local.refs;
     repositoryRefs.mockResolvedValue(refs({

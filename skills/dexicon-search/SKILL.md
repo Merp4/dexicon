@@ -14,7 +14,7 @@ A tool listed by name only, as deferred, is present but its schema is not loaded
 made before loading it can fail or go out with missing arguments. Load the tools the task needs in one
 `ToolSearch` call before the first of them, for example
 `select:mcp__dexicon__list_corpora,mcp__dexicon__search_index,mcp__dexicon__get_context`. The
-prefix carries the name the server was registered under: `dexicon` from `install-mcp.ps1` and
+prefix contains the name that the server was registered with: `dexicon` from `install-mcp.ps1` and
 the documented `claude mcp add` command, or another given with `-Name` or by hand. Copy the
 names as the deferred list shows them. Which tools are listed depends on the key's scopes.
 
@@ -33,7 +33,8 @@ repeating back.
 ## The tools
 
 Start with `list_corpora`. It returns the name, size, state and description of each corpus you can
-access. The `corpus` argument of `search_index` accepts only these names, so do not guess one.
+access. The `corpus` argument of `search_index` accepts only these names, or `name:set` for
+one chunk set, so do not guess one.
 
 ## When to search instead of grep
 
@@ -66,7 +67,7 @@ revoked" outperforms "refresh token revoke", because the embedding model was tra
 
 `mode` is `hybrid` by default, which uses both the meaning and the words of the query. Use it unless
 you have a reason not to. Use `semantic` when the source certainly uses different words from yours. Use
-`keyword` when you want results that contain your words, or when embeddings are unavailable.
+`keyword` when you want results that share words with your query, or when embeddings are unavailable.
 
 Add `phrase` when you need exact words, such as an error message or a technical term. Search then returns only
 chunks that contain those words next to each other, in that order. Case and punctuation are ignored: `refresh token`
@@ -74,8 +75,8 @@ finds `refresh_token` but not `RefreshAsync`, because letters and digits without
 
 - To search for the phrase alone, send `query` as an empty string. The argument is still required.
 - To rank the matching chunks by a question, send both.
-- In `hybrid` and `semantic` mode every matching chunk is considered, so if fewer results than `limit` come
-  back, there are no others. This reads the text of every chunk in scope and takes seconds on a large corpus,
+- In `hybrid` and `semantic` mode every matching chunk is considered. If you also set `distinctTitles: false` and
+  get fewer results than `limit`, there are no others. By default you get one result per file. This reads the text of every chunk in scope and takes seconds on a large corpus,
   so name the corpus.
 - `mode: keyword` is faster, but only considers chunks that share a word with `query`. Use it with the phrase
   alone, or with a query that contains the most distinctive word of the phrase.
@@ -88,16 +89,16 @@ from `src/Auth/` are usually more useful than twenty from the whole index.
   `src/Authorization/c.cs`, and `Auth` finds only an `Auth` folder at the root.
 - `source` searches only one source folder, such as `books/manuals/Architecture`. Use it instead of `pathPrefix`
   when the folder is itself the root of a source. To search several sources at once, give the folder that contains
-  them, such as `books/manuals`. When results come from several sources, each one names its source after the path
-  (`· in books/manuals/Architecture`). If no source matches, the error lists the available ones.
+  them, such as `books/manuals`. When results come from several sources, each one names its source after
+  the path (`· in books/manuals/Architecture`). If no source matches, the error lists the available ones, up to
+  1,500 characters.
 
-A corpus of git history holds one document per commit, cut in three sections that `section`
-selects: `message` (the commit's sha, author, date and message), `stat` (the files it touched)
+A corpus of git history contains one document per commit. Each has three sections, and `section` searches
+one of them: `message` (the commit's sha, author, date and message), `stat` (the files it touched)
 and `diff` (the patch). Ask `section: "message"` why something changed and `section: "diff"`
-for a code fragment in the changes, so that one kind of text does not crowd out the other. A
-corpus whose source leaves the diff out has no `diff` chunks. A source with its `stashes` setting on also
-holds one document per stash, cut in the same sections, and one per distinct version of an untracked file
-a stash holds (under `stashes/`). Each result of such a corpus names its section after the location.
+for a code fragment in the changes, so that you do not get results of the other kind. If the source does
+not index diffs, there are no `diff` chunks. A source with its `stashes` setting on also has one document per stash, with the same sections, and one for each different version of an untracked file in
+a stash (under `stashes/`). Each result of such a corpus names its section after the location.
 
 If you leave out `corpus`, every corpus you can access is searched, and unrelated ones can fill the results. In one test
 over five corpora, 6 of the top 10 results for a question about one project came from the four corpora that did not
@@ -107,8 +108,8 @@ or when the first search found little and you need to know whether the answer is
 ### Chunk sets: `corpus:set`
 
 A corpus can hold the **same documents chunked several different ways**: a different chunk
-size, or a different embedding model. Each chunking is a *set*, and any of them is
-addressable as `corpus:set`:
+size, or a different embedding model. Each version is a *chunk set*. To search one,
+use `corpus:set`:
 
 ```
 search_index(query: "...", corpus: ["handbook"])        # the default set
@@ -151,8 +152,8 @@ Both need the exact name and path. The first returns the whole file.
 Do not conclude the content is absent. There are five common reasons for an empty result, and
 `index_status(corpus?)` shows three of them (still indexing, never indexed, left out):
 
-- **Still indexing.** A large corpus takes a while; counts climb as it goes.
-- **Never indexed.** The corpus exists, the files were never walked.
+- **Still indexing.** A large corpus takes a while, and its counts rise until it is done.
+- **Never indexed.** The corpus exists, but its files have not been indexed yet.
 - **Indexed, but the query missed.** Try `keyword` mode with a term you are sure appears.
   If keyword finds it and hybrid did not, your phrasing was too far from the source.
 - **Degraded.** A `! DEGRADED:` line after the result header means embeddings were
@@ -164,9 +165,8 @@ Do not conclude the content is absent. There are five common reasons for an empt
   or found empty with the reason for each. Files excluded by a filter or an ignore file are
   not listed.
 
-If you know files changed on disk and the index is behind, `index_refresh(corpus)` queues a
-reindex and returns immediately; it does not block, and results will not improve in this
-turn. `full: true` re-embeds everything and is slow. Use it only for a corpus you believe is
+If you know files changed on disk and the index is out of date, `index_refresh(corpus)` queues a
+refresh and returns at once. Indexing runs in the background, so search may still return the old text in this turn. `full: true` re-embeds everything and is slow. Use it only for a corpus you believe is
 corrupt.
 
 ## When a call fails with a connection error
@@ -179,7 +179,7 @@ refusal: the call may or may not have run on the server.
   configuration (a search adds a row to the search history), so retry once. If the retry fails
   as well, tell the user rather than retrying further.
 - **`propose_removal`** can be repeated: a second proposal returns the request already waiting. So can a
-  configuration change that waits for approval (a key listed `configure_status`).
+  configuration change, if changes from your key need approval (your key then lists `configure_status`).
 - **`index_refresh`**: a repeat of the same call returns the earlier job while it is still
   queued. Once that job has started, a repeat queues another pass, and with `full: true` that is
   another full re-embed. If `index_status` is listed for your key and shows a latest job still
@@ -188,9 +188,9 @@ refusal: the call may or may not have run on the server.
   - A failed change to a corpus or source that already existed can be sent again: values that
     are already applied get a reply that nothing changed.
   - A failed `create` may have saved. `list_corpora` (a corpus and its description) and
-    `index_status(corpus)` (its sources) need the search scope. A key with only the configure
-    tools has `list_folders`, which shows which corpus reads a folder and as which kind, and,
-    where its changes wait for approval, `configure_status`, and nothing else.
+    `index_status(corpus)` (its sources) need the search scope. A key without that scope can use
+    `list_folders`, which shows which corpus reads a folder and as which kind. If its changes need approval, it can
+    also use `configure_status`.
   - To check without writing, send `configure_corpus(corpus)` with no other argument, which
     replies `Nothing to change ...` for a corpus that exists and is refused for one that does
     not exist or that the key does not reach. Or send `configure_source` with only `corpus`,
@@ -220,13 +220,14 @@ names the source, the file and the line. Any of these stops it:
 
 - a pattern that is not valid, such as `[z-a]`, `[]` or a POSIX class such as `[[:alpha:]]`;
 - a line over 500 characters, a carriage return inside a line, a NUL character or invalid UTF-8;
-- a file over 1 MiB, more than 5,000 rules in all the ignore files of the source, or more than 16 MiB of ignore
-  files in total;
+- a file over 1 MiB;
+- more than 5,000 rules, 60,000 pattern parts or 16 MiB in all the ignore files of the source. A class counts as 16
+  parts plus one for each member, and every other character or wildcard as one;
 - two files in one folder whose names differ only in case, or a link or pipe in place of the file.
- A line in a `.gitignore` that is not valid, or is over 500 characters, is skipped and logged, and the rest of the file
-applies. A `.gitignore` over 1 MiB, or one that takes the source past the limits for ignore files, stops the source in
-the same way. Those limits are 5,000 rules and 60,000 pattern parts (a class counts as 16 plus one for each member,
-and every other character or wildcard as 1). The message names the three files that used most.
+
+A line in a `.gitignore` that is not valid, or is over 500 characters, is skipped and logged, and the rest of the file
+applies. A `.gitignore` over 1 MiB, or one that takes the source past the limits for all its ignore files, stops the source in
+the same way. The message names the three files that used most.
 
 Patterns work as they do in git, with three main differences: `**` that is not a whole path segment also matches `/`,
 case is always ignored, and a backslash outside a class is an ordinary character. `docs/04-ingestion.md` has the
@@ -239,7 +240,7 @@ folder, and without `create` changes that folder's source: `exclude`, `include`,
 `gitignore`, `maxFileKb`, or for a history source (`kind: "history"`) the `history`
 settings. `configure_corpus(corpus, create: true, description: ...)` makes a corpus, and
 without `create` changes its description or the filters its sources inherit. A `description`
-is one line of at most 500 characters. Most emoji count as two. Settings that you
+is one line of at most 500 characters, with no control characters. Most emoji count as two. Settings that you
 leave out do not change, and `reset` sets one back to its default. A new or widened source
 starts indexing when the change is applied, which for a large tree takes a long time, so tell
 the user what you added. These tools cannot remove a corpus or a source, though narrowing a filter removes
@@ -268,7 +269,7 @@ Dexicon approves or rejects it. Give `reason`, one line of at most 300 character
 and its first folder are one request: `configure_corpus(corpus, create: true, folder: ...)`; a
 second folder can be asked for only once the corpus exists. Say in your reply that you asked and
 that it is waiting, and do not search for what it would add until `configure_status` shows it
-approved. A key may have ten changes waiting.
+approved. At most ten changes from one key can wait at a time.
 
 Without those tools, anything else (a new corpus or source, a source's filters or size
 limit, a corpus description) is set in the Dexicon UI by whoever runs it, as are chunk sets

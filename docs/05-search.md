@@ -201,8 +201,9 @@ Returning plausible results from a mismatched space is worse than returning none
 vector is a bag of terms without positions, so the index cannot match a phrase. Qdrant
 checks the stored text of each chunk instead: the request adds a `match.phrase` condition on
 `content` to the filter of both prefetches and of the final query. Every chunk in scope that
-holds the phrase is then a candidate in `hybrid` and `semantic` mode, and a result shorter than
-`limit` is every match there is, after near-duplicate titles are collapsed. In `keyword` mode the
+holds the phrase is then a candidate in `hybrid` and `semantic` mode. If `distinctTitles` is
+`false` and fewer results than `limit` come back, there are no other matches. By default only one
+result per file is returned, so other matches in those files are not shown. In `keyword` mode the
 candidates are the chunks that share a word with `query`, so a short result may leave matches
 out (see Limits).
 

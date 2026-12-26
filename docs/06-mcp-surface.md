@@ -95,7 +95,7 @@ tool advertises.
 | Argument | Type | Default | Description |
 |---|---|---|---|
 | `query` | string | required | A question in natural language, or a code fragment. Always send this argument. To search by phrase alone, send an empty string. |
-| `corpus` | array of string | everything the key can reach | Corpus names to search. If there are several corpora, choose the one or two whose list_corpora descriptions fit the question, because unrelated results from the others can push the answer down the list. Leave this out to search every corpus you can access. |
+| `corpus` | array of string | everything the key can reach | Corpus names to search. To search a chunk set other than the default, use corpus:set. If there are several corpora, choose the one or two whose list_corpora descriptions fit the question, because unrelated results from the others can push the answer down the list. Leave this out to search every corpus you can access. |
 | `mode` | string | `hybrid` | How to search. hybrid uses both the meaning and the words of the query. semantic uses only the meaning. keyword uses only the words, and also works when embeddings are unavailable. |
 | `limit` | integer | 10 | Maximum results, 1-50. |
 | `pathPrefix` | string | none | Only search this folder or file. Give the path relative to the root of its source, with full folder names. Case is ignored. `src/Auth` finds `src/Auth/a.cs`, but not `src/Authorization/c.cs` or `lib/src/Auth/b.cs`. If the folder is itself the root of a source, use `source` instead. See also [05](05-search.md#shape-of-a-query). |
@@ -103,9 +103,9 @@ tool advertises.
 | `language` | string | none | Only search files of this type, e.g. csharp or markdown. Separate several with commas, e.g. csharp,typescript. If a name is unknown, the error lists the valid names. |
 | `symbol` | string | none | Only search code that declares a class, function or other symbol with this name, e.g. TokenService. Case matters. |
 | `section` | string | none | Only search the section with exactly this name. In git history, the sections of a commit are message (its sha, author, date and message), stat (the files it changed) and diff (the changed lines, if the source indexes them). Use message to find out why something changed, and diff to find a code fragment. In a Markdown file, the section is the heading, e.g. Installation. |
-| `phrase` | string | none | Only return results that contain these words next to each other, in this order. Case and punctuation are ignored: "chunk set id" finds chunk_set_id, but "refresh" does not find RefreshAsync. In hybrid and semantic mode every matching chunk is considered, so if fewer results than limit come back, there are no others. This can be slow on a large corpus, so name the corpus. Keyword mode is faster, but only considers chunks that share a word with the query. To search for the phrase alone, send an empty query. |
+| `phrase` | string | none | Only return results that contain these words next to each other, in this order. Case and punctuation are ignored: "chunk set id" finds chunk_set_id, but "refresh" does not find RefreshAsync. In hybrid and semantic mode every matching chunk is considered: if you set distinctTitles to false and get fewer results than limit, there are no others. This can be slow on a large corpus, so name the corpus. Keyword mode is faster, but only considers chunks that share a word with the query. To search for the phrase alone, send an empty query. |
 | `maxCharsPerHit` | integer | 1500 | How many characters of each result to return, centred on the matching passage. If you need more text around a result, raise this or use get_context. 0 returns whole chunks, which can be about 8,000 characters each for books. |
-| `distinctTitles` | boolean | `true` | Return one result per file. The same document in two formats in one folder, e.g. a book as PDF and EPUB, counts as one file. Set this to false to see every matching passage of a file. |
+| `distinctTitles` | boolean | `true` | Return one result per file. The same document in two formats in one folder, e.g. a book as PDF and EPUB, counts as one file. Set this to false to allow several results from one file. |
 
 The `query` key is required even with a `phrase`: a call that leaves it out is refused before the tool runs, with
 `An error occurred invoking 'search_index'.` and no reason, so a search by phrase alone sends `"query": ""`.
@@ -206,7 +206,7 @@ from that span, `120` to read the hit and `160` to read on past it, never the sp
 `filePath` is the path without the `:start-end` range (or `:line`, for a hit of one line) or the `#page=`, `#chapter=` or
 `#slide=` anchor that `search_index` prints after it. The lookup matches the stored path
 exactly, so a path with its anchor finds nothing: `No indexed file 'moby-dick.epub#chapter=7'
-in corpus 'books'. Check the path is exactly as search_index returned it.`
+in corpus 'books'. Check that the path is the one search_index returned, without the line range or anchor after it.`
 
 `lineNumbers` prefixes each line with its number in the file, on by default. The passage
 is what a model reads before quoting or editing, and the alternative is counting lines
@@ -501,7 +501,7 @@ section shows.
 | Dimension mismatch | `Collection '<collection>' was indexed with 768-dimension vectors but the configured model produces 1024. A chunk set keeps the vector size that it was created with. Restore the original model, or add a chunk set that uses the current model and promote it. Keyword search still works.` |
 | Key lacks the scope | `This key has scopes [search] and needs 'ingest'. Whoever runs Dexicon can grant it on the Access page.` A `dexicon://` resource ends the message after `needs 'search'.` |
 | No principal on the request | `Not authenticated. Add an Authorization: Bearer dex_… header to the MCP server configuration.` |
-| No such file, `get_context` | `No indexed file 'src/Missing.cs' in corpus 'api-repo'. Check the path is exactly as search_index returned it.` |
+| No such file, `get_context` | `No indexed file 'src/Missing.cs' in corpus 'api-repo'. Check that the path is the one search_index returned, without the line range or anchor after it.` |
 | Line past the end, `get_context` | `'docs/auth.md' in corpus 'api-repo' has no line 900; it runs to line 120.` |
 | Argument of the wrong shape | `corpus takes a name or a list of names, not a number.` |
 

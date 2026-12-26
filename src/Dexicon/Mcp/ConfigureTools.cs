@@ -123,11 +123,11 @@ public sealed class ConfigureTools
         [Description("Set this to true to create the corpus. Otherwise the corpus must already exist.")] bool create = false,
         [Description("What is in the corpus. list_corpora shows this to agents, and they use it to decide which corpus to search.")] string? description = null,
         [Description("Only index files that match these glob patterns, e.g. **/*.md, in every source that has no list of its own. A history source passes them to git as pathspecs, which match differently (see configure_source). This replaces the current list.")] IReadOnlyList<string>? include = null,
-        [Description("Do not index files that match these glob patterns, e.g. **/generated/**, in any source that has no list of its own. This replaces the current list.")] IReadOnlyList<string>? exclude = null,
+        [Description("Do not index files that match these glob patterns, e.g. **/generated/**, in any files source that has no list of its own. This does not filter the commits or diffs of a history source. This replaces the current list.")] IReadOnlyList<string>? exclude = null,
         [Description("Set this to true to leave out files that .gitignore excludes. It can be turned off only in the Dexicon UI.")] bool? gitignore = null,
         [Description("The largest code or text file to index, in KB. PDFs and other documents have a separate limit.")] int? maxFileKb = null,
         [Description("Filters to set back to the server's default: include, exclude, gitignore, maxFileKb.")] IReadOnlyList<string>? reset = null,
-        [Description("The first folder to index in a new corpus, as list_folders shows it. Use this only with create.")] string? folder = null,
+        [Description("The first folder to index in a new corpus, relative to the workspace root, as list_folders shows it. Use this only with create.")] string? folder = null,
         [Description("Why you want this change, in one line of at most 300 characters. The person who approves the change reads it. Required if changes from your key need approval; otherwise leave it out.")] string? reason = null,
         ConfigRequestService? requests = null,
         CancellationToken ct = default)
@@ -841,5 +841,5 @@ public sealed record HistorySettings(
     bool? KeepIndexed = null,
     [property: Description("Only index commits and stashes from this date or later, written yyyy-MM-dd.")]
     string? Since = null,
-    [property: Description("Also index the stashes of the repository, under stashes/. Each stash becomes one document. Untracked files in a stash (git stash -u) are indexed too, once for each different version. Files that git ignores now, or that the source's filters exclude, are left out. The folder must be the root of the repository.")]
+    [property: Description("Also index the stashes of the repository, under stashes/. Each stash becomes one document. Untracked files in a stash (git stash -u) are indexed too, once for each different version. Untracked files are left out if git ignores them now, or if a files source would skip them. The folder must be the root of the repository.")]
     bool? Stashes = null);

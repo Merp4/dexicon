@@ -35,7 +35,7 @@ public sealed class DexiconTools
         RequestContext rc,
         SearchService search,
         [Description("A question in natural language, or a code fragment. Always send this argument. To search by phrase alone, send an empty string.")] string query,
-        [Description("Corpus names to search. If there are several corpora, choose the one or two whose list_corpora descriptions fit the question, because unrelated results from the others can push the answer down the list. Leave this out to search every corpus you can access.")] string[]? corpus = null,
+        [Description("Corpus names to search. To search a chunk set other than the default, use corpus:set. If there are several corpora, choose the one or two whose list_corpora descriptions fit the question, because unrelated results from the others can push the answer down the list. Leave this out to search every corpus you can access.")] string[]? corpus = null,
         [Description("How to search. hybrid uses both the meaning and the words of the query. semantic uses only the meaning. keyword uses only the words, and also works when embeddings are unavailable.")] string mode = "hybrid",
         [Description("Maximum results, 1-50.")] int limit = 10,
         [Description("Only search this folder or file. Give the path relative to the root of its source, with full folder names. Case is ignored. `src/Auth` finds `src/Auth/a.cs`, but not `src/Authorization/c.cs` or `lib/src/Auth/b.cs`. If the folder is itself the root of a source, use `source` instead.")] string? pathPrefix = null,
@@ -43,10 +43,10 @@ public sealed class DexiconTools
         [Description("Only search files of this type, e.g. csharp or markdown. Separate several with commas, e.g. csharp,typescript. If a name is unknown, the error lists the valid names.")] string? language = null,
         [Description("Only search code that declares a class, function or other symbol with this name, e.g. TokenService. Case matters.")] string? symbol = null,
         [Description("Only search the section with exactly this name. In git history, the sections of a commit are message (its sha, author, date and message), stat (the files it changed) and diff (the changed lines, if the source indexes them). Use message to find out why something changed, and diff to find a code fragment. In a Markdown file, the section is the heading, e.g. Installation.")] string? section = null,
-        [Description("Only return results that contain these words next to each other, in this order. Case and punctuation are ignored: \"chunk set id\" finds chunk_set_id, but \"refresh\" does not find RefreshAsync. In hybrid and semantic mode every matching chunk is considered, so if fewer results than limit come back, there are no others. This can be slow on a large corpus, so name the corpus. Keyword mode is faster, but only considers chunks that share a word with the query. To search for the phrase alone, send an empty query.")] string? phrase = null,
+        [Description("Only return results that contain these words next to each other, in this order. Case and punctuation are ignored: \"chunk set id\" finds chunk_set_id, but \"refresh\" does not find RefreshAsync. In hybrid and semantic mode every matching chunk is considered: if you set distinctTitles to false and get fewer results than limit, there are no others. This can be slow on a large corpus, so name the corpus. Keyword mode is faster, but only considers chunks that share a word with the query. To search for the phrase alone, send an empty query.")] string? phrase = null,
         [Description("How many characters of each result to return, centred on the matching passage. If you need more text around a result, raise this or use get_context. 0 returns whole chunks, which can be about 8,000 characters each for books.")]
         int maxCharsPerHit = SearchRequest.DefaultMaxCharsPerHit,
-        [Description("Return one result per file. The same document in two formats in one folder, e.g. a book as PDF and EPUB, counts as one file. Set this to false to see every matching passage of a file.")]
+        [Description("Return one result per file. The same document in two formats in one folder, e.g. a book as PDF and EPUB, counts as one file. Set this to false to allow several results from one file.")]
         bool distinctTitles = true,
         CancellationToken ct = default)
     {
@@ -275,7 +275,7 @@ public sealed class DexiconTools
         IVectorStore vectors,
         DocumentReader documents,
         [Description("Corpus name, as given by list_corpora.")] string corpus,
-        [Description("File path exactly as returned by search_index.")] string filePath,
+        [Description("File path from search_index, without the line range or the #page=, #chapter= or #slide= anchor after it.")] string filePath,
         [Description("The line to read around, e.g. a line number that search_index gave for the result.")] int aroundLine,
         [Description("How many lines to return before that line.")] int before = 30,
         [Description("How many lines to return after that line.")] int after = 30,
@@ -345,7 +345,7 @@ public sealed class DexiconTools
         if (pieces.Count == 0)
             throw new McpException(chunks.Count == 0
                 ? $"No indexed file '{Echo(filePath)}' in corpus '{Echo(corpus)}'. " +
-                  "Check the path is exactly as search_index returned it."
+                  "Check that the path is the one search_index returned, without the line range or anchor after it."
                 : $"'{Echo(filePath)}' is indexed in corpus '{Echo(corpus)}' but has no content around line " +
                   $"{aroundLine}; it spans lines {chunks.Min(c => c.StartLine)}-{chunks.Max(c => c.EndLine)}.");
 
