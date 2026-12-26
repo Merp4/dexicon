@@ -260,7 +260,7 @@ public sealed class SearchService(
         if (Unfinished(building: true) is { Length: > 0 } being)
             notes.Add($"Corpus {being} is still indexing; results are incomplete.");
         if (Unfinished(building: false) is { Length: > 0 } refreshed)
-            notes.Add($"Corpus {refreshed} is being refreshed; new or changed files can be missing from these results.");
+            notes.Add($"Corpus {refreshed} is being refreshed; files it has not finished indexing can be missing from these results.");
 
         // The last outcome of a set whose source was out of reach, or whose files failed to embed. Search keeps
         // answering from what was indexed before, so without this an agent reads month-old results as current.

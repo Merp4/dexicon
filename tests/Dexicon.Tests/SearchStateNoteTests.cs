@@ -149,7 +149,7 @@ public sealed class SearchStateNoteTests : IAsyncLifetime
         (await NoteAsync()).ShouldNotBeNull().ShouldContain("is still indexing; results are incomplete.");
     }
 
-    private const string Refreshing = "is being refreshed; new or changed files can be missing from these results.";
+    private const string Refreshing = "is being refreshed; files it has not finished indexing can be missing from these results.";
 
     [Fact]
     public async Task ARefreshThatHasIndexedAFileSaysOthersCanBeMissing()
@@ -189,6 +189,19 @@ public sealed class SearchStateNoteTests : IAsyncLifetime
         await QueueAJobAsync();
 
         (await NoteAsync()).ShouldNotBeNull().ShouldContain("had files that failed to embed on its last pass");
+    }
+
+    [Fact]
+    public async Task FilesThatFailedToEmbedAreNamedWhileThePassRunsAgain()
+    {
+        await SetStateAsync(CorpusState.Degraded, lastIndexed: null);
+        await SetCoverageAsync(covered: null, lastIndexed: null);
+        await QueueAJobAsync();
+
+        var note = (await NoteAsync()).ShouldNotBeNull();
+
+        note.ShouldContain("results are incomplete");
+        note.ShouldContain("had files that failed to embed on its last pass");
     }
 
     [Fact]

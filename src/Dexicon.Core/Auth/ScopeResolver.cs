@@ -120,7 +120,7 @@ public sealed class ScopeResolver(CatalogDbContext db, TimeProvider? clock = nul
 
     /// <summary>
     /// The sets a job is working on whose search can miss files, by id. True when no pass has covered every source
-    /// of the set, false when one has and the job has started on a new or changed file. The others are left out: a
+    /// of the set, false when one has and the job has reached a file it has to index. The others are left out: a
     /// refresh leaves the chunks of an unchanged file in place, so while it finds nothing the results are complete.
     ///
     /// How many files are missing is not known. A pass finds the new ones as it reaches them, and until it reaches

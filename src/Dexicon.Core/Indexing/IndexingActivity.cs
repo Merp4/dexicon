@@ -65,7 +65,10 @@ public sealed class IndexingActivity
     public CorpusState Of(ChunkSet set) =>
         Covering(set).Any() ? CorpusState.Indexing : set.State;
 
-    /// <summary>Whether a job working on the set has indexed a file, which a pass does only for a new or changed one.</summary>
+    /// <summary>
+    /// Whether a job working on the set has indexed a file: a new or changed one, or any in a full pass. Files that
+    /// failed do not count, because one that cannot be read is tried again on every refresh.
+    /// </summary>
     public bool HasIndexed(ChunkSet set) => Covering(set).Any(l => l.FilesDone > 0);
 
     private IEnumerable<(string CorpusId, string? ChunkSetId, int FilesDone)> Covering(ChunkSet set) =>
