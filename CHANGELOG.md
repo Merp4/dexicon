@@ -35,7 +35,7 @@ A security fix for the admin sign-in, a daily cleanup of old job records, and se
 ### Changed
 
 - **Old job records are deleted daily** (#466). Most are scheduled refreshes, which add a job for each corpus. A refresh that only removed files is deleted too.
-- **The search log records the result limit and the filters of each search** (#467): path, source, language, symbol, section, phrase, and whether every copy of a document was asked for. Search history lists the filters under the query, and **Search again** restores them with the limit. If something cannot be restored, such as a section filter when the scope has no commit history, it fills the form, does not run the search and says why.
+- **The search log records the result limit and the filters of each search** (#467): path, source, language, symbol, section, phrase, and whether every copy of a document was asked for. Search history lists the filters under the query, and **Search again** restores them with the limit. If part of the scope or the section filter cannot be restored (a section filter needs a commit history in the scope, for example), it fills the form, does not run the search and says why.
 - `GET /api/searches` returns the limit and the filters as `filters`. With `DEXICON_SEARCHLOG_STOREQUERYTEXT=false` in `.env`, the text of the filters is dropped with the text of the query. Filters were not recorded for earlier searches.
 - **The README, the overview and seven other pages are rewritten in plainer English**, and several claims in them are corrected (#462, #465). Page titles in `docs/` no longer carry numbers or dashes, and several headings were renamed, so some section links have changed.
 
