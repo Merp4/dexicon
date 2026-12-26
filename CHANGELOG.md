@@ -16,7 +16,7 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
-## 0.12.0 — 2026-12-25
+## 0.12.0 — 2026-12-26
 
 ### ⚠️ Upgrading
 
@@ -63,13 +63,14 @@ with no section here fails its release rather than publishing an undescribed one
 
 The rollback test and the rehearsal ran on an image built from the branch of #461 at `f90f0a2`, which has both migrations. The later commits of #461 change search, the API's messages, the web UI, tests and texts, and add no migration; the promotion check ran on an image built from `39c9151`.
 
-- **Tests.** CI on main at `19adef5`, before #461: 4,152 .NET tests (4,150 passed, 2 skipped, 0 failed) and 824 web UI tests in 35 files passed. The release commit's own CI run covers #461.
+- **Tests.** CI on main at `19adef5`, before #461: 4,152 .NET tests (4,150 passed, 2 skipped, 0 failed) and 824 web UI tests in 35 files passed. The release commit's own CI run covers #461 and #462.
 - **Rollback.** The image opened a copy of the live catalogue taken before the 0.11.0 deploy, stored and indexed an upload, searched it and created a key (0 failures, 0 ERR/FTL lines); the 0.11.0 image then opened the same volume, listed the corpora and the 11 keys including the new one, found the document, and `integrity_check` was ok.
 - **Titles across a rollback.** On corpora made by the previous build, a refresh after the upgrade skipped 16 of 16 and 2 of 2 files and wrote no chunks. Rolled back and forward again on the same data, sets without titles were skipped and a set with titles was embedded again each way. This ran on a build of #456 before it was merged.
 - **Upgrade rehearsal.** The same image on that catalogue copy, Qdrant v1.21.0, with the smoke, sweep, detach and restart steps: two migrations added, `integrity_check` ok, 0 smoke failures, no 5xx in the sweep, 0 evidence failures and 0 detach smoke failures. The application log has the same 3 ERR lines as the 0.11.0 rehearsal and 30 warning lines against 33; the restart log has 3 ERR lines in both. The rehearsal leaves the embedding service unreachable and starts with empty collections, so it embeds nothing.
 - **Web UI and API.** On a throwaway instance with nine of this repository's documents: a new corpus and a set added to it had title context on, and a set created with `titleContext: false` had it off; `surface=api&surface=mcp` was accepted and an unknown value refused with a 400; the footer showed the version; Compare listed 8 documents from each set with their places and reported no console errors.
 - **Promotion.** While a second chunk set was built over two sources (27 files, 1,164 chunks), `promote` was called continuously. Every request was refused with `409` until the set was ready, including between the two sources, and the next was accepted (1,504 requests).
 - **Web UI after #461.** On the image from `39c9151`: Open from a set other than the default, and again after renaming the corpus, and an exact phrase. On images from earlier commits of the branch: Promote disabled with its reason during a build and enabled after it, a promotion, one search over both sets of a corpus, Compare, the corpora filter, Settings, Activity and Search history.
+- **Names and scopes (#462).** On an image from `675dfd1`: a corpus and a chunk set with `/` in their names were read and edited by name, `.`, `..`, a line break, 201 characters and a colon were each refused with a `400`, the corpus page opened, the set was promoted, and the kept scope that named it became its corpus with no notice. A corpus name of 188 characters wrapped in the scope menu at 375 px.
 
 ## 0.11.0 — 2026-12-24
 
