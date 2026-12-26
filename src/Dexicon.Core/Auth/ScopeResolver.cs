@@ -118,6 +118,40 @@ public sealed class ScopeResolver(CatalogDbContext db, TimeProvider? clock = nul
     public Task<IndexingActivity> IndexingAsync(IReadOnlyCollection<string> corpusIds, CancellationToken ct = default) =>
         IndexingActivity.ReadAsync(db, corpusIds, ct);
 
+    /// <summary>
+    /// What a search of these sets can miss while a job works on them, by set id: <c>Building</c> when no pass has
+    /// covered every source of the set, otherwise <c>Pending</c>, the files a pass found new or changed and has not
+    /// indexed yet. A set that misses nothing is left out: a refresh leaves the chunks of an unchanged file in place.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, (bool Building, int Pending)>> UnindexedAsync(
+        IReadOnlyCollection<ChunkSet> sets, CancellationToken ct = default)
+    {
+        var missing = new Dictionary<string, (bool Building, int Pending)>(StringComparer.Ordinal);
+        if (sets.Count == 0) return missing;
+
+        var corpusIds = sets.Select(s => s.CorpusId).Distinct().ToList();
+        var newest = await db.Sources.Where(s => corpusIds.Contains(s.CorpusId))
+            .GroupBy(s => s.CorpusId)
+            .Select(g => new { CorpusId = g.Key, At = g.Max(s => s.CreatedUtc) })
+            .ToDictionaryAsync(g => g.CorpusId, g => (DateTime?)g.At, ct);
+
+        var setIds = sets.Select(s => s.Id).ToList();
+        var pending = await db.FileChunkStates
+            .Where(f => setIds.Contains(f.ChunkSetId) && f.Status == FileStatus.Pending)
+            .GroupBy(f => f.ChunkSetId)
+            .Select(g => new { ChunkSetId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.ChunkSetId, g => g.Count, ct);
+
+        foreach (var set in sets)
+        {
+            var building = !set.Covers(newest.GetValueOrDefault(set.CorpusId));
+            var count = pending.GetValueOrDefault(set.Id);
+            if (building || count > 0) missing[set.Id] = (building, count);
+        }
+
+        return missing;
+    }
+
     /// <summary>Root path per source id, for every source of the corpora in scope.</summary>
     public async Task<IReadOnlyDictionary<string, string>> SourceRootsAsync(
         IReadOnlyList<string> corpusIds, CancellationToken ct = default)

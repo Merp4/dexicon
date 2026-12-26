@@ -344,13 +344,13 @@ public static class ChunkSetEndpoints
                 "return incomplete results. Wait for its job to finish, or refresh the corpus if no job is running.");
 
         // A pass writes a source's rows when it reaches that source, so before the first list and between two
-        // sources nothing is pending. A set last indexed by a version without SourcesCoveredUtc has LastIndexedUtc.
-        if ((set.SourcesCoveredUtc ?? set.LastIndexedUtc) is not { } covered)
+        // sources nothing is pending.
+        if (set.CoveredUtc is null)
             return ("Chunk set is not ready",
                 $"'{set.Name}' has not finished being indexed. Promoting now would make search return incomplete " +
                 "results or none. Wait for its job to finish, or refresh the corpus if no job is running.");
 
-        if (newestSource > covered)
+        if (!set.Covers(newestSource))
             return ("Chunk set is not ready",
                 $"'{set.Name}' has not been indexed since the newest source was added, so promoting it could leave that " +
                 "source's files out of search. Wait for the job to finish, or refresh the corpus if no job is running.");

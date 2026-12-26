@@ -128,6 +128,8 @@ public sealed class SearchService(
         // the results it returned were incomplete. One that starts meanwhile is not reported:
         // the query had already run against what was there.
         var activity = await scopes.IndexingAsync(scope.Ids, ct);
+        var unindexed = await scopes.UnindexedAsync(
+            scope.Targets.Select(t => t.Set).Where(s => activity.Of(s) == CorpusState.Indexing).ToList(), ct);
 
         // Qualified, so a result from a non-default set says which set it came from. By set, because a
         // scope can hold two sets of one corpus.
@@ -249,23 +251,30 @@ public sealed class SearchService(
         // An agent that searches a half-built index and gets nothing concludes the code
         // does not exist. Telling it the index is incomplete costs one sentence.
         // The SET's state, not the corpus's: a corpus is "indexing" while a replacement
-        // set backfills, but the set being searched is complete and its results are not.
-        var indexing = scope.Targets
-            .Where(t => activity.Of(t.Set) == CorpusState.Indexing)
-            .Select(t => t.QualifiedName).ToList();
+        // set backfills, but the set being searched is complete and so are its results.
+        //
+        // A job alone does not mean that: a scheduled refresh of an indexed set usually finds nothing to do.
+        var building = scope.Targets.Where(t => unindexed.TryGetValue(t.Set.Id, out var u) && u.Building).ToList();
         var notes = new List<string>();
-        if (indexing.Count > 0)
-            notes.Add($"Corpus {string.Join(", ", indexing.Select(n => $"'{n}'"))} is still indexing; results are incomplete.");
+        if (building.Count > 0)
+            notes.Add($"Corpus {string.Join(", ", building.Select(t => $"'{t.QualifiedName}'"))} is still indexing; results are incomplete.");
+
+        var refreshing = scope.Targets.Where(t => unindexed.TryGetValue(t.Set.Id, out var u) && !u.Building).ToList();
+        if (refreshing.Count > 0)
+            notes.Add("Not in these results yet, because a refresh is indexing them: new or changed files in "
+                      + string.Join(", ", refreshing.Select(t => string.Create(CultureInfo.InvariantCulture,
+                          $"'{t.QualifiedName}' ({unindexed[t.Set.Id].Pending:N0} to do)"))) + ".");
 
         // The last outcome of a set whose source was out of reach, or whose files failed to embed. Search keeps
         // answering from what was indexed before, so without this an agent reads month-old results as current.
-        // The date is the last pass that completed, which a failed pass does not move.
-        var unavailable = scope.Targets.Where(t => activity.Of(t.Set) == CorpusState.Unavailable).ToList();
+        // The date is the last pass that completed, which a failed pass does not move. Read from the stored state,
+        // so a refresh in progress does not hide it. A set still being built has its own note above.
+        var unavailable = scope.Targets.Where(t => t.Set.State == CorpusState.Unavailable && !building.Contains(t)).ToList();
         if (unavailable.Count > 0)
             notes.Add($"Corpus {Described(unavailable)} could not read its source on its last pass; "
                       + "results are from the index it had before.");
 
-        var failedToEmbed = scope.Targets.Where(t => activity.Of(t.Set) == CorpusState.Degraded).ToList();
+        var failedToEmbed = scope.Targets.Where(t => t.Set.State == CorpusState.Degraded && !building.Contains(t)).ToList();
         if (failedToEmbed.Count > 0)
             notes.Add($"Corpus {Described(failedToEmbed)} had files that failed to embed on its last pass; "
                       + "they are missing from results until a later pass indexes them.");

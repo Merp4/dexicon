@@ -34,7 +34,10 @@ public sealed class IndexingActivity
     /// saying so, and is not work.
     /// </summary>
     public static IQueryable<IndexJob> LiveJobs(CatalogDbContext db, DateTime now) =>
-        db.Jobs.Where(j => j.State == JobState.Queued
+        // The first condition is implied by the second. SQLite uses the index on State for it, and would otherwise
+        // read every job the corpora ever had.
+        db.Jobs.Where(j => j.State == JobState.Queued || j.State == JobState.Running)
+            .Where(j => j.State == JobState.Queued
                            || (j.State == JobState.Running
                                && j.Corpus!.HeldBy == HolderPrefix + j.Id
                                && j.Corpus.HeldUntilUtc > now));

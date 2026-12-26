@@ -88,6 +88,113 @@ public sealed class SearchStateNoteTests : IAsyncLifetime
         note.ShouldNotContain("could not read its source");
     }
 
+    // ---- while a job works on the corpus ----------------------------------------------
+
+    private async Task QueueAJobAsync(string? chunkSetId = null)
+    {
+        await using var db = _harness.NewContext();
+        db.Jobs.Add(new IndexJob
+        {
+            Id = "job-live",
+            CorpusId = IndexingHarness.CorpusId,
+            ChunkSetId = chunkSetId,
+            Kind = JobKind.Refresh,
+            State = JobState.Queued,
+            QueuedUtc = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task SetCoverageAsync(DateTime? covered, DateTime? lastIndexed)
+    {
+        await using var db = _harness.NewContext();
+        await db.ChunkSets.ExecuteUpdateAsync(u => u
+            .SetProperty(s => s.SourcesCoveredUtc, covered).SetProperty(s => s.LastIndexedUtc, lastIndexed));
+    }
+
+    [Fact]
+    public async Task ARefreshWithNothingToIndexHasNoNote()
+    {
+        await QueueAJobAsync();
+
+        (await NoteAsync()).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ASetNoPassHasFinishedSaysTheResultsAreIncomplete()
+    {
+        await SetCoverageAsync(covered: null, lastIndexed: null);
+        await QueueAJobAsync();
+
+        (await NoteAsync()).ShouldNotBeNull().ShouldContain("is still indexing; results are incomplete.");
+    }
+
+    [Fact]
+    public async Task ASetLastIndexedByAnEarlierVersionCountsAsIndexed()
+    {
+        await SetCoverageAsync(covered: null, lastIndexed: DateTime.UtcNow.AddDays(1));
+        await QueueAJobAsync();
+
+        (await NoteAsync()).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ASourceAddedSinceTheLastPassMakesTheResultsIncomplete()
+    {
+        await using (var db = _harness.NewContext())
+            await db.Sources.ExecuteUpdateAsync(
+                u => u.SetProperty(s => s.CreatedUtc, DateTime.UtcNow.AddMinutes(1)), TestContext.Current.CancellationToken);
+        await QueueAJobAsync();
+
+        (await NoteAsync()).ShouldNotBeNull().ShouldContain("is still indexing; results are incomplete.");
+    }
+
+    [Fact]
+    public async Task ARefreshSaysHowManyFilesItHasStillToIndex()
+    {
+        await using (var db = _harness.NewContext())
+            await db.FileChunkStates.ExecuteUpdateAsync(
+                u => u.SetProperty(f => f.Status, FileStatus.Pending), TestContext.Current.CancellationToken);
+        await QueueAJobAsync();
+
+        var note = (await NoteAsync()).ShouldNotBeNull();
+
+        note.ShouldContain("new or changed files in ");
+        note.ShouldContain("(1 to do)");
+        note.ShouldNotContain("results are incomplete");
+    }
+
+    [Fact]
+    public async Task ARefreshDoesNotHideThatTheLastPassCouldNotReadTheSource()
+    {
+        await SetStateAsync(CorpusState.Unavailable, new DateTime(2026, 10, 12, 9, 30, 0, DateTimeKind.Utc));
+        await QueueAJobAsync();
+
+        (await NoteAsync()).ShouldNotBeNull().ShouldContain("could not read its source on its last pass");
+    }
+
+    [Fact]
+    public async Task ARefreshDoesNotHideThatFilesFailedToEmbed()
+    {
+        await SetStateAsync(CorpusState.Degraded, new DateTime(2026, 11, 2, 8, 0, 0, DateTimeKind.Utc));
+        await QueueAJobAsync();
+
+        (await NoteAsync()).ShouldNotBeNull().ShouldContain("had files that failed to embed on its last pass");
+    }
+
+    [Fact]
+    public async Task ASetStillBeingBuiltHasOneNoteAndNotItsFailedFirstPassAsWell()
+    {
+        await SetStateAsync(CorpusState.Degraded, lastIndexed: null);
+        await SetCoverageAsync(covered: null, lastIndexed: null);
+        await QueueAJobAsync();
+
+        var note = (await NoteAsync()).ShouldNotBeNull();
+
+        note.ShouldContain("results are incomplete");
+        note.ShouldNotContain("failed to embed");
+    }
+
     /// <summary>The harness's store answers no query. This one answers every query with no hits, so the note is what is read.</summary>
     private sealed class NoHits(IVectorStore inner) : IVectorStore
     {
