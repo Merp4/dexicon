@@ -81,15 +81,12 @@ public sealed class JobHistory(
                     .Select(j => j.Id).FirstOrDefault())
                 .ToListAsync(ct);
 
-            var expired = db.Jobs.Where(DidNothing).Where(j => j.QueuedUtc < cutoff && !newest.Contains(j.Id));
+            // Listed once, then deleted by id. A delete that selects its own batch reads the history again for each one.
+            var expired = await db.Jobs.Where(DidNothing).Where(j => j.QueuedUtc < cutoff && !newest.Contains(j.Id))
+                .Select(j => j.Id).ToListAsync(ct);
 
-            int batch;
-            do
-            {
-                batch = await expired.OrderBy(j => j.Id).Take(BatchSize).ExecuteDeleteAsync(ct);
-                removed += batch;
-            }
-            while (batch == BatchSize);
+            foreach (var batch in expired.Chunk(BatchSize))
+                removed += await db.Jobs.Where(j => batch.Contains(j.Id)).ExecuteDeleteAsync(ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
