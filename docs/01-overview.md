@@ -4,9 +4,9 @@
 
 A coding agent working in a local repository finds files by searching for text or by path.
 That fails when the question is about an idea, such as *"where do we handle token
-refresh?"* or *"what does the spec say about retention?"*. The answer may use words the
-agent would not guess, or be in a PDF that grep cannot read, or in a file the agent has no
-reason to open.
+refresh?"* or *"what does the spec say about retention?"*. Text search misses an answer
+that uses different words from the question. It also cannot read inside a PDF, and the agent
+may never open the file that holds the answer.
 
 Searching by meaning normally means setting up and connecting several components, including
 a vector store and an embedding service. Dexicon includes them and starts with one command.
@@ -54,32 +54,32 @@ Dexicon will not add these unless someone makes a new case for them.
 
 | Feature | Reason it is left out |
 |---|---|
-| Chat, agents, LLM orchestration | Dexicon only returns text, and leaves the reasoning to the agent that calls it. |
+| Chat, agents, LLM orchestration | The calling agent does the reasoning, so Dexicon only has to return the matching text. |
 | Reranking models, query rewriting, HyDE (searching with a model-written answer) | Each adds another model and more latency, and a caller can often get better results by writing a better query. We would reconsider if measurements showed a benefit. |
 | OCR of scanned PDFs | OCR would need a vision model and GPU capacity. Only PDFs with a text layer are supported, and Dexicon reports when a PDF yields no text. |
 | Graph or AST-level code analysis | Dexicon searches chunks of text. It records symbol names as metadata but builds no call graph. |
-| Fetching content over the network (an issue tracker, a wiki, a remote repository) | [D-34](decisions.md#d-34-a-commit-is-a-document) rejected this. Instead, clone the repository into the workspace folder and keep the clone up to date from the host ([how](04-ingestion.md#following-a-remote-without-dexicon-fetching)). |
+| Fetching content over the network (an issue tracker, a wiki, a remote repository) | This was considered and rejected ([decision D-34](decisions.md#d-34-a-commit-is-a-document)). Instead, clone the repository into the workspace folder and keep the clone up to date from the host ([how](04-ingestion.md#following-a-remote-without-dexicon-fetching)). |
 | Hosted embedding as the default | Dexicon is meant to run locally. OpenAI and Azure OpenAI are available as [options](04-ingestion.md#embedding-providers), and nothing leaves the machine unless you configure and use one. |
 | SSO, OIDC, user accounts | Authentication is an admin password and API keys ([Auth](07-auth.md)). |
-| Horizontal scaling, high availability, sharding | Dexicon runs as one container with one Qdrant instance, so it does not suit deployments that need more than that. |
+| Horizontal scaling, high availability, sharding | Dexicon runs as one container with one Qdrant instance. It does not support high availability or scaling across machines. |
 
 ## Design principles
 
 New features follow these rules.
 
-1. If a search resolves to no corpus, Dexicon returns an error, so that a scoping mistake
-   cannot widen the search or pass as an empty result. A search that names no corpus covers
-   the corpora its key reaches, and every query sent to Qdrant filters on `corpus_id`. See
-   [Search](05-search.md) and [Auth](07-auth.md).
-2. Changing the embedding model's name or dimensions requires a new Qdrant collection and a
-   rebuild, so that vectors from the two are not mixed. If a model changes under the same
-   name, Dexicon can only report it.
+1. A search that names no corpus covers every corpus its key can reach. If a search is left
+   with no corpus to look in, for instance because the key cannot reach the ones it names,
+   Dexicon returns an error. It does not search more widely. Every query sent to Qdrant
+   filters on `corpus_id`. See [Search](05-search.md) and [Auth](07-auth.md).
+2. Vectors from different providers, models or dimensions are kept in separate Qdrant
+   collections, and changing any of these requires a rebuild. If a model changes while
+   keeping its name, Dexicon reports the change but does not rebuild the index.
 3. Fallbacks and skipped files are reported. When Dexicon falls back to keyword search, it
    logs a warning and says so in the response. A PDF with no text layer or an oversized file
    is recorded as such and shown in the UI.
 4. If a file cannot be embedded, the scan records it, skips it and continues.
-5. Secrets come from environment variables or secret files and are never committed to the
-   repository. See [Security and secrets](10-security-secrets.md).
+5. Configured secrets come from environment variables or secret files, and real values are
+   never committed to the repository. See [Security and secrets](10-security-secrets.md).
 
 ## Success criteria
 
@@ -90,8 +90,8 @@ Dexicon v1 is done when, on a clean machine:
 - `claude mcp add --transport http dexicon http://localhost:8477/mcp --header ...` connects,
   and `search_index` returns relevant chunks from a repository indexed through the UI.
 - A repository of tens of thousands of files indexes without manual intervention, and the
-  cost of a later refresh is in proportion to what changed. On a repository of 27,001 files,
-  26,992 files and 63,540 chunks were indexed in one unattended pass. A later refresh found
-  one changed file and re-embedded only that file, as 11 chunks.
+  cost of a later refresh is in proportion to what changed. Measured: one unattended pass
+  over a repository of 27,001 files indexed 26,992 of them, as 63,540 chunks. A later refresh
+  found one changed file and re-embedded only its 11 chunks.
 - A key cannot read content from a corpus it does not reach, through any interface, and a
   test checks this.

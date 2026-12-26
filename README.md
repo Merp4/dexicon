@@ -60,8 +60,8 @@ the embedding model's memory when Dexicon is idle (see
 
 Open **Access** in the web UI and issue a key. Choose which corpora the key can reach and
 what it can do with them. A new key can only search. You can also allow it to refresh
-indexes, or to create corpora and sources. For the latter, you choose whether each change
-needs your approval. [Key scopes](docs/12-clients.md#key-scopes) lists every option.
+indexes, or to create corpora and add folders to them. If you let it create, you also choose
+whether each change waits for your approval. [Key scopes](docs/12-clients.md#key-scopes) lists every option.
 
 For Claude Code:
 
@@ -77,7 +77,7 @@ them.
 You can change which corpora a key reaches at any time. After adding a scope, restart the
 agent's session so that it sees the new tools.
 
-Claude Code may not think to search unless something prompts it. The install script can add
+Claude Code does not always search without being prompted. The install script can add
 a skill that says when to search, and a hook that lists what is indexed when a session
 starts:
 
@@ -89,8 +89,10 @@ starts:
 The script needs PowerShell 7 (`pwsh`) and a key. Without `-Token` it reads
 `DEXICON_BOOTSTRAP_TOKEN` from `.env`, which is blank unless you set it. `-Uninstall`
 removes the skill and hooks. To remove the MCP server entry as well, run
-`claude mcp remove dexicon`. The [hooks README](hooks/claude/README.md) describes both
-hooks. The second one runs on every prompt, and the script installs it disabled.
+`claude mcp remove dexicon`.
+
+A second hook, which searches on every prompt, stays off unless you pass `-WithContextHook`.
+The [hooks README](hooks/claude/README.md) describes both.
 
 ## Features
 
@@ -98,18 +100,17 @@ hooks. The second one runs on every prompt, and the script installs it disabled.
 
 Search matches both meaning and keywords. If the embedding service is down, you get keyword
 results and the response says so. You can narrow a search, for example to a path, a language
-or an exact phrase ([Search](docs/05-search.md) lists every filter). A result from a PDF
-cites the page, a result from an EPUB cites the chapter, and a result from a PowerPoint file
-cites the slide.
+or an exact phrase ([Search](docs/05-search.md) lists every filter). Results cite the page
+for a PDF, the chapter for an EPUB and the slide for a PowerPoint file.
 
 Scripts and CI jobs can ask for a single cited passage of limited length over HTTP
 ([integration API](docs/13-integration.md)).
 
 ### Indexing
 
-A refresh skips files that have not changed, so editing a few files does not re-process the
-rest. After an upgrade that changes how files are read or split, the next refresh re-embeds
-the affected files.
+A refresh skips a file whose content and index settings are unchanged. Changing chunk or
+embedding settings, or upgrading to a version that reads or splits files differently, makes
+the next refresh re-embed the files affected.
 
 Git history is searchable one commit at a time, including stashes if you turn them on
 ([git history](docs/04-ingestion.md#git-history-a-repositorys-commits)). Claude Code
@@ -120,13 +121,13 @@ You can change the embedding model without downtime. Dexicon builds a second ind
 background while searches keep using the first, and you switch over when it is complete
 ([chunk sets](docs/04-ingestion.md#chunk-sets-a-corpus-can-be-cut-several-ways-at-once)).
 
-Dexicon tells you when an index is half built, a corpus is empty, a file was skipped or a
-folder could not be read, so you do not mistake any of these for a search that found nothing.
+A search can come back empty because the index is half built, the corpus has nothing in it,
+or files or folders could not be read. Dexicon reports each of these.
 
 ### Access
 
-You need the admin password to administer Dexicon, and agents never need it. You choose
-whether each API key reaches all corpora or only the ones you tick.
+Administering Dexicon takes the admin password. Agents use API keys instead, and you choose
+whether each key reaches all corpora or only the ones you tick.
 
 ## Status
 
