@@ -284,8 +284,9 @@ export function draftFromLog(row: LoggedSearch, corpora: Corpus[], listed = true
   const names = scopeNames(corpora);
   const read = readLoggedScope(row.corpora, [...names.keys()]);
   const logged = valuesOf(read.matched, names);
+  const merged = read.matched.length > logged.length;
   // Every corpus at its default chunk set is what a search with no scope resolves to, so it is left unnamed.
-  const everyCorpus = corpora.length > 0 && corpora.every((c) => logged.includes(c.name)) && logged.length === corpora.length;
+  const everyCorpus = !merged && corpora.length > 0 && corpora.every((c) => logged.includes(c.name)) && logged.length === corpora.length;
   const mode = !row.degraded && (row.mode === 'hybrid' || row.mode === 'semantic' || row.mode === 'keyword')
     ? row.mode
     : emptyDraft.mode;
@@ -294,6 +295,7 @@ export function draftFromLog(row: LoggedSearch, corpora: Corpus[], listed = true
   const problems: string[] = [];
   if (!listed) problems.push('The corpus list did not load, so the corpora of the original search could not be restored.');
   else {
+    if (merged) problems.push('A chunk set the original search named is now its corpus\'s default, so two entries of its scope are the same set.');
     if (read.cut) problems.push('The search log holds only part of the original search\'s corpus list.');
     if (read.unmatched.length > 0) {
       const one = read.unmatched.length === 1;

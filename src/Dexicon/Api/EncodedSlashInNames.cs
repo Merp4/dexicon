@@ -3,7 +3,8 @@ namespace Dexicon.Api;
 /// <summary>
 /// Decodes <c>%2F</c> in the route values that carry a corpus or chunk set name. The server decodes every other
 /// escape in a path and leaves that one, so a corpus named <c>team/docs</c> was looked up as <c>team%2Fdocs</c>
-/// and not found.
+/// and not found. A new name cannot contain <c>%2F</c> (<see cref="CorpusConfiguration.NameProblem"/>), so it stands
+/// for a slash; a corpus or set that was given such a name earlier is reached by id.
 /// </summary>
 internal static class EncodedSlashInNames
 {

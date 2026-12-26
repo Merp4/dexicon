@@ -199,6 +199,7 @@ public sealed class ChunkSetChangeTests : IAsyncLifetime
     [InlineData("two\nlines", "A chunk set name cannot contain a control character")]
     [InlineData(".", "A chunk set cannot be named '.'")]
     [InlineData(" .. ", "A chunk set cannot be named '..'")]
+    [InlineData("a%2fb", "A chunk set name cannot contain '%2F'")]
     [InlineData(null, "A chunk set name is too long")]
     public async Task ASetNameThatCannotBeAddressedIsRefused(string? name, string title)
     {

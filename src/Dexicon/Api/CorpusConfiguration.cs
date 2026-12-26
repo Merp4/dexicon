@@ -361,6 +361,14 @@ public sealed class CorpusConfiguration(
                 + "reach something else.",
                 400);
 
+        // EncodedSlashInNames reads it as a slash in a URL.
+        if (name.Contains("%2F", StringComparison.OrdinalIgnoreCase))
+            return new ConfigRefusal(
+                $"A {what} name cannot contain '%2F'",
+                "In a URL it stands for a slash, so a request for that name would look for another one. "
+                + "A name can contain '/' itself.",
+                400);
+
         return null;
     }
 
