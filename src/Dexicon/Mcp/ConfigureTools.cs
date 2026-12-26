@@ -73,13 +73,13 @@ public sealed class ConfigureTools
         ["follow", "message", "stat", "diff", "maxDiffKb", "merges", "maxCommits", "keepIndexed", "since", "stashes"];
 
     [McpServerTool(Name = "list_folders")]
-    [Description("List the folders mounted for indexing, marking git repositories and the folders your corpora already index. Its paths are what configure_source takes as folder.")]
+    [Description("List the folders that can be indexed. The list shows which are git repositories and which your corpora already index. Use these paths as the folder argument of configure_source.")]
     public static async Task<string> ListFoldersAsync(
         RequestContext rc,
         ScopeResolver scopes,
         CatalogDbContext db,
         IOptions<DexiconOptions> opts,
-        [Description("Folder to list, relative to the workspace root, e.g. repos. Omit for the top level.")] string? path = null,
+        [Description("Folder to list, relative to the workspace root, e.g. repos. Leave this out for the top level.")] string? path = null,
         CancellationToken ct = default)
     {
         NeedsApproval(rc);
@@ -112,23 +112,23 @@ public sealed class ConfigureTools
     }
 
     [McpServerTool(Name = "configure_corpus")]
-    [Description("Create a corpus, or change an existing one's description or the filters its sources inherit. A new corpus holds nothing until it has a folder: give one in folder, or add it with configure_source. A narrower filter or limit drops the files it leaves out from the index. Removing a corpus is done in the Dexicon UI. With a key whose changes need approval, nothing changes until whoever runs Dexicon approves: give a reason, and see configure_status.")]
+    [Description("Create a corpus, or change the description or default filters of an existing one. A new corpus is empty until you add a folder, either with the folder argument or with configure_source. If you make a filter or limit narrower, the files it excludes are removed from the index. This tool cannot remove a corpus; that is done in the Dexicon UI. If changes from your key need approval, give a reason. Nothing changes until the person who runs Dexicon approves the request. Check configure_status for the decision.")]
     public static async Task<string> ConfigureCorpusAsync(
         RequestContext rc,
         ScopeResolver scopes,
         CatalogDbContext db,
         CorpusConfiguration config,
         ILoggerFactory logs,
-        [Description("Corpus name. A new one is what agents will pass to search_index: short, with no colon.")] string corpus,
-        [Description("True to create the corpus. Without it, the corpus must exist.")] bool create = false,
-        [Description("What the corpus holds, which list_corpora shows to agents deciding where to search.")] string? description = null,
-        [Description("Glob patterns every source indexes only, e.g. **/*.md. A history source gives them to git as pathspecs, which match differently (see configure_source). Replaces the current list.")] IReadOnlyList<string>? include = null,
-        [Description("Glob patterns every source leaves out, e.g. **/generated/**. Replaces the current list.")] IReadOnlyList<string>? exclude = null,
-        [Description("Pass true to have sources respect .gitignore files. It cannot be turned off over MCP.")] bool? gitignore = null,
-        [Description("Largest code or text file indexed, in KB. PDFs and other documents have a limit of their own.")] int? maxFileKb = null,
-        [Description("Filters to return to the server's setting: include, exclude, gitignore, maxFileKb.")] IReadOnlyList<string>? reset = null,
-        [Description("With create: a folder to index in the new corpus, relative to the workspace root, as list_folders shows it.")] string? folder = null,
-        [Description("For a key whose changes need approval, and required from it: one line on why, at most 300 characters. The person deciding reads it beside the change.")] string? reason = null,
+        [Description("Corpus name. Agents pass this name to search_index, so choose a short one for a new corpus. It cannot contain a colon.")] string corpus,
+        [Description("Set this to true to create the corpus. Otherwise the corpus must already exist.")] bool create = false,
+        [Description("What is in the corpus. list_corpora shows this to agents, and they use it to decide which corpus to search.")] string? description = null,
+        [Description("Only index files that match these glob patterns, e.g. **/*.md, in every source that has no list of its own. A history source passes them to git as pathspecs, which match differently (see configure_source). This replaces the current list.")] IReadOnlyList<string>? include = null,
+        [Description("Do not index files that match these glob patterns, e.g. **/generated/**, in any source that has no list of its own. For a history source, this filters the untracked files in stashes, but not commits or diffs. This replaces the current list.")] IReadOnlyList<string>? exclude = null,
+        [Description("Set this to true to leave out files that .gitignore excludes. It can be turned off only in the Dexicon UI.")] bool? gitignore = null,
+        [Description("The largest code or text file to index, in KB. PDFs and other documents have a separate limit.")] int? maxFileKb = null,
+        [Description("Filters to set back to the server's default: include, exclude, gitignore, maxFileKb.")] IReadOnlyList<string>? reset = null,
+        [Description("The first folder to index in a new corpus, relative to the workspace root, as list_folders shows it. Use this only with create.")] string? folder = null,
+        [Description("Why you want this change, in one line of at most 300 characters. The person who approves the change reads it. Required if changes from your key need approval; otherwise leave it out.")] string? reason = null,
         ConfigRequestService? requests = null,
         CancellationToken ct = default)
     {
@@ -311,7 +311,7 @@ public sealed class ConfigureTools
     }
 
     [McpServerTool(Name = "configure_source")]
-    [Description("Add a folder to a corpus, or change how one of its folders is indexed. A files source reads the files under the folder; a history source reads a git repository's commits. A change to what is read queues a refresh, and files or commits the new settings leave out leave the index. Removing a source is done in the Dexicon UI. With a key whose changes need approval, nothing changes until whoever runs Dexicon approves: give a reason, and see configure_status.")]
+    [Description("Add a folder to a corpus, or change how one of its folders is indexed. A files source reads the files under the folder; a history source reads a git repository's commits. If a change affects what is indexed, a refresh starts, and files or commits that the new settings exclude are removed from the index. This tool cannot remove a source; that is done in the Dexicon UI. If changes from your key need approval, give a reason. Nothing changes until the person who runs Dexicon approves the request. Check configure_status for the decision.")]
     public static async Task<string> ConfigureSourceAsync(
         RequestContext rc,
         ScopeResolver scopes,
@@ -321,15 +321,15 @@ public sealed class ConfigureTools
         ILoggerFactory logs,
         [Description("Corpus name, as given by list_corpora.")] string corpus,
         [Description("Folder relative to the workspace root, as list_folders and index_status show it.")] string folder,
-        [Description("files reads the files under the folder; history reads its git commits. A repository wanted both ways takes one source of each.")] string kind = "files",
-        [Description("True to add the folder as a new source. Without it, the source must exist.")] bool create = false,
-        [Description("Glob patterns this source indexes only, e.g. **/*.cs. For history, the paths whose commits are kept, given to git as pathspecs: a plain name such as docs is anchored at the repository root, * crosses /, and a **/*.md pattern needs :(glob) to select a root-level file. Replaces the list.")] IReadOnlyList<string>? include = null,
-        [Description("Glob patterns this source leaves out. Files only.")] IReadOnlyList<string>? exclude = null,
-        [Description("Pass true to respect .gitignore files. It cannot be turned off over MCP. Files only.")] bool? gitignore = null,
-        [Description("Largest code or text file indexed, in KB. Files only.")] int? maxFileKb = null,
-        [Description("History only: what each commit's document holds, which commits are read, and whether stashes are indexed. Settings left out keep their value.")] HistorySettings? history = null,
-        [Description("Settings to return to their default, by the names used here: include, exclude, gitignore, maxFileKb, or a history setting such as since or maxCommits.")] IReadOnlyList<string>? reset = null,
-        [Description("For a key whose changes need approval, and required from it: one line on why, at most 300 characters. The person deciding reads it beside the change.")] string? reason = null,
+        [Description("files indexes the files in the folder. history indexes its git commits. To index both for one repository, add it twice, once as each kind.")] string kind = "files",
+        [Description("Set this to true to add the folder as a new source. Otherwise the source must already exist.")] bool create = false,
+        [Description("Only index files that match these glob patterns, e.g. **/*.cs. For a history source, only index commits that changed these paths. Git reads them as pathspecs: a plain name such as docs starts at the repository root, * also matches /, and **/*.md needs :(glob) in front of it to match a file at the root. This replaces the current list.")] IReadOnlyList<string>? include = null,
+        [Description("Do not index files that match these glob patterns. Only for a files source.")] IReadOnlyList<string>? exclude = null,
+        [Description("Set this to true to leave out files that .gitignore excludes. It can be turned off only in the Dexicon UI. Only for a files source.")] bool? gitignore = null,
+        [Description("The largest code or text file to index, in KB. Only for a files source.")] int? maxFileKb = null,
+        [Description("Which commits to index, what to include from each one, and whether to index stashes. Settings that you leave out do not change. Only for a history source.")] HistorySettings? history = null,
+        [Description("Settings to set back to their default, by the names used here: include, exclude, gitignore, maxFileKb, or a history setting such as since or maxCommits.")] IReadOnlyList<string>? reset = null,
+        [Description("Why you want this change, in one line of at most 300 characters. The person who approves the change reads it. Required if changes from your key need approval; otherwise leave it out.")] string? reason = null,
         ConfigRequestService? requests = null,
         CancellationToken ct = default)
     {
@@ -374,8 +374,8 @@ public sealed class ConfigureTools
             .OfType<string>().ToList();
         if (isHistory && fileOnly.Count > 0)
             throw new McpException(
-                $"A history source does not take {string.Join(", ", fileOnly)}: it is read by git log, and takes "
-                + "include (the paths whose commits are kept) and history settings.");
+                $"A history source does not take {string.Join(", ", fileOnly)}. "
+                + "Use include to choose commits by the paths they changed, and the history settings.");
         if (!isHistory && history is not null)
             throw new McpException("history settings apply to a history source. Pass kind: \"history\" for one.");
 
@@ -533,7 +533,7 @@ public sealed class ConfigureTools
     }
 
     [McpServerTool(Name = "configure_status")]
-    [Description("The configuration changes this key has asked for with configure_corpus and configure_source, and how each was decided: waiting, approved (it was applied), rejected or could not be done. Waiting ones come first.")]
+    [Description("List the changes you have requested with configure_corpus and configure_source, and the decision on each: waiting, approved (the change was made), rejected, or could not be done. Requests that are still waiting come first.")]
     public static async Task<string> ConfigureStatusAsync(RequestContext rc, CatalogDbContext db, CancellationToken ct = default)
     {
         DexiconTools.Require(rc, Scopes.ConfigureWithApproval);
@@ -665,8 +665,8 @@ public sealed class ConfigureTools
 
     /// <summary>What a narrower filter or limit does, said where one has just been changed.</summary>
     private const string Narrowing =
-        "Indexed files or commits that the new settings leave out leave the index when the refresh runs; "
-        + "widening them again reads them back.";
+        "The refresh removes indexed files or commits that the new settings exclude. "
+        + "If you widen the settings again, they are indexed again.";
 
     /// <summary>
     /// Where to see a refresh, for a key that can: index_status needs search, and a key holding
@@ -823,23 +823,23 @@ internal sealed record ConfigTarget(string? CorpusId, string CorpusName, string?
 
 /// <summary>A history source's settings as configure_source takes them. One left out keeps its value.</summary>
 public sealed record HistorySettings(
-    [property: Description("The ref to follow: a branch such as main, origin/main for the remote's copy as of the host's last fetch, a tag, or HEAD for whatever is checked out.")]
+    [property: Description("The branch, tag or other git ref to index. Use HEAD for the branch that is checked out, or origin/main for the remote branch as of the last git fetch on the host.")]
     string? Follow = null,
     [property: Description("Index each commit's message.")]
     bool? Message = null,
-    [property: Description("Index which files each commit changed, with line counts.")]
+    [property: Description("Index the list of files that each commit changed, with line counts.")]
     bool? Stat = null,
-    [property: Description("Index each commit's patch. On one repository this was about 13 times the size of the message and stat.")]
+    [property: Description("Index the changed lines of each commit. In one repository, this was about 13 times the size of the message and stat.")]
     bool? Diff = null,
-    [property: Description("Largest patch indexed per commit, in KB. A larger one is left out, and the commit's document says so.")]
+    [property: Description("The largest diff to index for one commit, in KB. If a diff is larger, it is left out and the document of the commit says so.")]
     int? MaxDiffKb = null,
     [property: Description("Index merge commits.")]
     bool? Merges = null,
-    [property: Description("Read only this many commits back from the tip.")]
+    [property: Description("Only index this many of the newest commits.")]
     int? MaxCommits = null,
-    [property: Description("With maxCommits, keep a commit once it is indexed, rather than keeping only the newest maxCommits.")]
+    [property: Description("Use with maxCommits. If true, commits that are already indexed stay in the index when newer ones arrive. If false, only the newest maxCommits stay.")]
     bool? KeepIndexed = null,
-    [property: Description("Only commits made on or after this date, written yyyy-MM-dd. Stashes are cut by the same date.")]
+    [property: Description("Only index commits and stashes from this date or later, written yyyy-MM-dd.")]
     string? Since = null,
-    [property: Description("Also index the repository's stashes, including the untracked files a stash holds (git stash -u), under stashes/. Each stash is one document, and each distinct version of an untracked file is one document, however many stashes hold it. Files git ignores (by the ignore rules on disk now) and files a file walk leaves out are not indexed. Needs the folder to be the repository's root.")]
+    [property: Description("Also index the stashes of the repository, under stashes/. Each stash becomes one document. Untracked files in a stash (git stash -u) are indexed too, once for each different version. Untracked files are left out if git ignores them now, if the exclude list or the built-in exclusions match them, or if they are empty, binary or too large. The folder must be the root of the repository.")]
     bool? Stashes = null);

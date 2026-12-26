@@ -471,7 +471,7 @@ public static class SystemEndpoints
         }
         catch (GitHistoryException ex)
         {
-            return Results.Problem(title: "git could not be asked", detail: ex.Message, statusCode: 503);
+            return Results.Problem(title: "Could not run git", detail: ex.Message, statusCode: 503);
         }
     }
 
@@ -784,7 +784,7 @@ public static class SystemEndpoints
             : Results.Problem(
                 title: "Unknown scope",
                 detail: $"{string.Join(", ", unknown)}. A key may hold " +
-                        $"{string.Join(" or ", Scopes.Issuable)}. Administration is the password's, " +
+                        $"{string.Join(" or ", Scopes.Issuable)}. A key cannot have the admin scope, " +
                         "so that no credential in an agent's configuration can delete a corpus.",
                 statusCode: 400);
     }
@@ -1139,7 +1139,7 @@ public static class SystemEndpoints
                     title: "Model is in use",
                     detail: $"'{model}' is the embedding model for " +
                             string.Join(", ", usedBy.Select(u => $"{u.Corpus}:{u.Name}")) +
-                            ". Migrate those chunk sets to another model first.",
+                            ". A chunk set cannot change its model, so delete these sets first. To delete a default set, first add a set with another model and promote it.",
                     statusCode: 409);
 
             if (ModelNames.SameListedModel(model, opts.Value.Embedding.Model)

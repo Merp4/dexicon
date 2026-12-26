@@ -885,7 +885,7 @@ public sealed class ConfigImportTests : IAsyncLifetime
         nullGlob.ShouldBe("A list of globs of corpus 'Papers' holds null where a glob should be.");
         kind.ShouldBe("A source of corpus 'Papers' has kind 'bogus'. The kinds are 'workspace' and 'githistory'.");
         noRoot.ShouldBe("A workspace source of corpus 'Papers' has no rootPath. An empty string is the workspace root.");
-        listedTwice.ShouldBe("Corpus 'Papers' lists the workspace source 'notes' more than once, under spellings that name one folder.");
+        listedTwice.ShouldBe("Corpus 'Papers' lists the workspace source 'notes' more than once, written in different ways that mean the same folder.");
     }
 
     [Fact]

@@ -202,4 +202,4 @@ public sealed class UnscopedQueryException(string caller)
 public sealed class EmbeddingDimensionMismatchException(string collection, int expected, int actual)
     : InvalidOperationException(
         $"Collection '{collection}' was indexed with {expected}-dimension vectors but the configured " +
-        $"model produces {actual}. Rebuild the corpus with the current model, or restore the original one.");
+        $"model produces {actual}. A chunk set keeps the vector size that it was created with. Restore the original model, or add a chunk set that uses the current model and promote it. Keyword search still works.");

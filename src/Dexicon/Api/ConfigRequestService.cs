@@ -161,7 +161,7 @@ public sealed class ConfigRequestService(
         // Asked for only once there is something to decide, so a call that reads what is there needs none.
         if (why.Length == 0)
             return new ConfigRefusal("A reason is required",
-                "Say in a line why this change is wanted, in reason: the person deciding reads it beside the change.", 400);
+                "Give a reason of one line that says why you want this change. The person who decides reads it.", 400);
 
         await ProposalService.Proposing.WaitAsync(ct);
         try

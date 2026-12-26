@@ -54,7 +54,7 @@ public sealed class DexiconResources
         Title = "Indexed file text",
         MimeType = "text/plain")]
     [System.ComponentModel.Description(
-        "The extracted text of one indexed file, whole. Use the file path exactly as search_index reports it.")]
+        "The full extracted text of one indexed file. Use the file path from search_index, without the line range or anchor after it.")]
     public static async Task<string> FileAsync(
         RequestContext rc,
         ScopeResolver scopes,
@@ -87,7 +87,7 @@ public sealed class DexiconResources
                 ? $"'{DexiconTools.Echo(path)}' is indexed in corpus '{DexiconTools.Echo(corpus.Name)}' and has no text: " +
                   $"{DexiconTools.Echo(empty.Detail ?? "no extractable text content", DexiconTools.MessageMax)}."
                 : $"No indexed file '{DexiconTools.Echo(path)}' in corpus '{DexiconTools.Echo(corpus.Name)}'. " +
-                  "Paths are exactly as search_index reports them; browse dexicon://corpus/" +
+                  "Use the path from search_index, without the line range or anchor after it; browse dexicon://corpus/" +
                   $"{DexiconTools.Echo(corpus.Name)} for what the corpus contains.");
         }
 

@@ -188,7 +188,7 @@ public sealed class ScopeMessageTests : IAsyncLifetime
             new ScopeResolver(db).SourceIdsAsync([IndexingHarness.CorpusId], "nowhere"));
 
         thrown.Message.ShouldStartWith("No source at 'nowhere' in the corpora searched. Sources: ");
-        thrown.Message.ShouldEndWith(" more). A parent matches everything beneath it.");
+        thrown.Message.ShouldEndWith(" more). To search several sources at once, give the folder that contains them.");
         thrown.Message.Length.ShouldBeLessThan(ScopeResolver.ListedMax + 200);
     }
 

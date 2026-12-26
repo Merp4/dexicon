@@ -283,7 +283,7 @@ public static class AuthExtensions
                 title: "Insufficient scope",
                 detail: $"This key has [{string.Join(", ", principal.Scopes)}] and needs '{scope}'. " +
                         (scope == Scopes.Admin
-                            ? "Administration is the password's; sign in to the UI for it."
+                            ? "Only the admin password allows this, so sign in to the web UI."
                             : "Whoever runs Dexicon can grant it on the Access page."),
                 statusCode: StatusCodes.Status403Forbidden);
     }

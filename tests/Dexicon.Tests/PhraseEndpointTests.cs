@@ -126,7 +126,7 @@ public sealed class PhraseEndpointTests : IDisposable
         schema.GetProperty("required").EnumerateArray().Select(r => r.GetString()).ShouldBe(["query"]);
 
         var queryText = schema.GetProperty("properties").GetProperty("query").GetProperty("description").GetString()!;
-        queryText.ShouldContain("Always required");
+        queryText.ShouldContain("Always send this argument");
         queryText.ShouldContain("empty string");
         schema.GetProperty("properties").GetProperty("phrase").GetProperty("description").GetString()!
             .ShouldContain("Send query as an empty string");

@@ -94,18 +94,18 @@ tool advertises.
 
 | Argument | Type | Default | Description |
 |---|---|---|---|
-| `query` | string | required | Natural language question or code fragment. Always required: send an empty string when searching by phrase alone. |
-| `corpus` | array of string | everything the key can reach | Corpus names to search. With several corpora, name the one or two whose list_corpora descriptions fit the question: searching all of them lets hits from the others crowd out the answer. Omit to search everything visible to you. |
-| `mode` | string | `hybrid` | hybrid blends meaning with exact terms; semantic is meaning only; keyword is exact-match only and keeps working when embeddings are unavailable. |
+| `query` | string | required | A question in natural language, or a code fragment. Always send this argument. To search by phrase alone, send an empty string. |
+| `corpus` | array of string | everything the key can reach | Corpus names to search. To search a chunk set other than the default, use corpus:set. If there are several corpora, choose the one or two whose list_corpora descriptions fit the question, because unrelated results from the others can push the answer down the list. Leave this out to search every corpus you can access. |
+| `mode` | string | `hybrid` | How to search. hybrid uses both the meaning and the words of the query. semantic uses only the meaning. keyword uses only the words, and also works when embeddings are unavailable. |
 | `limit` | integer | 10 | Maximum results, 1-50. |
-| `pathPrefix` | string | none | Restrict to files under this path: a folder or a file, matched at whole path segments and ignoring case, relative to the source root, not the corpus. `src/Auth` finds `src/Auth/a.cs` and not `src/Authorization/c.cs` or `lib/src/Auth/b.cs`. Use `source` to narrow by folder instead when the folder is a source's root. See also [05](05-search.md#shape-of-a-query). |
-| `source` | string | none | Restrict to one source, by the root path a search result cites, e.g. books/manuals/Architecture. A parent matches everything beneath it, so books/manuals covers every topic folder under it. list_corpora does not list these; run a search first, or pass a wrong one and the error lists them, up to 1,500 characters and then how many more. |
-| `language` | string | none | Restrict to a language, e.g. csharp, or several separated by commas, e.g. csharp,typescript. An unknown name is refused with the list of names. |
-| `symbol` | string | none | Restrict to chunks declaring this symbol, e.g. TokenService. |
-| `section` | string | none | Restrict to one section of the documents, by its exact name. In a git history corpus: message (the commit's sha, author, date and message), stat (the files it touched) or diff (the patch). Use message to ask why something changed and diff to find a code fragment. A diff exists only where the source indexes diffs. In a Markdown file the section is the heading, e.g. Installation. |
-| `phrase` | string | none | Keep only results that contain these words in this order, ignoring case and punctuation: "chunk set id" finds chunk_set_id, but "refresh" does not find RefreshAsync. In hybrid and semantic mode every chunk in scope containing it is a candidate, so a short result is a complete one. Slower on a large corpus: name the corpus. Keyword mode is cheapest, but only considers chunks that share a word with the query. Send query as an empty string to search for the phrase alone. |
-| `maxCharsPerHit` | integer | 1500 | Characters of each result to return, centred on the matching passage. The default is enough to read the match in context; raise it when a hit is clearly the right passage and you need more of it, or use get_context. 0 returns whole chunks, which on a book corpus is about 8,000 characters each. |
-| `distinctTitles` | boolean | `true` | Collapse results that are the same document in another format, e.g. a book held as both PDF and EPUB. On by default. Turn it off to compare how the two were extracted. |
+| `pathPrefix` | string | none | Only search this folder or file. Give the path relative to the root of its source, with full folder names. Case is ignored. `src/Auth` finds `src/Auth/a.cs`, but not `src/Authorization/c.cs` or `lib/src/Auth/b.cs`. If the folder is itself the root of a source, use `source` instead. See also [05](05-search.md#shape-of-a-query). |
+| `source` | string | none | Only search files from this source folder, e.g. books/manuals/Architecture. To search several sources at once, give the folder that contains them, e.g. books/manuals. Search results name the source folder when they come from several sources, and index_status lists the sources of a corpus. If no source matches, the error lists the available ones. |
+| `language` | string | none | Only search files of this type, e.g. csharp or markdown. Separate several with commas, e.g. csharp,typescript. If a name is unknown, the error lists the valid names. |
+| `symbol` | string | none | Only search code that declares a class, function or other symbol with this name, e.g. TokenService. Case matters. |
+| `section` | string | none | Only search the section with exactly this name. In git history, the sections of a commit are message (its sha, author, date and message), stat (the files it changed) and diff (the changed lines, if the source indexes them). Use message to find out why something changed, and diff to find a code fragment. In a Markdown file, the section is the heading, e.g. Installation. |
+| `phrase` | string | none | Only return results that contain these words next to each other, in this order. Case and punctuation are ignored: "chunk set id" finds chunk_set_id, but "refresh" does not find RefreshAsync. In hybrid and semantic mode every matching chunk is considered: if you set distinctTitles to false and get fewer results than limit, there are no others. This can be slow on a large corpus, so name the corpus. Keyword mode is faster, but only considers chunks that share a word with the query. To search for the phrase alone, send query as an empty string. |
+| `maxCharsPerHit` | integer | 1500 | How many characters of each result to return, centred on the matching passage. If you need more text around a result, raise this or use get_context. 0 returns whole chunks, which can be about 8,000 characters each for books. |
+| `distinctTitles` | boolean | `true` | Return one result per file. The same document in two formats in one folder, e.g. a book as PDF and EPUB, counts as one file. Set this to false to allow several results from one file. |
 
 The `query` key is required even with a `phrase`: a call that leaves it out is refused before the tool runs, with
 `An error occurred invoking 'search_index'.` and no reason, so a search by phrase alone sends `"query": ""`.
@@ -206,7 +206,7 @@ from that span, `120` to read the hit and `160` to read on past it, never the sp
 `filePath` is the path without the `:start-end` range (or `:line`, for a hit of one line) or the `#page=`, `#chapter=` or
 `#slide=` anchor that `search_index` prints after it. The lookup matches the stored path
 exactly, so a path with its anchor finds nothing: `No indexed file 'moby-dick.epub#chapter=7'
-in corpus 'books'. Check the path is exactly as search_index returned it.`
+in corpus 'books'. Check that the path is the one search_index returned, without the line range or anchor after it.`
 
 `lineNumbers` prefixes each line with its number in the file, on by default. The passage
 is what a model reads before quoting or editing, and the alternative is counting lines
@@ -498,16 +498,15 @@ section shows.
 | Unknown corpus, `search_index`, `get_context`, `index_status`, resources | `Unknown corpus 'api'. Corpora this key can reach: api-repo, rfc-library.` |
 | Unknown corpus, `index_refresh`, `propose_removal`, configuration tools | `No corpus named 'api' is reachable by key 'claude-code'. Corpora this key can reach: api-repo, rfc-library.` |
 | No reachable corpora, `search_index` | `Key 'claude-code' can reach no corpora. Create one in the UI, or check which corpora this key is mapped to under Access.` |
-| Dimension mismatch | `Collection '<collection>' was indexed with 768-dimension vectors but the configured model produces 1024. Rebuild the corpus with the current model, or restore the original one.` |
+| Dimension mismatch | `Collection '<collection>' was indexed with 768-dimension vectors but the configured model produces 1024. A chunk set keeps the vector size that it was created with. Restore the original model, or add a chunk set that uses the current model and promote it. Keyword search still works.` |
 | Key lacks the scope | `This key has scopes [search] and needs 'ingest'. Whoever runs Dexicon can grant it on the Access page.` A `dexicon://` resource ends the message after `needs 'search'.` |
 | No principal on the request | `Not authenticated. Add an Authorization: Bearer dex_… header to the MCP server configuration.` |
-| No such file, `get_context` | `No indexed file 'src/Missing.cs' in corpus 'api-repo'. Check the path is exactly as search_index returned it.` |
+| No such file, `get_context` | `No indexed file 'src/Missing.cs' in corpus 'api-repo'. Check that the path is the one search_index returned, without the line range or anchor after it.` |
 | Line past the end, `get_context` | `'docs/auth.md' in corpus 'api-repo' has no line 900; it runs to line 120.` |
 | Argument of the wrong shape | `corpus takes a name or a list of names, not a number.` |
 
 Four conditions are results and not errors. A `hybrid` or `semantic` search whose embedding
-service is down returns keyword results, a line `! DEGRADED: embedding service unavailable; keyword-only
-results` after the header, and `keyword` as the mode in that header. A search of a corpus
+service is down returns keyword results, a line `! DEGRADED: the embedding service is unavailable, so only keyword results are shown` after the header, and `keyword` as the mode in that header. A search of a corpus
 that no pass has finished indexing, or that has gained a source since, returns its results with the line
 `! Corpus 'api-repo' is still indexing; results are incomplete.` after the header while a job works on it.
 A refresh of a corpus already indexed adds a line while it is on a file it has to index and once it has indexed one:

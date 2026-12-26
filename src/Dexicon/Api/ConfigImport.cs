@@ -161,7 +161,7 @@ internal sealed class ConfigImporter(CatalogDbContext db, CorpusConfiguration co
                 return new ConfigRefusal(
                     "A source is listed twice",
                     $"Corpus '{name}' lists the {twice.First().Kind} source '{DexiconAuthMiddleware.OneLine(twice.First().RootPath!)}' more than once, "
-                    + "under spellings that name one folder.",
+                    + "written in different ways that mean the same folder.",
                     400);
         }
 
