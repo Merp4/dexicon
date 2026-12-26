@@ -5,82 +5,80 @@
 A coding agent working in a local repository finds files by searching for text or by path.
 That fails when the question is about an idea, such as *"where do we handle token
 refresh?"* or *"what does the spec say about retention?"*. The answer may use words the
-agent would not guess, sit in a file it has no reason to open, or be inside a PDF that grep
-cannot read.
+agent would not guess, or be in a PDF that grep cannot read, or in a file the agent has no
+reason to open.
 
-Searching by meaning needs a vector index, and running one usually means putting together a
-vector store, an embedding service, an ingestion pipeline, a schema and an adapter for the
-agent. Dexicon supplies all of these, started with one command.
+Searching by meaning normally means setting up and connecting several components, including
+a vector store and an embedding service. Dexicon includes them and starts with one command.
 
 ## What Dexicon is
 
-A single service that:
+Dexicon is a single service. It indexes folders of source code and documents, uploaded files
+(PDF, DOCX, PPTX, EPUB, HTML, Markdown and plain text), the history of a git repository and
+Claude Code session transcripts. The index is held in Qdrant, and the embeddings come from
+Ollama unless you configure OpenAI or Azure OpenAI.
 
-1. **Indexes** folders of source code and documents, uploaded files (PDF, DOCX, PPTX, EPUB,
-   HTML, Markdown, text), a git repository's history and Claude Code session transcripts.
-   It stores them in Qdrant, using Ollama for embeddings unless you configure OpenAI or
-   Azure OpenAI.
-2. **Searches** them by meaning and keyword together, and returns each result with its
-   `file:line` location.
-3. **Offers** that search to agents over MCP (streamable HTTP) and to people through a small
-   web UI.
-4. **Limits** each API key to the corpora you give it (all of them, or the ones you tick),
-   so agents or people sharing one deployment see only what their key allows.
+A search matches both meaning and keywords, and each result gives the file and line it came
+from. Agents search over MCP (streamable HTTP), and people can use a small web UI.
+
+Files are grouped into corpora, which are named sets that can be searched. Each API key
+reaches either every corpus or the ones you tick, so agents or people sharing one deployment
+see only what their key allows.
 
 ## Who it is for
 
-- Mainly, a developer using Claude Code on local repositories who wants to search code,
-  documentation and reference PDFs by meaning, on their own hardware, with nothing leaving
-  the machine.
-- Also a small team sharing one Dexicon, with a key for each agent and some reference
-  material that all of them can read.
+Dexicon is mainly for a developer who uses Claude Code on local repositories and wants to
+search code, documentation and reference PDFs by meaning, on their own hardware, without
+data leaving the machine. It also suits a small team that shares one instance, with a key
+for each agent and some reference material that all of them can read.
 
 ## Scope
 
-**In scope**
+### In scope
 
-- Indexing folders from read-only bind mounts, respecting `.gitignore`, with refreshes that
-  re-embed changed content.
-- File upload and ingestion for the document formats listed above.
-- Git history as documents (one per commit, and with `includeStashes` one per stash) and
-  Claude Code session transcripts read as conversations ([Ingestion](04-ingestion.md)).
-- Semantic and keyword search, limited to what the calling key can reach.
-- An MCP server (streamable HTTP) with search and catalogue tools.
-- A web UI for corpora, API keys and what each one reaches, indexing, and trying searches.
+- Indexing folders that are mounted read-only. Indexing follows `.gitignore`, and a refresh
+  re-embeds content that has changed.
+- Uploading and indexing files in the document formats listed above.
+- Indexing git history, with one document for each commit (and one for each stash if
+  `includeStashes` is set).
+- Reading Claude Code session transcripts as conversations ([Ingestion](04-ingestion.md)).
+- Searching by meaning and keyword, limited to what the calling key can reach.
+- An MCP server (streamable HTTP) with tools for searching and for listing what is indexed.
+- A web UI where you manage corpora and API keys, run indexing and try searches.
 - A Docker Compose file that starts Dexicon, Qdrant and Ollama.
 
-**Out of scope**
+### Out of scope
 
-There are no plans to add these.
+Dexicon will not add these unless someone makes a new case for them.
 
-| Not doing | Why |
+| Feature | Reason it is left out |
 |---|---|
-| Chat, agents, LLM orchestration | Dexicon retrieves text. The agent that calls it does the reasoning. |
-| Reranking models, query rewriting, HyDE | Each adds another model and more latency, and a caller can often get better results by writing a better query. To be reconsidered only with measurements. |
-| OCR of scanned PDFs | Needs a vision model and GPU capacity. Only PDFs with a text layer are supported, and Dexicon reports when a PDF yields no text. |
-| Graph or AST-level code analysis | Search works on chunks of text. Symbol names are extracted as metadata, and there is no call graph. |
-| Fetching content over the network (an issue tracker, a wiki, a remote repository) | Rejected in [D-34](decisions.md#d-34-a-commit-is-a-document). Clone into the workspace mount and keep the clone up to date from the host ([how](04-ingestion.md#following-a-remote-without-dexicon-fetching)). |
+| Chat, agents, LLM orchestration | Dexicon only returns text, and leaves the reasoning to the agent that calls it. |
+| Reranking models, query rewriting, HyDE (searching with a model-written answer) | Each adds another model and more latency, and a caller can often get better results by writing a better query. We would reconsider if measurements showed a benefit. |
+| OCR of scanned PDFs | OCR would need a vision model and GPU capacity. Only PDFs with a text layer are supported, and Dexicon reports when a PDF yields no text. |
+| Graph or AST-level code analysis | Dexicon searches chunks of text. It records symbol names as metadata but builds no call graph. |
+| Fetching content over the network (an issue tracker, a wiki, a remote repository) | [D-34](decisions.md#d-34-a-commit-is-a-document) rejected this. Instead, clone the repository into the workspace folder and keep the clone up to date from the host ([how](04-ingestion.md#following-a-remote-without-dexicon-fetching)). |
 | Hosted embedding as the default | Dexicon is meant to run locally. OpenAI and Azure OpenAI are available as [options](04-ingestion.md#embedding-providers), and nothing leaves the machine unless you configure and use one. |
 | SSO, OIDC, user accounts | Authentication is an admin password and API keys ([Auth](07-auth.md)). |
-| Horizontal scaling, high availability, sharding | Dexicon runs as one container with one Qdrant instance. A larger deployment needs a different tool. |
+| Horizontal scaling, high availability, sharding | Dexicon runs as one container with one Qdrant instance, so it does not suit deployments that need more than that. |
 
 ## Design principles
 
-Later design choices have to respect these.
+New features follow these rules.
 
-1. **A search that ends up with no corpus is an error.** It does not return an empty result
+1. If a search resolves to no corpus, Dexicon returns an error. It does not return nothing
    or search everything. A search that names no corpus covers the corpora its key reaches,
-   and every query sent to the vector store filters on `corpus_id`. See
-   [Search](05-search.md) and [Auth](07-auth.md).
-2. **The embedding model is part of a collection's identity.** Changing the model or its
-   dimensions requires a new collection and a rebuild, so vectors from different models are
-   never mixed.
-3. **Every fallback is reported.** When Dexicon falls back to keyword search, finds no text
-   in a PDF or skips an oversized file, it logs a warning and shows it in the UI. Without
-   that, a broken feature looks the same as one that is turned off.
-4. **One bad file does not stop a scan.** A file that cannot be embedded is recorded and
-   skipped.
-5. **Secrets are handled from the start of the project.** See
+   and every query sent to Qdrant filters on `corpus_id`. See [Search](05-search.md) and
+   [Auth](07-auth.md).
+2. Changing the embedding model's name or dimensions requires a new Qdrant collection and a
+   rebuild, so that vectors from the two are not mixed. If a model changes under the same
+   name, Dexicon can only report it.
+3. Fallbacks and skipped files are reported. When Dexicon falls back to keyword search, it
+   logs a warning and says so in the response. A PDF with no text layer or an oversized file
+   is recorded as such and shown in the UI. This is how you tell a broken feature from one
+   that is turned off.
+4. If a file cannot be embedded, the scan records it, skips it and continues.
+5. A new feature handles secrets properly from its first version. See
    [Security and secrets](10-security-secrets.md).
 
 ## Success criteria
@@ -91,12 +89,9 @@ Dexicon v1 is done when, on a clean machine:
   copying `.env.example` to `.env`.
 - `claude mcp add --transport http dexicon http://localhost:8477/mcp --header ...` connects,
   and `search_index` returns relevant chunks from a repository indexed through the UI.
-- A repository of tens of thousands of files indexes without manual intervention, and a
-  later refresh re-embeds only what changed. This was measured on a repository of 27,001
-  files: 26,992 files and 63,540 chunks were indexed in one unattended pass, and a later
-  refresh that found one changed file re-embedded only that file, as 11 chunks.
-
-  The requirement is that a repository of this size indexes unattended and that the cost of
-  a refresh is in proportion to what changed. The number of files is not a target in itself.
+- A repository of tens of thousands of files indexes without manual intervention, and the
+  cost of a later refresh is in proportion to what changed. On a repository of 27,001 files,
+  26,992 files and 63,540 chunks were indexed in one unattended pass. A later refresh found
+  one changed file and re-embedded only that file, as 11 chunks.
 - A key cannot read content from a corpus it does not reach, through any interface, and a
   test checks this.
