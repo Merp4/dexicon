@@ -24,9 +24,9 @@ public sealed class IndexingActivity
     /// </summary>
     public const string HolderPrefix = "index-";
 
-    private readonly List<(string CorpusId, string? ChunkSetId)> _live;
+    private readonly List<(string CorpusId, string? ChunkSetId, int FilesDone)> _live;
 
-    private IndexingActivity(List<(string CorpusId, string? ChunkSetId)> live) => _live = live;
+    private IndexingActivity(List<(string CorpusId, string? ChunkSetId, int FilesDone)> live) => _live = live;
 
     /// <summary>
     /// The jobs that count as working: queued, or running under the lease they took. A Running
@@ -47,10 +47,10 @@ public sealed class IndexingActivity
     {
         var rows = await LiveJobs(db, DateTime.UtcNow).AsNoTracking()
             .Where(j => corpusIds.Contains(j.CorpusId))
-            .Select(j => new { j.CorpusId, j.ChunkSetId })
+            .Select(j => new { j.CorpusId, j.ChunkSetId, j.FilesDone })
             .ToListAsync(ct);
 
-        return new([.. rows.Select(r => (r.CorpusId, r.ChunkSetId))]);
+        return new([.. rows.Select(r => (r.CorpusId, r.ChunkSetId, r.FilesDone))]);
     }
 
     /// <summary>The corpus as it reads now: Indexing while a job works on it, else its last outcome.</summary>
@@ -63,7 +63,11 @@ public sealed class IndexingActivity
     /// backfills.
     /// </summary>
     public CorpusState Of(ChunkSet set) =>
-        _live.Any(l => l.CorpusId == set.CorpusId && (l.ChunkSetId is not { Length: > 0 } || l.ChunkSetId == set.Id))
-            ? CorpusState.Indexing
-            : set.State;
+        Covering(set).Any() ? CorpusState.Indexing : set.State;
+
+    /// <summary>Whether a job working on the set has indexed a file, which a pass does only for a new or changed one.</summary>
+    public bool HasIndexed(ChunkSet set) => Covering(set).Any(l => l.FilesDone > 0);
+
+    private IEnumerable<(string CorpusId, string? ChunkSetId, int FilesDone)> Covering(ChunkSet set) =>
+        _live.Where(l => l.CorpusId == set.CorpusId && (l.ChunkSetId is not { Length: > 0 } || l.ChunkSetId == set.Id));
 }

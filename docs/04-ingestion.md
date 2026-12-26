@@ -2051,8 +2051,10 @@ set.
   renewal, so a job that stopped stops counting without anything noticing. A job that names a
   chunk set covers that set, and one that names none covers every set of the corpus. The row
   holds only the outcome of the last pass (`ready`, `degraded` or `unavailable`), which a job
-  that stops leaves as it was. The API, the search note ("results are incomplete"), the
-  scheduled refresh and the health endpoint's active job all use the same reading.
+  that stops leaves as it was. The API, the scheduled refresh and the health endpoint's active
+  job all use the same reading. The search note starts from it, and also asks whether a pass has
+  covered every source of the set and whether this one has started on a file
+  ([06](06-mcp-surface.md)).
 - **The job retries its own save.** Five attempts, waiting 1, 2, 4 and 8 seconds between
   them. A fault shorter than that is recorded as usual, and the log says which attempt
   landed.

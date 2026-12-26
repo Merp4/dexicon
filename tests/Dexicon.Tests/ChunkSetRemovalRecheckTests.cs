@@ -37,6 +37,11 @@ public sealed class ChunkSetRemovalRecheckTests
             await other.ChunkSets.Where(s => s.Id == "set-1").ExecuteUpdateAsync(u => u.SetProperty(s => s.IsDefault, false));
         };
 
+        await using (var indexed = harness.NewContext())
+            await indexed.ChunkSets.ExecuteUpdateAsync(u => u
+                .SetProperty(s => s.SourcesCoveredUtc, DateTime.UtcNow).SetProperty(s => s.LastIndexedUtc, DateTime.UtcNow),
+                TestContext.Current.CancellationToken);
+
         var config = harness.NewConfiguration(removing);
         var corpus = await removing.Corpora.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         var outcome = await config.RemoveChunkSetAsync(corpus, "alt-1", TestContext.Current.CancellationToken);
@@ -47,6 +52,8 @@ public sealed class ChunkSetRemovalRecheckTests
         await using var check = harness.NewContext();
         (await check.ChunkSets.CountAsync(cancellationToken: TestContext.Current.CancellationToken)).ShouldBe(2);
         (await check.ChunkSets.CountAsync(s => s.IsDefault, cancellationToken: TestContext.Current.CancellationToken)).ShouldBe(1, "a corpus keeps a default set");
+        (await check.ChunkSets.SingleAsync(s => s.Id == "set-2", cancellationToken: TestContext.Current.CancellationToken))
+            .CoveredUtc.ShouldBeNull("its vectors are gone, so no pass covers it");
         (await check.Jobs.CountAsync(cancellationToken: TestContext.Current.CancellationToken)).ShouldBe(0, "the removal queued nothing");
 
         await config.FollowUpAsync(corpus, outcome.Refusal);

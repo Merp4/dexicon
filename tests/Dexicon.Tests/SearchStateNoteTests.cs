@@ -90,14 +90,14 @@ public sealed class SearchStateNoteTests : IAsyncLifetime
 
     // ---- while a job works on the corpus ----------------------------------------------
 
-    private async Task QueueAJobAsync(string? chunkSetId = null)
+    private async Task QueueAJobAsync(int filesDone = 0)
     {
         await using var db = _harness.NewContext();
         db.Jobs.Add(new IndexJob
         {
             Id = "job-live",
             CorpusId = IndexingHarness.CorpusId,
-            ChunkSetId = chunkSetId,
+            FilesDone = filesDone,
             Kind = JobKind.Refresh,
             State = JobState.Queued,
             QueuedUtc = DateTime.UtcNow,
@@ -149,19 +149,28 @@ public sealed class SearchStateNoteTests : IAsyncLifetime
         (await NoteAsync()).ShouldNotBeNull().ShouldContain("is still indexing; results are incomplete.");
     }
 
+    private const string Refreshing = "is being refreshed; new or changed files can be missing from these results.";
+
     [Fact]
-    public async Task ARefreshSaysHowManyFilesItHasStillToIndex()
+    public async Task ARefreshThatHasIndexedAFileSaysOthersCanBeMissing()
+    {
+        await QueueAJobAsync(filesDone: 1);
+
+        var note = (await NoteAsync()).ShouldNotBeNull();
+
+        note.ShouldContain(Refreshing);
+        note.ShouldNotContain("results are incomplete");
+    }
+
+    [Fact]
+    public async Task ARefreshOnItsFirstChangedFileSaysOthersCanBeMissing()
     {
         await using (var db = _harness.NewContext())
             await db.FileChunkStates.ExecuteUpdateAsync(
                 u => u.SetProperty(f => f.Status, FileStatus.Pending), TestContext.Current.CancellationToken);
         await QueueAJobAsync();
 
-        var note = (await NoteAsync()).ShouldNotBeNull();
-
-        note.ShouldContain("new or changed files in ");
-        note.ShouldContain("(1 to do)");
-        note.ShouldNotContain("results are incomplete");
+        (await NoteAsync()).ShouldNotBeNull().ShouldContain(Refreshing);
     }
 
     [Fact]
@@ -183,16 +192,16 @@ public sealed class SearchStateNoteTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ASetStillBeingBuiltHasOneNoteAndNotItsFailedFirstPassAsWell()
+    public async Task ASourceThatWasNeverReadIsNamedWhileThePassRunsAgain()
     {
-        await SetStateAsync(CorpusState.Degraded, lastIndexed: null);
+        await SetStateAsync(CorpusState.Unavailable, lastIndexed: null);
         await SetCoverageAsync(covered: null, lastIndexed: null);
         await QueueAJobAsync();
 
         var note = (await NoteAsync()).ShouldNotBeNull();
 
         note.ShouldContain("results are incomplete");
-        note.ShouldNotContain("failed to embed");
+        note.ShouldContain("could not read its source on its last pass");
     }
 
     /// <summary>The harness's store answers no query. This one answers every query with no hits, so the note is what is read.</summary>

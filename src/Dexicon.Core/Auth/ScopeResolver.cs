@@ -119,37 +119,39 @@ public sealed class ScopeResolver(CatalogDbContext db, TimeProvider? clock = nul
         IndexingActivity.ReadAsync(db, corpusIds, ct);
 
     /// <summary>
-    /// What a search of these sets can miss while a job works on them, by set id: <c>Building</c> when no pass has
-    /// covered every source of the set, otherwise <c>Pending</c>, the files a pass found new or changed and has not
-    /// indexed yet. A set that misses nothing is left out: a refresh leaves the chunks of an unchanged file in place.
+    /// The sets a job is working on whose search can miss files, by id. True when no pass has covered every source
+    /// of the set, false when one has and the job has started on a new or changed file. The others are left out: a
+    /// refresh leaves the chunks of an unchanged file in place, so while it finds nothing the results are complete.
+    ///
+    /// How many files are missing is not known. A pass finds the new ones as it reaches them, and until it reaches
+    /// the first, a set with new files is among those left out.
     /// </summary>
-    public async Task<IReadOnlyDictionary<string, (bool Building, int Pending)>> UnindexedAsync(
-        IReadOnlyCollection<ChunkSet> sets, CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<string, bool>> UnfinishedAsync(
+        IReadOnlyCollection<ChunkSet> sets, IndexingActivity activity, CancellationToken ct = default)
     {
-        var missing = new Dictionary<string, (bool Building, int Pending)>(StringComparer.Ordinal);
-        if (sets.Count == 0) return missing;
+        var working = sets.Where(s => activity.Of(s) == CorpusState.Indexing).ToList();
+        var unfinished = new Dictionary<string, bool>(StringComparer.Ordinal);
+        if (working.Count == 0) return unfinished;
 
-        var corpusIds = sets.Select(s => s.CorpusId).Distinct().ToList();
+        var corpusIds = working.Select(s => s.CorpusId).Distinct().ToList();
         var newest = await db.Sources.Where(s => corpusIds.Contains(s.CorpusId))
             .GroupBy(s => s.CorpusId)
             .Select(g => new { CorpusId = g.Key, At = g.Max(s => s.CreatedUtc) })
             .ToDictionaryAsync(g => g.CorpusId, g => (DateTime?)g.At, ct);
 
-        var setIds = sets.Select(s => s.Id).ToList();
+        // The file a pass is on, and an upload waiting for one, which FilesDone does not count.
+        var setIds = working.Select(s => s.Id).ToList();
         var pending = await db.FileChunkStates
             .Where(f => setIds.Contains(f.ChunkSetId) && f.Status == FileStatus.Pending)
-            .GroupBy(f => f.ChunkSetId)
-            .Select(g => new { ChunkSetId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(g => g.ChunkSetId, g => g.Count, ct);
+            .Select(f => f.ChunkSetId).Distinct().ToListAsync(ct);
 
-        foreach (var set in sets)
+        foreach (var set in working)
         {
-            var building = !set.Covers(newest.GetValueOrDefault(set.CorpusId));
-            var count = pending.GetValueOrDefault(set.Id);
-            if (building || count > 0) missing[set.Id] = (building, count);
+            if (!set.Covers(newest.GetValueOrDefault(set.CorpusId))) unfinished[set.Id] = true;
+            else if (activity.HasIndexed(set) || pending.Contains(set.Id)) unfinished[set.Id] = false;
         }
 
-        return missing;
+        return unfinished;
     }
 
     /// <summary>Root path per source id, for every source of the corpora in scope.</summary>
