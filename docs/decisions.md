@@ -948,7 +948,9 @@ separate attempts sent together: they waited it at the same moment and were all 
 Another attempt waits up to 2 seconds and is then refused with 429, without being counted.
 Queueing was rejected, because a burst of N attempts would put the owner N delays back. The
 accepted cost is that a caller who keeps sending attempts can have the owner refused for as
-long as they continue, which the delay alone never did.
+long as they continue, which the delay alone never did. The counter has its own in-memory
+cache, separate from the one the middleware holds principals in, so revoking a key does not
+clear it.
 
 **The MCP surface varies by key.** A key without `ingest` is not shown `index_refresh`,
 rather than being refused when it calls it: an agent that can see a tool will call it, spend

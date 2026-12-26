@@ -148,7 +148,7 @@ Mounts are read-only by design. Dexicon does not write to source trees.
   correct password, or after 15 minutes without a failure.
 - **"Another sign-in is being checked"**: sign-in attempts are checked one at a time. Try again after
   the number of seconds in the message. If it keeps appearing, something else is sending attempts to
-  the sign-in endpoint. The log has a `Failed admin sign-in` line for each one that was checked.
+  the sign-in endpoint. The log has a `Failed admin sign-in` line for each wrong password that was checked.
 
 ---
 
