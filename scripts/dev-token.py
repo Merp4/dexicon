@@ -100,7 +100,7 @@ def sign_in(base: str, password: str) -> str:
         headers={"Content-Type": "application/json"}, method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with urllib.request.urlopen(request, timeout=90) as response:
             return json.load(response)["token"]
     except urllib.error.HTTPError as e:
         if e.code == 401:

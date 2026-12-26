@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
+using Dexicon.Core.Configuration;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace Dexicon.Core.Auth;
 
@@ -102,7 +104,7 @@ public sealed class AdminSessions(TimeProvider clock) : IDisposable
 /// limit, because a queue would put the operator behind every guess already sent. The cost is that callers who keep the turn occupied can
 /// have the operator refused for as long as they continue.
 /// </summary>
-public sealed class LoginThrottle(TimeProvider clock) : IDisposable
+public sealed class LoginThrottle(TimeProvider clock, IOptions<DexiconOptions> options) : IDisposable
 {
     private const string CacheKey = "admin-login-failures";
 
@@ -120,7 +122,8 @@ public sealed class LoginThrottle(TimeProvider clock) : IDisposable
     public void Dispose() => _cache.Dispose();
 
     /// <summary>How long an attempt waits for the one ahead of it before it is refused.</summary>
-    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);
+    public TimeSpan Patience { get; } = TimeSpan.FromSeconds(Math.Clamp(
+        options.Value.Admin.SignInWaitSeconds, AdminOptions.MinSignInWaitSeconds, AdminOptions.MaxSignInWaitSeconds));
 
     /// <summary>Attempts allowed at full speed before the delay starts growing.</summary>
     public const int Free = 2;

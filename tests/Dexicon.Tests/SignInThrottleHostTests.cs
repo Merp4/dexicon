@@ -37,6 +37,7 @@ public sealed class SignInThrottleHost : IDisposable
         Set("DEXICON__OLLAMA__MAXRETRIES", "0");
         Set("DEXICON__INDEXING__REFRESHMINUTES", "0");
         Set("DEXICON__ADMIN__PASSWORD", Password);
+        Set("DEXICON__ADMIN__SIGNINWAITSECONDS", "1");
 
         return new WebApplicationFactory<Program>();
     }

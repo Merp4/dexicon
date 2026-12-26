@@ -945,9 +945,11 @@ let anyone degrade agent traffic by presenting bad bearers.
 
 **Amended 2026-12-26:** one password attempt is checked at a time. The delay alone did not
 separate attempts sent together: they waited it at the same moment and were all checked.
-Another attempt waits up to 2 seconds and is then refused with 429, without being counted.
-Queueing was rejected, because a burst of N attempts would put the owner N delays back. The
-accepted cost is that a caller who keeps sending attempts can have the owner refused for as
+Another attempt waits for its turn and is refused with 429, without being counted, when the
+wait runs out. The wait is set by `DEXICON__ADMIN__SIGNINWAITSECONDS` and defaults to 35 s,
+above the delay's cap, so that one attempt ahead never gets the owner refused. A queue with no
+limit on the wait was rejected, because a burst of N attempts would put the owner N delays
+back. The accepted cost is that a caller who keeps sending attempts can have the owner refused for as
 long as they continue, which the delay alone never did. The counter has its own in-memory
 cache, separate from the one the middleware holds principals in, so revoking a key does not
 clear it.

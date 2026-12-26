@@ -22,8 +22,10 @@ with no section here fails its release rather than publishing an undescribed one
 
 - The admin sign-in delay now applies to attempts sent at the same time. Before, parallel wrong
   passwords waited the same delay together and were all checked. One attempt is now checked at a
-  time, and another is refused with 429 after waiting 2 seconds. A caller who keeps sending attempts
-  can have your sign-in refused until they stop. Signed-in sessions and API keys are not affected.
+  time. Another waits for its turn, and is refused with 429 after 35 seconds. A caller who keeps
+  sending attempts can have your sign-in refused until they stop. Signed-in sessions and API keys are
+  not affected. `DEXICON_ADMIN_SIGNINWAITSECONDS` changes the wait; if you keep your own compose
+  file, add it there to be able to set it.
 
 ### Changed
 
