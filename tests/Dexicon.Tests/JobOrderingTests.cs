@@ -1,4 +1,5 @@
 using Dexicon.Core.Catalog;
+using Dexicon.Core.Indexing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -95,7 +96,7 @@ public sealed class JobOrderingTests : IAsyncLifetime
     /// copy of it. A copy agrees until somebody edits one, and nobody edits the test.
     /// </summary>
     private Task<List<IndexJob>> DidSomething() =>
-        _db.Jobs.Where(Dexicon.Api.SystemEndpoints.DidSomething)
+        _db.Jobs.Where(JobHistory.DidSomething)
             .OrderByDescending(j => j.QueuedUtc).ThenByDescending(j => j.Id).ToListAsync();
 
     /// <summary>

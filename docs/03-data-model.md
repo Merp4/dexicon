@@ -625,6 +625,14 @@ built from uploads may have no file to open.
 | Delete corpus | Chunks deleted by `corpus_id` filter, once per distinct collection its sets occupy. Cascades to its sources, files, chunk sets, jobs and the rows mapping keys to it; each blob that no other `files` row references is then deleted as for a detach. A key restricted only to that corpus is left restricted to nothing and reaches no corpus (`can reach no corpora`); map it to another corpus under Access, or revoke it. A key set to every corpus is unchanged. |
 | Change embedding model | Not an edit, and not a corpus-level act at all. Add a chunk set on the new model; it backfills while the live set keeps serving; promote when complete; drop the old set. See [D-21](decisions.md#d-21-chunk-sets-not-corpus-level-chunking). |
 
+### Job history
+
+A scheduled refresh adds a row to `jobs` for each corpus at each interval, and on an unchanged corpus the job indexes
+nothing. At start and then daily, `JobHistory` deletes the jobs that succeeded, indexed no file and wrote no chunk, seven
+days after they were queued. It keeps every job that did work, failed or has not finished, and the newest job of each corpus,
+which `index_status` reports. The deletes run in batches of 1,000, so indexing can write between them. SQLite reuses the freed
+space and the catalogue file does not shrink.
+
 ## Storage budget
 
 Rough, for planning. 768-dim float32 dense vector = 3 KB; sparse vector ≈ 0.4 KB; payload

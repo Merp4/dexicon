@@ -16,20 +16,6 @@ namespace Dexicon.Api;
 public static class SystemEndpoints
 {
     /// <summary>
-    /// The runs worth listing: anything that did work, failed, or has not finished yet.
-    ///
-    /// A field rather than a literal inside the query, so the test that pins this is
-    /// pinning what the endpoint runs. Written out twice, it is two rules that agree
-    /// until one of them is edited, and the one nobody would think to edit is the test.
-    ///
-    /// Not-succeeded comes first on purpose: a failed job and a degraded one have the
-    /// same zero counters as a quiet refresh, and they are the rows a person opens this
-    /// screen to find.
-    /// </summary>
-    internal static readonly System.Linq.Expressions.Expression<Func<IndexJob, bool>> DidSomething =
-        j => j.State != JobState.Succeeded || j.FilesDone > 0 || j.ChunksWritten > 0;
-
-    /// <summary>
     /// How long a model probe may run before it is given up on.
     ///
     /// Long enough for two dozen embeds against an idle CPU backend, short enough that a
@@ -146,7 +132,7 @@ public static class SystemEndpoints
             //
             // The same rule as the client's, so the two cannot disagree about what counts
             // as quiet: succeeded, nothing indexed, nothing written.
-            if (activity == true) q = q.Where(DidSomething);
+            if (activity == true) q = q.Where(JobHistory.DidSomething);
 
             // Newest first, by when it was QUEUED. Ordering on StartedUtc floated every
             // never-started job to the top, so two long-dead failures sat above the job
