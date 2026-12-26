@@ -108,7 +108,8 @@ Scripts and CI jobs can ask for a single cited passage of limited length over HT
 ### Indexing
 
 A refresh skips files that have not changed, so editing a few files does not re-process the
-rest. An upgrade that changes how files are read or split re-embeds the files it affects.
+rest. After an upgrade that changes how files are read or split, the next refresh re-embeds
+the affected files.
 
 Git history is searchable one commit at a time, including stashes if you turn them on
 ([git history](docs/04-ingestion.md#git-history-a-repositorys-commits)). Claude Code

@@ -18,8 +18,9 @@ Dexicon is a single service. It indexes folders of source code and documents, up
 Claude Code session transcripts. The index is held in Qdrant, and the embeddings come from
 Ollama unless you configure OpenAI or Azure OpenAI.
 
-A search matches both meaning and keywords, and each result gives the file and line it came
-from. Agents search over MCP (streamable HTTP), and people can use a small web UI.
+A search matches both meaning and keywords. Each result names the file and, where the format
+allows, the line, page, chapter or slide. Agents search over MCP (streamable HTTP), and
+people can use a small web UI.
 
 Files are grouped into corpora, which are named sets that can be searched. Each API key
 reaches either every corpus or the ones you tick, so agents or people sharing one deployment
@@ -66,20 +67,19 @@ Dexicon will not add these unless someone makes a new case for them.
 
 New features follow these rules.
 
-1. If a search resolves to no corpus, Dexicon returns an error. It does not return nothing
-   or search everything. A search that names no corpus covers the corpora its key reaches,
-   and every query sent to Qdrant filters on `corpus_id`. See [Search](05-search.md) and
-   [Auth](07-auth.md).
+1. If a search resolves to no corpus, Dexicon returns an error, so that a scoping mistake
+   cannot widen the search or pass as an empty result. A search that names no corpus covers
+   the corpora its key reaches, and every query sent to Qdrant filters on `corpus_id`. See
+   [Search](05-search.md) and [Auth](07-auth.md).
 2. Changing the embedding model's name or dimensions requires a new Qdrant collection and a
    rebuild, so that vectors from the two are not mixed. If a model changes under the same
    name, Dexicon can only report it.
 3. Fallbacks and skipped files are reported. When Dexicon falls back to keyword search, it
    logs a warning and says so in the response. A PDF with no text layer or an oversized file
-   is recorded as such and shown in the UI. This is how you tell a broken feature from one
-   that is turned off.
+   is recorded as such and shown in the UI.
 4. If a file cannot be embedded, the scan records it, skips it and continues.
-5. A new feature handles secrets properly from its first version. See
-   [Security and secrets](10-security-secrets.md).
+5. Secrets come from environment variables or secret files and are never committed to the
+   repository. See [Security and secrets](10-security-secrets.md).
 
 ## Success criteria
 
