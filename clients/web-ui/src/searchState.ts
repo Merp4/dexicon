@@ -261,13 +261,13 @@ export function limitOptions(current: number): number[] {
 export function filterLabels(filters: SearchLogFilters | null | undefined): string[] {
   if (!filters) return ['filters not recorded'];
   const named: [string, string | null | undefined][] = [
-    ['path', filters.pathPrefix], ['source', filters.source], ['language', filters.language],
+    ['path', filters.pathPrefix], ['source', filters.source], ['file type', filters.language],
     ['symbol', filters.symbol], ['section', filters.section], ['phrase', filters.phrase],
   ];
   return [
     ...named.filter(([, value]) => value).map(([name, value]) => `${name}: ${value}`),
     ...(filters.distinctTitles === false ? ['every copy of a document'] : []),
-    ...(filters.cut ? ['text cut by the log'] : []),
+    ...(filters.cut ? ['text that the search log shortened'] : []),
   ];
 }
 
@@ -349,7 +349,7 @@ export function draftFromLog(row: LoggedSearch, corpora: Corpus[], listed = true
   const problems: string[] = [];
   if (!listed) problems.push('The corpus list did not load, so the corpora of the original search could not be restored.');
   else {
-    if (merged) problems.push('A chunk set the original search named is now its corpus\'s default, so two entries of its scope are the same set. To search the previous default as well, tick it in Corpus scope.');
+    if (merged) problems.push('The original search used a corpus and one of its other chunk sets. That chunk set is now the default of the corpus, so the scope lists it once. To search the old default set as well, tick it in Corpus scope.');
     if (read.cut) problems.push('The search log holds only part of the original search\'s corpus list.');
     if (read.unmatched.length > 0) {
       const one = read.unmatched.length === 1;

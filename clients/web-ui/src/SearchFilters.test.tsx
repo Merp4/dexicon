@@ -82,7 +82,7 @@ describe('the filters disclosure', () => {
     const user = open();
     await showFilters(user);
     await user.type(screen.getByLabelText('Path prefix'), 'src/Auth');
-    await user.type(screen.getByLabelText('Language'), 'csharp');
+    await user.type(screen.getByLabelText('File type'), 'csharp');
     await showFilters(user);
 
     expect(screen.getByRole('button', { name: 'Filters 2 active' })).toHaveAttribute('aria-expanded', 'false');
@@ -116,7 +116,7 @@ describe('sending a filter', () => {
   it.each([
     ['Path prefix', 'pathPrefix', 'src/Auth'],
     ['Source', 'source', 'manuals/AI'],
-    ['Language', 'language', 'csharp'],
+    ['File type', 'language', 'csharp'],
     ['Symbol', 'symbol', 'RefreshAsync'],
     ['Exact phrase', 'phrase', 'chunk set id'],
   ])('sends %s as %s', async (label, name, value) => {
@@ -133,7 +133,7 @@ describe('sending a filter', () => {
     const user = open();
     await showFilters(user);
     await user.type(screen.getByLabelText('Path prefix'), '  src/Auth ');
-    await user.type(screen.getByLabelText('Language'), '   ');
+    await user.type(screen.getByLabelText('File type'), '   ');
 
     const sent = await ask(user);
 

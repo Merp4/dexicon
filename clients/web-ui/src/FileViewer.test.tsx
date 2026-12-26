@@ -140,7 +140,7 @@ describe('opening a file from the list', () => {
 
     const { dialog } = await openTheFile();
 
-    expect(await within(dialog).findByText('2 line ranges not indexed, marked in the text')).toBeInTheDocument();
+    expect(await within(dialog).findByText('2 line ranges not indexed (marked in the text)')).toBeInTheDocument();
   });
 
   it('says so when another source of the corpus holds a file at the same path', async () => {
@@ -180,7 +180,7 @@ describe('opening a file from the list', () => {
     fileText.mockResolvedValueOnce(text({
       text: '\nfifth line', offset: 44, totalChars: 88, nextOffset: null, truncated: false,
     }));
-    await user.click(await within(dialog).findByRole('button', { name: /Read on/ }));
+    await user.click(await within(dialog).findByRole('button', { name: /Show more/ }));
 
     // Appended, not replaced: scrolling back to what you already read is the point.
     expect(await within(dialog).findByText(/fifth line/)).toBeInTheDocument();
@@ -194,7 +194,7 @@ describe('opening a file from the list', () => {
     const { dialog } = await openTheFile();
 
     await within(dialog).findByText(/first line/);
-    expect(within(dialog).queryByRole('button', { name: /Read on/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument();
   });
 
   it('reports a file that is not indexed instead of showing an empty box', async () => {

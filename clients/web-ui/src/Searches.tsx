@@ -152,7 +152,7 @@ export function SearchesView({
         <div>
           <h1 className="m-0 text-lg">Search history</h1>
           <p className="m-0 mt-1 max-w-[70ch] text-sm text-muted-foreground">
-            Searches that have run, newest first. No results lists the ones that returned nothing.
+            Recent searches, newest first. Choose No results to see only the searches that found nothing.
           </p>
         </div>
         <Button onClick={() => setReload((n) => n + 1)}>
@@ -172,7 +172,7 @@ export function SearchesView({
           {settings.retentionDays <= 0 ? 'Kept indefinitely.' : `Kept for ${count(settings.retentionDays, 'day')}.`}{' '}
           {settings.storesQueryText
             ? 'Query and filter text is stored, including each prompt the context hook sends, and is included in backups of the catalogue.'
-            : 'Query and filter text is not stored. The length of the query is.'}
+            : 'Query and filter text is not stored, only the length of the query.'}
           {settings.dropped > 0 && <> {count(settings.dropped, 'search', 'searches')} could not be recorded since the server started.</>}
         </Notice>
       )}
@@ -290,7 +290,7 @@ export function SearchesView({
                     <td
                       role="cell"
                       className={`px-3 py-2 text-right tabular-nums max-lg:p-0 ${r.topScore == null ? 'max-lg:sr-only' : ''}`}
-                      title={`Score of the first hit, in the units of the ${r.mode} mode`}
+                      title={r.mode === 'hybrid' ? 'Score of the top result. Hybrid scores cannot be compared between searches' : 'Score of the top result'}
                     >
                       <span aria-hidden className="text-muted-foreground lg:hidden">Top score </span>
                       {score(r)}

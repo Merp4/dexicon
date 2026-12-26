@@ -141,8 +141,8 @@ export function WorkspacePicker({
             {entries.length === 0 && (
               <p className="px-2 py-3 text-xs opacity-60">
                 {segments.length === 0
-                  ? 'Nothing is mounted. Set WORKSPACE_ROOT to a folder with something in it.'
-                  : 'No subfolders; this one indexes on its own.'}
+                  ? 'The workspace has no folders to list. Set WORKSPACE_ROOT to a folder that contains the folders you want to index.'
+                  : 'This folder has no subfolders. You can still choose it.'}
               </p>
             )}
           </>
@@ -162,10 +162,10 @@ export function WorkspacePicker({
             </>
           )
         ) : value === '' ? (
-          <>Indexing the workspace root and everything beneath it.</>
+          <>Indexing everything in the workspace root.</>
         ) : (
           <>
-            Indexing <code className="mono rounded bg-muted px-1 py-0.5">{value}</code> and everything beneath it.
+            Indexing everything in <code className="mono rounded bg-muted px-1 py-0.5">{value}</code>.
           </>
         )}
       </p>

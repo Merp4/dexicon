@@ -347,7 +347,7 @@ describe('the Add a chunk set form', () => {
       ],
     });
     const { dialog, user } = await openAddModal();
-    expect(await within(dialog).findByText(/no effect with nomic-embed-text, whose framing has no \{title\}/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/no effect with nomic-embed-text, because the framing of that model .* does not contain \{title\}/)).toBeInTheDocument();
 
     await user.click(within(dialog).getByLabelText('Embedding model'));
     await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: /embeddinggemma/ }));
@@ -393,7 +393,7 @@ describe('the Add a chunk set form', () => {
     await user.clear(size);
     await user.type(size, '768');
 
-    expect(await within(dialog).findByText(/silently drop the end of every full chunk/))
+    expect(await within(dialog).findByText(/drops the end of every full chunk without an error/))
       .toBeInTheDocument();
     expect(size).toHaveAttribute('aria-invalid', 'true');
   });
@@ -1004,7 +1004,7 @@ describe('saving a framing', () => {
 
     await save(user, dialog);
 
-    expect(await within(dialog).findByText(/Saved\. 2 chunk sets are re-indexing/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Saved\. 2 chunk sets are being indexed again/)).toBeInTheDocument();
     expect(within(dialog).getByText('docs:default')).toBeInTheDocument();
     expect(within(dialog).getByText('books:default')).toBeInTheDocument();
     expect(within(dialog).queryByText(/chunk set\(s\)/)).not.toBeInTheDocument();
@@ -1018,7 +1018,7 @@ describe('saving a framing', () => {
 
     await save(user, dialog);
 
-    expect(await within(dialog).findByText(/Saved\. 1 chunk set is re-indexing/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Saved\. 1 chunk set is being indexed again/)).toBeInTheDocument();
   });
 
   it('closes without a message when nothing was queued and the server has no note', async () => {

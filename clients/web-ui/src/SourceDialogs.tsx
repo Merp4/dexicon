@@ -162,7 +162,7 @@ function FileFilterFields({ value, onChange, fallback, documentMaxBytes }: {
     <Section title="Which files">
       <Field
         label="Include"
-        hint="Glob patterns, comma separated. Empty includes every file."
+        hint="Only index files that match these patterns. Separate them with commas, or leave this empty to index every file."
         aside={includeGlobs && (
           <UseDefault field="Include" from={includeGlobs.from} checked={value.followInclude}
             onChange={(v) => set('followInclude', v)} />
@@ -179,7 +179,7 @@ function FileFilterFields({ value, onChange, fallback, documentMaxBytes }: {
 
       <Field
         label="Exclude"
-        hint="Glob patterns, comma separated, applied after Include."
+        hint="Do not index files that match these patterns, even if they match Include. Separate them with commas."
         aside={excludeGlobs && (
           <UseDefault field="Exclude" from={excludeGlobs.from} checked={value.followExclude}
             onChange={(v) => set('followExclude', v)} />
@@ -196,7 +196,7 @@ function FileFilterFields({ value, onChange, fallback, documentMaxBytes }: {
 
       <CheckField
         label="Respect .gitignore and .dexiconignore"
-        hint="Off, build output and dependencies are indexed too."
+        hint="If you turn this off, build output and dependencies are indexed too."
         checked={value.followGitignore ? useGitignore.value : value.useGitignore}
         disabled={value.followGitignore}
         onChange={(v) => set('useGitignore', v)}
@@ -210,8 +210,8 @@ function FileFilterFields({ value, onChange, fallback, documentMaxBytes }: {
         label="Size limit (MB)"
         hint={
           <>
-            For code and text files. Larger files are skipped, and the skipped filter on the corpus page lists them with the reason. PDF, DOCX, PPTX, EPUB, HTML and Claude
-            Code transcript files use a separate limit{documentMaxBytes ? ` (${formatBytes(documentMaxBytes)})` : ''} set
+            Code and text files larger than this are not indexed. To see them, choose skipped above the file list on the corpus page, which also gives the reason. PDF, DOCX, PPTX, EPUB, HTML and Claude Code transcript files have a
+            separate limit{documentMaxBytes ? ` (${formatBytes(documentMaxBytes)})` : ''} set
             by the server.
           </>
         }
@@ -326,7 +326,7 @@ function HistoryFields({ git, onGitChange, paths, onPathsChange, fallback, repos
 
         <Field
           label="Paths"
-          hint="Comma separated. Only commits that touched them, with only their part of the stat and diff. Empty takes the whole repository."
+          hint="Only index commits that changed these paths, and only the changes to these paths. Separate them with commas, or leave this empty for the whole repository."
           aside={followed && (
             <UseDefault field="Paths" from={followed.from} checked={paths.followPaths}
               onChange={(v) => onPathsChange({ ...paths, followPaths: v })} />
@@ -341,7 +341,7 @@ function HistoryFields({ git, onGitChange, paths, onPathsChange, fallback, repos
           />
         </Field>
 
-        <Field label="Newest commits only" hint="Counted from the tip. Empty for every commit.">
+        <Field label="Newest commits only" hint="How many of the newest commits to index. Leave this empty to index every commit.">
           <Input
             type="number"
             min={1}
@@ -357,26 +357,26 @@ function HistoryFields({ git, onGitChange, paths, onPathsChange, fallback, repos
         {git.maxCommits != null && (
           <CheckField
             label="Keep commits once indexed"
-            hint="Off, only the newest N commits stay indexed, where N is the limit, and each new commit removes the oldest. On, the limit only sets how far back the first pass reaches, and indexed commits stay while the ref reaches them."
+            hint="When this is off, only the newest commits stay in the index, up to the limit above. When it is on, each refresh still adds only that many of the newest commits, but commits that are already indexed stay. They are removed only if the branch or ref no longer contains them, or if the date, paths or merge setting excludes them."
             checked={git.keepIndexed}
             onChange={(v) => set('keepIndexed', v)}
           />
         )}
 
-        <Field label="Committed since" hint="From 00:00 UTC on this date. Empty for every commit.">
+        <Field label="Committed since" hint="Only index commits committed on or after this date (from 00:00 UTC). Leave this empty to index every commit.">
           <Input type="date" value={git.since ?? ''} onChange={(e) => set('since', e.target.value || null)} />
         </Field>
 
         <CheckField
           label="Merge commits"
-          hint="Their default patch is empty and their message is usually generated."
+          hint="Index merge commits too. They usually have an automatic message, and git shows no diff for them by default."
           checked={git.includeMerges}
           onChange={(v) => set('includeMerges', v)}
         />
 
         <CheckField
           label="Stashes"
-          hint="Index stashes, including the untracked files they hold (git stash -u), under stashes/. Each version of an untracked file is indexed once, however many stashes hold it. Files that git ignores or that file filters exclude are left out. The ref and the commit limit do not apply to stashes; the date and paths do."
+          hint="Index stashes, including the untracked files they hold (git stash -u), under stashes/. Each version of an untracked file is indexed once, however many stashes hold it. Files that git ignores or that your filters exclude are left out. Stashes follow the date and path settings above, but not the ref or the commit limit."
           checked={git.includeStashes}
           onChange={(v) => set('includeStashes', v)}
         />
@@ -388,24 +388,24 @@ function HistoryFields({ git, onGitChange, paths, onPathsChange, fallback, repos
       <Section title="Each commit's document holds">
         <CheckField
           label="The message"
-          hint="Subject and body, which say why a change was made."
+          hint="The subject and body of the commit message, which usually say why the change was made."
           checked={git.includeMessage}
           onChange={(v) => set('includeMessage', v)}
         />
         <CheckField
           label="The stat"
-          hint="Which files the commit touched, with ± counts."
+          hint="The files that the commit changed, with the number of lines added and removed."
           checked={git.includeStat}
           onChange={(v) => set('includeStat', v)}
         />
         <CheckField
           label="The diff"
-          hint="The patch. In a sample of 201 commits with message and stat, a commit averaged about 2,000 characters without the diff and about 13 times that with it."
+          hint="The changed lines. These make most documents much longer: in a sample of 201 commits with message and stat, the average was about 2,000 characters without the diff and about 13 times that with it."
           checked={git.includeDiff}
           onChange={(v) => set('includeDiff', v)}
         />
         {git.includeDiff && (
-          <Field label="Largest diff per commit (KB)" hint="A larger patch is left out and the document records its size. The stat is kept.">
+          <Field label="Largest diff per commit (KB)" hint="If the diff of a commit is larger than this, it is left out and only its size is recorded. The stat is still included.">
             <Input
               type="number"
               min={0}
@@ -505,8 +505,8 @@ export function AddSourceModal({
           <Segmented label="What to index" value={kind} onChange={setKind} options={KIND_OPTIONS} className="justify-self-start" />
           <p className="m-0 text-xs text-muted-foreground">
             {history
-              ? 'One document per commit. To search a repository’s files and its history, add it once as each.'
-              : 'One document per file, read again when the file changes.'}
+              ? 'Each commit becomes one document. To search both the files and the history of a repository, add it twice, once as each kind.'
+              : 'Each file becomes one document, and is indexed again when it changes.'}
           </p>
         </div>
 
@@ -514,7 +514,7 @@ export function AddSourceModal({
           label={history ? 'Repository' : 'Folder'}
           hint={history
             ? 'The folder that holds .git. Only folders mounted into the container are listed.'
-            : 'Only folders mounted into the container are listed. WORKSPACE_ROOT sets which.'}
+            : 'Only folders mounted into the container are listed. To change which folder is mounted, set WORKSPACE_ROOT.'}
         >
           <WorkspacePicker
             value={path}
@@ -539,9 +539,8 @@ export function AddSourceModal({
 
         {wholeRoot && !alreadyHere && (
           <Notice tone="warn" className="-mt-2 mb-3.5 text-xs">
-            A source at the workspace root takes everything under it that no other source in
-            this corpus covers: the loose files at the top and every folder without a source of
-            its own. Folders another source covers stay with that source.
+            This indexes everything in the workspace, including the files at the top level. If a folder has its
+            own folder source in this corpus, now or later, that source indexes it instead.
           </Notice>
         )}
 
@@ -713,21 +712,19 @@ export function EditHistorySourceModal({ corpus, source, onClose, onSaved }: {
 
         {rewrites ? (
           <Notice tone="warn" className="text-xs">
-            Saving re-reads every commit, because the message, stat, diff and paths decide what each
-            document holds, so every indexed document is rewritten and embedded again.
+            These changes affect the text of every document, so saving reads and embeds every commit again.
           </Notice>
         ) : (
           <Notice tone="neutral" className="text-xs">
-            Saving refreshes the corpus. The ref, commit limit, date, merges and stashes change which
-            documents are indexed, not what each document holds. Indexed documents are kept, and those
-            no longer selected are removed from the index.
+            Saving refreshes the corpus. Commits and stashes that now match these settings are added, and those that
+            no longer match are removed. The rest are not indexed again.
           </Notice>
         )}
 
         {dropsKept && (
           <Notice tone="warn" className="text-xs">
-            With <strong>Keep commits once indexed</strong> unticked, commits past the newest{' '}
-            {git.maxCommits?.toLocaleString()} leave the index on the refresh.
+            <strong>Keep commits once indexed</strong> is off, so the refresh removes every commit except the
+            newest{' '} {git.maxCommits?.toLocaleString()} from the index.
           </Notice>
         )}
 
@@ -808,8 +805,8 @@ export function CorpusDefaultsModal({ corpus, onClose, onSaved }: {
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       <form onSubmit={submit}>
         <p className="mt-0 mb-3.5 text-sm text-muted-foreground">
-          Every source here follows these unless it sets its own.
-          {hasHistory && ' Commit-history sources take only Include, as the paths their commits must touch.'}
+          Every source in this corpus uses these filters unless it has its own.
+          {hasHistory && ' A commit history source uses Include to choose commits by the paths they changed. The other filters apply only to files in its stashes.'}
         </p>
 
         <FileFilterFields value={filters} onChange={setFilters} fallback={fallback}
@@ -818,9 +815,9 @@ export function CorpusDefaultsModal({ corpus, onClose, onSaved }: {
         {overriding > 0 && (
           <Notice tone="warn" className="text-xs">
             {overriding === 1
-              ? '1 source sets some of its own filters and keeps them.'
-              : `${overriding} sources set some of their own filters and keep them.`}{' '}
-            Edit a source and tick a field's default to have it follow these.
+              ? '1 source has some filters of its own, which do not change.'
+              : `${overriding} sources have some filters of their own, which do not change.`}{' '}
+            To use these defaults for a field instead, edit the source and tick the default beside that field.
           </Notice>
         )}
 

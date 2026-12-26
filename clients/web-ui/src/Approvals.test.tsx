@@ -111,7 +111,7 @@ describe('what is waiting', () => {
     ]);
     show();
 
-    expect(await screen.findByText(/The target no longer exists\. Approving marks the request as failed/)).toBeInTheDocument();
+    expect(await screen.findByText(/no longer exists\. If you approve it, nothing is removed and the request is marked as failed/)).toBeInTheDocument();
     expect(screen.getByText(/cannot be approved now: it is the default chunk set/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Approve: Delete the chunk set alt-1/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Approve: Remove the source files:docs/ })).toBeEnabled();
@@ -386,7 +386,7 @@ describe('configuration changes', () => {
     expect(screen.getByText('**/draft/**')).toBeInTheDocument();
     expect(screen.getByText('the drafts are needed')).toBeInTheDocument();
     expect(screen.getByText(/laptop-agent said/)).toBeInTheDocument();
-    expect(screen.getByText(/will be able to search what the folder holds/)).toBeInTheDocument();
+    expect(screen.getByText(/will be able to search the files in this folder/)).toBeInTheDocument();
   });
 
   it('asks before applying, and applies only on the second answer', async () => {

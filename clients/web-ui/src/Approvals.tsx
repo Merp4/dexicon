@@ -62,15 +62,15 @@ export function changeHeadline(c: ConfigRequest): string {
 function consequence(c: ConfigRequest): string | null {
   if (c.kind === 'add_source' || (c.kind === 'create_corpus' && c.folder != null)) {
     return c.sourceKind === 'history'
-      ? 'Anything that can search this corpus will be able to search this commit history, which can hold '
-        + 'what has since been removed from the folder.'
-      : 'Anything that can search this corpus will be able to search what the folder holds.';
+      ? 'Anyone, and any agent, that can search this corpus will be able to search this commit history. It can '
+        + 'contain text that has since been deleted from the folder.'
+      : 'Anyone, and any agent, that can search this corpus will be able to search the files in this folder.';
   }
   // A change to what is indexed can go either way: a looser filter lets files in that were left out.
   if (c.kind !== 'create_corpus' && c.changes.some((l) => ['include', 'exclude', 'gitignore', 'maxFileKb', 'diff',
     'maxDiffKb', 'maxCommits', 'since', 'message', 'stat', 'merges', 'stashes', 'follow', 'keepIndexed'].includes(l.setting)))
-    return 'A refresh after this can add content to the index as well as remove it. Anything that can search '
-      + 'this corpus can search what is added.';
+    return 'The next refresh can add content to the index as well as remove it. Anyone, and any agent, that can '
+      + 'search this corpus will be able to search the added content.';
   return null;
 }
 
@@ -267,7 +267,7 @@ export function ApprovalsView({ onError, onDecided }: {
               )}
               {tab === 'waiting' && c.gone && (
                 <Notice tone="warn">
-                  What it would change no longer exists. Approving marks the request as failed.
+                  The item in this request no longer exists. If you approve it, nothing changes and the request is marked as failed.
                 </Notice>
               )}
               {tab === 'waiting' && c.blocker && (
@@ -337,7 +337,7 @@ export function ApprovalsView({ onError, onDecided }: {
 
               {tab === 'waiting' && p.gone && (
                 <Notice tone="warn">
-                  The target no longer exists. Approving marks the request as failed and removes nothing.
+                  The item in this request no longer exists. If you approve it, nothing is removed and the request is marked as failed.
                 </Notice>
               )}
               {tab === 'waiting' && p.facts?.blocker && (
@@ -432,7 +432,7 @@ function ApproveChangeModal({ change: c, onClose, onApproved }: {
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       {outcome !== null && <Notice tone="warn">{outcome}</Notice>}
       {c.gone
-        ? <p className="mt-0 text-sm">What it would change no longer exists, so nothing will change.</p>
+        ? <p className="mt-0 text-sm">The item in this request no longer exists, so nothing will change.</p>
         : <>
             <Changes lines={c.changes} />
             {consequence(c) && <p className="text-sm">{consequence(c)}</p>}
@@ -487,7 +487,7 @@ function ApproveModal({ proposal: p, onClose, onApproved }: {
       {outcome !== null && <Notice tone="warn">{outcome}</Notice>}
       <p className="mt-0 text-sm">
         {p.gone
-          ? 'The target no longer exists, so nothing will be removed. The request is marked as failed.'
+          ? 'The item in this request no longer exists, so nothing will be removed. The request is marked as failed.'
           : <>
               {amount ? <>This removes {amount}. </> : null}
               {p.kind === 'document'

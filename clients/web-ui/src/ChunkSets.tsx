@@ -143,7 +143,7 @@ export function ChunkSetsPanel({
               is not rendered, so the layout is unchanged. */}
           <strong className="text-sm">Chunk sets</strong>{' '}
           {open ? (
-            <span className="dim text-xs">each pairs an embedding model with chunk settings; search uses the default set</span>
+            <span className="dim text-xs">Each set has its own embedding model and chunk settings. Search uses the default set.</span>
           ) : (
             searched && (
               <span className="dim text-xs flex flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -215,7 +215,7 @@ export function ChunkSetsPanel({
 
                 <div className="dim text-xs mt-1.5">
                   <span className="mono">{set.embeddingProvider}/{set.embeddingModel}</span>{' '}
-                  ({set.embeddingDimensions}d) ·{' '}
+                  ({set.embeddingDimensions} dimensions) ·{' '}
                   {set.chunkSize} tokens / {set.chunkOverlap} overlap · {set.boundaryMode}
                   {set.unitAware && ' · unit-aware'}
                   {set.sentenceAware && ' · sentence-aware'}
@@ -448,11 +448,6 @@ function ChunkSetModal({
     }
   };
 
-  const changesModel =
-    !existing &&
-    (!sameModelName(model, template?.embeddingModel ?? '') ||
-      provider !== template?.embeddingProvider);
-
   const chosenProvider = providers.find((p) => p.name === provider);
   const chosenModel = models.find((m) => sameModelName(m.name, model));
   const measured = chosenModel?.measured ?? null;
@@ -481,7 +476,7 @@ function ChunkSetModal({
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
 
       {!existing && (
-        <Field label="Name" hint="Addressed from search as corpus:name. No colons.">
+        <Field label="Name" hint="To search this set, use corpus:name. The name cannot contain a colon.">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="fine" autoFocus />
         </Field>
       )}
@@ -491,7 +486,7 @@ function ChunkSetModal({
       </Field>
 
       {!existing && providers.length > 0 && (
-        <Field label="Provider" hint="Which backend embeds this set. Credentials come from configuration, never from here.">
+        <Field label="Provider" hint="The service that creates the embeddings. Its credentials are set in the server configuration.">
           <Select value={provider} onValueChange={setProvider}>
             {providers.map((p) => (
               <SelectItem key={p.name} value={p.name} disabled={!p.configured}>
@@ -511,7 +506,7 @@ function ChunkSetModal({
       {!existing && (
         <Field
           label="Embedding model"
-          hint="Cannot be changed after the set is created. To use another model, add a new set."
+          hint="You cannot change this after the set is created. To use another model, add a new set."
         >
           {models.length > 0 ? (
             <Select value={model} onValueChange={setModel} placeholder="Choose a model">
@@ -583,12 +578,12 @@ function ChunkSetModal({
           {measured?.maxInputChars?.toLocaleString()} characters, roughly{' '}
           {limitInFieldTokens?.toLocaleString()} at four characters per token. At {chunkSize.toLocaleString()},{' '}
           {measured?.truncatesSilently
-            ? 'it will silently drop the end of every full chunk.'
-            : 'full chunks will be rejected.'}
+            ? 'it drops the end of every full chunk without an error.'
+            : 'it rejects full chunks.'}
         </Notice>
       )}
 
-      <Field label="Boundary mode" hint="Each chunk is filled to the chunk size, then cut at the last boundary of this kind inside it that leaves a chunk of useful length. With none, or no such boundary, it is cut at the size.">
+      <Field label="Boundary mode" hint="Where to split the text. Each chunk ends at the last boundary of this kind that fits in the chunk size. If there is none, or the chunk would be too short, it is split at the chunk size.">
         <Select value={boundaryMode} onValueChange={setBoundaryMode}>
           <SelectItem value="language-aware">language-aware — member and declaration boundaries</SelectItem>
           <SelectItem value="blank-line">blank-line — paragraphs</SelectItem>
@@ -598,7 +593,7 @@ function ChunkSetModal({
       </Field>
 
       {boundaryMode === 'custom' && (
-        <Field label="Boundary pattern" hint="A .NET regex, matched per line. Rejected here if it will not compile.">
+        <Field label="Boundary pattern" hint="A .NET regular expression, matched against each line. You cannot save one that is not valid.">
           <Input className="mono" value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="^## " />
         </Field>
       )}
@@ -608,17 +603,18 @@ function ChunkSetModal({
           checked={headingContext}
           onChange={setHeadingContext}
           label="Heading context"
-          hint="Embed each chunk together with its headings, so the vector reflects the section it came from. The stored text is unchanged."
+          hint="For Markdown files, include the section headings when each chunk is embedded, so that a search for the section's topic can find it. The stored text does not change."
         />
         <CheckField
           checked={titleContext}
           onChange={setTitleContext}
           label="Title context"
           hint={
-            'Embed each chunk together with the title of its file: the file name for a PDF, Word, PowerPoint, EPUB or HTML file, '
-            + 'and the path for any other. Commit history has no titles. The stored text is unchanged.'
+            'Include the title of the file when each chunk is embedded. The title is the file name for PDF, Word, '
+            + 'PowerPoint, EPUB and HTML files, and the path for other files. Commit history has no titles. The stored '
+            + 'text does not change.'
             + (takesTitle === false
-              ? ` It has no effect with ${chosenModel?.name.split(':')[0]}, whose framing has no {title}.`
+              ? ` It has no effect with ${chosenModel?.name.split(':')[0]}, because the framing of that model (under Settings, Embedding models) does not contain {title}.`
               : '')
           }
         />
@@ -626,23 +622,21 @@ function ChunkSetModal({
           checked={unitAware}
           onChange={setUnitAware}
           label="Unit-aware boundaries"
-          hint="Split on the document's own structure: page for PDF, chapter for EPUB, slide for PPTX."
+          hint="Start a new chunk at each page of a PDF, chapter of an EPUB or slide of a PowerPoint file."
         />
         <CheckField
           checked={sentenceAware}
           onChange={setSentenceAware}
           label="Sentence-aware splitting"
-          hint="When a split lands mid-paragraph, cut at a sentence rather than a word."
+          hint="When a single line is longer than the chunk size, split it at the end of a sentence where possible."
         />
       </Section>
 
       <div className="flex justify-between items-center mt-4">
         <span className="dim text-xs max-w-[380px]">
           {existing
-            ? 'A change to a chunking setting chunks and embeds this set again. Other sets are not affected.'
-            : changesModel
-              ? 'Builds alongside the current default. Search is unaffected until you promote it.'
-              : 'Builds in the background. Search keeps using the default set until you promote this one.'}
+            ? 'If you change a chunking setting, this set is indexed again. Other sets are not affected.'
+            : 'The new set is built in the background. Search keeps using the current default set until you promote the new one.'}
         </span>
         <div className="flex gap-2">
           <Button onClick={onClose}>Cancel</Button>
@@ -827,8 +821,8 @@ export function ModelsView() {
       <div>
         <h1 className="m-0 text-lg">Embedding models</h1>
         <p className="dim mt-1 mx-0 mb-0 text-sm">
-          A chunk set uses one provider and one model. A set's model cannot be changed, because the model's
-          dimensions select the Qdrant collection that holds the set. To use another model, add a new set.
+          Each chunk set uses one provider and one model. You cannot change the model of an existing set. To use
+          another model, add a new set.
         </p>
       </div>
 
@@ -846,7 +840,7 @@ export function ModelsView() {
           onChange={setProvider}
           options={providers.map((p) => ({
             value: p.name,
-            title: p.detail ?? `${p.kind}${p.managed ? ', models can be pulled' : ', fixed catalogue'}`,
+            title: p.detail ?? `${p.kind}${p.managed ? ', models can be pulled' : ', models are set in the configuration'}`,
             label: (
               <span className="flex items-center gap-1">
                 {p.name}
@@ -875,7 +869,7 @@ export function ModelsView() {
         <div className="card py-3.5 px-4">
           <Field
             label="Pull a model"
-            hint="An Ollama model name, e.g. mxbai-embed-large. Several hundred megabytes to a few gigabytes."
+            hint="The name of an Ollama model, such as mxbai-embed-large. The download can be from several hundred megabytes to a few gigabytes."
           >
             <div className="flex gap-2">
               <Input
@@ -930,8 +924,8 @@ export function ModelsView() {
           onClose={() => setRemoving(null)}
           onConfirm={() => void remove(removing)}
         >
-          Its files are removed from the shared volume, freeing the space. Nothing indexed
-          is affected; pulling it again re-downloads it.
+          This deletes the files of the model to free disk space. The index is not affected. To use the model
+          again, you have to download it again.
         </ConfirmModal>
       )}
 
@@ -1010,7 +1004,7 @@ export function ModelsView() {
                     ) : (
                       <Button
                         disabled={probing !== null}
-                        title="Measure what this model actually accepts, without indexing anything"
+                        title="Measure how much text this model accepts. Nothing is indexed"
                         onClick={() => void probe(m.name)}
                       >
                         Test limits
@@ -1067,7 +1061,7 @@ export function ModelsView() {
                           )}
                         </span>
                       )}
-                      {caps.truncatesSilently && <Badge tone="warn">truncates silently</Badge>}
+                      {caps.truncatesSilently && <Badge tone="warn">cuts long text without an error</Badge>}
                     </div>
                     <p className="dim mt-1.5 mx-0 mb-0">{caps.summary}</p>
                     <p className="dim mt-1 mx-0 mb-0 text-xs">
@@ -1146,8 +1140,8 @@ function FramingModal({
           {saved.reindexing.length > 0 ? (
             <>
               <p className="text-sm">
-                Saved. {saved.reindexing.length} chunk set{saved.reindexing.length === 1 ? ' is' : 's are'} re-indexing, because
-                changing the framing changes the vectors, and indexed text and queries must use the same framing:
+                Saved. {saved.reindexing.length} chunk set{saved.reindexing.length === 1 ? ' is' : 's are'} being indexed again, because
+                the new framing changes their embeddings:
               </p>
               <ul className="mono text-sm">
                 {saved.reindexing.map((s) => <li key={s}>{s}</li>)}
@@ -1166,9 +1160,9 @@ function FramingModal({
             {model.templateOrigin === 'none' && 'This model has no framing: text is embedded exactly as it is. '}
             {model.templateOrigin === 'builtin' && 'Currently using a built-in default. Saving overrides it. '}
             {model.templateOrigin === 'configured' && 'Configured here. '}
-            Put <span className="mono">{'{text}'}</span> where the content goes. <span className="mono">{'{text}'}</span> alone embeds the content unchanged.{' '}
-            <span className="mono">{'{title}'}</span> in the indexed text takes the title of the file, in chunk sets with title context on, and
-            is <span className="mono">none</span> in other sets and for commit history.
+            Put <span className="mono">{'{text}'}</span> where the content goes. To embed the content unchanged, use only <span className="mono">{'{text}'}</span>.
+            In the indexed text, <span className="mono">{'{title}'}</span> is replaced by the title of the file in chunk sets with title
+            context on. In other chunk sets, and for commit history, it is replaced by the word <span className="mono">none</span>.
           </p>
 
           <Field label="Indexed text" hint="Applied to every chunk as it is indexed.">
@@ -1208,8 +1202,7 @@ function FramingModal({
 
           {model.inUse && (
             <p className="dim text-xs">
-              This model is in use. Saving re-indexes every chunk set on it, unless both templates are
-              the ones already saved.
+              This model is in use. If you change either template, every chunk set that uses it is indexed again.
             </p>
           )}
 

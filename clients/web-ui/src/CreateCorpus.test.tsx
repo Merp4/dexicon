@@ -181,7 +181,7 @@ describe('creating a corpus', () => {
   it('says the model cannot be changed later, because it cannot', async () => {
     const { dialog } = await openCreate();
 
-    expect(within(dialog).getByText(/Cannot be changed after the corpus is created/i))
+    expect(within(dialog).getByText(/cannot change this after the corpus is created/i))
       .toBeInTheDocument();
   });
   /**
@@ -314,8 +314,8 @@ describe('finding a corpus in the list', () => {
   });
 
   it.each([
-    [false, 'No corpus is in the states chosen.'],
-    [true, 'No corpus in the states chosen has that text in its name or description.'],
+    [false, 'No corpus is in the states you chose.'],
+    [true, 'No corpus in the states you chose has that text in its name or description.'],
   ])('names only the filters that are set when nothing matches (text set: %s)', async (withText, hint) => {
     const user = userEvent.setup();
     render(<Listed {...props} corpora={list} />);

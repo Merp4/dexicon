@@ -136,7 +136,7 @@ export function CompareSetsModal({
         {/* Always mounted, and never display:none: a live region that appears with its first content is often not announced. */}
         <p className="dim m-0 text-xs empty:sr-only" role="status">
           {answers && before && after
-            && `${count(both, 'document')} in both lists, of ${before.length} from ${answers.current.name} and ${after.length} from ${answers.candidate.name}. Each set was asked for ${RESULTS}.`}
+            && `${count(both, 'document')} in both lists. ${answers.current.name} returned ${before.length} and ${answers.candidate.name} returned ${after.length}, out of ${RESULTS} requested from each.`}
         </p>
         {answers && before && after && (
           <div className="grid gap-4 md:grid-cols-2">

@@ -654,11 +654,11 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
             <div className="mt-2.5 grid gap-1.5">
               {changed.map((c) => (
                 <Notice key={c.set} tone="warn" className="text-xs">
-                  <strong className="mono">{c.set}</strong> was built with{' '}
-                  <span className="mono">{c.model}</span>, which now returns different embeddings than
-                  when the set last held vectors from one model only (similarity {c.similarity.toFixed(3)}; 1 means identical).
-                  Files indexed since use the current model, so the set holds embeddings from two
-                  models. A full reindex of its corpus re-embeds every file.
+                  <strong className="mono">{c.set}</strong> was built with an earlier version of{' '}
+                  <span className="mono">{c.model}</span>. The current version returns different embeddings
+                  (similarity {c.similarity.toFixed(3)}; 1 means identical). Files indexed since the change use
+                  the current version, so results from this set may be less accurate. To fix this, run a full
+                  reindex of its corpus.
                 </Notice>
               ))}
             </div>
@@ -672,10 +672,10 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
               {reframed.map((c) => (
                 <Notice key={c.set} tone="warn" className="text-xs">
                   <strong className="mono">{c.set}</strong> was last fully embedded with the document framing{' '}
-                  <span className="mono">{c.recorded}</span>, but <span className="mono">{c.model}</span> now
-                  uses <span className="mono">{c.current}</span>. Queries use the current framing, so they
-                  may match this set's vectors less well. A full reindex of its corpus re-embeds every
-                  file.
+                  <span className="mono">{c.recorded}</span>. The framing of{' '}
+                  <span className="mono">{c.model}</span> is now <span className="mono">{c.current}</span>.
+                  Framing is the text added around each chunk before it is embedded. Results from this set may
+                  be less accurate until you run a full reindex of its corpus.
                 </Notice>
               ))}
             </div>
@@ -685,7 +685,8 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
           )}
           {!health.ollama.reachable && (
             <p className="dim mt-2 mx-0 mb-0">
-              Search still works in keyword mode. Indexing will back off until it recovers.
+              Searches use keywords only until the embedding service is back. Files that cannot be embedded are marked as failed, and
+              the next refresh tries them again.
             </p>
           )}
           <p className="mt-3 mx-0 mb-0">
@@ -809,9 +810,9 @@ const PHASE_LABEL: Record<string, string> = {
  * moved to DBSF (D-06), which told anyone comparing two scores that the gap meant nothing.
  */
 const SCORING: Record<string, string> = {
-  hybrid: 'dense and sparse scores, each normalised by its own spread, then summed (DBSF). Comparable within one search, not across searches',
-  semantic: 'cosine similarity of the query and chunk embeddings',
-  keyword: 'sparse term match, weighted by how rare each term is in the collection (IDF)',
+  hybrid: 'The meaning score and the keyword score are put on the same scale and added together (DBSF). Only compare scores from the same search',
+  semantic: 'How close the chunk is in meaning to the query (cosine similarity)',
+  keyword: 'How well the words match. Rare words count for more (IDF)',
 };
 
 export function SearchView({
@@ -921,9 +922,9 @@ export function SearchView({
             value={mode}
             onChange={(m) => patch({ mode: m })}
             options={[
-              { value: 'hybrid', label: 'hybrid', title: 'Meaning and words together' },
-              { value: 'semantic', label: 'semantic', title: 'Meaning only' },
-              { value: 'keyword', label: 'keyword', title: 'The words of the query. Works without embeddings. For words in a fixed order, use Exact phrase under Filters' },
+              { value: 'hybrid', label: 'hybrid', title: 'Search by meaning and by words' },
+              { value: 'semantic', label: 'semantic', title: 'Search by meaning only' },
+              { value: 'keyword', label: 'keyword', title: 'Search for the words in the query. This also works when embeddings are unavailable. To find words in a fixed order, use Exact phrase under Filters' },
             ]}
           />
 
@@ -936,7 +937,7 @@ export function SearchView({
             value={scope}
             onToggle={(o, on) => patch({ scope: toggleScope(draft.scope, o, on, corpora, corporaListed) })}
             onClear={() => patch({ scope: [] })}
-            footer="A name with a colon is a chunk set other than the default."
+            footer="The name docs:fine means the chunk set fine of the corpus docs. A name without a colon uses the default set."
           />
 
           {hasHistory && (
@@ -1012,7 +1013,7 @@ export function SearchView({
               {result.hits.length} result{result.hits.length === 1 ? '' : 's'} · {result.tookMs} ms
             </span>
             <Button onClick={() => setState((st) => ({ ...st, explain: !st.explain }))} className="py-0.5 px-2 text-xs">
-              {explain ? 'Hide' : 'Explain'}
+              {explain ? 'Hide search details' : 'Search details'}
             </Button>
             {/* The hits as they are shown, and not a second search: the clipboard holds what is on the screen. */}
             {result.hits.length > 0 && <CopyButton text={contextBlock(result.hits)} label="Copy all as context" />}
@@ -1022,8 +1023,8 @@ export function SearchView({
               most useful thing this screen can show. */}
           {explain && (
             <div className="card p-3 text-xs grid gap-1">
-              <div><span className="dim">resolved scope:</span> {result.scope.map((s) => s.name).join(', ') || '(none)'}</div>
-              <div><span className="dim">mode used:</span> {result.mode}{result.degraded ? ' (degraded from requested)' : ''}</div>
+              <div><span className="dim">corpora searched:</span> {result.scope.map((s) => s.name).join(', ') || '(none)'}</div>
+              <div><span className="dim">search mode:</span> {result.mode}{result.degraded ? ' (used because embeddings are unavailable)' : ''}</div>
               <div><span className="dim">scores:</span> {SCORING[result.mode.toLowerCase()] ?? result.mode}</div>
             </div>
           )}
@@ -1071,7 +1072,7 @@ export function SearchView({
                     <span className="flex-1" />
                     {h.language && <Badge>{h.language}</Badge>}
                     {result.scope.length > 1 && h.corpusName && <Badge tone="accent">{h.corpusName}</Badge>}
-                    {/* The number Explain describes. A gap between two hits of one search
+                    {/* The number Search details describes. A gap between two hits of one search
                         says something; the same figure from another search does not. */}
                     {h.score != null && (
                       <span
@@ -1129,7 +1130,7 @@ export function SearchView({
       {!result && !busy && (
         <Empty
           title="Search your indexed content"
-          hint={corporaListed && corpora.length === 0 ? 'No corpora yet. Create one under Corpora first.' : 'Hybrid blends meaning with exact terms. Keyword works even when embeddings are down.'}
+          hint={corporaListed && corpora.length === 0 ? 'No corpora yet. Create one under Corpora first.' : 'Hybrid search uses both the meaning and the exact words of your query. Keyword search also works when embeddings are unavailable.'}
         />
       )}
     </div>
@@ -1181,8 +1182,8 @@ export function CorporaView({
   const byText = text.trim() !== '';
   const shown = corporaMatching(corpora, text, states);
   const noMatch = byText && states.length > 0
-    ? 'No corpus in the states chosen has that text in its name or description.'
-    : byText ? 'No corpus has that text in its name or description.' : 'No corpus is in the states chosen.';
+    ? 'No corpus in the states you chose has that text in its name or description.'
+    : byText ? 'No corpus has that text in its name or description.' : 'No corpus is in the states you chose.';
 
   return (
     <div className="grid gap-4">
@@ -1429,7 +1430,7 @@ function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCrea
         <Field
           label="Embedding model"
           hint={
-            'Cannot be changed after the corpus is created. To use another model later, add a chunk set. ' +
+            'You cannot change this after the corpus is created. To use another model later, add a chunk set. ' +
             (measured
               ? (measured.maxInputChars != null
                   ? `Measured input limit ${measured.maxInputChars.toLocaleString()} characters`
@@ -1455,7 +1456,7 @@ function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCrea
 
         <Field
           label="Folder (optional)"
-          hint="Its files become the corpus's first source, following the corpus's default filters. Add more folders, or a repository's commit history, from the corpus page."
+          hint="This folder becomes the corpus's first source and uses its default filters. You can add more folders, or a repository's commit history, on the corpus page."
         >
           {/* The root here means no source yet, which is what the request sends for it, so
               the picker is told nothing is chosen rather than that the root is. */}
@@ -1715,7 +1716,7 @@ export function CorpusDetail({
         <Row label="Description">
           <span className="flex flex-wrap items-baseline gap-2">
             <span className={cn('min-w-0 [overflow-wrap:anywhere]', !corpus.description && 'dim')}>
-              {corpus.description || 'none: agents choose between corpora by it'}
+              {corpus.description || 'None. Agents read the description to decide which corpus to search.'}
             </span>
             <Button
               className="px-2 py-0.5 text-xs"
@@ -1728,7 +1729,7 @@ export function CorpusDetail({
         </Row>
         <Row label="Sources">
           {corpus.sources.length === 0 ? (
-            <span className="dim">none: add one, or upload documents</span>
+            <span className="dim">None. Add a source, or upload documents.</span>
           ) : (
             // Columns from sm up, so the counts, the settings and the buttons line up down
             // the list: with thirteen sources each row's buttons sat wherever its text
@@ -1975,8 +1976,8 @@ export function CorpusDetail({
         ) : files.length === 0 ? (
           <Empty
             title={filter === 'empty'
-              ? `No ${unitFor(corpus.sources, 1)} without text matches that`
-              : `No ${filter ? `${filter} ` : ''}${unitFor(corpus.sources, 1)} matches that`}
+              ? `No ${unitFor(corpus.sources, 1)} without text matches your filter`
+              : `No ${filter ? `${filter} ` : ''}${unitFor(corpus.sources, 1)} matches your filter`}
             hint={`Searched all ${filesInCorpus.toLocaleString()} ${unitFor(corpus.sources, filesInCorpus)} in this corpus. Clear the filter to see them.`}
           />
         ) : (
@@ -2085,7 +2086,7 @@ export function CorpusDetail({
           current={corpus.name}
           warning={'Its content, chunk sets and key access stay as they are. Agents\' instructions, hook settings, '
             + 'saved commands and earlier configuration exports that use the old name will no longer find it. '
-            + 'A corpus given that name later receives them.'}
+            + 'If you later give the old name to another corpus, they will use that corpus.'}
           save={(to) => api.renameCorpus(corpus.id, to)}
           onClose={() => setRenaming(false)}
           onSaved={async (to) => {
@@ -2342,7 +2343,7 @@ function FileViewer({
                 difference between reading a file and reading a plausible one. */}
             {file.gaps > 0 && (
               <Badge tone="warn">
-                {file.gaps} line range{file.gaps === 1 ? '' : 's'} not indexed, marked in the text
+                {file.gaps} line range{file.gaps === 1 ? '' : 's'} not indexed (marked in the text)
               </Badge>
             )}
             {/* How much of the file is on screen. The old badge said "truncated" and
@@ -2356,7 +2357,7 @@ function FileViewer({
             <span className="flex-1" />
             {file.nextOffset != null && (
               <Button size="xs" disabled={more} onClick={readOn}>
-                {more ? 'Reading…' : 'Read on'}
+                {more ? 'Reading…' : 'Show more'}
               </Button>
             )}
             <CopyButton text={file.text} label="Copy text" />
@@ -2539,8 +2540,8 @@ function RemoveSourceModal({ corpus, source, onClose, onRemoved }: {
           : `It has no indexed ${unit(0)}, so nothing leaves the index.`}
         {source.kind === 'upload'
           // Its files are the corpus's attachments of uploaded documents, not files in a folder.
-          ? ' The uploaded documents are deleted unless another corpus holds them. Uploading one again creates this source again.'
-          : ' The folder on disk is untouched; Dexicon only ever reads it. Adding it again re-indexes from scratch.'}
+          ? ' The uploaded documents are deleted unless another corpus uses them. If you upload one again, this source is created again.'
+          : ' The folder on disk is not changed. If you add it again, all of it is indexed again.'}
       </p>
       <div className="flex gap-2 justify-end">
         <Button onClick={onClose}>Cancel</Button>
@@ -2583,7 +2584,7 @@ function DeleteCorpusModal({ corpus, onClose, onDeleted }: { corpus: Corpus; onC
       <p className="mt-0 text-sm">
         This deletes {count(chunks, 'chunk')}
         {sets.length > 1 && ` across its ${sets.length} chunk sets`} from the vector store and removes the corpus from
-        the catalogue. Files on disk are not changed. Indexing the corpus again repeats all the embedding work.
+        the catalogue. Files on disk are not changed. To get the corpus back, you would have to index everything again.
         {corpus.sources.some((s) => s.kind === 'upload')
           && ' Uploaded documents that no other corpus holds are deleted; upload them again to restore them.'}
       </p>
@@ -2715,30 +2716,29 @@ function FullReindexModal({
     <Modal title={`Full reindex of ${corpus.name}?`} onClose={onClose} width={560} finalFocus={finalFocus}>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       <p className="mt-0 text-sm">
-        Every {unitFor(corpus.sources, 1)} is read again, changed or not, and re-embedded if it can be read and
-        chunked, in{' '}
+        Every {unitFor(corpus.sources, 1)} is read again, even if it has not changed, and embedded again if its text
+        can be read, in{' '}
         {sets.length === 1 ? 'this corpus’s chunk set' : <>each of this corpus’s {sets.length} chunk sets</>}.
         The corpus holds <strong>{chunks.toLocaleString()}</strong> {chunks === 1 ? 'chunk' : 'chunks'} today.
-        Embedding is the slow part.
+        Embedding takes most of the time.
       </p>
 
       <p className="text-sm">
-        A {unitFor(corpus.sources, 1)} that is excluded, oversize or empty is recorded without being embedded, as
-        in any pass.
+        A {unitFor(corpus.sources, 1)} that is now excluded, too large, empty or unreadable is not embedded, and is
+        removed from search.
       </p>
 
       <p className="text-sm">
-        The corpus is not cleared first. Vectors are replaced one {unitFor(corpus.sources, 1)} at a
-        time, so the rest stays searchable. The {unitFor(corpus.sources, 1)} being re-embedded is missing
-        from search while its old vectors are deleted and the new ones written, and stays missing until
-        a later pass if embedding fails or the job is interrupted.
+        You can keep searching while this runs. Each {unitFor(corpus.sources, 1)} is missing from search while it is
+        being replaced. If embedding fails or the job is interrupted at that point, it stays missing until it is
+        indexed again.
       </p>
 
       {/* The settings it will apply. They are set per chunk set and nowhere near this
           button, so a reindex was run to pick up a change without any way to see, here,
           what the change was. */}
       <div className="card p-3 grid gap-1.5 text-xs">
-        <div className="dim">It will use each set as it stands now:</div>
+        <div className="dim">The reindex uses the current settings of each chunk set:</div>
         {sets.map((s) => (
           <div key={s.id} className="flex flex-wrap items-baseline gap-2">
             <span className="mono font-semibold">{corpus.name}:{s.name}</span>
@@ -2750,7 +2750,7 @@ function FullReindexModal({
             </span>
           </div>
         ))}
-        <div className="dim">Change these under Chunk sets. A change there re-chunks the set without a full reindex.</div>
+        <div className="dim">To change these settings, open Chunk sets. Saving a change there indexes that set again, so you do not need a full reindex as well.</div>
       </div>
 
       {failed > 0 && (
@@ -2760,8 +2760,8 @@ function FullReindexModal({
           ) : (
             // Per (set, file), so one that failed in both sets is counted twice. Calling
             // that a count of documents would overstate how much is wrong.
-            <>{failed.toLocaleString()} failures across {sets.length} chunk sets, which can be
-              the same {unitFor(corpus.sources, 1)} more than once.</>
+            <>{failed.toLocaleString()} failures across {sets.length} chunk sets.
+              A {unitFor(corpus.sources, 1)} that failed in several sets is counted once for each.</>
           )}{' '}
           A full reindex retries them. Refresh retries failures that may be temporary, such as embedding
           errors and timeouts, but not files that cannot be read (encrypted or corrupt).
@@ -2980,7 +2980,7 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
 
             <div className="dim mt-1.5 text-xs flex gap-3.5 flex-wrap">
               <span>{merged.filesDone.toLocaleString()} indexed</span>
-              <span title="Files unchanged since the last run, and files left out: excluded, oversize, empty, binary, unreadable, or removed during the run. Counted once per chunk set.">
+              <span title="Files that have not changed since the last run, and files that were not indexed because they are excluded, too large, empty, binary, unreadable or were removed during the run. A file is counted once for each chunk set.">
                 {merged.filesSkipped.toLocaleString()} unchanged or skipped
               </span>
               {merged.filesFailed > 0 && <span className="text-[var(--danger-text)]">{merged.filesFailed.toLocaleString()} failed</span>}
@@ -3107,10 +3107,9 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
           </div>
         )}
         <p className="dim text-xs mt-2">
-          A key's secret is shown once, when the key is created, and stored only as a PBKDF2 hash, so it
-          cannot be recovered. A change to the corpora a key reaches applies on the agent's next call. A
-          removed scope is refused on the next call; tools from an added scope appear after the agent's
-          client reconnects.
+          A key's secret is shown only once, when the key is created. Only a hash of it is stored, so it cannot be
+          recovered. Changes to a key apply on the agent's next call, but tools from an added scope appear only
+          after the agent's client reconnects.
         </p>
       </section>
 
@@ -3197,26 +3196,26 @@ const KEY_SCOPES: { id: string; does: string }[] = [
   {
     id: 'configure',
     does: 'create corpora and add or change their folders and filters (list_folders, '
-      + 'configure_corpus, configure_source). Removes no corpus or source, but a narrower filter, limit or '
-      + 'history setting drops what it leaves out from the index, without asking you',
+      + 'configure_corpus, configure_source). It cannot remove a corpus or a source. A narrower filter, limit or history setting does remove files or '
+      + 'commits from the index, and you are not asked first',
   },
   {
     id: 'configure-with-approval',
     does: 'ask for the same changes as configure. Each one waits for your decision under Approvals, and nothing changes '
-      + 'until you approve it. list_folders answers at once, so the agent sees the names of the mounted folders',
+      + 'until you approve it. list_folders needs no approval, so the agent can see the names of the mounted folders',
   },
   {
     id: 'propose',
     does: 'request removal of a source, chunk set, document or corpus (propose_removal). '
-      + 'Each request waits for your decision under Approvals. Does not need configure',
+      + 'Each request waits for your decision under Approvals. The key does not need configure for this',
   },
   {
     id: 'destroy',
     does: 'detach an uploaded document from a corpus over the API, or (with ingest) replace it by sending different '
       + 'content under its name; the old document is deleted when no other corpus holds it. '
       + 'You are not asked first. '
-      + 'A key cannot remove sources, chunk sets or corpora, only request it with propose. '
-      + 'Detaching does not need ingest',
+      + 'A key cannot remove sources, chunk sets or corpora. With propose, it can ask you to remove them. '
+      + 'The key does not need ingest to detach a document',
   },
 ];
 
@@ -3244,17 +3243,17 @@ function ScopeField({ value, onChange }: { value: string[]; onChange: (scopes: s
           once the agent adds it to one it reaches. */}
       {value.includes('configure') && (
         <Notice tone="warn">
-          With configure, the agent can add any mounted folder to a corpus it reaches or creates, so it
-          can read the whole workspace whatever corpora it is limited to. Any key with search that
-          reaches that corpus can then search what it adds, including this key if you also tick search.
+          With configure, the agent can add any mounted folder to a corpus that it can reach or creates. Limiting the
+          key to certain corpora does not limit which folders it can add. Any key with search that can reach that
+          corpus can then search those folders, including this key if you also tick search.
         </Notice>
       )}
       {/* Detaching and replacing a document happen with no one deciding. */}
       {value.includes('destroy') && (
         <Notice tone="warn">
-          With destroy, the agent can detach any document from the corpora it reaches, or with ingest replace one,
-          without asking you first. A document that no other corpus holds is deleted; uploading the old file again
-          restores it.
+          With destroy, the agent can detach any document from the corpora it can reach, without asking you first. If
+          the key also has ingest, it can replace a document in the same way. A document that no other corpus uses
+          is then deleted. To restore it, upload the file again.
         </Notice>
       )}
     </Field>
@@ -3553,8 +3552,8 @@ function DependenciesView({ health }: { health: Health | null }) {
               </Row>
               {!checked.health.ollama.reachable && (
                 <p className="dim m-0 text-xs">
-                  Search still works in <strong>keyword</strong> mode without embeddings, and says so in the
-                  response. Indexing will retry and report the files it could not embed.
+                  Hybrid and semantic searches use keyword search instead, and the response says so. Files that cannot
+                  be embedded are marked as failed, and the next refresh tries them again.
                 </p>
               )}
             </div>

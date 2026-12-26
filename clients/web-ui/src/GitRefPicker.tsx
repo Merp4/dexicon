@@ -103,9 +103,9 @@ export function GitRefPicker({
         value={mode}
         onChange={choose}
         options={[
-          { value: 'head', label: 'Checked-out branch', title: 'HEAD: whatever branch the checkout has out' },
+          { value: 'head', label: 'Checked-out branch', title: 'HEAD: the branch that is currently checked out' },
           ...(listing ? [{ value: 'branch' as const, label: 'A branch', title: 'A local, remote-tracking or prefetched branch' }] : []),
-          { value: 'other', label: 'Other ref', title: 'A tag, a commit, or any ref git can name' },
+          { value: 'other', label: 'Other ref', title: 'A tag, a commit or any other git ref' },
         ]}
       />
 
@@ -128,7 +128,7 @@ export function GitRefPicker({
 
       {mode === 'head' && !listing && !loading && (
         <p className="m-0 text-xs">
-          Follows <span className="mono">HEAD</span>, whatever branch the checkout has out when the source refreshes.
+          Indexes the branch that is checked out (<span className="mono">HEAD</span>) each time the source refreshes.
         </p>
       )}
 
@@ -137,14 +137,15 @@ export function GitRefPicker({
           <p className="m-0 text-xs">
             {listing.head.branch ? (
               <>
-                Follows <span className="mono">{refLabel(listing.head.branch)}</span>, the branch the checkout has
-                out{headRef?.upstream && distance(headRef.upstream) ? `, ${distance(headRef.upstream)}` : ''}
+                Indexes <span className="mono">{refLabel(listing.head.branch)}</span>, the branch that is
+                currently checked out{headRef?.upstream && distance(headRef.upstream) ? `, ${distance(headRef.upstream)}` : ''}
                 {headRef?.upstream && ` as of the last fetch${listing.lastFetchUtc ? ` ${relativeTime(listing.lastFetchUtc)}` : ''}`}.
               </>
             ) : listing.head.sha ? (
               <>
-                The checkout is detached at <span className="mono">{listing.head.sha.slice(0, 7)}</span>: the source
-                follows that commit until the checkout moves.
+                No branch is checked out. The repository is at commit <span
+                className="mono">{listing.head.sha.slice(0, 7)}</span>, and the source indexes up to that commit
+                until HEAD moves.
               </>
             ) : (
               'The repository has no commits yet.'
@@ -152,7 +153,7 @@ export function GitRefPicker({
           </p>
           {headRef?.upstream && isStale(headRef.upstream) && !headRef.upstream.gone && (
             <Notice tone="warn" className="flex flex-wrap items-center gap-2 text-xs">
-              <span>A local branch moves only when someone pulls.</span>
+              <span>A local branch gets the commits from its remote only when someone pulls.</span>
               <FollowUpstream
                 upstream={headRef.upstream}
                 onFollow={(name) => {
@@ -163,15 +164,15 @@ export function GitRefPicker({
             </Notice>
           )}
           <p className="dim m-0 text-xs">
-            If the checkout switches branch, commits the new branch does not reach are removed on the next
-            refresh.
+            If someone checks out another branch, commits that are not on that branch are removed from the index
+            at the next refresh.
           </p>
         </>
       )}
 
       {mode === 'branch' && listing && (
         <>
-          <Field label="Branch" hint="Stored by its full name, so a tag of the same name cannot take its place.">
+          <Field label="Branch" hint="The full name of the branch is saved, so a tag with the same name is never used by mistake.">
             <Select value={picked?.ref.name ?? ''} onValueChange={onChange} placeholder="Choose a branch">
               <SelectGroup>
                 <SelectLabel>Local{listing.local.truncated ? ', newest 200' : ''}</SelectLabel>
@@ -213,37 +214,37 @@ export function GitRefPicker({
           {picked?.kind === 'local' && picked.ref.upstream && isStale(picked.ref.upstream) && (
             <Notice tone="warn" className="flex flex-wrap items-center gap-2 text-xs">
               <span>
-                {refLabel(picked.ref.name)} is {distance(picked.ref.upstream)} as of the last fetch. A local branch
-                moves only when someone pulls.
+                {refLabel(picked.ref.name)} is {distance(picked.ref.upstream)} as of the last fetch. A local
+                branch gets the commits from its remote only when someone pulls.
               </span>
               {!picked.ref.upstream.gone && <FollowUpstream upstream={picked.ref.upstream} onFollow={onChange} />}
             </Notice>
           )}
           {picked?.kind === 'remote' && (
             <p className="dim m-0 text-xs">
-              Moves when the host runs git fetch. Dexicon does not fetch.
+              Updated when git fetch runs on the host. Dexicon does not run it.
               {listing.lastFetchUtc ? ` The last fetch was ${relativeTime(listing.lastFetchUtc)}.` : ' This repository has never been fetched.'}
             </p>
           )}
           {picked?.kind === 'prefetched' && (
             <p className="dim m-0 text-xs">
-              Updated when git maintenance prefetches: hourly after <span className="mono">git maintenance start</span> has
-              been run in this repository on the host. git records no time for a prefetch, so the last commit date is
-              the only date shown.
+              Updated by git maintenance, which runs every hour once you have run <span className="mono">git
+              maintenance start</span> in this repository on the host. git does not record when it last ran, so
+              only the date of the last commit is shown.
             </p>
           )}
         </>
       )}
 
       {mode === 'other' && (
-        <Field label="Ref" hint="A branch, tag or commit, as git names it. A ref that does not exist makes the source unavailable at the next refresh, with git's reason on its job, under Activity.">
+        <Field label="Ref" hint="A branch, tag or commit. If it does not exist, the source becomes unavailable at the next refresh, and its job under Activity gives git's reason.">
           <Input className="mono" value={value} onChange={(e) => onChange(e.target.value)} placeholder="HEAD" />
         </Field>
       )}
       {mode === 'other' && shadowed && (
         <p className="dim m-0 text-xs">
-          <span className="mono">{value}</span> is also a tag here. git takes a tag before a branch of the same name,
-          so the tag is what is indexed. Pick the branch under A branch to follow it instead.
+          <span className="mono">{value}</span> is the name of both a tag and a branch in this repository. git uses
+          the tag, so the tag is indexed. To index the branch, choose A branch above and pick it from the list.
         </p>
       )}
     </div>
