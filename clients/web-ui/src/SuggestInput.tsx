@@ -63,8 +63,8 @@ export function SuggestInput({
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  // The text a choice put in the box, which would narrow the list to that value alone.
-  const [picked, setPicked] = useState<string | null>(null);
+  // The text a choice put in the box, which would narrow the list to that value alone. The box may open holding one.
+  const [picked, setPicked] = useState<string | null>(text);
   const shown = !selected && text === picked ? options : matching(options, text);
   const listed = open && shown.length > 0;
   const current = listed && active >= 0 && active < shown.length ? active : -1;

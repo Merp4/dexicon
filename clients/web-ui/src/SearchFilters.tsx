@@ -18,8 +18,8 @@ const LANGUAGE_LABEL: Record<string, string> = {
 };
 
 /**
- * Chooses the languages a hit may be in, from those the corpora in scope hold. When that list cannot be read, a name can
- * still be typed, and the server refuses one that it does not know.
+ * Chooses the languages a hit may be in, from those the corpora in scope hold. When that list is empty or cannot be read, a
+ * name can still be typed, and the server refuses one that it does not know.
  */
 function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: string; onChange: (value: string) => void }) {
   const [text, setText] = useState('');
@@ -28,6 +28,8 @@ function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: st
   const box = useRef<HTMLInputElement>(null);
   /** The box was left with text that names no single language, so it is not part of the search. */
   const [unused, setUnused] = useState(false);
+  /** The text was left before the list arrived, so nothing has checked it yet. */
+  const unchecked = useRef(false);
   const chosen = languagesOf(value);
   const key = scope.join(',');
 
@@ -67,9 +69,11 @@ function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: st
   function settle() {
     const typed = text.trim();
     if (typed === '') return;
-    const same = chosen.find((c) => c.toLowerCase() === typed.toLowerCase());
-    const unchecked = found !== undefined && options.length === 0;
-    const name = same ?? named(options, typed)?.value ?? (unchecked ? typed : null);
+    // What is chosen stays known by its name and label when the scope no longer holds it.
+    const known = [...options, ...chosen.map((c) => ({ value: c, label: LANGUAGE_LABEL[c] }))];
+    const noList = found !== undefined && options.length === 0;
+    const name = named(known, typed)?.value ?? (noList ? typed : null);
+    unchecked.current = found === undefined;
     if (name === null) {
       setUnused(true);
       return;
@@ -79,9 +83,10 @@ function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: st
     setUnused(false);
   }
 
-  // Text left while the list was on its way is looked at again when the list arrives.
+  // Text left while the list was on its way is looked at again when the list arrives. Text that a list has already refused
+  // is not, because a scope with no list would then take it.
   useEffect(() => {
-    if (unused && found !== undefined) settle();
+    if (unused && unchecked.current && found !== undefined) settle();
   }, [found]);
 
   return (

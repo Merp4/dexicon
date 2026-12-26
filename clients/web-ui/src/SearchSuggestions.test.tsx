@@ -173,6 +173,31 @@ describe('the Language filter', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('does not take text that a list refused when the next scope has no list', async () => {
+    const user = await open();
+    await user.type(languageBox(), 'pyth');
+    await sent(user);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    listLanguages.mockResolvedValue([]);
+    await pickScope(user, 'docs');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(listLanguages).toHaveBeenLastCalledWith(['docs']));
+    expect(screen.queryByRole('button', { name: 'Remove pyth' })).toBeNull();
+    expect(await sent(user)).not.toHaveProperty('language');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('knows a chosen language by its other name when the scope no longer holds it', async () => {
+    const user = await open();
+    await user.type(languageBox(), 'c#{Enter}');
+    listLanguages.mockResolvedValue([]);
+    await pickScope(user, 'docs');
+    await user.keyboard('{Escape}');
+    await user.type(languageBox(), 'C#');
+    expect(await sent(user)).toMatchObject({ language: 'csharp' });
+    expect(screen.queryByRole('button', { name: 'Remove C#' })).toBeNull();
+  });
+
   it('puts the focus back in the box when a language is removed', async () => {
     const user = await open();
     await user.type(languageBox(), 'css{Enter}');
@@ -223,6 +248,19 @@ describe('the Source filter', () => {
     expect(search.mock.calls[0][0]).toMatchObject({ source: 'repos' });
     // The list would cover the answer.
     expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('lists every folder again when the filters are reopened with one chosen', async () => {
+    const user = await open();
+    await user.click(sourceBox());
+    const all = options();
+    expect(all.length).toBeGreaterThan(1);
+    await user.click(screen.getByRole('option', { name: /repos\/app\/docs/ }));
+    await user.click(screen.getByRole('button', { name: /^Filters/ }));
+    await user.click(screen.getByRole('button', { name: /^Filters/ }));
+    expect(sourceBox()).toHaveValue('repos/app/docs');
+    await user.click(sourceBox());
+    expect(options()).toEqual(all);
   });
 
   it('narrows the list by typed text that is also a value', async () => {
