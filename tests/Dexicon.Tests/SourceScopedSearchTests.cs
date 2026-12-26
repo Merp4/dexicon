@@ -135,6 +135,19 @@ public sealed class SourceScopedSearchTests : IDisposable
     }
 
     [Fact]
+    public async Task ASourceAtTheWorkspaceRootIsListedAsASlashThatSelectsIt()
+    {
+        _db.Sources.Add(Source("src-root", "code", ""));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var error = await Should.ThrowAsync<ScopeResolutionException>(
+            () => _scopes.SourceIdsAsync(["code"], "nowhere", TestContext.Current.CancellationToken));
+
+        error.Message.ShouldContain("Sources: /, src.");
+        (await _scopes.SourceIdsAsync(["code"], "/", TestContext.Current.CancellationToken)).ShouldBe(["src-root"]);
+    }
+
+    [Fact]
     public async Task AnUploadSourceNeverMatchesAFolder()
     {
         // It has no root path. Matching it against one would be matching against null.

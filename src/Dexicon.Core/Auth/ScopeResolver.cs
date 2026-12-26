@@ -199,7 +199,8 @@ public sealed class ScopeResolver(CatalogDbContext db, TimeProvider? clock = nul
             // wrong is told what to guess instead, which is what the corpus-level error has
             // always done; this one carried the same list and printed none of it, so the
             // only way forward was another guess.
-            var roots = rooted.Select(s => s.RootPath!).Distinct().Order(StringComparer.Ordinal).ToList();
+            // A source at the workspace root has an empty path, and "/" is the filter that selects it.
+            var roots = rooted.Select(s => s.RootPath!.Length == 0 ? "/" : s.RootPath!).Distinct().Order(StringComparer.Ordinal).ToList();
 
             throw new ScopeResolutionException(
                 $"No source at '{Shown(rootPath)}' in the corpora searched. " +

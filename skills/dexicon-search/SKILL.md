@@ -76,8 +76,9 @@ finds `refresh_token` but not `RefreshAsync`, because letters and digits without
 - To search for the phrase alone, send `query` as an empty string. The argument is still required.
 - To rank the matching chunks by a question, send both.
 - In `hybrid` and `semantic` mode every matching chunk is considered. If you also set `distinctTitles: false` and
-  get fewer results than `limit`, there are no others. By default you get one result per file. This reads the text of every chunk in scope and takes seconds on a large corpus,
-  so name the corpus.
+  get fewer results than `limit`, there are no others. By default you get one result per file.
+- In those two modes a phrase search reads the text of every chunk in scope. That takes seconds on a large corpus, so
+  name the corpus.
 - `mode: keyword` is faster, but only considers chunks that share a word with `query`. Use it with the phrase
   alone, or with a query that contains the most distinctive word of the phrase.
 
@@ -90,8 +91,8 @@ from `src/Auth/` are usually more useful than twenty from the whole index.
 - `source` searches only one source folder, such as `books/manuals/Architecture`. Use it instead of `pathPrefix`
   when the folder is itself the root of a source. To search several sources at once, give the folder that contains
   them, such as `books/manuals`. When results come from several sources, each one names its source after
-  the path (`· in books/manuals/Architecture`). If no source matches, the error lists the available ones, up to
-  1,500 characters.
+  the path (`· in books/manuals/Architecture`). If no source matches, the error lists the available ones, cut
+  off after 1,500 characters.
 
 A corpus of git history contains one document per commit. Each has three sections, and `section` searches
 one of them: `message` (the commit's sha, author, date and message), `stat` (the files it touched)
@@ -145,7 +146,7 @@ dexicon://corpus/{name}/file/{path}
 dexicon://corpus/{name}              # the corpus's config and counts, as JSON
 ```
 
-Both need the exact name and path. The first returns the whole file.
+The first returns the whole file. Its path is the one `get_context` takes, without a line range or anchor.
 
 ## When search comes back empty
 
@@ -227,7 +228,8 @@ names the source, the file and the line. Any of these stops it:
 
 A line in a `.gitignore` that is not valid, or is over 500 characters, is skipped and logged, and the rest of the file
 applies. A `.gitignore` over 1 MiB, or one that takes the source past the limits for all its ignore files, stops the source in
-the same way. The message names the three files that used most.
+the same way. If the limit was the one on rules or pattern parts,
+the message names the three files that used most.
 
 Patterns work as they do in git, with three main differences: `**` that is not a whole path segment also matches `/`,
 case is always ignored, and a backslash outside a class is an ordinary character. `docs/04-ingestion.md` has the

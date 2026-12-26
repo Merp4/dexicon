@@ -123,7 +123,7 @@ public sealed class ConfigureTools
         [Description("Set this to true to create the corpus. Otherwise the corpus must already exist.")] bool create = false,
         [Description("What is in the corpus. list_corpora shows this to agents, and they use it to decide which corpus to search.")] string? description = null,
         [Description("Only index files that match these glob patterns, e.g. **/*.md, in every source that has no list of its own. A history source passes them to git as pathspecs, which match differently (see configure_source). This replaces the current list.")] IReadOnlyList<string>? include = null,
-        [Description("Do not index files that match these glob patterns, e.g. **/generated/**, in any files source that has no list of its own. This does not filter the commits or diffs of a history source. This replaces the current list.")] IReadOnlyList<string>? exclude = null,
+        [Description("Do not index files that match these glob patterns, e.g. **/generated/**, in any source that has no list of its own. For a history source, this filters the untracked files in stashes, but not commits or diffs. This replaces the current list.")] IReadOnlyList<string>? exclude = null,
         [Description("Set this to true to leave out files that .gitignore excludes. It can be turned off only in the Dexicon UI.")] bool? gitignore = null,
         [Description("The largest code or text file to index, in KB. PDFs and other documents have a separate limit.")] int? maxFileKb = null,
         [Description("Filters to set back to the server's default: include, exclude, gitignore, maxFileKb.")] IReadOnlyList<string>? reset = null,
@@ -374,8 +374,8 @@ public sealed class ConfigureTools
             .OfType<string>().ToList();
         if (isHistory && fileOnly.Count > 0)
             throw new McpException(
-                $"A history source does not take {string.Join(", ", fileOnly)}: it is read by git log, and takes "
-                + "include (the paths whose commits are kept) and history settings.");
+                $"A history source does not take {string.Join(", ", fileOnly)}. "
+                + "Use include to choose commits by the paths they changed, and the history settings.");
         if (!isHistory && history is not null)
             throw new McpException("history settings apply to a history source. Pass kind: \"history\" for one.");
 
@@ -841,5 +841,5 @@ public sealed record HistorySettings(
     bool? KeepIndexed = null,
     [property: Description("Only index commits and stashes from this date or later, written yyyy-MM-dd.")]
     string? Since = null,
-    [property: Description("Also index the stashes of the repository, under stashes/. Each stash becomes one document. Untracked files in a stash (git stash -u) are indexed too, once for each different version. Untracked files are left out if git ignores them now, or if a files source would skip them. The folder must be the root of the repository.")]
+    [property: Description("Also index the stashes of the repository, under stashes/. Each stash becomes one document. Untracked files in a stash (git stash -u) are indexed too, once for each different version. Untracked files are left out if git ignores them now, if the exclude list or the built-in exclusions match them, or if they are empty, binary or too large. The folder must be the root of the repository.")]
     bool? Stashes = null);
