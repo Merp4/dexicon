@@ -324,8 +324,8 @@ public sealed class AdminOptions
 
     /// <summary>
     /// Password attempts are checked one at a time. This is how long another attempt waits for its turn before
-    /// it is refused. The default is longer than the longest sign-in delay, so a second tab or a retried request
-    /// waits rather than being refused. A value outside the range is brought into it.
+    /// it is refused. The default is longer than the longest sign-in delay, so with one attempt ahead, a second
+    /// tab or a retried request waits rather than being refused. A value outside the range is brought into it.
     /// </summary>
     public int SignInWaitSeconds { get; init; } = 35;
 }

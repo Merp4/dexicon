@@ -158,7 +158,7 @@ of a Dexicon tab, and the page stores the session exactly where the sign-in form
 A wrong password is answered slowly, because the endpoint throttles by a doubling delay:
 up to 30 seconds is the guard working, not the script hanging. While other attempts are
 being checked, the request waits for its turn, and the endpoint answers 429 if the wait runs out
-(35 seconds by default).
+(35 seconds by default). The two add up, to about 65 seconds.
 
 What constrains it:
 

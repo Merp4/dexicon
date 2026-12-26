@@ -56,7 +56,7 @@ too. The counter is reset by a successful sign-in, by 15 minutes without a failu
 One attempt is checked at a time, so the delay also separates attempts that are sent together.
 Another attempt waits for its turn, and is refused with 429 and a `Retry-After` header when the wait
 runs out. The wait is 35 seconds by default, longer than the longest delay, so a second tab or a
-reloaded page does not get a refusal. `DEXICON_ADMIN_SIGNINWAITSECONDS` changes it, from 1 to 300.
+reloaded page does not get a refusal when one attempt is ahead of it. `DEXICON_ADMIN_SIGNINWAITSECONDS` changes it, from 1 to 300.
 No value turns off the one-at-a-time check. A refused attempt is not checked and does not count as a
 failure. A queue with no limit on the wait was rejected, because the owner would wait behind every
 guess already sent.
