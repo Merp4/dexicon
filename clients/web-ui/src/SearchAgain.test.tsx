@@ -59,6 +59,13 @@ describe('the form a log row stands for', () => {
 
   it('keeps a chunk set other than the default', () => {
     expect(draftFromLog(row({ corpora: 'notes:fine' }), corpora).draft.scope).toEqual(['notes:fine']);
+    // The set was promoted since: its corpus is what searches it now.
+    expect(draftFromLog(row({ corpora: 'notes:default' }), corpora)).toMatchObject({ draft: { scope: ['notes'] }, scopeNotice: null });
+    // A search of two sets that are one now would answer a narrower question, so it waits.
+    expect(draftFromLog(row({ corpora: 'docs,notes,notes:default,books' }), corpora).draft.scope).toHaveLength(3);
+    const both = draftFromLog(row({ corpora: 'docs,notes,notes:default' }), corpora);
+    expect(both.draft.scope).toEqual(['docs', 'notes']);
+    expect(both.scopeNotice).toBe('Search again did not run. A chunk set the original search named is now its corpus\'s default, so two entries of its scope are the same set. To search the previous default as well, tick it in Corpus scope. The scope is set to docs, notes; check it, then press Search.');
   });
 
   it('keeps the entries that are listed and says which are not, so the search is not run for the person', () => {

@@ -192,4 +192,25 @@ public sealed class ChunkSetChangeTests : IAsyncLifetime
         inherited.ShouldBeOfType<Accepted<ChunkSetCreated>>();
         sent.ShouldBeOfType<ProblemHttpResult>().ProblemDetails.Title.ShouldBe(TooBig);
     }
+
+    [Theory]
+    [InlineData(" ", "Name is required")]
+    [InlineData("a:b", "A chunk set name cannot contain ':'")]
+    [InlineData("two\nlines", "A chunk set name cannot contain a control character")]
+    [InlineData(".", "A chunk set cannot be named '.'")]
+    [InlineData(" .. ", "A chunk set cannot be named '..'")]
+    [InlineData("a%2fb", "A chunk set name cannot contain '%2F'")]
+    [InlineData(null, "A chunk set name is too long")]
+    public async Task ASetNameThatCannotBeAddressedIsRefused(string? name, string title)
+    {
+        await using var db = _harness.NewContext();
+        var before = await db.ChunkSets.CountAsync(TestContext.Current.CancellationToken);
+
+        var result = await ChunkSetEndpoints.CreateAsync(IndexingHarness.CorpusId, new CreateChunkSetRequest(name ?? new string('n', 201)), AsAdmin(), new ScopeResolver(db), db, _harness.Vectors, _harness.Embedder, new IndexJobQueue(db, new WorkScheduler(_harness.Settings), NullLogger<IndexJobQueue>.Instance), _harness.Settings, TestContext.Current.CancellationToken);
+
+        var refused = result.ShouldBeOfType<ProblemHttpResult>();
+        refused.StatusCode.ShouldBe(400);
+        refused.ProblemDetails.Title.ShouldBe(title);
+        (await db.ChunkSets.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(before);
+    }
 }

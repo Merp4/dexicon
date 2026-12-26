@@ -51,6 +51,13 @@ describe('a kept scope', () => {
     expect(droppedScope(['docs', 'gone', 'notes:old'], corpora)).toEqual(['gone', 'notes:old']);
   });
 
+  it('reads the name of the default chunk set as its corpus, so a promotion does not drop it', () => {
+    expect(knownScope(['notes:default', 'docs'], corpora)).toEqual(['notes', 'docs']);
+    expect(droppedScope(['notes:default', 'docs'], corpora)).toEqual([]);
+    expect(toRequest({ ...emptyDraft, query: 'q', scope: ['notes:default', 'notes'] }, corpora).corpus).toEqual(['notes']);
+    expect(toggleScope(['notes:default'], 'notes', false, corpora)).toEqual([]);
+  });
+
   it('is not pruned while the corpus list has not loaded, because an empty list then means unknown', () => {
     expect(knownScope(['docs', 'gone'], [], false)).toEqual(['docs', 'gone']);
     expect(droppedScope(['docs', 'gone'], [], false)).toEqual([]);

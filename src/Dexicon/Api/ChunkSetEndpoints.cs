@@ -38,15 +38,9 @@ public static class ChunkSetEndpoints
         var principal = rc.RequirePrincipal();
         var corpus = await scopes.ResolveWritableAsync(principal, nameOrId, ct);
 
-        if (string.IsNullOrWhiteSpace(body.Name))
-            return Results.Problem(title: "A chunk set name is required", statusCode: 400);
+        if (CorpusConfiguration.NameProblem(body.Name, "chunk set") is { } bad) return bad.ToResult();
 
         var name = body.Name.Trim();
-        if (name.Contains(':'))
-            return Results.Problem(
-                title: "A chunk set name cannot contain ':'",
-                detail: "Colon separates corpus from set in `corpus:set`, so a name containing one could not be addressed.",
-                statusCode: 400);
 
         await db.Entry(corpus).Collection(c => c.ChunkSets).LoadAsync(ct);
 

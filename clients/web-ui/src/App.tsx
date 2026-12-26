@@ -1156,6 +1156,7 @@ export function CorporaView({
   onFilter: (next: CorporaFilter) => void;
 }) {
   const [creating, setCreating] = useState(false);
+  const filterText = useRef<HTMLInputElement>(null);
   const { text, states } = filter;
   const byText = text.trim() !== '';
   const shown = corporaMatching(corpora, text, states);
@@ -1173,6 +1174,7 @@ export function CorporaView({
       {corpora.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <Input
+            ref={filterText}
             className="w-64"
             type="search"
             aria-label="Name or description contains"
@@ -1210,7 +1212,8 @@ export function CorporaView({
         <Empty
           title="No corpus matches"
           hint={noMatch}
-          action={<Button onClick={() => onFilter(NO_CORPORA_FILTER)}>Clear the filters</Button>}
+          // The button goes with this message, so the focus moves to the filter it cleared.
+          action={<Button onClick={() => { onFilter(NO_CORPORA_FILTER); filterText.current?.focus(); }}>Clear the filters</Button>}
         />
       ) : (
         <div className="grid gap-3">
@@ -1255,7 +1258,13 @@ export function CorporaView({
         </div>
       )}
 
-      {creating && <CreateCorpusModal onClose={() => setCreating(false)} onCreated={async () => { setCreating(false); await onRefresh(); }} />}
+      {/* The filters are cleared, or they could hide the corpus just made. */}
+      {creating && (
+        <CreateCorpusModal
+          onClose={() => setCreating(false)}
+          onCreated={async () => { setCreating(false); onFilter(NO_CORPORA_FILTER); await onRefresh(); }}
+        />
+      )}
     </div>
   );
 }
