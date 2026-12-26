@@ -16,42 +16,28 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
-## Unreleased
+## 0.13.0 — 2026-12-26
+
+A security fix for the admin sign-in, a daily cleanup of old job records, and search filters in the search history.
+
+### ⚠️ Upgrading
+
+- **The first start deletes old job records.** A job is deleted if it succeeded, indexed no file, wrote no chunk and was queued more than seven days ago, unless it is the newest job of its corpus. On a copy of a catalogue with 148,977 jobs, 130,988 were deleted in 12 seconds. Rolling back does not restore them, so back up the data volume first if you want to keep them. The catalogue file does not shrink.
+- **One migration.** `SearchLogRecordsFilters` adds a nullable column to `search_log`. Nothing is reindexed, no key's scopes or reach change, and no dependency changed.
+- **If you keep your own compose file**, add `DEXICON__ADMIN__SIGNINWAITSECONDS` to it to be able to change the new sign-in wait. Without it the default of 35 seconds applies.
+- **The `dexicon-search` skill is at `dexicon-skill-version: 13`.** Run `scripts/install-mcp.ps1 -What skill` to update an installed copy, adding `-Scope project -Project <dir>` for a project install. The hook scripts are unchanged.
 
 ### Security
 
-- The admin sign-in delay now applies to attempts sent at the same time. Before, parallel wrong
-  passwords waited the same delay together and were all checked. One attempt is now checked at a
-  time. Another waits for its turn, and is refused with 429 after 35 seconds. A caller who keeps
-  sending attempts can have your sign-in refused until they stop. Signed-in sessions and API keys are
-  not affected. `DEXICON_ADMIN_SIGNINWAITSECONDS` changes the wait; if you keep your own compose
-  file, add it there to be able to set it.
+- **The admin sign-in delay now applies to attempts sent at the same time.** Before, parallel wrong passwords waited the same delay together and were all checked. One password is now checked at a time. Another attempt waits for its turn and is refused with 429 when the wait runs out. `DEXICON_ADMIN_SIGNINWAITSECONDS` sets the wait, from 1 to 300 seconds, default 35.
+- A caller who keeps sending attempts can have your sign-in refused until they stop. Signed-in sessions and API keys are not affected.
 
 ### Changed
 
-- The README and the overview are rewritten in plainer English, and several claims in them
-  are corrected. Page titles in `docs/` no longer carry numbers or dashes, and headings in `docs/03`,
-  `docs/04` and `docs/11` no longer use dashes. Their anchors changed: seven in `docs/04`,
-  one in `docs/03` and six in `docs/11`, besides the page titles.
-- The `dexicon-search` skill is at `dexicon-skill-version: 13`, with small changes to its
-  description and punctuation. Run `scripts/install-mcp.ps1 -What skill` to update an
-  installed copy, adding `-Scope project -Project <dir>` for a project install.
-- Jobs that succeeded, indexed no file and wrote no chunk are deleted seven days after they
-  were queued. Most are scheduled refreshes, which add a job for each corpus, and nothing
-  removed them. A refresh that only removed files counts as one of these. All other jobs are
-  kept, and so is the newest job of each corpus. The first start after the upgrade deletes
-  the backlog: on a copy of a catalogue with 148,977 jobs it deleted 130,988 in 12 seconds.
-  The catalogue file does not shrink, and rolling back does not restore the jobs.
-- The search log records the result limit and the filters of each search: path, source,
-  language, symbol, section, phrase, and whether every copy of a document was asked for.
-  Search history lists the filters under the query, and **Search again** restores them.
-  Before, it searched without them. When the section of the original search cannot be set for
-  the scope, **Search again** waits and shows a notice.
-- `GET /api/searches` returns the limit and the filters as `filters`. With
-  `DEXICON__SEARCHLOG__STOREQUERYTEXT=false`, the text of the filters is dropped with the
-  text of the query.
-- Migration `SearchLogRecordsFilters` adds one nullable column to `search_log`. Rows written
-  before the upgrade have no filters recorded.
+- **Old job records are deleted daily** (#466). Most are scheduled refreshes, which add a job for each corpus. A refresh that only removed files counts as one of these.
+- **The search log records the result limit and the filters of each search** (#467): path, source, language, symbol, section, phrase, and whether every copy of a document was asked for. Search history lists the filters under the query, and **Search again** restores them. When the section of the original search cannot be set for the scope, **Search again** waits and shows a notice.
+- `GET /api/searches` returns the limit and the filters as `filters`. With `DEXICON__SEARCHLOG__STOREQUERYTEXT=false`, the text of the filters is dropped with the text of the query. Searches recorded before the upgrade have no filters.
+- **The README, the overview and seven other pages are rewritten in plainer English**, and several claims in them are corrected (#462, #465). Page titles in `docs/` no longer carry numbers or dashes, and headings in `docs/03`, `docs/04` and `docs/11` no longer use dashes. Seven anchors changed in `docs/04`, one in `docs/03` and six in `docs/11`, besides the page titles.
 
 ## 0.12.0 — 2026-12-26
 
