@@ -9,11 +9,12 @@ using Microsoft.Extensions.Logging;
 namespace Dexicon.Core.Indexing;
 
 /// <summary>
-/// Deletes old job rows that recorded no work, at start and then daily.
+/// Deletes old job rows that recorded no indexing, at start and then daily.
 ///
-/// A scheduled refresh adds a row per corpus per interval, and on an unchanged corpus the run indexes nothing. Those
-/// rows are deleted <see cref="QuietDays"/> days after they were queued. Every other job is kept, and so is the newest
-/// job of each corpus, which <c>index_status</c> reports.
+/// A scheduled refresh adds a row per corpus per interval, and on an unchanged corpus the run indexes nothing. A job that
+/// succeeded, indexed no file and wrote no chunk is deleted <see cref="QuietDays"/> days after it was queued, whatever
+/// started it. The row does not count removed files, so a run that only removed files is deleted too. Every other job is
+/// kept, and so is the newest job of each corpus, which <c>index_status</c> reports.
 /// </summary>
 public sealed class JobHistory(
     IServiceScopeFactory scopes,

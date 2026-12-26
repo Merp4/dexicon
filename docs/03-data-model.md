@@ -370,6 +370,7 @@ CREATE TABLE jobs (
 );
 CREATE INDEX ix_jobs_corpus ON jobs(corpus_id, started_utc);
 CREATE INDEX ix_jobs_chunk_set ON jobs(chunk_set_id);
+CREATE INDEX ix_jobs_state ON jobs(state, corpus_id);   -- the live jobs, read by every search
 
 -- Removals an agent has asked for, and how each was decided (D-39). NO FOREIGN KEYS: it is
 -- a record of what was asked, and it outlives the key, the corpus and the thing it names,
@@ -629,8 +630,9 @@ built from uploads may have no file to open.
 
 A scheduled refresh adds a row to `jobs` for each corpus at each interval, and on an unchanged corpus the job indexes
 nothing. At start and then daily, `JobHistory` deletes the jobs that succeeded, indexed no file and wrote no chunk, seven
-days after they were queued. It keeps every job that did work, failed or has not finished, and the newest job of each corpus,
-which `index_status` reports. The deletes run in batches of 1,000, so indexing can write between them. SQLite reuses the freed
+days after they were queued. A refresh that only removed files has both counts at zero, so it is one of these; so is a run
+whose only result was files that could not be read, and those files stay on the corpus's Files list with the reason. Every
+other job is kept, and so is the newest job of each corpus, which `index_status` reports. The deletes run in batches of 1,000, so indexing can write between them. SQLite reuses the freed
 space and the catalogue file does not shrink.
 
 ## Storage budget

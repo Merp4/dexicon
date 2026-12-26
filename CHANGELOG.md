@@ -27,10 +27,10 @@ with no section here fails its release rather than publishing an undescribed one
 - The `dexicon-search` skill is at `dexicon-skill-version: 13`, with small changes to its
   description and punctuation. Run `scripts/install-mcp.ps1 -What skill` to update an
   installed copy, adding `-Scope project -Project <dir>` for a project install.
-- Scheduled refreshes that found nothing to do are deleted seven days after they were
-  queued. Each refresh adds a job for each corpus, and nothing removed them. Jobs that did
-  work, failed or have not finished are kept, and so is the newest job of each corpus. The
-  first start after the upgrade deletes the backlog: on a copy of a catalogue with 148,977
+- Jobs that succeeded, indexed no file and wrote no chunk are deleted seven days after they
+  were queued. Most are scheduled refreshes, which add a job for each corpus, and nothing
+  removed them. A refresh that only removed files counts as one of these. All other jobs are
+  kept, and so is the newest job of each corpus. The first start after the upgrade deletes the backlog: on a copy of a catalogue with 148,977
   jobs it deleted 126,807 in 1.5 seconds. The catalogue file does not shrink, and rolling
   back does not restore the jobs.
 
