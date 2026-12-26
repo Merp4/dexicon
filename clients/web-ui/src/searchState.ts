@@ -71,7 +71,25 @@ export function scopeOptions(corpora: Corpus[]): ScopeOption[] {
 }
 
 /**
- * The scope entries that still name something. A corpus deleted since the scope was chosen would make the server refuse
+ * Every text that names a listed corpus or chunk set, with the scope value it stands for. `docs:fine` stands for `docs`
+ * while `fine` is the default set of `docs`: the options leave a default set out, and a promotion can make a set that a
+ * kept or logged scope names the default.
+ */
+function scopeNames(corpora: Corpus[]): Map<string, string> {
+  const names = new Map(scopeOptions(corpora).map((o) => [o.value, o.value]));
+  for (const c of corpora) {
+    for (const s of c.chunkSets ?? []) if (s.isDefault) names.set(`${c.name}:${s.name}`, c.name);
+  }
+  return names;
+}
+
+/** The scope values that `entries` stand for, each once. An entry that names nothing listed is left out. */
+function valuesOf(entries: string[], names: Map<string, string>): string[] {
+  return [...new Set(entries.flatMap((e) => names.get(e) ?? []))];
+}
+
+/**
+ * The scope entries that still name something, as the options name them. A corpus deleted since the scope was chosen would make the server refuse
  * the search, and the entry is not on the screen to take back.
  *
  * `listed` is whether the corpus list loaded. A list that failed to load is empty, which would drop every entry and leave
@@ -80,14 +98,14 @@ export function scopeOptions(corpora: Corpus[]): ScopeOption[] {
  */
 export function knownScope(scope: string[], corpora: Corpus[], listed = true): string[] {
   if (!listed) return scope;
-  const known = new Set(scopeOptions(corpora).map((o) => o.value));
-  return scope.filter((s) => known.has(s));
+  return valuesOf(scope, scopeNames(corpora));
 }
 
 /** The scope entries that `knownScope` drops, in the order they were chosen. */
 export function droppedScope(scope: string[], corpora: Corpus[], listed = true): string[] {
-  const kept = new Set(knownScope(scope, corpora, listed));
-  return scope.filter((s) => !kept.has(s));
+  if (!listed) return [];
+  const names = scopeNames(corpora);
+  return scope.filter((s) => !names.has(s));
 }
 
 /** What the Search screen says when scope entries were dropped and the scope that is left is empty or smaller. */
@@ -263,10 +281,12 @@ export interface LoggedDraft {
  * `listed` is whether the corpus list loaded; when it did not, no entry can be matched and the scope is left open with a notice.
  */
 export function draftFromLog(row: LoggedSearch, corpora: Corpus[], listed = true): LoggedDraft {
-  const read = readLoggedScope(row.corpora, scopeOptions(corpora).map((o) => o.value));
-  const logged = read.matched;
+  const names = scopeNames(corpora);
+  const read = readLoggedScope(row.corpora, [...names.keys()]);
+  const logged = valuesOf(read.matched, names);
+  const merged = read.matched.length > logged.length;
   // Every corpus at its default chunk set is what a search with no scope resolves to, so it is left unnamed.
-  const everyCorpus = corpora.length > 0 && corpora.every((c) => logged.includes(c.name)) && logged.length === corpora.length;
+  const everyCorpus = !merged && corpora.length > 0 && corpora.every((c) => logged.includes(c.name)) && logged.length === corpora.length;
   const mode = !row.degraded && (row.mode === 'hybrid' || row.mode === 'semantic' || row.mode === 'keyword')
     ? row.mode
     : emptyDraft.mode;
@@ -275,6 +295,7 @@ export function draftFromLog(row: LoggedSearch, corpora: Corpus[], listed = true
   const problems: string[] = [];
   if (!listed) problems.push('The corpus list did not load, so the corpora of the original search could not be restored.');
   else {
+    if (merged) problems.push('A chunk set the original search named is now its corpus\'s default, so two entries of its scope are the same set. To search the previous default as well, tick it in Corpus scope.');
     if (read.cut) problems.push('The search log holds only part of the original search\'s corpus list.');
     if (read.unmatched.length > 0) {
       const one = read.unmatched.length === 1;

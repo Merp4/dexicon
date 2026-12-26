@@ -411,7 +411,7 @@ export function MultiSelect({
   'aria-label'?: string;
 }) {
   const text = value.length === 0 ? noneLabel : value.length === 1 ? labelOf(value[0]) : summary(value.length);
-  const item = 'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground';
+  const item = 'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm wrap-anywhere outline-hidden select-none focus:bg-accent focus:text-accent-foreground';
   const keepOpen = (e: Event) => e.preventDefault();
   return (
     <DropdownMenu.Root modal={false}>
@@ -431,7 +431,7 @@ export function MultiSelect({
         <DropdownMenu.Content
           align="start"
           sideOffset={4}
-          className="z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+          className="z-50 max-h-(--radix-dropdown-menu-content-available-height) max-w-(--radix-dropdown-menu-content-available-width) min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
         >
           <DropdownMenu.CheckboxItem
             className={item}

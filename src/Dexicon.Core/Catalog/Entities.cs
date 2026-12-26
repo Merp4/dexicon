@@ -264,6 +264,16 @@ public sealed class ChunkSet
     /// </summary>
     public DateTime? SourcesCoveredUtc { get; set; }
 
+    /// <summary>
+    /// When a pass last covered every source of this set, or null when none has. A set last indexed by a version
+    /// without <see cref="SourcesCoveredUtc"/> has only <see cref="LastIndexedUtc"/>. Not stored.
+    /// </summary>
+    public DateTime? CoveredUtc => SourcesCoveredUtc ?? LastIndexedUtc;
+
+    /// <summary>Whether a pass has covered every source the corpus has now, so a search of this set misses no source.</summary>
+    /// <param name="newestSource">When the corpus's newest source was added, or null when it has none.</param>
+    public bool Covers(DateTime? newestSource) => CoveredUtc is { } covered && !(newestSource > covered);
+
     public List<FileChunkState> Files { get; set; } = [];
 }
 

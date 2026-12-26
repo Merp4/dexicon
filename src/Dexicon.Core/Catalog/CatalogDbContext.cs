@@ -248,6 +248,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             e.HasOne(x => x.Corpus).WithMany(c => c.Jobs)
                 .HasForeignKey(x => x.CorpusId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.CorpusId, x.StartedUtc });
+            // Every search and every /healthz poll reads the live jobs (IndexingActivity.LiveJobs). A refresh adds a
+            // row per corpus per interval, so without this each of those reads scans the whole history.
+            e.HasIndex(x => new { x.State, x.CorpusId });
         });
 
         // No foreign keys: a proposal is a record of what was asked and has to outlive the key,

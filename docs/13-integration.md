@@ -163,7 +163,7 @@ has `partial: true`, `omittedChars` and the lines actually present, the passage 
 4,000 characters. Its citation reports the lines actually present. Raise maxChars for the
 whole chunk.` `degraded` says the embedding service was unavailable and the results are keyword
 matches, which matters most here: a script pastes this into a prompt without reading it.
-`note` carries anything else the caller should know, including a corpus still indexing, and the
+`note` carries anything else the caller should know, including a corpus still being indexed, and the
 case where nothing fitted:
 
 ```json

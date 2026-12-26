@@ -142,7 +142,7 @@ CREATE TABLE corpora (
 CREATE TABLE chunk_sets (
   id                      TEXT PRIMARY KEY,    -- ULID
   corpus_id               TEXT NOT NULL REFERENCES corpora(id) ON DELETE CASCADE,
-  name                    TEXT NOT NULL,       -- addressed as corpus:name; no colons
+  name                    TEXT NOT NULL,       -- addressed as corpus:name; no colon, not . or ..
   description             TEXT,
   -- Which configured backend embeds the set: the name of a configured provider, such as ollama
   -- or openai. The model within it, for Azure OpenAI the deployment, is embedding_model below.

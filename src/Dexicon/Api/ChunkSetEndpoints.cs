@@ -38,15 +38,9 @@ public static class ChunkSetEndpoints
         var principal = rc.RequirePrincipal();
         var corpus = await scopes.ResolveWritableAsync(principal, nameOrId, ct);
 
-        if (string.IsNullOrWhiteSpace(body.Name))
-            return Results.Problem(title: "A chunk set name is required", statusCode: 400);
+        if (CorpusConfiguration.NameProblem(body.Name, "chunk set") is { } bad) return bad.ToResult();
 
         var name = body.Name.Trim();
-        if (name.Contains(':'))
-            return Results.Problem(
-                title: "A chunk set name cannot contain ':'",
-                detail: "Colon separates corpus from set in `corpus:set`, so a name containing one could not be addressed.",
-                statusCode: 400);
 
         await db.Entry(corpus).Collection(c => c.ChunkSets).LoadAsync(ct);
 
@@ -350,13 +344,13 @@ public static class ChunkSetEndpoints
                 "return incomplete results. Wait for its job to finish, or refresh the corpus if no job is running.");
 
         // A pass writes a source's rows when it reaches that source, so before the first list and between two
-        // sources nothing is pending. A set last indexed by a version without SourcesCoveredUtc has LastIndexedUtc.
-        if ((set.SourcesCoveredUtc ?? set.LastIndexedUtc) is not { } covered)
+        // sources nothing is pending.
+        if (set.CoveredUtc is null)
             return ("Chunk set is not ready",
                 $"'{set.Name}' has not finished being indexed. Promoting now would make search return incomplete " +
                 "results or none. Wait for its job to finish, or refresh the corpus if no job is running.");
 
-        if (newestSource > covered)
+        if (!set.Covers(newestSource))
             return ("Chunk set is not ready",
                 $"'{set.Name}' has not been indexed since the newest source was added, so promoting it could leave that " +
                 "source's files out of search. Wait for the job to finish, or refresh the corpus if no job is running.");

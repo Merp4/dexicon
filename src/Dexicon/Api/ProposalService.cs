@@ -468,8 +468,8 @@ public sealed class ProposalService(
     }
 
     [SuppressMessage("Dexicon.Cancellation", "TokenAfterCommit", MessageId = "FailAsync", Justification =
-        "FailAsync follows a refused removal. A refusal is returned before the removal writes to the "
-        + "catalogue, and the refresh it asks for is queued by FollowUpAsync after the proposal is put back, "
+        "FailAsync follows a refused removal. A refusal removes nothing from the catalogue, and the most it "
+        + "writes is that a kept set is no longer covered, which the next pass corrects. The refresh it asks for is queued by FollowUpAsync after the proposal is put back, "
         + "without the token.")]
     private async Task<ConfigOutcome<ProposalView>> ApproveHeldAsync(string id, CancellationToken ct)
     {

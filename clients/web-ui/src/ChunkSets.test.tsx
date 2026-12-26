@@ -269,6 +269,19 @@ describe('the Add a chunk set form', () => {
     expect(Object.keys(sent).filter((k) => sent[k] !== undefined)).toEqual(['description']);
   });
 
+  it('sends an edit to the set by id, since a name can hold characters that change a path', async () => {
+    updateChunkSet.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<ChunkSetsPanel corpus={corpus([chunkSet({ name: '..' })])} onChanged={vi.fn()} open onOpenChange={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/Description/), 'x');
+    await user.click(within(dialog).getByRole('button', { name: /^Save/ }));
+
+    await waitFor(() => expect(updateChunkSet).toHaveBeenCalledWith('c1', 'set-default', expect.anything()));
+  });
+
   it('leaves the description out of the request when only another setting was edited', async () => {
     updateChunkSet.mockResolvedValue({});
     const user = userEvent.setup();
@@ -563,7 +576,7 @@ describe('the chunk set list', () => {
     await user.click(screen.getByRole('button', { name: /^Delete$/ }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete chunk set' }));
 
-    expect(deleteChunkSet).toHaveBeenCalledWith('c1', 'fine');
+    expect(deleteChunkSet).toHaveBeenCalledWith('c1', 's2');
   });
 
   it('names each set the way search addresses it', () => {
@@ -669,7 +682,7 @@ describe('the chunk set list', () => {
 
     await user.click(screen.getByRole('button', { name: 'Promote' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Promote' }));
-    expect(promoteChunkSet).toHaveBeenCalledWith('c1', 'fine');
+    expect(promoteChunkSet).toHaveBeenCalledWith('c1', 's2');
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 

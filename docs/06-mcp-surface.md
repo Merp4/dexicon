@@ -53,6 +53,10 @@ books:fine      a named set within it
 match the whole string against corpus names and ids, and a corpus name cannot contain a
 colon.
 
+A corpus or chunk set name is 1 to 200 characters once trimmed, with no colon, control character or
+line break and no `%2F`, and it cannot be `.` or `..`: clients remove those from a URL path before sending it, so a
+request for the chunk set `..` would reach its corpus.
+
 A corpus can be cut several ways at once: a coarse set and a fine one, or the live set
 and its replacement on a new model while that replacement backfills
 ([D-21](decisions.md#d-21-chunk-sets-not-corpus-level-chunking)). Qualifying the name
@@ -504,8 +508,11 @@ section shows.
 Four conditions are results and not errors. A `hybrid` or `semantic` search whose embedding
 service is down returns keyword results, a line `! DEGRADED: embedding service unavailable; keyword-only
 results` after the header, and `keyword` as the mode in that header. A search of a corpus
-that is still indexing returns its results with the line `! Corpus 'api-repo' is still
-indexing; results are incomplete.` after the header. A search of a corpus whose last pass could not
+that no pass has finished indexing, or that has gained a source since, returns its results with the line
+`! Corpus 'api-repo' is still indexing; results are incomplete.` after the header while a job works on it.
+A refresh of a corpus already indexed adds a line while it is on a file it has to index and once it has indexed one:
+`! Corpus 'api-repo' is being refreshed; files it has not finished indexing can be missing from these
+results.` A search of a corpus whose last pass could not
 read its source returns the results of the index it had before, with the line `! Corpus 'api-repo'
 (last indexed 2026-10-12 09:30Z) could not read its source on its last pass; results are from the
 index it had before.`; one whose last pass had files fail to embed says those files are missing.
