@@ -31,7 +31,7 @@ export function SuggestInput({
   onPick,
   selected,
   placeholder,
-  onBlur,
+  onLeave,
   className,
   'aria-label': ariaLabel,
 }: {
@@ -41,7 +41,8 @@ export function SuggestInput({
   onPick: (value: string) => void;
   selected?: string[];
   placeholder?: string;
-  onBlur?: () => void;
+  /** The text is left as it stands: the focus moves away, or Enter is pressed with no row to choose. */
+  onLeave?: () => void;
   className?: string;
   /** For a box outside a Field, which names its own control. */
   'aria-label'?: string;
@@ -72,6 +73,10 @@ export function SuggestInput({
       // Chooses the row. Without one, Enter submits the form as it does in any other field.
       e.preventDefault();
       pick(shown[current].value);
+    } else if (e.key === 'Enter' && selected && text.trim() !== '') {
+      // Text that is not a choice would be left out of the form's request, so it is settled first.
+      e.preventDefault();
+      onLeave?.();
     } else if (e.key === 'Escape' && listed) {
       e.preventDefault();
       e.stopPropagation();
@@ -97,14 +102,15 @@ export function SuggestInput({
           setOpen(true);
           // Several are chosen by typing part of a name and pressing Enter. A single box may keep text that is not listed,
           // so there Enter submits what was typed unless a row was reached with the arrow keys.
-          setActive(selected && e.target.value.trim() !== '' ? 0 : -1);
+          const first = matching(options, e.target.value).findIndex((o) => !selected?.includes(o.value));
+          setActive(selected && e.target.value.trim() !== '' ? first : -1);
         }}
         onFocus={() => setOpen(true)}
         onClick={() => setOpen(true)}
         onBlur={() => {
           setOpen(false);
           setActive(-1);
-          onBlur?.();
+          onLeave?.();
         }}
         onKeyDown={onKeyDown}
       />

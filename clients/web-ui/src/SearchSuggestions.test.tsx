@@ -101,6 +101,24 @@ describe('the Language filter', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('does not search on Enter with text that is no language, and says so', async () => {
+    const user = await open();
+    await user.type(languageBox(), 'zzz{Enter}');
+    expect(search).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('The search does not use this text.');
+  });
+
+  it('does not take a chosen language off when its name is typed again', async () => {
+    const user = await open();
+    await user.type(languageBox(), 'css{Enter}');
+    await user.type(languageBox(), 'css{Enter}');
+    expect(screen.getByRole('button', { name: 'Remove css' })).toBeInTheDocument();
+    expect(languageBox()).toHaveValue('');
+    // With the box empty, Enter searches as it does in the other fields.
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(search).toHaveBeenCalled());
+  });
+
   it('asks again when the scope changes', async () => {
     const user = await open();
     expect(listLanguages).toHaveBeenLastCalledWith([]);

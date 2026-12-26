@@ -68,7 +68,7 @@ function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: st
         selected={chosen}
         onPick={toggle}
         placeholder={chosen.length ? 'Add another language' : 'Any language'}
-        onBlur={() => {
+        onLeave={() => {
           // A name typed and not chosen would be left out of the search without a word. One that fits a single language is
           // taken as chosen, and so is any text when there is no list to check it against.
           const typed = text.trim();
