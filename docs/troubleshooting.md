@@ -146,6 +146,9 @@ Mounts are read-only by design. Dexicon does not write to source trees.
   quotes, and the quotes are not part of it. After two failed attempts, each further failure doubles
   the wait, up to 30 seconds. All callers share one count of failures. The count is reset by a
   correct password, or after 15 minutes without a failure.
+- **"Another sign-in is being checked"**: sign-in attempts are checked one at a time. Try again after
+  the number of seconds in the message. If it keeps appearing, something else is sending attempts to
+  the sign-in endpoint. The log has a `Failed admin sign-in` line for each one that was checked.
 
 ---
 

@@ -51,9 +51,18 @@ a long random value for each. Failed password attempts are throttled by a delay:
 attempt, doubling with each further failure to a cap of 30 seconds. Failures are counted globally,
 because there is one password and all callers reach the container from the same gateway address. The
 delay is served before the password is checked, so a correct password sent during an attack waits
-too. A lockout was rejected, because anyone able to reach the port could use it to deny the owner
-access. The counter is reset by a successful sign-in, by 15 minutes without a failure and by a
-restart.
+too. The counter is reset by a successful sign-in, by 15 minutes without a failure and by a restart.
+
+One attempt is checked at a time, so the delay also separates attempts that are sent together.
+Another attempt waits up to 2 seconds for the one ahead of it, and is then refused with 429 and a
+`Retry-After` header. A refused attempt is not checked and does not count as a failure. The
+alternative, a queue, was rejected because the owner would wait behind every guess already sent.
+
+A lockout after repeated failures was rejected, because anyone able to reach the port could use it to
+deny the owner access. The one-at-a-time rule has a weaker form of that cost: a caller who keeps
+sending attempts can have the owner's attempts refused for as long as they continue. Signed-in
+sessions and API keys are not affected. If this happens, find and stop the caller, or restrict who can
+reach the port.
 
 ### API keys
 
@@ -285,7 +294,7 @@ only if the job is in one of them.
 `KeyReachTests` holds the tests for the requests that set a key's reach, and for the migration that
 gave existing keys the setting. `AdminPasswordTests` covers the password round trip, that changing
 the password invalidates the old one, that a key requesting `admin` does not get it, and that the
-throttle doubles, caps and resets.
+throttle doubles, caps and resets, and that a second attempt is refused while one is being checked.
 
 ## Audit
 

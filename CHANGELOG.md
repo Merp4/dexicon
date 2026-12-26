@@ -18,6 +18,13 @@ with no section here fails its release rather than publishing an undescribed one
 
 ## Unreleased
 
+### Security
+
+- The admin sign-in delay now applies to attempts sent at the same time. Before, parallel wrong
+  passwords waited the same delay together and were all checked. One attempt is now checked at a
+  time, and another is refused with 429 after waiting 2 seconds. A caller who keeps sending attempts
+  can have your sign-in refused until they stop. Signed-in sessions and API keys are not affected.
+
 ### Changed
 
 - The README and the overview are rewritten in plainer English, and several claims in them
