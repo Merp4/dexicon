@@ -59,6 +59,31 @@ function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: st
     setUnused(false);
   };
 
+  /**
+   * Decides what becomes of text left in the box, which would otherwise be missing from the search without a word. A
+   * language named in full is taken as chosen, and so is any text when there is no list to check it against. The form says
+   * when it uses neither.
+   */
+  function settle() {
+    const typed = text.trim();
+    if (typed === '') return;
+    const same = chosen.find((c) => c.toLowerCase() === typed.toLowerCase());
+    const unchecked = found !== undefined && options.length === 0;
+    const name = same ?? named(options, typed)?.value ?? (unchecked ? typed : null);
+    if (name === null) {
+      setUnused(true);
+      return;
+    }
+    if (!chosen.includes(name)) set([...chosen, name]);
+    setText('');
+    setUnused(false);
+  }
+
+  // Text left while the list was on its way is looked at again when the list arrives.
+  useEffect(() => {
+    if (unused && found !== undefined) settle();
+  }, [found]);
+
   return (
     <>
       <SuggestInput
@@ -72,19 +97,7 @@ function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: st
         selected={chosen}
         onPick={toggle}
         placeholder={chosen.length ? 'Add another language' : 'Any language'}
-        onLeave={() => {
-          // A name typed and not chosen would be left out of the search without a word. A language named in full is taken as
-          // chosen, and so is any text when there is no list to check it against. The form says when it uses neither.
-          const typed = text.trim();
-          if (typed === '') return;
-          const name = found === null ? typed : named(options, typed)?.value ?? null;
-          if (name !== null) {
-            if (!chosen.includes(name)) set([...chosen, name]);
-            setText('');
-          } else {
-            setUnused(true);
-          }
-        }}
+        onLeave={settle}
       />
       {unused && (
         <p role="alert" className="m-0 text-xs text-[var(--danger-text)]">

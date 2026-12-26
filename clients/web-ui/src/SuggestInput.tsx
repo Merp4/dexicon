@@ -63,9 +63,9 @@ export function SuggestInput({
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  // The box holds a value from the list after a choice, which would narrow the list to that value alone.
-  const chosen = !selected && options.some((o) => o.value === text);
-  const shown = chosen ? options : matching(options, text);
+  // The text a choice put in the box, which would narrow the list to that value alone.
+  const [picked, setPicked] = useState<string | null>(null);
+  const shown = !selected && text === picked ? options : matching(options, text);
   const listed = open && shown.length > 0;
   const current = listed && active >= 0 && active < shown.length ? active : -1;
 
@@ -85,7 +85,10 @@ export function SuggestInput({
   function pick(value: string) {
     onPick(value);
     setActive(-1);
-    if (!selected) setOpen(false);
+    if (!selected) {
+      setPicked(value);
+      setOpen(false);
+    }
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
@@ -130,6 +133,7 @@ export function SuggestInput({
         value={text}
         onChange={(e) => {
           onText(e.target.value);
+          setPicked(null);
           setOpen(true);
           // Several are chosen by typing part of a name and pressing Enter. A single box may keep text that is not listed,
           // so there Enter submits what was typed unless a row was reached with the arrow keys.

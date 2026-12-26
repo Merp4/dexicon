@@ -142,12 +142,35 @@ describe('the Language filter', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
-  it('sends nothing typed while the list is on its way', async () => {
-    listLanguages.mockReturnValue(new Promise(() => {}));
+  it('sends nothing typed while the list is on its way, and chooses it when the list arrives', async () => {
+    let arrive = (_: unknown) => {};
+    listLanguages.mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
     const user = await open();
     await user.type(languageBox(), 'c#');
     expect(await sent(user)).not.toHaveProperty('language');
     expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    arrive([{ language: 'csharp', files: 3 }]);
+    expect(await screen.findByRole('button', { name: 'Remove csharp' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('takes a typed name when the scope holds no files, where there is no list to choose from', async () => {
+    listLanguages.mockResolvedValue([]);
+    const user = await open();
+    await user.type(languageBox(), 'python');
+    expect(await sent(user)).toMatchObject({ language: 'python' });
+  });
+
+  it('knows a chosen language that the scope no longer holds', async () => {
+    const user = await open();
+    await user.type(languageBox(), 'css{Enter}');
+    listLanguages.mockResolvedValue([{ language: 'markdown', files: 2 }]);
+    await pickScope(user, 'docs');
+    await user.keyboard('{Escape}');
+    await user.type(languageBox(), 'CSS');
+    expect(await sent(user)).toMatchObject({ language: 'css' });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('puts the focus back in the box when a language is removed', async () => {
@@ -200,6 +223,12 @@ describe('the Source filter', () => {
     expect(search.mock.calls[0][0]).toMatchObject({ source: 'repos' });
     // The list would cover the answer.
     expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('narrows the list by typed text that is also a value', async () => {
+    const user = await open();
+    await user.type(sourceBox(), 'repos/app/docs');
+    expect(options()).toEqual(['repos/app/docsdocs']);
   });
 
   it('is limited to the scope, by corpus also for a named chunk set', () => {
