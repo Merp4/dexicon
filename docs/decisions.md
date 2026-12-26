@@ -2437,7 +2437,7 @@ keyed by language.
 **Decision.** `embeddinggemma-2` gets a built-in framing and `embeddinggemma` stays the default. The
 framing is the first generation's: the model card's `config_sentence_transformers.json` gives
 `title: none | text: ` for `Document` and `task: search result | query: ` for `SearchQuery`
-([04](04-ingestion.md#task-framing--what-the-model-is-told-the-text-is-for)). Ollama's name is
+([04](04-ingestion.md#task-framing-what-the-model-is-told-the-text-is-for)). Ollama's name is
 hyphenated, which makes it a different family key from `embeddinggemma`. Before the entry existed the
 Models screen offered the new tags with `origin=none`, so they would have been embedded raw.
 
@@ -2683,7 +2683,7 @@ change that has to be built beside the live set and promoted.
 
 **Decision.** A git-history source has a setting, `includeStashes` (default off), that adds two kinds of document to
 the commits it already indexes: one per stash, and one per distinct version of an untracked file a stash holds. The
-layout, the files left out and the settings that apply are in [04](04-ingestion.md#git-history--a-repositorys-commits).
+layout, the files left out and the settings that apply are in [04](04-ingestion.md#git-history-a-repositorys-commits).
 
 **Why.** A search for the exact wording of a product decision found nothing, because the document that held it was an
 untracked note kept in a stash. A history source follows one ref. A stash is on no ref, and the files `git stash -u`
@@ -2719,7 +2719,7 @@ untracked-files commit by hand.
   the same rule, with the one difference that the rules are git's alone: a `.dexiconignore` is not read.
 - *Reading the ignore rules as they were when the stash was made.* The files are in a commit and the rules are files
   in a tree, and git has no command that judges a path against another tree's ignore files. The check uses the rules
-  on disk at the time of the pass, and the limit is stated in [04](04-ingestion.md#git-history--a-repositorys-commits).
+  on disk at the time of the pass, and the limit is stated in [04](04-ingestion.md#git-history-a-repositorys-commits).
 - *Giving the source's exclude globs to git.* The history source passes no exclude to git for the commits, because
   git's exclude pathspec syntax is its own. The untracked files are files, and the walk's own rule set, which is the
   walk's pattern language with its precedence, is applied to them in this code and not by git.
@@ -2762,7 +2762,7 @@ matches the field exactly: `POST /api/search`, `POST /api/context` and the `sear
 shows a picker for it while a corpus in scope has a commit history. `section` has a keyword payload index. The key of a
 commit carries `GitCommit.DocumentVersion`, and a stash's `GitStash.DocumentVersion` is raised, so the next pass after an
 upgrade reads and chunks each commit and stash again. The layout is in
-[04](04-ingestion.md#git-history--a-repositorys-commits), the filter in [05](05-search.md#shape-of-a-query).
+[04](04-ingestion.md#git-history-a-repositorys-commits), the filter in [05](05-search.md#shape-of-a-query).
 
 **Why.** A question about why something changed and a code fragment to find in the changes are asked of different
 parts of a commit, and the other part answers them badly: the words of a change appear in the message and in the patch

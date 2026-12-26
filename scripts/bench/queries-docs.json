@@ -6,19 +6,19 @@
       "query": "what problem does this project set out to solve",
       "file": "01-overview.md",
       "why": "The problem statement exists in exactly one place.",
-      "answer": "where the useful answer lives in wording the agent cannot"
+      "answer": "misses an answer"
     },
     {
       "query": "who is this built for",
       "file": "01-overview.md",
       "why": "'Who it is for' is a section here and nowhere else.",
-      "answer": "developer running Claude Code against local repositories"
+      "answer": "mainly for a developer who uses Claude Code"
     },
     {
       "query": "what is explicitly out of scope",
       "file": "01-overview.md",
       "why": "Non-goals are listed here; other docs describe what IS done.",
-      "answer": "Permanently, unless re-argued"
+      "answer": "unless someone makes a new case for them"
     },
     {
       "query": "what runs inside the container and as what process",

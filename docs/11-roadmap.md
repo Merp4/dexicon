@@ -1,4 +1,4 @@
-# 11 — Roadmap
+# Roadmap
 
 Six milestones. Each has a definition of done that is observable by running something, not
 by reading the diff. A milestone is not done because its tests pass; it is done because the
@@ -6,17 +6,17 @@ thing works when you use it.
 
 ---
 
-## M0 — Spike: prove the unknowns ✅ **COMPLETE (2026-09-16)**
+## M0: Spike: prove the unknowns ✅ **COMPLETE (2026-09-16)**
 
 **Outcome: all four assumptions hold. Three documents were corrected, and one real defect
 was caught before it could ship.**
 
 | # | Verdict | What was actually measured |
 |---|---|---|
-| 1 | ✅ **Confirmed** | `Qdrant.Client` 1.19.0 exposes fusion as a first-class `Query` (`Fusion.Rrf`) with `PrefetchQuery` — one call, server-side. The `{"fusion":"rrf"}` vs `{"rrf":{}}` ambiguity never reaches our code. Qdrant uses **RRF k=2**; every returned score matched `1/(2+r₀)+1/(2+r₁)` to 1e-4. [05](05-search.md) updated. |
-| 2 | ✅ **Confirmed** | Sparse `modifier: idf` ranks correctly from client-supplied term frequencies. A rare term isolated its one document at score 13.39. **No corpus statistics need maintaining in Dexicon** — the expensive fallback in D-07 is not needed. |
-| 3 | ⚠️ **Confirmed with a correction** | Stateless streamable HTTP works; no `Mcp-Session-Id` is ever emitted; static bearer auth rejects with 401 ahead of the handler; **Claude Code 2.1.248 connects and reports `✔ Connected`**. But `initialize` **rejects `2026-07-28`** — SDK 2.2.0 negotiates up to `2025-11-25`, because 2026-07-28 removed the handshake and its clients do not call `initialize` at all. Handshake-free `tools/list` and `tools/call` both verified working cold. [06](06-mcp-surface.md) rewritten. |
-| 4 | ✅ **Confirmed** | Collection reports `m=0, payload_m=16` server-side. At **50,007 points across 20 corpora**, filtered 1.5 ms vs unfiltered 3.1 ms — **2.0× slower unfiltered**. Isolation verified: a query embedded from another corpus's most distinctive content returned zero of its points. [03](03-data-model.md) updated with the numbers and the caveat that 2× is a deterrent, not a safety mechanism. |
+| 1 | ✅ **Confirmed** | `Qdrant.Client` 1.19.0 exposes fusion as a first-class `Query` (`Fusion.Rrf`) with `PrefetchQuery`: one call, server-side. The `{"fusion":"rrf"}` vs `{"rrf":{}}` ambiguity never reaches our code. Qdrant uses **RRF k=2**; every returned score matched `1/(2+r₀)+1/(2+r₁)` to 1e-4. [05](05-search.md) updated. |
+| 2 | ✅ **Confirmed** | Sparse `modifier: idf` ranks correctly from client-supplied term frequencies. A rare term isolated its one document at score 13.39. **No corpus statistics need maintaining in Dexicon**, so the expensive fallback in D-07 is not needed. |
+| 3 | ⚠️ **Confirmed with a correction** | Stateless streamable HTTP works; no `Mcp-Session-Id` is ever emitted; static bearer auth rejects with 401 ahead of the handler; **Claude Code 2.1.248 connects and reports `✔ Connected`**. But `initialize` **rejects `2026-07-28`**. SDK 2.2.0 negotiates up to `2025-11-25`, because 2026-07-28 removed the handshake and its clients do not call `initialize` at all. Handshake-free `tools/list` and `tools/call` both verified working cold. [06](06-mcp-surface.md) rewritten. |
+| 4 | ✅ **Confirmed** | Collection reports `m=0, payload_m=16` server-side. At **50,007 points across 20 corpora**, filtered 1.5 ms vs unfiltered 3.1 ms, **2.0× slower unfiltered**. Isolation verified: a query embedded from another corpus's most distinctive content returned zero of its points. [03](03-data-model.md) updated with the numbers and the caveat that 2× is a deterrent, not a safety mechanism. |
 
 **Status (2026-10-08).** Row 1 records what the spike measured. Production fusion has been
 DBSF since 2026-09-18 ([D-06](decisions.md#d-06-score-fusion-server-side)).
@@ -44,8 +44,8 @@ If any is false, the design changes, and better now than in M2.
 
 | # | Assumption | How it is checked | If false |
 |---|---|---|---|
-| 1 | `Qdrant.Client` 1.19.0 exposes the Query API with `prefetch` + RRF fusion from .NET | Console app: create a collection with dense + sparse vectors, upsert 100 points, run a fused query. **Also pin down the exact fusion syntax** — [05](05-search.md) writes `"query": {"fusion": "rrf"}`, but Qdrant's own docs show `{"rrf": {}}` in at least one example, and the spec should carry whichever the client actually emits | Fall back to two queries and client-side RRF in `HybridSearch`; [05](05-search.md) changes, nothing else does |
-| 2 | Sparse vectors with `modifier: idf` work as documented, with client-supplied term frequencies | Same app: assert BM25-like ordering on a known corpus | Compute IDF in-process and maintain corpus statistics — materially more work, so worth knowing early |
+| 1 | `Qdrant.Client` 1.19.0 exposes the Query API with `prefetch` + RRF fusion from .NET | Console app: create a collection with dense + sparse vectors, upsert 100 points, run a fused query. **Also pin down the exact fusion syntax**: [05](05-search.md) writes `"query": {"fusion": "rrf"}`, but Qdrant's own docs show `{"rrf": {}}` in at least one example, and the spec should carry whichever the client actually emits | Fall back to two queries and client-side RRF in `HybridSearch`; [05](05-search.md) changes, nothing else does |
+| 2 | Sparse vectors with `modifier: idf` work as documented, with client-supplied term frequencies | Same app: assert BM25-like ordering on a known corpus | Compute IDF in-process and maintain corpus statistics, which is materially more work, so worth knowing early |
 | 3 | `ModelContextProtocol.AspNetCore` 2.2.0 serves 2026-07-28 statelessly and Claude Code connects to it with a static bearer header | Minimal server with one echo tool; `claude mcp add`; `/mcp` shows connected | Pin to `2025-06-18` semantics and revisit |
 | 4 | `hnsw_config.m = 0` + `payload_m = 16` behaves as expected with `is_tenant` on `corpus_id` | Two corpora, 50k points, compare filtered and unfiltered query latency | Use per-tenant collections; [03](03-data-model.md) changes |
 
@@ -56,7 +56,7 @@ back into the affected document. The spike code is deleted.
 
 ---
 
-## M1 — Walking skeleton ✅ **COMPLETE (2026-09-16)**
+## M1: Walking skeleton ✅ **COMPLETE (2026-09-16)**
 
 **Done when:** *open the file at the line and find the matched text there.* Verified: a
 corpus over `docs/` indexed 12 files into 148 chunks, and a hybrid search for
@@ -97,14 +97,14 @@ finding the matched text there.
 
 ---
 
-## M2 — The product — **largely complete (2026-09-16)**
+## M2: The product, **largely complete (2026-09-16)**
 
 | Area | State |
 |---|---|
 | **MCP** | ✅ All five tools live. `tools/list` and `tools/call` verified working with no handshake; Claude Code 2.1.248 connected and searched. |
-| **Tenancy** | ✅ Tokens, scopes, scope resolution, corpus visibility, all three enforcement layers — and the isolation test, shipped in the same commit as the enforcement. Tenancy and corpus visibility were removed in [D-28](decisions.md#d-28-an-admin-password-and-scoped-api-keys); the enforcement layers survived and now hold down key scoping. |
+| **Tenancy** | ✅ Tokens, scopes, scope resolution, corpus visibility, all three enforcement layers, and the isolation test, shipped in the same commit as the enforcement. Tenancy and corpus visibility were removed in [D-28](decisions.md#d-28-an-admin-password-and-scoped-api-keys); the enforcement layers survived and now hold down key scoping. |
 | **Hybrid search** | ✅ Server-side RRF, sparse encoding with identifier splitting, filters, audible degradation. |
-| **Ingestion** | ✅ Language-aware chunking, PDF/DOCX/PPTX/EPUB/HTML extraction with page provenance, incremental refresh, per-file status, backoff. ✅ **Uploads**, with a content-addressed blob store and cached extraction — so one document can be attached to several corpora and chunked differently in each. |
+| **Ingestion** | ✅ Language-aware chunking, PDF/DOCX/PPTX/EPUB/HTML extraction with page provenance, incremental refresh, per-file status, backoff. ✅ **Uploads**, with a content-addressed blob store and cached extraction, so one document can be attached to several corpora and chunked differently in each. |
 | **Documents** | ✅ Library view, drag-and-drop upload, attach-to-another-corpus, extracted-text inspection, per-corpus chunking editor. |
 | **Jobs** | ✅ Queue, phases, SSE progress, `degraded` as a distinct state, orphan reconciliation on restart. |
 | **UI** | ✅ Search, Corpora, Documents, Jobs, Embedding models, Access, Settings. |
@@ -207,7 +207,7 @@ question.** Every question asked is a defect, logged and fixed before the milest
 </details>
 ---
 
-## M3 — Make the defaults earned ✅ **COMPLETE (2026-09-17)**
+## M3: Make the defaults earned ✅ **COMPLETE (2026-09-17)**
 
 Every number in [04](04-ingestion.md) started as a reasonable guess. This milestone
 replaced the ones that matter with measurements.
@@ -247,7 +247,7 @@ it, and anyone proposing a reranker has a baseline to beat.
 
 ---
 
-## M4 — Open-source ready ✅ **COMPLETE (2026-09-25)**
+## M4: Open-source ready ✅ **COMPLETE (2026-09-25)**
 
 - ✅ `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue and PR templates.
 - ✅ `docs/troubleshooting.md` covering the real first-hour failures.
@@ -277,7 +277,7 @@ outside the project has reported following the quickstart yet.
 
 ---
 
-## M5 — Earned extras (unscheduled)
+## M5: Earned extras (unscheduled)
 
 Nothing here is started until someone asks for it with a concrete case. Listed so the
 answer to "what about…" is "yes, here, later" rather than an argument. A struck-through

@@ -1,4 +1,4 @@
-# 13 — The integration API
+# The integration API
 
 Dexicon answers over [MCP](06-mcp-surface.md) for agents, and over HTTP for everything
 else: a git hook, a CI step, a shell script, a webhook receiver, anything that wants

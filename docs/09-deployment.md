@@ -1,4 +1,4 @@
-# 09 — Deployment
+# Deployment
 
 ## Getting started
 
@@ -87,7 +87,7 @@ services:
       interval: 10s
       timeout: 3s
       retries: 10
-    # no ports: — container-network only. Never publish; see "Exposure".
+    # no ports: container-network only. Never publish; see "Exposure".
 
   dexicon-ollama:
     image: ollama/ollama:${OLLAMA_TAG:-0.40.25}
@@ -110,7 +110,7 @@ services:
       timeout: 5s
       retries: 40          # first run pulls the model; allow ~10 minutes
       start_period: 30s
-    # no ports: — container-network only.
+    # no ports: container-network only.
 
 volumes:          # left unnamed: Compose prefixes them with the project name (dexicon)
   dexicon_data: {}
@@ -200,7 +200,7 @@ present, and every request gets a 401, including Qdrant's own dashboard:
 
 ```
 $ curl http://127.0.0.1:16333/collections
-401 Unauthorized — "Must provide an API key or an Authorization bearer token"
+401 Unauthorized: "Must provide an API key or an Authorization bearer token"
 ```
 
 `docker-compose.yml` therefore defines the key once as a YAML anchor with a non-empty
@@ -282,7 +282,7 @@ a second tree, such as a folder of documents or another checkout, mount it
 *underneath* the root:
 
 ```yaml
-# docker-compose.override.yml — NOT committed; see .gitignore
+# docker-compose.override.yml: NOT committed; see .gitignore
 services:
   dexicon:
     volumes:
@@ -386,7 +386,7 @@ in `.env` has no effect. Every setting has a working default; `WORKSPACE_ROOT` d
 | `DEXICON_INDEXING_MAXCONCURRENTEXTRACTIONS` | `DEXICON__INDEXING__MAXCONCURRENTEXTRACTIONS` | `4` | How many files may be parsed at once, across every job, and how many a single job reads ahead. Parsing is CPU-bound, so the limit is the machine's rather than a corpus's. |
 | `DEXICON_INDEXING_MAXCONCURRENTSWEEPS` | `DEXICON__INDEXING__MAXCONCURRENTSWEEPS` | `2` | How many discovery passes may run at once. A sweep has its own slots so it never waits behind indexing, which is what stops a corpus added mid-index reading as empty until that index finishes. More than a couple contend for the catalogue's single writer to finish a two-second walk marginally sooner. |
 | `DEXICON_INDEXING_MAXCONCURRENTREBUILDS` | `DEXICON__INDEXING__MAXCONCURRENTREBUILDS` | `1` | How many full or rebuild passes may run at once, as against incremental ones. Below `MAXCONCURRENTCORPORA` on purpose: a rebuild re-embeds every file it walks, so several together saturate the embedding endpoint and slow each other without finishing any sooner. Incremental passes keep their own slots while one runs. |
-| `DEXICON_UPLOAD_MAXFILEBYTES` | `DEXICON__UPLOAD__MAXFILEBYTES` | `209715200` | 200 MB per file. One upload request may carry ten files at this size plus 1 MiB of framing ([04](04-ingestion.md#upload--files-pushed-through-the-ui-or-api)). |
+| `DEXICON_UPLOAD_MAXFILEBYTES` | `DEXICON__UPLOAD__MAXFILEBYTES` | `209715200` | 200 MB per file. One upload request may carry ten files at this size plus 1 MiB of framing ([04](04-ingestion.md#upload-files-pushed-through-the-ui-or-api)). |
 | `DEXICON_ADMIN_PASSWORD` | `DEXICON__ADMIN__PASSWORD` | _(generated)_ | The admin password. Blank generates one on the first start and prints it to the log once. Set, it is applied on every start, which is the way back in after a forgotten one. Nothing in the UI or API changes it. |
 | `DEXICON_BOOTSTRAP_TOKEN` | `DEXICON__BOOTSTRAP__TOKEN` | *(empty)* | Blank mints nothing; keys are created under Access. Set, it must read `dex_<id>_<secret>` and is adopted as a key holding `search` and `ingest`. A malformed value fails the start (`A bootstrap token must start with 'dex_'.`) and the container restarts in a loop. |
 | `DEXICON_LOG_LEVEL` | `DEXICON__LOG__LEVEL` | `Information` | `Trace` (also spelled `Verbose`), `Debug`, `Information`, `Warning` or `Error`, case-sensitive. Any other value logs at `Information`. |
@@ -570,11 +570,11 @@ probe or a chunk set on the model, and is 0 when there is neither.
 
 ## Backup and recovery
 
-- **`dexicon_data`** — the catalogue and uploaded blobs. This is the one that matters: it
+- **`dexicon_data`**: the catalogue and uploaded blobs. This is the one that matters: it
   is the only thing that is not reconstructible. `docker compose stop dexicon`, copy the
   volume, restart. SQLite in WAL mode; the stop is what makes the copy consistent.
-- **`qdrant_data`** — reconstructible by reindexing. Back it up to save time, not data.
-- **`ollama_data`** — model weights. Re-downloadable.
+- **`qdrant_data`**: reconstructible by reindexing. Back it up to save time, not data.
+- **`ollama_data`**: model weights. Re-downloadable.
 
 `scripts/backup.sh` archives `dexicon_data` and the in-stack `qdrant_data`; `WITH_MODELS=1`
 adds `ollama_data`. Run it from the repository root, where it acts on the Compose project and

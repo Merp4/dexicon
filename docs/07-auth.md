@@ -1,4 +1,4 @@
-# 07 — Auth
+# Auth
 
 ## What this is, and what it is not
 

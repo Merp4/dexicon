@@ -1,4 +1,4 @@
-# 05 — Search
+# Search
 
 ## Shape of a query
 
@@ -6,15 +6,15 @@
 search(query, scope, mode, limit, filters)
 ```
 
-- **`query`** — natural language or code fragment. It may be blank when `phrase` is given
+- **`query`**: natural language or code fragment. It may be blank when `phrase` is given
   ([Exact phrases](#exact-phrases)).
-- **`scope`** — one or more corpus names or ids (the `corpus` argument). Resolved against the caller's visible set.
+- **`scope`**: one or more corpus names or ids (the `corpus` argument). Resolved against the caller's visible set.
   **Never optional in effect:** if the caller names nothing, the scope becomes every corpus
   they can see; if that set is empty, the request is an error, not an empty search. See
   [07](07-auth.md).
-- **`mode`** — `hybrid` (default) | `semantic` | `keyword`.
-- **`limit`** — 1–50, default 10.
-- **`filters`** — optional: `source`, `pathPrefix`, `language`, `symbol`, `section`, `phrase`.
+- **`mode`**: `hybrid` (default) | `semantic` | `keyword`.
+- **`limit`**: 1–50, default 10.
+- **`filters`**: optional; `source`, `pathPrefix`, `language`, `symbol`, `section`, `phrase`.
 
   The REST request (`POST /api/search`) and the `search_index` tool take these as top-level
   arguments in camelCase: `corpus`, `mode`, `limit`, `source`, `pathPrefix`, `language`,
@@ -23,7 +23,7 @@ search(query, scope, mode, limit, filters)
   `section` restricts the search to chunks whose `section` is exactly the value given, in the case written. For a
   commit or stash of a git-history corpus the values are `message` (the header, author, date and message),
   `stat` (the files touched) and `diff` (the patch), and every chunk of such a document is one of them, except in a
-  document that has no section ([04](04-ingestion.md#git-history--a-repositorys-commits)). A question about why something changed is `message`,
+  document that has no section ([04](04-ingestion.md#git-history-a-repositorys-commits)). A question about why something changed is `message`,
   and a code fragment to find in the changes is `diff`. A source that leaves the diff out has no `diff` chunks, so
   that filter matches nothing there. For a Markdown file the section is the heading the chunk starts under, so
   `Installation` matches the chunks under a heading of that text. A chunk of a PDF, a slide deck or an EPUB has the
@@ -415,10 +415,10 @@ Turning it off returns every copy, which is how two extractors get compared on o
 
 Search returns windows onto chunks. Two ways to get more, and only one of them is a tool:
 
-- **`get_context(corpus, filePath, aroundLine, before, after, lineNumbers)`** — an MCP tool
+- **`get_context(corpus, filePath, aroundLine, before, after, lineNumbers)`**: an MCP tool
   ([06](06-mcp-surface.md)). Returns the lines around a location, windowed out of the
   extracted document. Works for uploads with no file on disk.
-- **`dexicon://corpus/{name}/file/{path}`** — an MCP *resource*, not a tool. The
+- **`dexicon://corpus/{name}/file/{path}`**: an MCP *resource*, not a tool. The
   extracted text of one indexed file, whole. It comes from
   `blob_texts` or `file_texts`; where neither holds it, which is a code file on a mount,
   the chunks are stitched back together and the gaps are marked. A path is relative to its

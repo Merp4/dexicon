@@ -16,6 +16,18 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## Unreleased
+
+### Changed
+
+- The README and the overview are rewritten in plainer English, and several claims in them
+  are corrected. Page titles in `docs/` no longer carry numbers or dashes, and headings in `docs/03`,
+  `docs/04` and `docs/11` no longer use dashes. Their anchors changed: seven in `docs/04`,
+  one in `docs/03` and six in `docs/11`, besides the page titles.
+- The `dexicon-search` skill is at `dexicon-skill-version: 13`, with small changes to its
+  description and punctuation. Run `scripts/install-mcp.ps1 -What skill` to update an
+  installed copy, adding `-Scope project -Project <dir>` for a project install.
+
 ## 0.12.0 — 2026-12-26
 
 ### ⚠️ Upgrading
