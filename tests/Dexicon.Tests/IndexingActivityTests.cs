@@ -297,6 +297,29 @@ public sealed class IndexingActivityTests
         (await QueuedRefreshesAsync(harness)).ShouldBe(1);
     }
 
+    [Fact]
+    public async Task TheLiveJobsAreFoundByAnIndexAndNotByReadingEveryJob()
+    {
+        await using var harness = await StartAsync();
+        await using var db = harness.NewContext();
+        var ids = new[] { IndexingHarness.CorpusId };
+        var sql = IndexingActivity.LiveJobs(db, DateTime.UtcNow).Where(j => ids.Contains(j.CorpusId)).Select(j => j.Id).ToQueryString();
+
+        // ToQueryString writes the parameters as the shell's .param lines, which are not SQL.
+        var select = sql[sql.IndexOf("SELECT", StringComparison.Ordinal)..];
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = "EXPLAIN QUERY PLAN " + select;
+        foreach (var name in System.Text.RegularExpressions.Regex.Matches(select, "@\\w+").Select(m => m.Value).Distinct())
+            command.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter(name, "[]"));
+        await db.Database.OpenConnectionAsync(TestContext.Current.CancellationToken);
+
+        var plan = new List<string>();
+        await using (var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken))
+            while (await reader.ReadAsync(TestContext.Current.CancellationToken)) plan.Add(reader.GetString(3));
+
+        plan.ShouldContain(l => l.Contains("IX_jobs_State_CorpusId", StringComparison.Ordinal), string.Join('\n', plan));
+    }
+
     // ---- the migration ----------------------------------------------------------------
 
     [Fact]

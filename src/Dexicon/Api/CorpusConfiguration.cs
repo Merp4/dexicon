@@ -775,7 +775,13 @@ public sealed class CorpusConfiguration(
             // The set stays and its vectors are gone. A refresh of the set indexes it again, which the caller
             // queues once it has decided the refusal.
             if (SetRemovalRefusal(corpus, set, now.Count, current.IsDefault) is { } changed)
+            {
+                // No pass covers it any more, so search says it is incomplete and it cannot be promoted until one does.
+                await db.ChunkSets.Where(s => s.Id == set.Id).ExecuteUpdateAsync(u => u
+                    .SetProperty(s => s.SourcesCoveredUtc, (DateTime?)null)
+                    .SetProperty(s => s.LastIndexedUtc, (DateTime?)null), ct);
                 return changed with { KeptSetId = set.Id };
+            }
 
             db.ChunkSets.Remove(set);
             await db.SaveChangesAsync(ct);

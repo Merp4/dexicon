@@ -118,6 +118,42 @@ public sealed class ScopeResolver(CatalogDbContext db, TimeProvider? clock = nul
     public Task<IndexingActivity> IndexingAsync(IReadOnlyCollection<string> corpusIds, CancellationToken ct = default) =>
         IndexingActivity.ReadAsync(db, corpusIds, ct);
 
+    /// <summary>
+    /// The sets a job is working on whose search can miss files, by id. True when no pass has covered every source
+    /// of the set, false when one has and the job has reached a file it has to index. The others are left out: a
+    /// refresh leaves the chunks of an unchanged file in place, so while it finds nothing the results are complete.
+    ///
+    /// How many files are missing is not known. A pass finds the new ones as it reaches them, and until it reaches
+    /// the first, a set with new files is among those left out.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, bool>> UnfinishedAsync(
+        IReadOnlyCollection<ChunkSet> sets, IndexingActivity activity, CancellationToken ct = default)
+    {
+        var working = sets.Where(s => activity.Of(s) == CorpusState.Indexing).ToList();
+        var unfinished = new Dictionary<string, bool>(StringComparer.Ordinal);
+        if (working.Count == 0) return unfinished;
+
+        var corpusIds = working.Select(s => s.CorpusId).Distinct().ToList();
+        var newest = await db.Sources.Where(s => corpusIds.Contains(s.CorpusId))
+            .GroupBy(s => s.CorpusId)
+            .Select(g => new { CorpusId = g.Key, At = g.Max(s => s.CreatedUtc) })
+            .ToDictionaryAsync(g => g.CorpusId, g => (DateTime?)g.At, ct);
+
+        // The file a pass is on, and an upload waiting for one, which FilesDone does not count.
+        var setIds = working.Select(s => s.Id).ToList();
+        var pending = await db.FileChunkStates
+            .Where(f => setIds.Contains(f.ChunkSetId) && f.Status == FileStatus.Pending)
+            .Select(f => f.ChunkSetId).Distinct().ToListAsync(ct);
+
+        foreach (var set in working)
+        {
+            if (!set.Covers(newest.GetValueOrDefault(set.CorpusId))) unfinished[set.Id] = true;
+            else if (activity.HasIndexed(set) || pending.Contains(set.Id)) unfinished[set.Id] = false;
+        }
+
+        return unfinished;
+    }
+
     /// <summary>Root path per source id, for every source of the corpora in scope.</summary>
     public async Task<IReadOnlyDictionary<string, string>> SourceRootsAsync(
         IReadOnlyList<string> corpusIds, CancellationToken ct = default)
