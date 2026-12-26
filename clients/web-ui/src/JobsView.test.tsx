@@ -208,6 +208,16 @@ describe('a card carrying a live event', () => {
     expect(screen.queryByText('1 indexed')).toBeNull();
   });
 
+  it('writes the phase in words, and names the chunk set the job is limited to', async () => {
+    const sets = [{ id: 'c1', name: 'docs', chunkSets: [{ id: 's1', name: 'fine' }] }] as unknown as Corpus[];
+    listJobs.mockResolvedValue([job({ id: 'j-live', state: 'running', chunkSetId: 's1' }), job({ filesDone: 3 })]);
+
+    render(<JobsView {...props} corpora={sets} live={{ c1: progress({ jobId: 'j-live', phase: 'upsert' }) }} />);
+
+    expect(await screen.findByText(/^Saving · /)).toBeInTheDocument();
+    expect(screen.getAllByText('chunk set fine')).toHaveLength(1);
+  });
+
   it('drops the progress bar once the run is over, and keeps the final counts', async () => {
     // The finished event stays in `live`, and its numbers are the right ones to show —
     // but a bar for a run that has ended is a page that looks stuck.

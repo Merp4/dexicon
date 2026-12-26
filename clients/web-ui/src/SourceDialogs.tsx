@@ -524,7 +524,6 @@ export function AddSourceModal({
               // repository may not have it; the checked-out branch always exists.
               if (next !== path) setGit((g) => ({ ...g, ref: DEFAULT_GIT.ref }));
             }}
-            emptyLabel="(choose a folder)"
             disabled={busy}
             reads={history ? 'history' : 'files'}
           />
@@ -822,6 +821,13 @@ export function CorpusDefaultsModal({ corpus, onClose, onSaved }: {
               ? '1 source sets some of its own filters and keeps them.'
               : `${overriding} sources set some of their own filters and keep them.`}{' '}
             Edit a source and tick a field's default to have it follow these.
+          </Notice>
+        )}
+
+        {corpus.sources.length > 0 && (
+          <Notice tone="neutral" className="text-xs">
+            Saving a change rescans the corpus. Files that a narrower filter excludes are removed from the index.
+            Files on disk are not changed.
           </Notice>
         )}
 

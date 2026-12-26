@@ -154,7 +154,9 @@ public sealed record SearchQuery
     /// value on <c>file_path</c>. <c>src/Auth</c> matches <c>src/Auth/a.cs</c> and not <c>lib/src/Auth/b.cs</c>.
     /// </summary>
     public string? PathPrefix { get; init; }
-    public string? Language { get; init; }
+
+    /// <summary>A chunk in any of these languages, as <see cref="SearchLanguages.Parse"/> spells them. Empty is any language.</summary>
+    public IReadOnlyList<string> Languages { get; init; } = [];
     public string? Symbol { get; init; }
 
     /// <summary>

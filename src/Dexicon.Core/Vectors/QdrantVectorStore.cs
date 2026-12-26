@@ -866,7 +866,13 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
             f.Must.Add(new Condition { Field = new FieldCondition { Key = "source_id", Match = sources } });
         }
 
-        if (!string.IsNullOrWhiteSpace(q.Language)) f.Must.Add(Keyword("language", q.Language));
+        if (q.Languages.Count > 0)
+        {
+            var languages = new Match { Keywords = new RepeatedStrings() };
+            languages.Keywords.Strings.AddRange(q.Languages);
+            f.Must.Add(new Condition { Field = new FieldCondition { Key = "language", Match = languages } });
+        }
+
         if (!string.IsNullOrWhiteSpace(q.Symbol)) f.Must.Add(Keyword("symbols", q.Symbol));
         if (!string.IsNullOrWhiteSpace(q.Section)) f.Must.Add(Keyword("section", q.Section));
         if (PathPrefixes.Normalise(q.PathPrefix) is { } prefix)

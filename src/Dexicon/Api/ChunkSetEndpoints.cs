@@ -336,7 +336,7 @@ public static class ChunkSetEndpoints
         if (set.State == CorpusState.Unavailable)
             return ("Chunk set is unavailable",
                 $"'{set.Name}' could not index every source, so promoting it would remove that source's files " +
-                "from search. See index_status for the reason, fix it, and let the pass finish.");
+                "from search. The reason is on its job, under Activity in the web UI or in index_status. Fix it, and let the pass finish.");
 
         if (pending > 0)
             return ("Chunk set is not ready",
@@ -358,7 +358,8 @@ public static class ChunkSetEndpoints
         if (failed > 0 && chunks == 0)
             return ("Chunk set holds no chunks",
                 $"'{set.Name}' has a chunk count of zero and {failed:N0} failed to index, so search " +
-                "would return little or nothing. See index_status for the reason, fix it, and refresh the corpus.");
+                $"would return little or nothing. GET /api/corpora/<corpus>:{set.Name}/files?status=failed lists them with their reasons, a page at a time. " +
+                "Fix them, and refresh the corpus.");
 
         return null;
     }

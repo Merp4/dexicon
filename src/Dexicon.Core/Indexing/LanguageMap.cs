@@ -76,6 +76,10 @@ public static class LanguageMap
         [".dockerfile"] = "dockerfile",
     };
 
+    /// <summary>Every name <see cref="Detect"/> can answer, in alphabetical order.</summary>
+    public static IReadOnlyList<string> Names { get; } =
+        [.. ByExtension.Values.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
     private const string BlankLine = @"(?m)^\s*$";
 
     private static readonly Dictionary<string, string> Boundaries = new(StringComparer.OrdinalIgnoreCase)

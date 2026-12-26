@@ -207,6 +207,40 @@
         }
       }
     },
+    "/api/languages": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "parameters": [
+          {
+            "name": "corpus",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LanguageFiles"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/searches": {
       "get": {
         "tags": [
@@ -4099,6 +4133,22 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "LanguageFiles": {
+        "required": [
+          "language",
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

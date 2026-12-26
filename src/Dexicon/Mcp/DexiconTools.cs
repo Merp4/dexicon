@@ -40,7 +40,7 @@ public sealed class DexiconTools
         [Description("Maximum results, 1-50.")] int limit = 10,
         [Description("Restrict to files under this path: a folder or a file, matched at whole path segments and ignoring case, relative to the source root, not the corpus. `src/Auth` finds `src/Auth/a.cs` and not `src/Authorization/c.cs` or `lib/src/Auth/b.cs`. Use `source` to narrow by folder instead when the folder is a source's root.")] string? pathPrefix = null,
         [Description("Restrict to one source, by the root path a search result cites, e.g. books/manuals/Architecture. A parent matches everything beneath it, so books/manuals covers every topic folder under it. list_corpora does not list these; run a search first, or pass a wrong one and the error lists them, up to 1,500 characters and then how many more.")] string? source = null,
-        [Description("Restrict to one language, e.g. csharp, python, typescript.")] string? language = null,
+        [Description("Restrict to a language, e.g. csharp, or several separated by commas, e.g. csharp,typescript. An unknown name is refused with the list of names.")] string? language = null,
         [Description("Restrict to chunks declaring this symbol, e.g. TokenService.")] string? symbol = null,
         [Description("Restrict to one section of the documents, by its exact name. In a git history corpus: message (the commit's sha, author, date and message), stat (the files it touched) or diff (the patch). Use message to ask why something changed and diff to find a code fragment. A diff exists only where the source indexes diffs. In a Markdown file the section is the heading, e.g. Installation.")] string? section = null,
         [Description("Keep only results that contain these words in this order, ignoring case and punctuation: \"chunk set id\" finds chunk_set_id, but \"refresh\" does not find RefreshAsync. In hybrid and semantic mode every chunk in scope containing it is a candidate, so a short result is a complete one. Slower on a large corpus: name the corpus. Keyword mode is cheapest, but only considers chunks that share a word with the query. Send query as an empty string to search for the phrase alone.")] string? phrase = null,
@@ -77,6 +77,10 @@ public sealed class DexiconTools
             throw Refusal(ex.Message);
         }
         catch (UnknownSearchModeException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+        catch (UnknownLanguageException ex)
         {
             throw new McpException(ex.Message);
         }

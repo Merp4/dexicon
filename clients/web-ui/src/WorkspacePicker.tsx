@@ -20,7 +20,7 @@ import { Spinner } from './ui';
 export function WorkspacePicker({
   value,
   onChange,
-  emptyLabel,
+  emptyText = 'No folder chosen yet.',
   disabled,
   reads = 'files',
 }: {
@@ -31,8 +31,8 @@ export function WorkspacePicker({
    */
   value: string | null;
   onChange: (path: string) => void;
-  /** What having nothing chosen means in this form — it differs between creating and adding. */
-  emptyLabel: string;
+  /** What to say while nothing is chosen, where a form can be sent without a folder. */
+  emptyText?: string;
   disabled?: boolean;
   /** What a source here will read, for the line saying what the choice means. A history
    *  source reads the repository's commits, not everything beneath the folder. */
@@ -81,7 +81,7 @@ export function WorkspacePicker({
           onClick={() => onChange('')}
           className="rounded px-1.5 py-0.5 hover:bg-muted disabled:opacity-50"
         >
-          {value === null ? emptyLabel : 'workspace root'}
+          workspace root
         </button>
 
         {segments.map((seg, i) => (
@@ -150,9 +150,8 @@ export function WorkspacePicker({
       </div>
 
       <p className="border-t border-border px-2 py-1.5 text-xs">
-        {/* Not the empty label again: it is already the breadcrumb's first button. */}
         {value === null ? (
-          <span className="opacity-70">No folder chosen yet.</span>
+          <span className="opacity-70">{emptyText}</span>
         ) : reads === 'history' ? (
           value === '' ? (
             <>Reading the commit history of the repository at the workspace root.</>
