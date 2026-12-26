@@ -88,7 +88,7 @@ describe('the searches screen', () => {
     const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText('hook')).toBeInTheDocument();
-    expect(within(rows[0]).getByText('Context hook')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('Context API')).toBeInTheDocument();
     expect(within(rows[0]).getByText('none')).toBeInTheDocument();
     expect(within(rows[1]).getByText('MCP tool')).toBeInTheDocument();
     expect(within(rows[1]).getByText('910 ms')).toBeInTheDocument();
@@ -250,7 +250,7 @@ describe('choosing interfaces', () => {
     await screen.findByText('MCP tool');
 
     await user.click(control());
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Context hook' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Context API' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'MCP tool' }));
 
     await vi.waitFor(() => expect(listSearches).toHaveBeenLastCalledWith(expect.objectContaining({ surface: ['mcp', 'context'] })));

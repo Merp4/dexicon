@@ -21,7 +21,7 @@ const SURFACES = ['mcp', 'api', 'context', 'other'];
 const SURFACE_LABEL: Record<string, string> = {
   Mcp: 'MCP tool',
   Api: 'Web UI or REST API',
-  Context: 'Context hook',
+  Context: 'Context API',
   Other: 'Unknown',
 };
 

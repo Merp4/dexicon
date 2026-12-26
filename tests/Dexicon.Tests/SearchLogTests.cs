@@ -557,7 +557,7 @@ public sealed class SearchLogTests : IAsyncLifetime
         Limit = 7,
         PathPrefix = pathPrefix,
         Source = "notes",
-        Language = "csharp",
+        Language = " CSharp, css",
         Symbol = "Bar",
         Section = "diff",
         Phrase = "exact  words",
@@ -577,7 +577,8 @@ public sealed class SearchLogTests : IAsyncLifetime
             Limit = 7,
             PathPrefix = "src/Auth",
             Source = "notes",
-            Language = "csharp",
+            // As it was searched, in the names the index uses.
+            Language = "csharp,css",
             Symbol = "Bar",
             Section = "diff",
             // As it was searched, with its whitespace collapsed.

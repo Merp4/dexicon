@@ -2090,7 +2090,7 @@ describe('the corpus default filters', () => {
 describe('a corpus that needs someone to act', () => {
   it.each([
     ['Unavailable', /could not index every source/],
-    ['Degraded', /could not embed every file/],
+    ['Degraded', /did not index everything/],
   ])('says what %s means and where the reason is', async (state, text) => {
     getCorpus.mockResolvedValue(corpus({ state }));
     render(<CorpusDetail {...props} />);
@@ -2101,7 +2101,7 @@ describe('a corpus that needs someone to act', () => {
     getCorpus.mockResolvedValue(corpus({ state: 'Ready' }));
     render(<CorpusDetail {...props} />);
     await screen.findByRole('button', { name: /Default filters/ });
-    expect(screen.queryByText(/The last run could not/)).toBeNull();
+    expect(screen.queryByText(/The last run/)).toBeNull();
   });
 });
 

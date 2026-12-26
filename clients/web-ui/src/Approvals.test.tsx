@@ -368,7 +368,7 @@ describe('configuration changes', () => {
     listConfigRequests.mockResolvedValue([change()]);
   });
 
-  it('names a setting as the source form does, and one it does not know as it came', async () => {
+  it('names a setting in words, and one it does not know as it came', async () => {
     listConfigRequests.mockResolvedValue([change({
       changes: [{ setting: 'maxFileKb', from: '256', to: '512' }, { setting: 'somethingNew', from: null, to: 'on' }],
     })]);

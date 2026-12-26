@@ -639,7 +639,7 @@ function ChunkSetModal({
       <div className="flex justify-between items-center mt-4">
         <span className="dim text-xs max-w-[380px]">
           {existing
-            ? 'Changing any setting except the description chunks and embeds this set again. Other sets are not affected.'
+            ? 'A change to a chunking setting chunks and embeds this set again. Other sets are not affected.'
             : changesModel
               ? 'Builds alongside the current default. Search is unaffected until you promote it.'
               : 'Builds in the background. Search keeps using the default set until you promote this one.'}

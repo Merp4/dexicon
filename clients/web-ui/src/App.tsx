@@ -781,11 +781,6 @@ function SearchSkeleton({ count = 3 }: { count?: number }) {
 
 // ── Search ──────────────────────────────────────────────────────────────────
 
-/**
- * What a score means, by the mode that ran rather than the one asked for, since a degraded
- * search answers in keyword. Hybrid said "reciprocal rank fusion, k=2" after the server
- * moved to DBSF (D-06), which told anyone comparing two scores that the gap meant nothing.
- */
 /** The commit sections as the picker names them. Each leaves out every other document, files included. */
 const SECTION_LABEL: Record<string, string> = {
   message: 'Commit messages only',
@@ -796,18 +791,23 @@ const SECTION_LABEL: Record<string, string> = {
 /** What a corpus state means, for the two that need someone to act. */
 const STATE_REASON: Record<string, string> = {
   unavailable: 'The last run could not index every source.',
-  degraded: 'The last run could not embed every file.',
+  degraded: 'The last run did not index everything.',
 };
 
 /** The phase of a running job, in words. A finished job reports its state here instead, which is shown as it is. */
 const PHASE_LABEL: Record<string, string> = {
   discover: 'Finding files',
-  extract: 'Reading files',
+  extract: 'Reading',
   embed: 'Embedding',
   upsert: 'Saving',
   reconcile: 'Finishing',
 };
 
+/**
+ * What a score means, by the mode that ran rather than the one asked for, since a degraded
+ * search answers in keyword. Hybrid said "reciprocal rank fusion, k=2" after the server
+ * moved to DBSF (D-06), which told anyone comparing two scores that the gap meant nothing.
+ */
 const SCORING: Record<string, string> = {
   hybrid: 'dense and sparse scores, each normalised by its own spread, then summed (DBSF). Comparable within one search, not across searches',
   semantic: 'cosine similarity of the query and chunk embeddings',
@@ -1692,7 +1692,7 @@ export function CorpusDetail({
         </Button>
         <Badge tone={stateTone(corpus.state)}>{corpus.state}</Badge>
         <span className="flex-1" />
-        <Button title="Index new and changed files" onClick={async () => { try { await api.reindex(corpus.id); } catch (e) { onError(e); } }}><RefreshCw />Refresh</Button>
+        <Button title="Index new and changed files, and remove deleted ones" onClick={async () => { try { await api.reindex(corpus.id); } catch (e) { onError(e); } }}><RefreshCw />Refresh</Button>
         {/* Asks first. Refresh is cheap and idempotent; this one re-embeds a corpus that
             may have taken hours, and it sat one click away from it with nothing between. */}
         <Button onClick={() => { leavingForChunkSets.current = false; setConfirmFullReindex(true); }}><RotateCcw />Full reindex</Button>
@@ -1702,7 +1702,7 @@ export function CorpusDetail({
       {job?.phase && <div className="card p-3.5"><ProgressBar job={job} sources={corpus.sources} /></div>}
 
       {STATE_REASON[corpus.state.toLowerCase()] && (
-        <Notice tone="warn">{STATE_REASON[corpus.state.toLowerCase()]} The reason is on the job, under Activity.</Notice>
+        <Notice tone="warn">{STATE_REASON[corpus.state.toLowerCase()]} See the job under Activity, and any failed files below.</Notice>
       )}
 
       <CoverageNotice
@@ -3468,13 +3468,13 @@ function CreateTokenModal({ onClose, onCreated, corpora }: {
 
 // ── Settings ────────────────────────────────────────────────────────────────
 
-/** The services Dexicon needs, whether each answers, and a check on demand. */
 /** Whether a service answers. Before the first health report there is nothing to say, which is not the same as no. */
 function ReachableBadge({ reachable }: { reachable: boolean | undefined }) {
   if (reachable === undefined) return <Badge>not known yet</Badge>;
   return <Badge tone={reachable ? 'ok' : 'danger'}>{reachable ? 'reachable' : 'unreachable'}</Badge>;
 }
 
+/** The services Dexicon needs, whether each answers, and a check on demand. */
 function DependenciesView({ health }: { health: Health | null }) {
   // The dots in the header are a 15-second poll and keep their last known value on a
   // failure, which is right for a status light and wrong for "is it working NOW". This

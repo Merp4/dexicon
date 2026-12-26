@@ -74,7 +74,7 @@ function consequence(c: ConfigRequest): string | null {
   return null;
 }
 
-/** A setting as the source form labels it. A request carries the names that the configure tools use. */
+/** A setting in words, close to its label in the source form. A request carries the names that the configure tools use. */
 const SETTING_LABEL: Record<string, string> = {
   description: 'Description',
   include: 'Include',

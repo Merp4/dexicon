@@ -358,7 +358,7 @@ public static class ChunkSetEndpoints
         if (failed > 0 && chunks == 0)
             return ("Chunk set holds no chunks",
                 $"'{set.Name}' has a chunk count of zero and {failed:N0} failed to index, so search " +
-                $"would return little or nothing. GET /api/corpora/<corpus>:{set.Name}/files?status=failed lists the reason for each. " +
+                $"would return little or nothing. GET /api/corpora/<corpus>:{set.Name}/files?status=failed lists them with their reasons, a page at a time. " +
                 "Fix them, and refresh the corpus.");
 
         return null;

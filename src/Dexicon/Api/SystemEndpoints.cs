@@ -62,7 +62,8 @@ public static class SystemEndpoints
 
     /// <summary>
     /// The languages of the files in the corpora named by <c>corpus</c> (repeated for several, every corpus the caller
-    /// reaches when left out), the ones with the most files first. These are the values the <c>language</c> filter can match there.
+    /// reaches when left out), the ones with the most files first. These are names that the <c>language</c>
+    /// filter takes. A file counts whether or not it has been indexed in a particular chunk set.
     /// </summary>
     internal static async Task<IResult> LanguagesAsync(
         string[]? corpus, RequestContext rc, ScopeResolver scopes, CatalogDbContext db, CancellationToken ct)

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from 'cn';
 import { Input } from './ui';
@@ -18,6 +18,17 @@ export function matching(options: Suggestion[], text: string): Suggestion[] {
   return options.filter((o) => o.value.toLowerCase().includes(needle) || (o.label ?? '').toLowerCase().includes(needle));
 }
 
+/** The suggestion the text names in full: its value, its label, or the part of the label in brackets, ignoring case. */
+export function named(options: Suggestion[], text: string): Suggestion | undefined {
+  const name = text.trim().toLowerCase();
+  if (name === '') return undefined;
+  return options.find((o) => o.value.toLowerCase() === name)
+    ?? options.find((o) => {
+      const label = (o.label ?? '').toLowerCase();
+      return label === name || label.endsWith(`(${name})`);
+    });
+}
+
 /**
  * A text box that lists the values it can take, narrowed by what is typed.
  *
@@ -33,6 +44,7 @@ export function SuggestInput({
   placeholder,
   onLeave,
   className,
+  inputRef,
   'aria-label': ariaLabel,
 }: {
   text: string;
@@ -44,6 +56,7 @@ export function SuggestInput({
   /** The text is left as it stands: the focus moves away, or Enter is pressed with no row to choose. */
   onLeave?: () => void;
   className?: string;
+  inputRef?: Ref<HTMLInputElement>;
   /** For a box outside a Field, which names its own control. */
   'aria-label'?: string;
 }) {
@@ -56,6 +69,19 @@ export function SuggestInput({
   const listed = open && shown.length > 0;
   const current = listed && active >= 0 && active < shown.length ? active : -1;
 
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (current >= 0) list.current?.children[current]?.scrollIntoView?.({ block: 'nearest' });
+  }, [current]);
+
+  /** The row Enter would choose after typing: the one named in full, or else the first that is not chosen yet. */
+  function firstRow(typed: string): number {
+    const rows = matching(options, typed);
+    const exact = named(rows, typed);
+    if (exact) return selected?.includes(exact.value) ? -1 : rows.indexOf(exact);
+    return rows.findIndex((o) => !selected?.includes(o.value));
+  }
+
   function pick(value: string) {
     onPick(value);
     setActive(-1);
@@ -63,6 +89,8 @@ export function SuggestInput({
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
+    // The keys belong to an input method while it composes a character.
+    if (e.nativeEvent.isComposing) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       setOpen(true);
@@ -77,6 +105,8 @@ export function SuggestInput({
       // Text that is not a choice would be left out of the form's request, so it is settled first.
       e.preventDefault();
       onLeave?.();
+    } else if (e.key === 'Enter') {
+      setOpen(false);
     } else if (e.key === 'Escape' && listed) {
       e.preventDefault();
       e.stopPropagation();
@@ -88,6 +118,7 @@ export function SuggestInput({
   return (
     <div className={cn('relative', className)}>
       <Input
+        ref={inputRef}
         aria-label={ariaLabel}
         role="combobox"
         autoComplete="off"
@@ -102,10 +133,8 @@ export function SuggestInput({
           setOpen(true);
           // Several are chosen by typing part of a name and pressing Enter. A single box may keep text that is not listed,
           // so there Enter submits what was typed unless a row was reached with the arrow keys.
-          const first = matching(options, e.target.value).findIndex((o) => !selected?.includes(o.value));
-          setActive(selected && e.target.value.trim() !== '' ? first : -1);
+          setActive(selected && e.target.value.trim() !== '' ? firstRow(e.target.value) : -1);
         }}
-        onFocus={() => setOpen(true)}
         onClick={() => setOpen(true)}
         onBlur={() => {
           setOpen(false);
@@ -116,7 +145,10 @@ export function SuggestInput({
       />
       {listed && (
         <ul
+          ref={list}
           id={listId}
+          // Kept from taking the focus, which would close the list before the click arrives.
+          onMouseDown={(e) => e.preventDefault()}
           role="listbox"
           aria-label="Suggestions"
           aria-multiselectable={selected ? true : undefined}
@@ -128,15 +160,12 @@ export function SuggestInput({
               id={`${listId}-${i}`}
               role="option"
               aria-selected={selected ? selected.includes(o.value) : o.value === text}
-              ref={i === current ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined}
               className={cn('flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm wrap-anywhere hover:bg-accent', i === current && 'bg-accent text-accent-foreground')}
-              // Kept from taking the focus, which would close the list before the click arrives.
-              onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(o.value)}
             >
               {selected && <Check aria-hidden className={cn('size-4 shrink-0', !selected.includes(o.value) && 'invisible')} />}
               <span className="min-w-0 flex-1">{o.label ?? o.value}</span>
-              {o.note && <span className="dim shrink-0 text-xs">{o.note}</span>}
+              {o.note && <span className="dim max-w-[50%] text-right text-xs">{o.note}</span>}
             </li>
           ))}
         </ul>

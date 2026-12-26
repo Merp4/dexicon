@@ -25,7 +25,7 @@ with no section here fails its release rather than publishing an undescribed one
 - `GET /api/languages` is new. It lists the languages of the files in the corpora the caller can search.
 - **The reason a chunk set cannot be promoted is written under its buttons.** It was in the tooltip of a disabled button, which is not shown.
 - A corpus that is unavailable or degraded says what that means and where to find the reason.
-- Approvals name each setting as the source form does, for example **Size limit (KB)** in place of `maxFileKb`.
+- Approvals name each setting in words, for example **Size limit (KB)** in place of `maxFileKb`.
 - Search history suggests key and corpus names in its filters. The Jobs tab names the chunk set that a job is limited to, and describes its phase in words.
 - Hints and labels are corrected on the Search, corpus, chunk set, access and dependencies screens. Among them, the **Default filters** dialog says that saving rescans the corpus, and the new corpus form always says that the embedding model cannot be changed later.
 

@@ -1,8 +1,8 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronRight, X } from 'lucide-react';
 import { cn } from 'cn';
 import { api, type LanguageFiles } from './api';
-import { SuggestInput, matching, type Suggestion } from './SuggestInput';
+import { SuggestInput, named, type Suggestion } from './SuggestInput';
 import { CheckField, Field, Input } from './ui';
 import {
   MAX_CHARS_PER_HIT, activeFilterCount, charsPerHitProblem, languagesOf, type SearchDraft,
@@ -23,7 +23,9 @@ const LANGUAGE_LABEL: Record<string, string> = {
  */
 function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: string; onChange: (value: string) => void }) {
   const [text, setText] = useState('');
-  const [found, setFound] = useState<LanguageFiles[] | null>(null);
+  /** Undefined while the list is on its way, and null when it could not be read. */
+  const [found, setFound] = useState<LanguageFiles[] | null | undefined>(undefined);
+  const box = useRef<HTMLInputElement>(null);
   /** The box was left with text that names no single language, so it is not part of the search. */
   const [unused, setUnused] = useState(false);
   const chosen = languagesOf(value);
@@ -31,6 +33,7 @@ function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: st
 
   useEffect(() => {
     let left = false;
+    setFound(undefined);
     void (async () => {
       try {
         const answer = await api.listLanguages(scope);
@@ -59,6 +62,7 @@ function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: st
   return (
     <>
       <SuggestInput
+        inputRef={box}
         text={text}
         onText={(typed) => {
           setText(typed);
@@ -69,13 +73,11 @@ function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: st
         onPick={toggle}
         placeholder={chosen.length ? 'Add another language' : 'Any language'}
         onLeave={() => {
-          // A name typed and not chosen would be left out of the search without a word. One that fits a single language is
-          // taken as chosen, and so is any text when there is no list to check it against.
+          // A name typed and not chosen would be left out of the search without a word. A language named in full is taken as
+          // chosen, and so is any text when there is no list to check it against. The form says when it uses neither.
           const typed = text.trim();
           if (typed === '') return;
-          const fits = matching(options, typed);
-          const exact = fits.find((o) => o.value.toLowerCase() === typed.toLowerCase());
-          const name = exact?.value ?? (fits.length === 1 ? fits[0].value : options.length === 0 ? typed : null);
+          const name = found === null ? typed : named(options, typed)?.value ?? null;
           if (name !== null) {
             if (!chosen.includes(name)) set([...chosen, name]);
             setText('');
@@ -96,7 +98,11 @@ function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: st
               key={name}
               type="button"
               aria-label={`Remove ${name}`}
-              onClick={() => toggle(name)}
+              onClick={() => {
+                toggle(name);
+                // The button goes with the name, and would take the focus with it.
+                box.current?.focus();
+              }}
               className="flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs wrap-anywhere outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               {name}
@@ -173,7 +179,7 @@ export function SearchFilterPanel({
           <Field label="Language" hint="Choose one or more. A result can be in any of them.">
             <LanguageFilter scope={scope} value={draft.language} onChange={(language) => onChange({ language })} />
           </Field>
-          <Field label="Symbol" hint="The full name of a class, function or method declared in code, such as SearchService. Upper and lower case matter.">
+          <Field label="Symbol" hint="A class or function name as the code declares it, without its namespace, such as SearchService. Upper and lower case matter.">
             <Input value={draft.symbol} onChange={(e) => onChange({ symbol: e.target.value })} />
           </Field>
           <Field label="Exact phrase" hint="Words in this order. Searched on its own when the query is empty.">

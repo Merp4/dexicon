@@ -22,15 +22,17 @@ public static class SearchLanguages
     {
         if (string.IsNullOrWhiteSpace(value)) return [];
 
-        var asked = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var known = asked.Select(a => LanguageMap.Names.FirstOrDefault(n => n.Equals(a, StringComparison.OrdinalIgnoreCase))).ToList();
+        var languages = new List<string>();
+        foreach (var asked in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            // Refused at the first one, so a long list of anything else is not read to its end.
+            var name = LanguageMap.Names.FirstOrDefault(n => n.Equals(asked, StringComparison.OrdinalIgnoreCase))
+                ?? throw new UnknownLanguageException(
+                    (value.Contains(',') ? "One of the languages is not one that the index uses." : "The language is not one that the index uses.")
+                    + $" Use one of these, or several separated by commas: {string.Join(", ", LanguageMap.Names)}.");
+            if (!languages.Contains(name)) languages.Add(name);
+        }
 
-        if (known.Contains(null))
-            throw new UnknownLanguageException(
-                (asked.Count == 1 ? "The language is not one that the index uses." : "One of the languages is not one that the index uses.")
-                + $" Use one of these, or several separated by commas: {string.Join(", ", LanguageMap.Names)}.");
-
-        return known.OfType<string>().ToList();
+        return languages;
     }
 }

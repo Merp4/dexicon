@@ -89,13 +89,13 @@ describe('the Language filter', () => {
     expect(await sent(user)).not.toHaveProperty('language');
   });
 
-  it('uses text that fits one language, and says when it does not use the text', async () => {
+  it('uses a language named in full, and says when it does not use the text', async () => {
     const user = await open();
-    await user.type(languageBox(), 'markd');
+    await user.type(languageBox(), 'Markdown');
     expect(await sent(user)).toMatchObject({ language: 'markdown' });
 
     await user.type(languageBox(), 'cs');
-    expect(await sent(user)).toMatchObject({ language: 'markdown' });
+    expect(await sent(user)).toHaveProperty('language', 'markdown');
     expect(screen.getByRole('alert')).toHaveTextContent('The search does not use this text.');
     await user.type(languageBox(), 's');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -117,6 +117,41 @@ describe('the Language filter', () => {
     // With the box empty, Enter searches as it does in the other fields.
     await user.keyboard('{Enter}');
     await waitFor(() => expect(search).toHaveBeenCalled());
+  });
+
+  it('takes the language named, not one that only contains the name', async () => {
+    listLanguages.mockResolvedValue([
+      { language: 'javascript', files: 9 }, { language: 'java', files: 2 }, { language: 'scss', files: 5 }, { language: 'css', files: 1 },
+    ]);
+    const user = await open();
+    await user.type(languageBox(), 'java{Enter}');
+    await user.type(languageBox(), 'css{Enter}');
+    // Chosen already: typing it again adds neither it nor scss.
+    await user.type(languageBox(), 'css{Enter}');
+    expect(await sent(user)).toHaveProperty('language', 'java,css');
+  });
+
+  it('does not swap a language that the scope does not hold for one that contains its name', async () => {
+    listLanguages.mockResolvedValue([{ language: 'javascript', files: 9 }]);
+    const user = await open();
+    await user.type(languageBox(), 'java');
+    expect(await sent(user)).not.toHaveProperty('language');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('sends nothing typed while the list is on its way', async () => {
+    listLanguages.mockReturnValue(new Promise(() => {}));
+    const user = await open();
+    await user.type(languageBox(), 'c#');
+    expect(await sent(user)).not.toHaveProperty('language');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('puts the focus back in the box when a language is removed', async () => {
+    const user = await open();
+    await user.type(languageBox(), 'css{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Remove css' }));
+    expect(languageBox()).toHaveFocus();
   });
 
   it('asks again when the scope changes', async () => {
@@ -159,6 +194,8 @@ describe('the Source filter', () => {
     await user.type(sourceBox(), 'repos{Enter}');
     await waitFor(() => expect(search).toHaveBeenCalled());
     expect(search.mock.calls[0][0]).toMatchObject({ source: 'repos' });
+    // The list would cover the answer.
+    expect(screen.queryByRole('listbox')).toBeNull();
   });
 
   it('is limited to the scope, by corpus also for a named chunk set', () => {

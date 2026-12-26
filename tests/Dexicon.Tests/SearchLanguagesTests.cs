@@ -1,8 +1,11 @@
 using Dexicon.Api;
+using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Indexing;
 using Dexicon.Core.Search;
 using Dexicon.Core.Vectors;
+using Dexicon.Infrastructure;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -65,17 +68,16 @@ public sealed class SearchLanguagesTests
         Languages = languages,
     };
 
-    [Fact]
-    public async Task TheListCountsTheFilesOfTheCorporaAskedAboutMostCommonFirst()
+    /// <summary>Two corpora, `corpus-a` and `corpus-b`, with files in several languages.</summary>
+    private static async Task<CatalogDbContext> CatalogueAsync(SqliteConnection connection, CancellationToken ct)
     {
-        var ct = TestContext.Current.CancellationToken;
-        await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync(ct);
-        await using var db = new CatalogDbContext(new DbContextOptionsBuilder<CatalogDbContext>().UseSqlite(connection).Options);
+        var db = new CatalogDbContext(new DbContextOptionsBuilder<CatalogDbContext>().UseSqlite(connection).Options);
         await db.Database.EnsureCreatedAsync(ct);
         foreach (var id in new[] { "a", "b" })
         {
             db.Corpora.Add(new Corpus { Id = id, Name = $"corpus-{id}", CreatedUtc = DateTime.UtcNow });
+            db.ChunkSets.Add(new ChunkSet { Id = $"set-{id}", CorpusId = id, Name = "default", EmbeddingModel = "m", IsDefault = true });
             db.Sources.Add(new Source { Id = $"s-{id}", CorpusId = id, Kind = SourceKind.Workspace, RootPath = id, CreatedUtc = DateTime.UtcNow });
         }
 
@@ -89,9 +91,49 @@ public sealed class SearchLanguagesTests
         File("a", "skipped.bin", null);
         File("b", "1.py", "python");
         await db.SaveChangesAsync(ct);
+        return db;
+    }
+
+    [Fact]
+    public async Task TheListCountsTheFilesOfTheCorporaAskedAboutMostCommonFirst()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var db = await CatalogueAsync(connection, ct);
 
         (await SystemEndpoints.CountLanguagesAsync(db, ["a"], ct)).ShouldBe(
             [new LanguageFiles("csharp", 2), new LanguageFiles("css", 1), new LanguageFiles("markdown", 1)]);
         (await SystemEndpoints.CountLanguagesAsync(db, ["b"], ct)).ShouldBe([new LanguageFiles("python", 1)]);
+    }
+
+    [Fact]
+    public async Task AKeySeesOnlyTheLanguagesOfTheCorporaItReaches()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var db = await CatalogueAsync(connection, ct);
+        db.Tokens.Add(new ApiToken { Id = "k", Name = "agent", TokenHash = [1], TokenSalt = [1], Scopes = "search", AllCorpora = false });
+        db.TokenCorpora.Add(new TokenCorpus { TokenId = "k", CorpusId = "b" });
+        await db.SaveChangesAsync(ct);
+        var key = new RequestContext { Principal = new Principal("k", "agent", new HashSet<string>(StringComparer.Ordinal) { Scopes.Search }) };
+        var scopes = new ScopeResolver(db);
+
+        (await SystemEndpoints.LanguagesAsync(null, key, scopes, db, ct))
+            .ShouldBeOfType<Ok<IReadOnlyList<LanguageFiles>>>().Value.ShouldBe([new LanguageFiles("python", 1)]);
+        (await SystemEndpoints.LanguagesAsync(["corpus-b"], key, scopes, db, ct))
+            .ShouldBeOfType<Ok<IReadOnlyList<LanguageFiles>>>().Value.ShouldBe([new LanguageFiles("python", 1)]);
+        await Should.ThrowAsync<Exception>(() => SystemEndpoints.LanguagesAsync(["corpus-a"], key, scopes, db, ct));
+    }
+
+    [Fact]
+    public async Task AKeyWithoutTheSearchScopeIsRefused()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var db = await CatalogueAsync(connection, ct);
+        var key = new RequestContext { Principal = new Principal("k", "agent", new HashSet<string>(StringComparer.Ordinal) { Scopes.Ingest }) };
+
+        (await SystemEndpoints.LanguagesAsync(null, key, new ScopeResolver(db), db, ct))
+            .ShouldBeOfType<ProblemHttpResult>().StatusCode.ShouldBe(403);
     }
 }
