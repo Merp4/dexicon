@@ -46,8 +46,8 @@ configuration file ever holds a credential that can delete a corpus or mint a ke
   token valid for 12 hours. The session is held in memory and nowhere else, so a restart signs you
   out. `DELETE /api/session` ends the session at once.
 
-The admin password and a bootstrap key are chosen by a person, so they can be guessed. Choose a long
-random value for each. Failed password attempts are throttled by a delay: 1 second before the third
+A person can choose the admin password and a bootstrap key, and a chosen value can be guessed. Choose
+a long random value for each. Failed password attempts are throttled by a delay: 1 second before the third
 attempt, doubling with each further failure to a cap of 30 seconds. Failures are counted globally,
 because there is one password and all callers reach the container from the same gateway address. The
 delay is served before the password is checked, so a correct password sent during an attack waits
@@ -83,6 +83,11 @@ the key.
     document or corpus to be removed. A person then approves or rejects the request, and the scope
     itself removes nothing
     ([D-39](decisions.md#d-39-agents-ask-for-removals-and-a-person-decides)).
+  - `destroy` permits detaching an uploaded document from a corpus over the API, and replacing one by
+    sending different content under its name (which also needs `ingest`). No person decides either.
+    Both delete the old document when no other corpus holds it
+    ([D-40](decisions.md#d-40-detaching-a-document-has-a-scope-of-its-own),
+    [D-43](decisions.md#d-43-detaching-a-document-deletes-it-when-no-corpus-holds-it)).
 - The scopes are independent, and a key holds the ones it is given. `propose` is neither implied by
   `configure` nor required for it, and `ingest` does not carry `destroy`. The exception is that a
   key holds `configure` or `configure-with-approval` and not both. A request for both is answered
@@ -131,8 +136,8 @@ restricted to nothing and does not start reaching every corpus. Such a key is re
 
 A new key reaches every corpus when the request names neither `allCorpora` nor `corpusIds`.
 Otherwise the request sends `allCorpora: true`, or `corpusIds` with the whole set of corpora.
-`POST /api/tokens` and `PUT /api/tokens/{id}/corpora` refuse an empty `corpusIds` unless the request
-also sends `allCorpora: false`, which means no corpus. `PUT /api/tokens/{id}/corpora` also refuses a
+`POST /api/tokens` and `PUT /api/tokens/{id}/corpora` refuse an empty `corpusIds` sent without
+`allCorpora`. With `allCorpora: false`, an empty list means no corpus. `PUT /api/tokens/{id}/corpora` also refuses a
 request with neither field. A refused request changes nothing. A request names at most 1,000 corpora.
 A principal whose key has no row in `tokens` reaches no corpus.
 
@@ -219,7 +224,8 @@ The function follows these rules:
 3. If the result is empty, it throws. No search reaches Qdrant without a `corpus_id` filter. Reads of
    a file's chunks (`get_context`, the file view, a `dexicon://` resource and the neighbouring chunks
    around a hit) resolve the scope first and then filter by chunk set. The indexer and the start-up
-   passes query without a scope, and they answer no request.
+   passes (`PurgeUnsetChunksAsync`, the path-prefix and sparse-weighting backfills) query without a
+   scope, and they answer no request.
 
 Rule 3 is enforced in three layers:
 

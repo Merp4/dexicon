@@ -16,8 +16,8 @@ You can expect an acknowledgement within 3 working days and an assessment within
 issue, you will get a fix or a dated plan, and credit in the advisory unless you would rather not be
 named. If it is not, you will get an explanation.
 
-This is a small project maintained by one person, so these response times are targets with no service
-level agreement behind them.
+This is a small project maintained by one person. These response times are a commitment, though not a
+service level agreement.
 
 ## Supported versions
 

@@ -308,7 +308,7 @@ does not remove MCP registrations. The old registration is at Claude Code's loca
 `claude mcp remove dexicon --scope local`, run in that repository, removes it together with its key.
 
 The installer does not create tokens. Pass one with `-Token`, or set `DEXICON_BOOTSTRAP_TOKEN` in
-`.env`.
+`.env`. It puts a credential only where you ask it to.
 
 `-List` shows every client, and its config file where the installer knows one. For a client whose config is a file that
 the installer can write, it also shows whether Dexicon is already in that file. The installer does
@@ -334,8 +334,8 @@ hit with `get_context`.
 ```
 
 The command copies the skill to `~/.claude/skills/dexicon-search/`, or into a project with
-`-Scope project`. You can also copy the directory by hand, but only a copy made by the installer can
-be updated and removed by it.
+`-Scope project`. You can also copy the directory by hand. `-Uninstall` removes that directory however it
+was made.
 
 Claude uses the skill on its own when a task matches the `description` in the header at the top of
 the skill file. You can also run a search directly, for example with
