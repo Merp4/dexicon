@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
@@ -451,14 +452,26 @@ public static class SystemEndpoints
         // below is what stands between this and a guessing loop, together with the 600k
         // PBKDF2 iterations each attempt costs. See docs/decisions.md D-28.
         g.MapPost("/", async (SignInRequest body, TokenService tokens, AdminSessions sessions,
-            LoginThrottle throttle, ILoggerFactory logs, CancellationToken ct) =>
+            LoginThrottle throttle, ILoggerFactory logs, HttpContext ctx, CancellationToken ct) =>
         {
             var log = logs.CreateLogger("Dexicon.SignIn");
 
             // Waited before the attempt is judged, so a correct password presented in the
             // middle of an attack waits too. Charging only failures would let an attacker
             // probe at full speed by never being right.
-            await throttle.WaitAsync(ct);
+            // The turn is held until the outcome is recorded, so attempts sent together cannot all
+            // pass on the same delay. A refused attempt is not judged and does not count as a failure.
+            using var turn = await throttle.EnterAsync(ct);
+            if (turn is null)
+            {
+                var seconds = Math.Max(1, (int)Math.Ceiling(throttle.Delay().TotalSeconds));
+                ctx.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+                log.LogDebug("Sign-in refused while another attempt was being checked");
+                return Results.Problem(
+                    title: "Another sign-in is being checked",
+                    detail: $"Sign-in attempts are checked one at a time. Try again in {seconds} s.",
+                    statusCode: StatusCodes.Status429TooManyRequests);
+            }
 
             if (!await tokens.VerifyPasswordAsync(body.Password, ct))
             {

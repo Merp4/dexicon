@@ -511,6 +511,38 @@ public sealed class AdminPasswordTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ASecondSignInAttemptIsRefusedWhileOneHoldsTheTurn()
+    {
+        using var throttle = new LoginThrottle(TimeProvider.System);
+        var ct = TestContext.Current.CancellationToken;
+
+        var first = await throttle.EnterAsync(ct);
+        first.ShouldNotBeNull();
+        (await throttle.EnterAsync(ct)).ShouldBeNull("the first attempt has not recorded its outcome");
+
+        first.Dispose();
+        using var next = await throttle.EnterAsync(ct);
+        next.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task AnAbandonedSignInAttemptReleasesTheTurn()
+    {
+        using var throttle = new LoginThrottle(TimeProvider.System);
+        for (var i = 0; i < 20; i++) throttle.RecordFailure();
+        using var abandoned = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var waiting = throttle.EnterAsync(abandoned.Token);
+        await abandoned.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => waiting);
+
+        throttle.Failures.ShouldBe(20, "an aborted request is not a failed attempt");
+        throttle.Reset();
+        using var next = await throttle.EnterAsync(TestContext.Current.CancellationToken);
+        next.ShouldNotBeNull();
+    }
+
+    [Fact]
     public void SessionsAndTheThrottleDoNotShareTheCacheRevocationClears()
     {
         // Revoking a key calls IMemoryCacheEvictor.EvictPrincipals, which clears the shared
