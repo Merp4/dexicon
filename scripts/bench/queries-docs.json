@@ -30,7 +30,7 @@
       "query": "what happens on the hot path when a search arrives",
       "file": "02-architecture.md",
       "why": "Request flows are here; 05 describes retrieval semantics, not the flow.",
-      "answer": "Two round trips to external services on the hot path"
+      "answer": "makes two external calls, one to the embedding"
     },
     {
       "query": "what is deliberately absent from the architecture",
@@ -288,13 +288,13 @@
       "query": "how do I connect Claude Code to this",
       "file": "12-clients.md",
       "why": "Per-client setup.",
-      "answer": "No config file; the CLI writes it."
+      "answer": "command writes Claude Code's configuration"
     },
     {
       "query": "which clients need a stdio bridge instead of HTTP",
       "file": "12-clients.md",
-      "why": "'The two that need a bridge'.",
-      "answer": "The two that need a bridge"
+      "why": "'Clients that connect through a bridge'.",
+      "answer": "## Clients that connect through a bridge"
     },
     {
       "query": "is there a script that sets up the MCP config for me",

@@ -1,89 +1,98 @@
 # Connecting an agent
 
-Dexicon is a **remote MCP server over streamable HTTP with bearer auth**, which is the
-shape most clients now support natively:
+Dexicon is an MCP (Model Context Protocol) server. An agent reaches it over the MCP transport called streamable HTTP, and sends a key
+with each request in a bearer `Authorization` header. Most clients now support this kind of server
+directly. They need two settings:
 
 ```
 url     http://localhost:8477/mcp
 header  Authorization: Bearer dex_…
 ```
 
-That one line is the whole integration. Everything below is the same fact written in each
-client's own dialect, plus the two clients that need a bridge and the reasons why.
+The sections below show where each client takes these settings. The
+configurations for Claude Desktop and Zed go through a
+[bridge](#clients-that-connect-through-a-bridge), a small program that forwards requests to Dexicon.
 
-For a caller with no agent loop (a git hook, a CI step, a shell script), the same key
-reaches an HTTP API instead, including one call that returns an assembled, cited passage
-for a query. See [13](13-integration.md).
+A program that is not an AI agent, such as a git hook, a CI step or a shell script, can use the same
+key with Dexicon's HTTP API. That API includes one call that takes a query and returns an assembled
+passage with citations. [The integration API](13-integration.md) describes it.
 
-`./scripts/install-mcp.ps1` generates any of these; see [Installer](#installer).
+The script `./scripts/install-mcp.ps1` writes these configurations for you, with two exceptions
+that are listed under [Installer](#installer).
 
-> **Where the key comes from.** Issue it on the **Access** screen, which is also where
-> you choose the corpora it may reach and copy the command below. Nothing is minted for you
-> on first run: what is printed once is the admin password, which signs you in
-> (`docker compose logs dexicon | grep -A 2 "admin password"`; it is the quoted value on the
-> third line of that output, and the quotes are not part of it).
+> **Where the key comes from.** Issue a key on the **Access** screen of the web UI. On that screen
+> you also choose which corpora the key can reach (a corpus is a named set of files that you can
+> search), and you can copy the `claude mcp add` command for the key. Dexicon does not create a key
+> for you on first run. The one secret that it prints, once, is the admin password, which signs you
+> in to the web UI. To find it, run `docker compose logs dexicon | grep -A 2 "admin password"`. The
+> password is the quoted value on the third line of the output, and the quotes are not part of it.
 >
-> For scripted setup with no browser, set `DEXICON_BOOTSTRAP_TOKEN` in `.env` to a value
-> of your own and restart; it is adopted with `search` and `ingest`, and reaches every
-> corpus because nothing has narrowed it. It can add and attach documents but not detach
-> one, which needs `destroy`, granted on the Access screen. A key can never carry `admin`,
-> so no agent configuration can delete a corpus.
+> To set up from a script, without a browser, set `DEXICON_BOOTSTRAP_TOKEN` in `.env` to a value of
+> your own, in the form `dex_<id>_<secret>`, and recreate the container with `docker compose up -d`.
+> Dexicon adopts the value as a key named `bootstrap (pinned)`, with the `search` and `ingest` scopes
+> (a scope is a permission that a key holds). The key reaches every corpus. It can add and attach
+> documents, but detaching one needs the `destroy` scope, which you grant on the Access screen. No
+> key can carry `admin`, so no agent configuration can delete a corpus.
 
 ---
 
 ## Key scopes
 
-A key holds the scopes ticked for it on the **Access** screen, and a new key starts with
+A key holds the scopes that are ticked for it on the **Access** screen. A new key starts with
 `search` alone. The scopes decide which tools the server lists to the key:
 
-| Scope | Tools listed | Also permits |
+| Scope | Tools listed | What else the scope allows |
 |---|---|---|
-| `search` | `search_index`, `get_context`, `index_status`, `list_corpora` | Reading the `dexicon://` resources |
-| `ingest` | `index_refresh` | Uploading and attaching documents over the HTTP API |
-| `configure` | `list_folders`, `configure_corpus`, `configure_source` | Creating corpora and adding sources and filters |
-| `configure-with-approval` | the same three, and `configure_status` | Asking for the same changes, each applied when the administrator approves it. Held instead of `configure` |
-| `propose` | `propose_removal`, `removal_status` | Asking for a removal, which the administrator approves or rejects |
-| `destroy` | none | Detaching an uploaded document over the HTTP API, and, with `ingest`, replacing one by sending different content under its name |
+| `search` | `search_index`, `get_context`, `index_status`, `list_corpora` | The key can read the `dexicon://` resources. |
+| `ingest` | `index_refresh` | The key can upload and attach documents over the HTTP API. |
+| `configure` | `list_folders`, `configure_corpus`, `configure_source` | The key can create corpora, and can add sources (the folders and repositories that a corpus reads) and filters. |
+| `configure-with-approval` | the same three, and `configure_status` | The key can ask for the same changes, and each one is applied when the administrator approves it. A key holds this scope instead of `configure`. |
+| `propose` | `propose_removal`, `removal_status` | The key can ask for a removal, which the administrator approves or rejects. |
+| `destroy` | none | The key can detach an uploaded document over the HTTP API. With `ingest` as well, it can replace a document by sending different content under the same name. |
 
-A key with `configure` can add any mounted folder to a corpus, so the key's corpus mapping
-does not limit what it can reach ([07](07-auth.md#what-a-key-reaches)). The key adopted from
-`DEXICON_BOOTSTRAP_TOKEN` is adopted as `bootstrap (pinned)`, the name `list_corpora` prints
-in its first line, with `search` and `ingest`. Other scopes are ticked for it on the **Access**
-screen like any key's.
+A key with `configure` can add any mounted folder to a corpus. The list of corpora that the key is
+mapped to therefore does not limit which files it can reach ([Auth](07-auth.md#what-a-key-reaches)).
 
-A scope removed is refused on the key's next call. A scope added reaches the agent's tool
-list only when its client connects, because the server is stateless and sends no
-`notifications/tools/list_changed` ([07](07-auth.md#the-mcp-tool-list-is-not-live)). After
-ticking a scope, restart the client session; whether a reconnect command lists the tools
-again depends on the client. Which corpora a key reaches is read on every call and needs no
-restart. For a missing tool, see
-[troubleshooting](troubleshooting.md#the-agent-lacks-index_refresh-or-the-configure-tools).
+`list_corpora` prints the key's name in its first line, and you can tick other scopes for any key,
+including the bootstrap key, on the **Access** screen.
+
+When you remove a scope, the server refuses it from the key's next call. A scope that you add
+appears in the agent's tool list only when the client connects. This is because the server is
+stateless (it keeps no session with the client) and sends no `notifications/tools/list_changed`
+message ([Auth](07-auth.md#the-mcp-tool-list-is-not-live)). After you tick a scope, restart the
+client session. Whether a reconnect command lists the tools again depends on the client. The
+server reads which corpora a key reaches on every call, so a change to them needs no restart. If a
+tool is missing, see
+[Troubleshooting](troubleshooting.md#the-agent-lacks-index_refresh-or-the-configure-tools).
 
 ---
 
 ## Claude Code
 
-No config file; the CLI writes it. Use `--scope user` so every project's session has it,
-rather than only the one whose directory you happened to run this from:
+The `claude` command writes Claude Code's configuration, so you do not edit a file. Use
+`--scope user`, so that sessions in every project have Dexicon and not only sessions in the
+directory where you ran the command:
 
 ```bash
 claude mcp add --transport http dexicon http://localhost:8477/mcp \
   --header "Authorization: Bearer dex_…" --scope user
 ```
 
-Verify with `claude mcp list`; Dexicon should report `✔ Connected`.
+To check the connection, run `claude mcp list`. Dexicon should report `✔ Connected`.
 
-Claude Code's `project` and `local` scopes key the registration by the literal working
-directory string, case and slash direction included, so a server added from one shell can be
-invisible to a session launched from another that reports the same path differently. `user`
-scope does not depend on where or how you ran the command. `--scope project` writes the
-connection into `.mcp.json` in the directory the command runs from, so run it from inside
-the repo it is for. That file holds the key in plain text: keep it out of version control,
-since anyone who can read it can search with the key.
+For its `project` and `local` scopes, Claude Code records the registration against the exact text
+of the working directory, including letter case and slash direction. So a server added from one
+shell can be missing in another shell that writes the path differently. The `user` scope does not depend on where or how you ran the
+command.
+
+With `--scope project`, the command writes the connection into `.mcp.json` in the directory where
+it runs, so run it from inside the repository that the connection is for. That file holds the key in
+plain text. Keep it out of version control, because anyone who can read it can search with the key.
 
 ## Cursor
 
-`.cursor/mcp.json` in the project, or `~/.cursor/mcp.json` for all of them.
+Put this in `.cursor/mcp.json` in the project, or in `~/.cursor/mcp.json` to use it in all
+projects.
 
 ```json
 {
@@ -98,7 +107,8 @@ since anyone who can read it can search with the key.
 
 ## VS Code (GitHub Copilot)
 
-`.vscode/mcp.json`. Note the key is `servers`, not `mcpServers`, and the type is explicit.
+The file is `.vscode/mcp.json`. Its top-level key is `servers`, not `mcpServers`, and each server
+states its `type`.
 
 ```json
 {
@@ -112,8 +122,8 @@ since anyone who can read it can search with the key.
 }
 ```
 
-VS Code can read the token from an input prompt instead of storing it in the file, which is
-worth doing if the file is committed:
+VS Code can ask you for the token in an input prompt, so that the token is not stored in the file.
+This is worth doing if you commit the file:
 
 ```json
 {
@@ -132,7 +142,7 @@ worth doing if the file is committed:
 
 ## Windsurf
 
-`~/.codeium/windsurf/mcp_config.json`.
+The file is `~/.codeium/windsurf/mcp_config.json`.
 
 ```json
 {
@@ -145,12 +155,12 @@ worth doing if the file is committed:
 }
 ```
 
-The key is `serverUrl`, not `url`. Windsurf is the one client in this list that spells it
-differently, and a `url` key there fails without a useful message.
+Use `serverUrl`, as Windsurf's own example does. Its documentation also accepts `url`, which the
+Cursor, VS Code and Cline examples use.
 
 ## Cline / Roo
 
-Edit through the MCP Servers panel, or the settings JSON directly:
+Edit the configuration through the MCP Servers panel, or edit the settings JSON directly:
 
 ```json
 {
@@ -166,22 +176,25 @@ Edit through the MCP Servers panel, or the settings JSON directly:
 
 ---
 
-## The two that need a bridge
+## Clients that connect through a bridge
+
+The bridge in each configuration below is `mcp-remote`, a local program that the client starts (a
+stdio server) and that forwards each request to Dexicon over HTTP.
 
 ### Claude Desktop
 
-**`claude_desktop_config.json` only validates stdio servers.** A `url` field is silently
-dropped, or causes the app to fail on startup, with nothing explaining why. A
-configuration that appears correct and does nothing is difficult to diagnose.
+The file `claude_desktop_config.json` accepts only stdio servers. If you add a `url` field, the app
+either ignores it or fails on startup, without an error message.
 
-**A custom connector does not reach a local Dexicon.** Settings → Connectors → Add custom
-connector makes its calls from Anthropic's cloud, so the server has to be reachable from the
-public internet over HTTPS on port 443
+A custom connector (Settings → Connectors → Add custom connector) does not reach a local Dexicon
+either. Its calls come from Anthropic's cloud, so the server has to be reachable from the public
+internet over HTTPS on port 443
 ([Anthropic's help article](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)).
-`docker-compose.yml` publishes Dexicon on `127.0.0.1:8477` by default (`DEXICON_BIND`). A server in
-`claude_desktop_config.json` runs on your machine, so it reaches that address.
+By default, `docker-compose.yml` publishes Dexicon on `127.0.0.1:8477`. `DEXICON_BIND` sets that
+address and `DEXICON_PORT` sets the port. A server listed in `claude_desktop_config.json` runs on
+your machine, so it can reach a Dexicon published there.
 
-**`mcp-remote` as a stdio bridge:**
+Use `mcp-remote` as a stdio bridge:
 
 ```json
 {
@@ -198,14 +211,14 @@ public internet over HTTPS on port 443
 }
 ```
 
-`Authorization:Bearer dex_…` has **no space after the colon**. `mcp-remote` splits each
-`--header` on the first colon, and a space ends up inside the header value, which the server
-rejects as a malformed token.
+There is **no space after the colon** in `Authorization:Bearer dex_…`. `mcp-remote` splits each
+`--header` value on the first colon. A space after that colon becomes part of the header value, and
+the server then rejects the value as a malformed token.
 
-`npx -y mcp-remote` runs the newest release of `mcp-remote` each time the app starts. To keep a
-new release from changing the bridge, name a version, such as `mcp-remote@0.16.7`.
+`npx -y mcp-remote` runs the newest release of `mcp-remote` each time the app starts. If you do not
+want a new release to change the bridge, name a version, such as `mcp-remote@0.16.7`.
 
-Config file location:
+The location of the config file depends on the operating system:
 
 | OS | Path |
 |---|---|
@@ -214,21 +227,21 @@ Config file location:
 | Windows, Microsoft Store build | `%LOCALAPPDATA%\Claude-Data\claude_<id>\claude_desktop_config.json` |
 | Linux | `~/.config/Claude/claude_desktop_config.json` |
 
-The Microsoft Store build keeps only a marker file, `.user-data-left.claude_<id>`, in
-`%APPDATA%\Claude`, and a config written there is not read. The installer follows the marker to
-the folder it names when the id is `claude_` and letters or digits and the folder exists (the
-folder written most recently, when several markers qualify), and otherwise writes to
-`%APPDATA%\Claude`. Measured on the Store build 4.23118.
+The Microsoft Store build does not read a config file in `%APPDATA%\Claude`, where it keeps only a
+marker file, `.user-data-left.claude_<id>`. The installer follows the marker to the right folder,
+using the most recently written folder if there are several, and writes to `%APPDATA%\Claude` if
+there is none. This was checked on Store build 4.23118.
 
-**Quit Claude Desktop before editing the file, and start it again afterwards.** The app reads the
-file when it starts. On the Store build 4.23118 it also wrote the file back from its own copy
-while running: an entry added at 23:50 was gone at 23:52, when the app saved two changed
-preferences. One observation, on one machine, so treat any running app as able to do the same.
-Claude Code does not read this file: its servers are in `~/.claude.json`.
+Quit Claude Desktop before you edit the file, and start it again afterwards. The app reads the file
+when it starts, and a running app can overwrite your edit (observed once, with Store build
+4.23118). Claude Code does not read this file, because it keeps its servers in `~/.claude.json`.
 
 ### Zed
 
-`settings.json`, under `context_servers`, and stdio only, so the same bridge applies:
+Zed reads MCP servers from the `context_servers` section of `settings.json`.
+Zed also accepts a `url` entry with optional `headers`
+([Zed's documentation](https://zed.dev/docs/ai/mcp)). The Dexicon installer writes a bridge entry
+that runs `mcp-remote`, like the Claude Desktop entry:
 
 ```json
 {
@@ -246,16 +259,15 @@ Claude Code does not read this file: its servers are in `~/.claude.json`.
 
 ## Anything else
 
-If a client accepts a URL and headers, it works; there is nothing Dexicon-specific to learn.
-If it only speaks stdio, `mcp-remote` bridges it, as above.
+Any client that accepts a URL and headers works with the two settings above. If a client only speaks stdio, use `mcp-remote` as a bridge, as shown above.
 
-Two things that trip people up with any client:
+Two things can cause trouble with any client:
 
-- **`localhost` from inside a container is that container.** An agent running in Docker
-  needs `http://host.docker.internal:8477/mcp`, or a shared network and the service name.
-- **2026-07-28 clients send no `initialize`.** That is correct and Dexicon supports it;
-  older clients negotiate normally. A client reporting "no handshake" is not broken. See
-  [06-mcp-surface.md](06-mcp-surface.md).
+- Inside a container, `localhost` means the container itself. An agent that runs in Docker needs
+  `http://host.docker.internal:8477/mcp`, or a shared network and the service name.
+- A client on the 2026-07-28 revision of MCP may report "no handshake". This is expected, because
+  that revision has no `initialize` request. Dexicon supports old and new clients
+  ([MCP surface](06-mcp-surface.md)).
 
 ---
 
@@ -268,61 +280,66 @@ Two things that trip people up with any client:
 ./scripts/install-mcp.ps1 -List
 ```
 
-It merges into an existing config rather than replacing it, backs the file up first, and
-prints the file and URL it wrote with the key masked as `dex_***`. `-WhatIf` shows the
-change (the entry it adds, or for Claude Code the command, key masked) without making it; the
-file's other entries are not printed, since they can hold other servers' keys. For Claude
-Desktop on Windows, while the app is running, it exits without writing, for the reason under
-[Claude Desktop](#claude-desktop); with `-WhatIf` it warns and shows the entry.
-`-Project` is the directory to write into for project scope, defaulting to the current one
-rather than the Dexicon checkout. `-Url` replaces the default endpoint,
-`http://localhost:8477/mcp`, for an agent that reaches Dexicon at another address (see
+For a client that keeps its servers in a JSON file, the installer
+merges into an existing config rather than replacing it. It backs the file up first, and prints the
+file and URL that it wrote, with the key masked as `dex_***`. For Claude Code it runs
+`claude mcp add` instead.
+
+`-WhatIf` shows the change without making it. It shows the entry that the installer would add, or,
+for Claude Code, the command that it would run, with the key masked. It does not print the file's
+other entries, because they can hold other servers' keys. On Windows, if Claude Desktop is running,
+the installer exits without writing its config, for the reason given under
+[Claude Desktop](#claude-desktop). With `-WhatIf` it warns and shows the entry.
+
+`-Project` is the directory that the installer writes into at project scope. It defaults to the
+current directory, not to the Dexicon checkout that holds the script. `-Url` replaces the default
+address, `http://localhost:8477/mcp`, for an agent that reaches Dexicon at another address (see
 [Anything else](#anything-else)).
 
-`-Client claude-code` defaults to `-Scope user`, for the reason under
-[Claude Code](#claude-code) above, rather than the `project` default every other client
-gets. `-Scope project` writes a per-repo `.mcp.json` into `-Project` instead, holding the
-key in plain text, so keep it out of version control. `-What skill`, `-What hooks` and
-`-Uninstall` default to `user` the same way, since they only touch Claude Code, and so does
-`-What all` unless another client is named with it.
+`-Client claude-code` defaults to `-Scope user`, and every other client to `project`. With
+`-Scope project`, Claude Code gets a `.mcp.json` that holds the key in plain text, as described under
+[Claude Code](#claude-code). `-What skill`, `-What hooks` and `-Uninstall` also
+default to `user`, because they only touch Claude Code. `-What all` does the same, unless you name
+another client with it.
 
-An install made before this default put the skill and hooks in the project's `.claude`, and
-`-Uninstall -Scope project -Project <that repo>` removes those. `-Uninstall` does not touch
-MCP registrations: the old one is at Claude Code's local scope, and
-`claude mcp remove dexicon --scope local`, run in that repo, removes it and its key.
+An install that was made before `user` became the default put the skill and hooks in the project's
+`.claude` directory. `-Uninstall -Scope project -Project <that repo>` removes them. `-Uninstall`
+does not remove MCP registrations. The old registration is at Claude Code's local scope, and
+`claude mcp remove dexicon --scope local`, run in that repository, removes it together with its key.
 
-It will not invent a token: pass `-Token`, or let it read the one in `.env`
-(`DEXICON_BOOTSTRAP_TOKEN`) when you have set one. There is no path where the installer
-puts a credential somewhere you did not ask it to.
+The installer does not create tokens. Pass one with `-Token`, or set `DEXICON_BOOTSTRAP_TOKEN` in
+`.env`.
 
-`-List` shows every client, where its config lives, and whether Dexicon is already in it.
-Two entries in that list it will not write, and says so rather than writing something
-ignored: **Cline**, whose servers live in extension storage, and **VS Code at user scope**,
-which shares a `settings.json` with every other preference. Both take the JSON above by hand.
+`-List` shows every client, and its config file where the installer knows one. For a client whose config is a file that
+the installer can write, it also shows whether Dexicon is already in that file. The installer does
+not write two of the entries in that list. **Cline** keeps its servers in extension storage. **VS Code at user
+scope** keeps them in a `settings.json` that also holds every other preference. For both, add the
+JSON above by hand.
 
-Needs PowerShell 7 (`pwsh`). On Windows PowerShell 5.1 it refuses by version rather than
-failing with a syntax error.
+The installer needs PowerShell 7 (`pwsh`).
 
 ## A skill for the agent
 
-Connecting gives an agent the tools. It does not tell it *when* to reach for them, and an
-agent that never searches is indistinguishable from one that cannot.
+A skill is a set of instructions that Claude Code loads for a task.
+Connecting an agent gives it the tools but no guidance on when to use them, so it may not search
+at all.
 
-`skills/dexicon-search/SKILL.md` covers that: what the corpora are for, when semantic search
-beats grep, how `corpus:set` addresses a chunking, and when to follow a hit with
-`get_context`.
+The skill in `skills/dexicon-search/SKILL.md` gives that guidance. It covers what the corpora are
+for, when semantic search (search by meaning) does better than grep, how the `corpus:set` form
+selects a chunk set (one way of cutting a corpus's files into pieces), and when to follow a search
+hit with `get_context`.
 
 ```powershell
 ./scripts/install-mcp.ps1 -What skill
 ```
 
-That copies it to `~/.claude/skills/dexicon-search/`, or into a project with `-Scope
-project`. Copying the directory by hand works just as well; the installer exists so that a
-later version can replace it, and so `-Uninstall` knows what to take away.
+The command copies the skill to `~/.claude/skills/dexicon-search/`, or into a project with
+`-Scope project`. You can also copy the directory by hand, but only a copy made by the installer can
+be updated and removed by it.
 
-It is invocable both ways. Claude reaches for it on its own, from the `description` in its
-front matter, and `/dexicon-search how are refresh tokens revoked` runs that search
-directly.
+Claude uses the skill on its own when a task matches the `description` in the header at the top of
+the skill file. You can also run a search directly, for example with
+`/dexicon-search how are refresh tokens revoked`.
 
 ## Hooks for Claude Code
 
@@ -331,9 +348,19 @@ directly.
 ./scripts/install-mcp.ps1 -What hooks -WithContextHook   # and the per-prompt one
 ```
 
-Two read-only hooks, both optional: `dexicon-corpora.py` announces the reachable corpora once
-per session, and `dexicon-context.py` retrieves one cited passage for each prompt (installed
-either way, registered only with `-WithContextHook`, because it searches on every message).
-The hooks are Python and read the connection and key from `dexicon-hooks.env` beside them,
-a file that holds the key in plain text. [hooks/claude/README.md](../hooks/claude/README.md)
-lists the settings.
+A hook is a script that Claude Code runs at a set point in a session. Dexicon has two hooks. Both
+are optional and read-only.
+
+- `dexicon-corpora.py` announces the corpora that the key can reach when a session starts, if at
+  least one is `ready`. It also runs when a session resumes, after `/clear` and after Claude Code
+  compacts the conversation.
+- `dexicon-context.py` retrieves one cited passage for a prompt. `-What hooks` installs it with or
+  without `-WithContextHook`, but registers it only with that option, because a registered hook
+  searches on every message that it does not skip. It skips a prompt that is shorter than 25
+  characters (the default) or that starts with `/`.
+
+The hooks are written in Python. They read the connection and key from `dexicon-hooks.env` in the
+`.claude` directory that contains their `hooks` folder, or from `~/.claude/dexicon-hooks.env` if
+that file does not exist. `DEXICON_HOOKS_ENV` names another file, and `DEXICON_*` environment
+variables override it. The file holds the key in plain text.
+[Claude Code hooks](../hooks/claude/README.md) lists the settings.
