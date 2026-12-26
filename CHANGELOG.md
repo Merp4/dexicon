@@ -33,6 +33,16 @@ with no section here fails its release rather than publishing an undescribed one
   kept, and so is the newest job of each corpus. The first start after the upgrade deletes
   the backlog: on a copy of a catalogue with 148,977 jobs it deleted 130,988 in 12 seconds.
   The catalogue file does not shrink, and rolling back does not restore the jobs.
+- The search log records the result limit and the filters of each search: path, source,
+  language, symbol, section, phrase, and whether every copy of a document was asked for.
+  Search history lists the filters under the query, and **Search again** restores them.
+  Before, it searched without them. The search form cannot set every section, so **Search
+  again** waits and shows a notice when it cannot restore one.
+- `GET /api/searches` returns the limit and the filters as `filters`. With
+  `DEXICON__SEARCHLOG__STOREQUERYTEXT=false`, the text of the filters is dropped with the
+  text of the query.
+- Migration `SearchLogRecordsFilters` adds one nullable column to `search_log`. Rows written
+  before the upgrade have no filters recorded.
 
 ## 0.12.0 — 2026-12-26
 

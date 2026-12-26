@@ -4738,6 +4738,60 @@
           }
         }
       },
+      "SearchLogFilters": {
+        "required": [
+          "limit"
+        ],
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pathPrefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "symbol": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "section": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phrase": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "distinctTitles": {
+            "type": "boolean"
+          },
+          "cut": {
+            "type": "boolean"
+          }
+        }
+      },
       "SearchLogItem": {
         "required": [
           "id",
@@ -4748,6 +4802,7 @@
           "mode",
           "query",
           "queryChars",
+          "filters",
           "hits",
           "topScore",
           "tookMs",
@@ -4785,6 +4840,16 @@
           "queryChars": {
             "type": "integer",
             "format": "int32"
+          },
+          "filters": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SearchLogFilters"
+              }
+            ]
           },
           "hits": {
             "type": "integer",

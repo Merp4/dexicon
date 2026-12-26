@@ -14,6 +14,63 @@ public interface ISearchLog
     void Record(SearchLogRow row);
 }
 
+/// <summary>
+/// What narrowed a search, as the search log keeps it. Search history lists it and Search again restores it. The characters
+/// returned per hit are left out: they change how a hit is shown and not which hits are found.
+/// </summary>
+public sealed record SearchLogFilters
+{
+    public required int Limit { get; init; }
+    public string? PathPrefix { get; init; }
+    public string? Source { get; init; }
+    public string? Language { get; init; }
+    public string? Symbol { get; init; }
+    public string? Section { get; init; }
+    public string? Phrase { get; init; }
+
+    /// <summary>False when the search asked for every copy of a document.</summary>
+    public bool DistinctTitles { get; init; } = true;
+
+    /// <summary>
+    /// At least one text above was cut at <see cref="SearchLog.MaxQueryChars"/> characters, so these are not the filters
+    /// that ran.
+    /// </summary>
+    public bool Cut { get; init; }
+
+    /// <summary>The filters of a request. A blank text is no filter, as it is in the search.</summary>
+    internal static SearchLogFilters Of(SearchRequest request, SearchPhrase? phrase) => new()
+    {
+        Limit = request.Limit,
+        PathPrefix = Set(request.PathPrefix),
+        Source = Set(request.Source),
+        Language = Set(request.Language),
+        Symbol = Set(request.Symbol),
+        Section = Set(request.Section),
+        Phrase = phrase?.Text,
+        DistinctTitles = request.DistinctTitles,
+    };
+
+    /// <summary>The same filters with each text within the log's length.</summary>
+    internal SearchLogFilters Shortened()
+    {
+        var kept = this with
+        {
+            PathPrefix = SearchLog.Cut(PathPrefix, SearchLog.MaxQueryChars),
+            Source = SearchLog.Cut(Source, SearchLog.MaxQueryChars),
+            Language = SearchLog.Cut(Language, SearchLog.MaxQueryChars),
+            Symbol = SearchLog.Cut(Symbol, SearchLog.MaxQueryChars),
+            Section = SearchLog.Cut(Section, SearchLog.MaxQueryChars),
+            Phrase = SearchLog.Cut(Phrase, SearchLog.MaxQueryChars),
+        };
+        return kept == this ? this : kept with { Cut = true };
+    }
+
+    /// <summary>The limit and the switch, without anything a caller typed.</summary>
+    internal SearchLogFilters WithoutText() => new() { Limit = Limit, DistinctTitles = DistinctTitles };
+
+    private static string? Set(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+}
+
 /// <summary>Records nothing. What a <see cref="SearchService"/> built without a log uses.</summary>
 public sealed class NullSearchLog : ISearchLog
 {
@@ -29,7 +86,7 @@ public sealed class NullSearchLog : ISearchLog
 /// catalogue's single writer with indexing and a long wait there must not become memory: when the queue is
 /// full the new row is dropped, and <see cref="Dropped"/> counts it for the Search history screen.
 ///
-/// The text policy lives here, in one place, so no caller decides what is kept: the query is cut at
+/// The text policy lives here, in one place, so no caller decides what is kept: the query and each filter's text are cut at
 /// <see cref="MaxQueryChars"/> characters, and removed when <c>StoreQueryText</c> is off.
 /// </summary>
 public sealed class SearchLog(IOptions<DexiconOptions> options) : ISearchLog
@@ -68,6 +125,7 @@ public sealed class SearchLog(IOptions<DexiconOptions> options) : ISearchLog
         if (!settings.Enabled) return;
 
         row.Query = settings.StoreQueryText ? Cut(row.Query, MaxQueryChars) : null;
+        row.Filters = settings.StoreQueryText ? row.Filters?.Shortened() : row.Filters?.WithoutText();
         row.Corpora = CutList(row.Corpora, MaxCorporaChars);
 
         // Wait mode with TryWrite refuses when full instead of blocking, which is the drop.

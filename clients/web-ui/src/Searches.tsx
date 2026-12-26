@@ -5,7 +5,7 @@ import {
   Badge, Button, Empty, Input, Notice, MultiSelect, Segmented, Spinner, localTime, relativeTime,
 } from './ui';
 import { count } from './lib/units';
-import { canSearchAgain } from './searchState';
+import { canSearchAgain, filterLabels } from './searchState';
 
 /**
  * The searches that ran, newest first: which key, through which interface, what was asked and the result. A search
@@ -152,8 +152,8 @@ export function SearchesView({
         <Notice tone="neutral">
           {settings.retentionDays <= 0 ? 'Kept indefinitely.' : `Kept for ${count(settings.retentionDays, 'day')}.`}{' '}
           {settings.storesQueryText
-            ? 'Query text is stored, including each prompt the context hook sends, and is included in backups of the catalogue.'
-            : 'Query text is not stored, only its length.'}
+            ? 'Query and filter text is stored, including each prompt the context hook sends, and is included in backups of the catalogue.'
+            : 'Query and filter text is not stored, only the length of the query.'}
           {settings.dropped > 0 && <> {count(settings.dropped, 'search', 'searches')} could not be recorded since the server started.</>}
         </Notice>
       )}
@@ -253,6 +253,9 @@ export function SearchesView({
                     <td role="cell" className="px-3 py-2 [overflow-wrap:anywhere] max-lg:p-0">{r.corpora}</td>
                     <td role="cell" className="px-3 py-2 [overflow-wrap:anywhere] max-lg:order-first max-lg:basis-full max-lg:p-0 lg:max-w-[34ch]">
                       <span className={r.query == null ? 'text-muted-foreground' : undefined}>{whatWasAsked(r)}</span>
+                      {filterLabels(r.filters).length > 0 && (
+                        <span className="block text-xs text-muted-foreground">{filterLabels(r.filters).join(' · ')}</span>
+                      )}
                     </td>
                     <td role="cell" className="px-3 py-2 text-right max-lg:p-0">
                       <span aria-hidden className="text-muted-foreground lg:hidden">Hits </span>
@@ -276,7 +279,7 @@ export function SearchesView({
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            title="Search again: run this query, scope and mode on the current index"
+                            title="Search again: run this query, scope, mode and filters on the current index"
                             onClick={() => onSearchAgain(r)}
                             aria-label={`Search again: ${shortened(r.query ?? '')}`}
                           >

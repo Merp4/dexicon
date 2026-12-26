@@ -62,7 +62,7 @@ beforeEach(() => {
   const page: SearchLogPage = {
     items: [{
       id: 1, atUtc: '2026-11-20T09:00:00Z', keyName: 'agent', surface: 'Mcp', corpora: 'docs', mode: 'keyword',
-      query: 'from the log', queryChars: 12, hits: 1, topScore: 0.5, tookMs: 3, degraded: false, noted: false,
+      query: 'from the log', queryChars: 12, hits: 1, topScore: 0.5, tookMs: 3, degraded: false, noted: false, filters: null,
     }],
     nextBefore: null, matching: 1, oldestUtc: '2026-11-19T09:00:00Z',
     settings: { enabled: true, storesQueryText: true, retentionDays: 30, dropped: 0 },

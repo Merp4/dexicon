@@ -343,8 +343,8 @@ public sealed class SearchLogOptions
     public bool Enabled { get; init; } = true;
 
     /// <summary>
-    /// False keeps each search's length, scores and timing and drops its text. The Search history screen then
-    /// cannot say what was asked.
+    /// False keeps each search's length, limit, scores and timing and drops its text and the text of its filters. The
+    /// Search history screen then cannot say what was asked.
     /// </summary>
     public bool StoreQueryText { get; init; } = true;
 

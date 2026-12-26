@@ -804,6 +804,7 @@ public sealed record SearchLogItem(
     string Mode,
     string? Query,
     int QueryChars,
+    SearchLogFilters? Filters,
     int Hits,
     float? TopScore,
     long TookMs,

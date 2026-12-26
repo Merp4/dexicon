@@ -552,6 +552,80 @@ public sealed class SearchLogTests : IAsyncLifetime
         cut.ShouldNotContain(",");
     }
 
+    private static SearchRequest Filtered(string pathPrefix = "src/Auth") => Ask() with
+    {
+        Limit = 7,
+        PathPrefix = pathPrefix,
+        Source = "notes",
+        Language = "csharp",
+        Symbol = "Bar",
+        Section = "diff",
+        Phrase = "exact  words",
+        DistinctTitles = false,
+    };
+
+    [Fact]
+    public async Task ARowHoldsTheLimitAndTheFiltersOfTheSearch()
+    {
+        var settings = Settings();
+        var log = new SearchLog(settings);
+
+        await ServiceWith(log).SearchAsync(Agent, Filtered(), TestContext.Current.CancellationToken);
+
+        (await FlushAsync(log, WriterFor(log, settings))).ShouldHaveSingleItem().Filters.ShouldBe(new SearchLogFilters
+        {
+            Limit = 7,
+            PathPrefix = "src/Auth",
+            Source = "notes",
+            Language = "csharp",
+            Symbol = "Bar",
+            Section = "diff",
+            // As it was searched, with its whitespace collapsed.
+            Phrase = "exact words",
+            DistinctTitles = false,
+        });
+    }
+
+    [Fact]
+    public async Task ASearchWithBlankFiltersRecordsOnlyItsLimit()
+    {
+        var settings = Settings();
+        var log = new SearchLog(settings);
+
+        await ServiceWith(log).SearchAsync(Agent, Ask() with { PathPrefix = "", Language = " ", Phrase = " " },
+            TestContext.Current.CancellationToken);
+
+        (await FlushAsync(log, WriterFor(log, settings))).ShouldHaveSingleItem().Filters
+            .ShouldBe(new SearchLogFilters { Limit = 10 });
+    }
+
+    [Fact]
+    public async Task FilterTextIsDroppedWithTheQueryTextWhenTextIsNotStored()
+    {
+        var settings = Settings(text: false);
+        var log = new SearchLog(settings);
+
+        await ServiceWith(log).SearchAsync(Agent, Filtered(), TestContext.Current.CancellationToken);
+
+        (await FlushAsync(log, WriterFor(log, settings))).ShouldHaveSingleItem().Filters
+            .ShouldBe(new SearchLogFilters { Limit = 7, DistinctTitles = false });
+    }
+
+    [Theory]
+    [InlineData(SearchLog.MaxQueryChars, false)]
+    [InlineData(SearchLog.MaxQueryChars + 1, true)]
+    public async Task AFilterLongerThanTheLogKeepsIsMarkedCut(int length, bool cut)
+    {
+        var settings = Settings();
+        var log = new SearchLog(settings);
+
+        await ServiceWith(log).SearchAsync(Agent, Filtered(new string('p', length)), TestContext.Current.CancellationToken);
+
+        var filters = (await FlushAsync(log, WriterFor(log, settings))).ShouldHaveSingleItem().Filters.ShouldNotBeNull();
+        filters.PathPrefix!.Length.ShouldBe(SearchLog.MaxQueryChars);
+        filters.Cut.ShouldBe(cut);
+    }
+
     [Fact]
     public async Task ZeroRetentionDaysKeepsEveryRow()
     {

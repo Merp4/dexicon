@@ -825,6 +825,12 @@ public sealed class SearchLogRow
     /// <summary>Length of the whole query in characters, kept when the text is not.</summary>
     public int QueryChars { get; set; }
 
+    /// <summary>
+    /// The limit and the filters of the search. Null on rows written before they were recorded, where it does not mean
+    /// that the search had none.
+    /// </summary>
+    public Search.SearchLogFilters? Filters { get; set; }
+
     public int Hits { get; set; }
 
     /// <summary>

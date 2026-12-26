@@ -1,4 +1,4 @@
-import type { Corpus, SearchApiRequest } from './api';
+import type { Corpus, SearchApiRequest, SearchLogFilters } from './api';
 
 /**
  * What the search form holds, apart from the screen that draws it.
@@ -213,11 +213,38 @@ export interface LoggedSearch {
   corpora: string;
   mode: string;
   degraded: boolean;
+  /** Absent on a row written before the log recorded filters. */
+  filters?: SearchLogFilters | null;
 }
 
-/** Whether the log kept all of the query's text. A cut query would run as a different question, so it gets no action. */
-export function canSearchAgain(row: Pick<LoggedSearch, 'query' | 'queryChars'>): boolean {
-  return row.query != null && row.query.trim() !== '' && row.query.length >= row.queryChars;
+/** Whether the log kept all of the query's and the filters' text. A cut text would run as a different search, so it gets no action. */
+export function canSearchAgain(row: Pick<LoggedSearch, 'query' | 'queryChars' | 'filters'>): boolean {
+  return row.query != null && row.query.trim() !== '' && row.query.length >= row.queryChars && !row.filters?.cut;
+}
+
+/**
+ * The sections of a git-history document, as the `section` filter of a search takes them: the message with the commit's
+ * sha, author and date, the files it touched, and the patch.
+ */
+export const HISTORY_SECTIONS = ['message', 'stat', 'diff'];
+
+/** The result limits the form offers, with the one it holds when a logged search asked for another. */
+export function limitOptions(current: number): number[] {
+  return [...new Set([5, 10, 20, 50, current])].sort((a, b) => a - b);
+}
+
+/** The filters of a logged search as they are listed under its text, without the ones that were not set. */
+export function filterLabels(filters: SearchLogFilters | null | undefined): string[] {
+  if (!filters) return [];
+  const named: [string, string | null | undefined][] = [
+    ['path', filters.pathPrefix], ['source', filters.source], ['language', filters.language],
+    ['symbol', filters.symbol], ['section', filters.section], ['phrase', filters.phrase],
+  ];
+  return [
+    ...named.filter(([, value]) => value).map(([name, value]) => `${name}: ${value}`),
+    ...(filters.distinctTitles === false ? ['every copy of a document'] : []),
+    ...(filters.cut ? ['text cut by the log'] : []),
+  ];
 }
 
 /** What the log recorded of a scope, split into the entries that name a listed corpus and the text that does not. */
@@ -271,8 +298,10 @@ export interface LoggedDraft {
 }
 
 /**
- * The form a log row stands for. The log records the text, the scope that resolved and the mode that ran, and no other
- * filter, so every other field is at its default and is not carried over from what the form held before.
+ * The form a log row stands for: the text, the scope that resolved, the mode that ran, the limit and the filters. The
+ * characters per hit are not logged, and neither are the filters of a row from before they were recorded; those fields are
+ * at their defaults and are not carried over from what the form held before. A section the form does not offer for the
+ * scope cannot be restored, so it is a problem that stops the search as a missing scope entry does.
  * The scope is the logged entries that name a listed corpus or chunk set. A scope the log cut, or that names an entry no
  * longer listed, is not the original, and a search with fewer entries (or none, which is every corpus) would answer a wider
  * question, so `scopeNotice` says what is missing and the search is not started for the person. A degraded search logs the
@@ -302,11 +331,31 @@ export function draftFromLog(row: LoggedSearch, corpora: Corpus[], listed = true
       problems.push(`The original search used ${read.unmatched.join(', ')}, and no corpus or chunk set has ${one ? 'that name' : 'those names'} now.`);
     }
   }
+  const filters = row.filters;
+  const section = filters?.section ?? null;
+  const restored: SearchDraft = {
+    ...emptyDraft,
+    query: row.query ?? '',
+    mode,
+    scope,
+    limit: filters?.limit ?? emptyDraft.limit,
+    pathPrefix: filters?.pathPrefix ?? '',
+    source: filters?.source ?? '',
+    language: filters?.language ?? '',
+    symbol: filters?.symbol ?? '',
+    phrase: filters?.phrase ?? '',
+    distinctTitles: filters?.distinctTitles === false ? false : null,
+  };
+  if (section !== null) {
+    if (HISTORY_SECTIONS.includes(section) && scopeHasHistory(restored, corpora, listed)) restored.section = section;
+    else problems.push(`The original search was limited to the section "${section}", which this form cannot set.`);
+  }
+
   const scopeNotice = problems.length === 0
     ? null
     : `Search again did not run. ${problems.join(' ')} The scope is set to ${scope.length === 0 ? 'All corpora' : scope.join(', ')}; check it, then press Search.`;
 
-  return { draft: { ...emptyDraft, query: row.query ?? '', mode, scope }, scopeNotice };
+  return { draft: restored, scopeNotice };
 }
 
 function inScopeOrder(entries: string[], corpora: Corpus[]): string[] {
