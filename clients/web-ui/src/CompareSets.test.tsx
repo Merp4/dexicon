@@ -91,7 +91,7 @@ describe('the comparison dialog', () => {
     expect(before[1]).not.toHaveTextContent('only here');
     expect(after[0]).toHaveTextContent('b.md:1-2 up from 2');
     expect(after[1]).toHaveTextContent('c.md:1-2 only here');
-    expect(screen.getByRole('status')).toHaveTextContent('1 document in both lists, of 2 from docs:default and 2 from docs:titled.');
+    expect(screen.getByRole('status')).toHaveTextContent('1 document in both lists. docs:default returned 2 and docs:titled returned 2, out of 10 requested from each.');
     expect(search.mock.calls.map(([body]) => body)).toEqual([
       { query: 'how is a file chunked', mode: 'hybrid', limit: 10, corpus: ['docs:default'] },
       { query: 'how is a file chunked', mode: 'hybrid', limit: 10, corpus: ['docs:titled'] },

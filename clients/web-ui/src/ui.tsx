@@ -316,7 +316,7 @@ export function Field({
 
   return (
     <FieldContext.Provider value={{ id, hintId: hint ? hintId : undefined }}>
-      <div className="mb-3.5 grid content-start gap-1.5">
+      <div className="mb-3.5 grid grid-cols-1 content-start gap-1.5">
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor={id} className="text-xs font-semibold">
             {label}
@@ -810,7 +810,7 @@ export function Modal({
         ref={(node) => {
           if (node) origins.set(node, origin);
         }}
-        className="max-h-[85vh] overflow-y-auto"
+        className="max-h-[85vh] grid-cols-1 overflow-y-auto"
         style={{ maxWidth: `min(calc(100% - 2rem), ${width}px)` }}
         // Not every modal has a summary line, and a described-by pointing at nothing is
         // worse than none at all.

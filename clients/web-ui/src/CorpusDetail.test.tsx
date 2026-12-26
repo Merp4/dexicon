@@ -462,7 +462,7 @@ describe('the sources a corpus reads', () => {
 
     render(<CorpusDetail {...props} />);
 
-    expect(await screen.findByText(/none: add one, or upload documents/)).toBeInTheDocument();
+    expect(await screen.findByText(/None. Add a source, or upload documents./)).toBeInTheDocument();
   });
 });
 
@@ -520,8 +520,8 @@ describe('adding a source', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'workspace root' }));
 
-    expect(within(dialog).getByText(/Indexing the workspace root and everything beneath it/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/takes everything under it that no other source/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Indexing everything in the workspace root/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/indexes everything in the workspace/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: /^Add the workspace root$/ }));
 
     await waitFor(() => expect(addSource).toHaveBeenCalled());
@@ -534,9 +534,9 @@ describe('adding a source', () => {
     await user.click(within(dialog).getByRole('button', { name: 'workspace root' }));
     await user.click(within(dialog).getByRole('radio', { name: 'Commit history' }));
 
-    expect(within(dialog).queryByText(/takes everything under it/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/indexes everything in the workspace/)).not.toBeInTheDocument();
     // Nor that it indexes everything beneath the folder, which is what a file source does.
-    expect(within(dialog).queryByText(/everything beneath it/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/Indexing everything/)).not.toBeInTheDocument();
     expect(within(dialog).getByText(/Reading the commit history of the repository at the workspace root/)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /^Add source$/ })).toBeEnabled();
   });
@@ -723,7 +723,7 @@ describe('adding a source', () => {
 
     expect(within(dialog).getByLabelText('Size limit (MB)')).toHaveValue(0.25);
     expect(within(dialog).getByRole('checkbox', { name: 'Size limit: use the server default' })).toBeChecked();
-    expect(within(dialog).getByText(/use a separate limit \(512\.0 MB\)/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/have a separate limit \(512\.0 MB\)/)).toBeInTheDocument();
 
     expect(within(dialog).getByRole('checkbox', { name: /^Respect \.gitignore/ })).toBeChecked();
   });
@@ -858,7 +858,7 @@ describe('removing a source', () => {
     const dialog = await screen.findByRole('dialog');
 
     expect(within(dialog).getByText(/34 files leave the index/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/folder on disk is untouched/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/folder on disk is not changed/)).toBeInTheDocument();
     expect(removeSource).not.toHaveBeenCalled();
   });
 
@@ -877,9 +877,9 @@ describe('removing a source', () => {
     const dialog = await screen.findByRole('dialog');
 
     expect(within(dialog).getByText(/3 documents leave the index immediately, in every chunk set of docs/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/uploaded documents are deleted unless another corpus holds them/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/uploaded documents are deleted unless another corpus uses them/)).toBeInTheDocument();
     expect(within(dialog).queryByText(/folder/)).not.toBeInTheDocument();
-    expect(within(dialog).queryByText(/from scratch/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/indexed again/)).not.toBeInTheDocument();
   });
 
   it('says it removes one uploaded document in the singular', async () => {
@@ -905,7 +905,7 @@ describe('removing a source', () => {
     const dialog = await screen.findByRole('dialog');
 
     expect(within(dialog).getByText(/174 commits leave the index/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/folder on disk is untouched/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/folder on disk is not changed/)).toBeInTheDocument();
     expect(within(dialog).queryByText(/Documents page/)).not.toBeInTheDocument();
   });
 
@@ -1025,7 +1025,7 @@ describe('finding one file among many', () => {
 
     await user.type(await screen.findByLabelText('Filter files by name'), 'zzzz');
 
-    expect(await screen.findByText('No file matches that')).toBeInTheDocument();
+    expect(await screen.findByText('No file matches your filter')).toBeInTheDocument();
     expect(screen.getByText(/Searched all 12 files in this corpus/)).toBeInTheDocument();
   });
 
@@ -1412,8 +1412,8 @@ describe('editing a history source', () => {
     expect(stashes).not.toBeChecked();
 
     await user.click(stashes);
-    expect(within(dialog).getByText(/Indexed documents are kept/)).toBeInTheDocument();
-    expect(within(dialog).queryByText(/Saving re-reads every commit/)).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/The rest are not indexed again/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/saving reads and embeds every commit again/)).not.toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: /^Save changes$/ }));
     await waitFor(() => expect(updateSource).toHaveBeenCalled());
@@ -1443,10 +1443,10 @@ describe('editing a history source', () => {
     const { user, dialog } = await openEditor();
 
     await pickBranch(user, dialog, /^origin\/main · last commit/);
-    expect(within(dialog).getByText(/Indexed documents are kept/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/The rest are not indexed again/)).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('checkbox', { name: /^The diff/ }));
-    expect(within(dialog).getByText(/Saving re-reads every commit/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/saving reads and embeds every commit again/)).toBeInTheDocument();
   });
 
   /**
@@ -1474,10 +1474,10 @@ describe('editing a history source', () => {
     const paths = within(dialog).getByLabelText('Paths');
     await user.clear(paths);
     await user.type(paths, 'docs/**, src/**');
-    expect(within(dialog).getByText(/Indexed documents are kept/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/The rest are not indexed again/)).toBeInTheDocument();
 
     await user.type(paths, ', tests/**');
-    expect(within(dialog).getByText(/Saving re-reads every commit/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/saving reads and embeds every commit again/)).toBeInTheDocument();
   });
 
   /**
@@ -1504,12 +1504,12 @@ describe('editing a history source', () => {
     const paths = within(dialog).getByLabelText('Paths');
     await user.clear(paths);
     await user.type(paths, '/docs');
-    expect(within(dialog).getByText(/Indexed documents are kept/)).toBeInTheDocument();
-    expect(within(dialog).queryByText(/Saving re-reads every commit/)).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/The rest are not indexed again/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/saving reads and embeds every commit again/)).not.toBeInTheDocument();
 
     await user.clear(paths);
     await user.type(paths, 'src');
-    expect(within(dialog).getByText(/Saving re-reads every commit/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/saving reads and embeds every commit again/)).toBeInTheDocument();
   });
 
   /**
@@ -1567,10 +1567,10 @@ describe('editing a history source', () => {
     const paths = within(dialog).getByLabelText('Paths');
     await user.clear(paths);
     await user.type(paths, 'src, :(glob,icase)docs/*.md');
-    expect(within(dialog).queryByText(/Saving re-reads every commit/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/saving reads and embeds every commit again/)).not.toBeInTheDocument();
 
     await user.type(paths, ', tests');
-    expect(within(dialog).getByText(/Saving re-reads every commit/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/saving reads and embeds every commit again/)).toBeInTheDocument();
   });
 
   /**
@@ -1596,7 +1596,7 @@ describe('editing a history source', () => {
     const dialog = await screen.findByRole('dialog');
 
     expect(within(dialog).getByLabelText('Paths')).toHaveValue('a,b.txt');
-    expect(within(dialog).queryByText(/Saving re-reads every commit/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/saving reads and embeds every commit again/)).not.toBeInTheDocument();
     await pickBranch(user, dialog, /^origin\/main · last commit/);
     await user.click(within(dialog).getByRole('button', { name: /^Save changes$/ }));
 
@@ -1684,9 +1684,9 @@ describe('editing a history source', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit source api-repo' }));
     const dialog = await screen.findByRole('dialog');
 
-    expect(within(dialog).queryByText(/leave the index on the refresh/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/removes every commit except/)).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('checkbox', { name: /Keep commits once indexed/ }));
-    expect(within(dialog).getByText(/commits past the newest\s+500\s+leave the index on the refresh/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/the refresh removes every commit except the newest\s+500\s+from the index/)).toBeInTheDocument();
   });
 
   it('is not offered the file settings', async () => {
@@ -1730,8 +1730,8 @@ describe('choosing what a history source follows', () => {
     const { dialog } = await openAddHistory();
 
     expect(await within(dialog).findByRole('radio', { name: 'Checked-out branch' })).toHaveAttribute('aria-checked', 'true');
-    expect(await within(dialog).findByText(/Follows/)).toHaveTextContent(
-      /Follows main, the branch the checkout has out, 52 behind origin\/main as of the last fetch 3d ago/);
+    expect(await within(dialog).findByText(/currently checked out/)).toHaveTextContent(
+      /Indexes main, the branch that is currently checked out, 52 behind origin\/main as of the last fetch 3d ago/);
   });
 
   it('offers the upstream when the checked-out branch is behind', async () => {
@@ -1860,7 +1860,7 @@ describe('choosing what a history source follows', () => {
     expect(within(dialog).getByLabelText('Ref')).toHaveValue('HEAD');
 
     await user.click(await within(dialog).findByRole('button', { name: /api-repo/ }));
-    expect(await within(dialog).findByText(/the branch the checkout has out/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/the branch that is currently checked out/)).toBeInTheDocument();
     expect(within(dialog).getByRole('radio', { name: 'Checked-out branch' })).toBeChecked();
   });
 
@@ -1870,7 +1870,7 @@ describe('choosing what a history source follows', () => {
     await within(dialog).findByText(/branches could not be listed/);
 
     await user.click(within(dialog).getByRole('radio', { name: 'Checked-out branch' }));
-    expect(within(dialog).getByText(/whatever branch the checkout has out when the source refreshes/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/each time the source refreshes/)).toBeInTheDocument();
   });
 
   it('returns to the checked-out branch when the folder changes', async () => {
@@ -1914,8 +1914,8 @@ describe('choosing what a history source follows', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit source api-repo' }));
     const dialog = await screen.findByRole('dialog');
 
-    expect(await within(dialog).findByText(/is also a tag here/)).toHaveTextContent(
-      'main is also a tag here. git takes a tag before a branch of the same name, so the tag is what is indexed.',
+    expect(await within(dialog).findByText(/both a tag and a branch/)).toHaveTextContent(
+      'main is the name of both a tag and a branch in this repository. git uses the tag, so the tag is indexed.',
     );
     expect(within(dialog).getByRole('radio', { name: 'Other ref' })).toHaveAttribute('aria-checked', 'true');
     expect(within(dialog).getByLabelText('Ref')).toHaveValue('main');
@@ -1930,7 +1930,7 @@ describe('choosing what a history source follows', () => {
 
     expect(await within(dialog).findByRole('radio', { name: 'A branch' })).toHaveAttribute('aria-checked', 'true');
     expect(within(dialog).getByRole('combobox', { name: 'Branch' })).toHaveTextContent(/^main/);
-    expect(within(dialog).queryByText(/is also a tag here/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/both a tag and a branch/)).not.toBeInTheDocument();
   });
 
   it('keeps a tag as Other ref, with no note when it hides nothing', async () => {
@@ -1943,7 +1943,7 @@ describe('choosing what a history source follows', () => {
 
     expect(await within(dialog).findByRole('radio', { name: 'Other ref' })).toHaveAttribute('aria-checked', 'true');
     expect(within(dialog).getByLabelText('Ref')).toHaveValue('v1.2.0');
-    expect(within(dialog).queryByText(/is also a tag here/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/both a tag and a branch/)).not.toBeInTheDocument();
   });
 
   it('says a tag hides a branch the listing does not hold', async () => {
@@ -1958,7 +1958,7 @@ describe('choosing what a history source follows', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit source api-repo' }));
     const dialog = await screen.findByRole('dialog');
 
-    expect(await within(dialog).findByText(/is also a tag here/)).toHaveTextContent(/^release is also a tag here/);
+    expect(await within(dialog).findByText(/both a tag and a branch/)).toHaveTextContent(/^release is the name of both a tag and a branch/);
   });
 
   it('says on the row how far behind its upstream the followed branch was', async () => {
@@ -2059,7 +2059,7 @@ describe('the corpus default filters', () => {
   it('says what a commit-history source takes from them', async () => {
     const { dialog } = await openDefaults(corpus({ sources: [source({ kind: 'githistory', rootPath: 'api-repo' })] }));
 
-    expect(within(dialog).getByText(/Commit-history sources take only Include/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/A commit history source uses Include to choose commits/)).toBeInTheDocument();
   });
 
   it('warns that a source setting its own filters keeps them', async () => {
@@ -2068,7 +2068,7 @@ describe('the corpus default filters', () => {
       sources: [source({ ownUseGitignore: true, ownMaxFileBytes: 1024, ownIncludeGlobs: [], ownExcludeGlobs: [] })],
     }));
 
-    expect(within(dialog).getByText(/1 source sets some of its own filters/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/1 source has some filters of its own/)).toBeInTheDocument();
   });
 });
 
@@ -2325,7 +2325,7 @@ describe('the file list', () => {
     render(<CorpusDetail {...props} />);
     await userEvent.type(await screen.findByLabelText('Filter files by name'), 'zzz');
 
-    expect(await screen.findByText('No file matches that')).toBeInTheDocument();
+    expect(await screen.findByText('No file matches your filter')).toBeInTheDocument();
     expect(screen.getByText(/Searched all 12 files in this corpus/)).toBeInTheDocument();
   });
 
@@ -2341,12 +2341,12 @@ describe('the file list', () => {
     render(<CorpusDetail {...props} />);
     await userEvent.type(await screen.findByLabelText('Filter files by name'), 'zzz');
 
-    expect(await screen.findByText('No file matches that')).toBeInTheDocument();
+    expect(await screen.findByText('No file matches your filter')).toBeInTheDocument();
     expect(screen.getByText(/Searched all 18 files in this corpus/)).toBeInTheDocument();
   });
 
   it('says a status tab is empty as news, not as a search gone wrong', async () => {
-    // "No file matches that. Clear the filter to see them." under the failed tab of a
+    // "No file matches your filter. Clear the filter to see them." under the failed tab of a
     // corpus where nothing failed.
     listFiles.mockResolvedValue(page(1, 1));
     render(<CorpusDetail {...props} />);
@@ -2736,9 +2736,9 @@ describe('the full reindex', () => {
 
     const text = (await screen.findByRole('dialog')).textContent?.replace(/\s+/g, ' ') ?? '';
 
-    expect(text).toContain('not cleared first');
-    expect(text).toContain('its old vectors are deleted and the new ones written');
-    expect(text).toContain('stays missing until a later pass');
+    expect(text).toContain('You can keep searching while this runs');
+    expect(text).toContain('is missing from search while it is being replaced');
+    expect(text).toContain('it stays missing until it is indexed again');
     expect(text).not.toContain('Search keeps working while it runs');
   });
 
@@ -2751,8 +2751,8 @@ describe('the full reindex', () => {
 
     const text = (await screen.findByRole('dialog')).textContent?.replace(/\s+/g, ' ') ?? '';
 
-    expect(text).toContain('re-embedded if it can be read and chunked');
-    expect(text).toContain('excluded, oversize or empty is recorded without being embedded');
+    expect(text).toContain('embedded again if its text can be read');
+    expect(text).toContain('excluded, too large, empty, encrypted or corrupt is not embedded, and is removed from search');
     expect(text).not.toContain('Every file is read, chunked and embedded again');
   });
 

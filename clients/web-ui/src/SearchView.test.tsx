@@ -10,7 +10,7 @@ import { pickScope } from './test/scope';
  * The search screen, which is the product.
  *
  * Two things it has to do beyond returning rows. It has to make "the index is bad"
- * distinguishable from "the scope was wrong", which is what Explain is for. And it has to
+ * distinguishable from "the scope was wrong", which is what Search details is for. And it has to
  * survive a failed request: a call that rejects used to take the page with it, because the
  * facade resolved `undefined` into state and the next `.map` threw. That fault is fixed in
  * api.ts, but no component test ever asserted the screen's half of it.
@@ -294,9 +294,9 @@ describe('telling a bad index from a bad scope', () => {
     // one corpus, or you asked for one and got it.
     const user = await searchFor('chunk sets');
 
-    await user.click(await screen.findByRole('button', { name: 'Explain' }));
+    await user.click(await screen.findByRole('button', { name: 'Search details' }));
 
-    expect(screen.getByText(/resolved scope:/)).toBeInTheDocument();
+    expect(screen.getByText(/corpora searched:/)).toBeInTheDocument();
     expect(screen.getByText('docs', { selector: 'div' })).toBeInTheDocument();
   });
 
@@ -310,8 +310,8 @@ describe('telling a bad index from a bad scope', () => {
     const user = await searchFor('chunk sets');
 
     expect(await screen.findByText(/Embeddings unavailable/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Explain' }));
-    expect(screen.getByText(/degraded from requested/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Search details' }));
+    expect(screen.getByText(/used because embeddings are unavailable/)).toBeInTheDocument();
   });
 
   it('describes the scoring of the mode that ran', async () => {
@@ -319,12 +319,12 @@ describe('telling a bad index from a bad scope', () => {
     // meaningful, magnitude is not" after the server stopped doing that, and said it of
     // every mode, so a keyword search was described as a fusion of two lists.
     const user = await searchFor('chunk sets');
-    await user.click(await screen.findByRole('button', { name: 'Explain' }));
+    await user.click(await screen.findByRole('button', { name: 'Search details' }));
     expect(screen.getByText(/scores:/).parentElement).toHaveTextContent(/DBSF/);
     expect(screen.queryByText(/reciprocal rank/)).not.toBeInTheDocument();
   });
 
-  it('shows the score Explain describes on each hit', async () => {
+  it('shows the score that Search details describes on each hit', async () => {
     search.mockResolvedValue(result({ hits: [hit({ score: 0.8 }), hit({ score: 0.4126, filePath: 'b.md', location: 'b.md:1-9' })] }));
     await searchFor('chunk sets');
 
@@ -335,7 +335,7 @@ describe('telling a bad index from a bad scope', () => {
   it('describes a degraded search by the keyword scoring it fell back to', async () => {
     search.mockResolvedValue(result({ mode: 'Keyword', degraded: true, degradedReason: 'Embeddings unavailable.' }));
     const user = await searchFor('chunk sets');
-    await user.click(await screen.findByRole('button', { name: 'Explain' }));
+    await user.click(await screen.findByRole('button', { name: 'Search details' }));
     expect(screen.getByText(/scores:/).parentElement).toHaveTextContent(/IDF/);
   });
 

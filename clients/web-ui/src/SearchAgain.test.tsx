@@ -65,7 +65,7 @@ describe('the form a log row stands for', () => {
     expect(draftFromLog(row({ corpora: 'docs,notes,notes:default,books' }), corpora).draft.scope).toHaveLength(3);
     const both = draftFromLog(row({ corpora: 'docs,notes,notes:default' }), corpora);
     expect(both.draft.scope).toEqual(['docs', 'notes']);
-    expect(both.scopeNotice).toBe('Search again did not run. A chunk set the original search named is now its corpus\'s default, so two entries of its scope are the same set. To search the previous default as well, tick it in Corpus scope. The scope is set to docs, notes; check it, then press Search.');
+    expect(both.scopeNotice).toBe('Search again did not run. The original search used a corpus and one of its other chunk sets. That chunk set is now the default of the corpus, so the scope lists it once. To search the old default set as well, tick it in Corpus scope if it still exists. The scope is set to docs, notes; check it, then press Search.');
   });
 
   it('keeps the entries that are listed and says which are not, so the search is not run for the person', () => {
@@ -201,7 +201,7 @@ describe('the form a log row stands for', () => {
     expect(filterLabels(undefined)).toEqual(['filters not recorded']);
     expect(filterLabels({ limit: 5, distinctTitles: true, cut: false })).toEqual([]);
     expect(filterLabels({ limit: 5, pathPrefix: 'src', section: 'diff', distinctTitles: false, cut: true }))
-      .toEqual(['path: src', 'section: diff', 'every copy of a document', 'text cut by the log']);
+      .toEqual(['path: src', 'section: diff', 'every copy of a document', 'some filter text was shortened']);
   });
 
   it('allows the action only for whole stored text', () => {

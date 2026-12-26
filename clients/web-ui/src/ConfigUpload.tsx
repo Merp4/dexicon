@@ -74,10 +74,11 @@ export function ConfigUpload() {
     <section className="card p-3.5">
       <h2 className="mt-0 mx-0 mb-3 text-base">Import configuration</h2>
       <p className="mt-0 mb-3 text-sm text-muted-foreground">
-        Read a configuration file into this instance. Checking it changes nothing and lists what applying would do. Applying adds
-        the corpora and sources that are missing and updates the filters of those that are there. It deletes no corpus, source or
-        chunk set, but a narrower filter removes the files it excludes from the index at the refresh. Chunk sets other than a
-        new corpus's default, keys and model profiles in the file are listed as not imported.
+        Import a configuration file into this instance. Check the file first to see what would change; the check
+        itself does not change anything. When you apply it, missing corpora and sources are added, and the
+        settings of existing ones are updated. No corpus, source or chunk set is deleted, but if a filter becomes
+        narrower, the files it excludes are removed from the index. For a new corpus, only the default chunk set is
+        imported. Other chunk sets, keys and model profiles are not imported, and the check lists them.
       </p>
 
       <input
@@ -130,10 +131,11 @@ export function ConfigUpload() {
       {confirming && (
         <Modal title="Apply this file?" onClose={() => setConfirming(false)}>
           <p className="mt-0 text-sm">
-            {queues} {queues === 1 ? 'item makes' : 'items make'} a change. Each added or changed source, or corpus default filter,
-            queues a refresh, as when you make the change on the corpus page, which can mean a lot of indexing on a large instance. A narrower filter
-            removes the files it excludes from the index. No corpus, source or chunk set is deleted. The import cannot be undone
-            as a whole: delete what it created from the corpus page, and revert an update by applying the earlier file.
+            {queues} {queues === 1 ? 'item makes' : 'items make'} a change. Adding or changing a source, or
+            changing a corpus default filter, queues a refresh. On a large instance this can mean a lot of indexing.
+            If a filter becomes narrower, the files it excludes are removed from the index. No corpus, source or
+            chunk set is deleted. The import cannot be undone in one step. To reverse it, delete what it created on
+            the corpus page, and apply the earlier file to restore the settings it changed.
           </p>
           <div className="flex justify-end gap-2">
             <Button onClick={() => setConfirming(false)}>Cancel</Button>

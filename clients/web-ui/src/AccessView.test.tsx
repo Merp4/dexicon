@@ -127,7 +127,7 @@ describe("a key's scopes", () => {
     await user.click(await screen.findByRole('button', { name: 'Change the scopes of laptop-agent' }));
     const dialog = await screen.findByRole('dialog', { name: 'What laptop-agent can do' });
     await user.click(within(dialog).getByRole('button', { name: 'configure' }));
-    expect(within(dialog).getByText(/can read the whole workspace/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/does not limit which folders it can add/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: /Save/ }));
 
     expect(setTokenScopes).toHaveBeenCalledWith('t1', ['search', 'configure']);
@@ -227,12 +227,12 @@ describe("a key's scopes", () => {
     const destroy = within(dialog).getByRole('button', { name: 'destroy' });
     expect(destroy).toHaveAttribute('aria-pressed', 'false');
     expect(within(dialog).getByText(/Detaching a document needs destroy/)).toBeInTheDocument();
-    expect(within(dialog).queryByText(/without asking you first. A document that no other corpus holds is deleted/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/without asking you first\. .*A document that no other corpus uses\s+is then deleted/)).not.toBeInTheDocument();
 
     await user.type(within(dialog).getByPlaceholderText('claude-code'), 'cleaner');
     await user.click(destroy);
     expect(ingest).toHaveAttribute('aria-pressed', 'false');
-    expect(within(dialog).getByText(/without asking you first. A document that no other corpus holds is deleted/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/without asking you first\. .*A document that no other corpus uses\s+is then deleted/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: /Create/ }));
 
     expect(createToken).toHaveBeenCalledWith('cleaner', ['search', 'destroy'], { all: true });

@@ -7,7 +7,7 @@ import { languagesOf, sourceSuggestions } from './searchState';
 import { matching } from './SuggestInput';
 import { pickScope } from './test/scope';
 
-/** The Language and Source filters suggest what the corpora in scope hold. */
+/** The File type and Source filters suggest what the corpora in scope hold. */
 const search = vi.fn();
 const listLanguages = vi.fn();
 
@@ -31,7 +31,7 @@ const corpora = [
 
 const answer = { query: 'q', mode: 'Hybrid', degraded: false, scope: [], hits: [], tookMs: 5 } as unknown as SearchResult;
 
-const languageBox = () => screen.getByRole('combobox', { name: 'Language' });
+const languageBox = () => screen.getByRole('combobox', { name: 'File type' });
 const sourceBox = () => screen.getByRole('combobox', { name: 'Source' });
 const options = () => within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent);
 
@@ -57,7 +57,7 @@ beforeEach(() => {
   ]);
 });
 
-describe('the Language filter', () => {
+describe('the File type filter', () => {
   it('lists the languages in scope with their file counts, and sends every one chosen', async () => {
     const user = await open();
     await user.click(languageBox());
@@ -82,6 +82,15 @@ describe('the Language filter', () => {
     expect(languageBox()).toHaveValue('');
   });
 
+  it('finds documents by the name of their format', async () => {
+    listLanguages.mockResolvedValue([{ language: 'markdown', files: 40 }, { language: 'text', files: 9 }]);
+    const user = await open();
+    await user.type(languageBox(), 'pdf');
+    expect(options()).toEqual(['text (PDF, Word, PowerPoint, EPUB, transcripts, commits, other files)9 files']);
+    await user.keyboard('{Enter}');
+    expect(await sent(user)).toMatchObject({ language: 'text' });
+  });
+
   it('takes a name off again', async () => {
     const user = await open();
     await user.type(languageBox(), 'css{Enter}');
@@ -99,7 +108,7 @@ describe('the Language filter', () => {
 
     await user.type(languageBox(), 'cs');
     expect(await sent(user)).toHaveProperty('language', 'markdown');
-    expect(screen.getByRole('alert')).toHaveTextContent('The search does not use this text.');
+    expect(screen.getByRole('alert')).toHaveTextContent('The search does not use the text in this box.');
     await user.type(languageBox(), 's');
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -108,7 +117,7 @@ describe('the Language filter', () => {
     const user = await open();
     await user.type(languageBox(), 'zzz{Enter}');
     expect(search).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('The search does not use this text.');
+    expect(screen.getByRole('alert')).toHaveTextContent('The search does not use the text in this box.');
   });
 
   it('does not take a chosen language off when its name is typed again', async () => {

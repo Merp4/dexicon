@@ -114,7 +114,7 @@ describe('runs that found nothing to do', () => {
     // A refresh counts files it found unchanged with those it excluded, so the label names both.
     const counts = screen.getAllByText('30 unchanged or skipped');
     expect(counts).toHaveLength(3);
-    expect(counts[0]).toHaveAttribute('title', expect.stringMatching(/^Files unchanged since the last run, and files left out/));
+    expect(counts[0]).toHaveAttribute('title', expect.stringMatching(/^Files that have not changed since the last run, and files that were not indexed/));
   });
 
   it('does not collapse a failure that wrote nothing', async () => {

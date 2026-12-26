@@ -8,17 +8,20 @@ import {
   MAX_CHARS_PER_HIT, activeFilterCount, charsPerHitProblem, languagesOf, type SearchDraft,
 } from './searchState';
 
-/** What to show for a language whose name in the index is not how a person would write it. */
+/**
+ * What to show for a language whose name in the index is not how a person would write it. Typing is matched against it, so
+ * the row for `text` names the document formats that the index files under it.
+ */
 const LANGUAGE_LABEL: Record<string, string> = {
   cpp: 'cpp (C++)',
   csharp: 'csharp (C#)',
   fsharp: 'fsharp (F#)',
-  text: 'text (documents, commits, plain text)',
+  text: 'text (PDF, Word, PowerPoint, EPUB, transcripts, commits, other files)',
   vb: 'vb (Visual Basic)',
 };
 
 /**
- * Chooses the languages a hit may be in, from those the corpora in scope hold. When that list is empty or cannot be read, a
+ * The File type filter, which is `language` in the request. Chooses the languages a hit may be in, from those the corpora in scope hold. When that list is empty or cannot be read, a
  * name can still be typed, and the server refuses one that it does not know.
  */
 function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: string; onChange: (value: string) => void }) {
@@ -101,12 +104,12 @@ function LanguageFilter({ scope, value, onChange }: { scope: string[]; value: st
         options={options}
         selected={chosen}
         onPick={toggle}
-        placeholder={chosen.length ? 'Add another language' : 'Any language'}
+        placeholder={chosen.length ? 'Add another file type' : 'Any file type'}
         onLeave={settle}
       />
       {unused && (
         <p role="alert" className="m-0 text-xs text-[var(--danger-text)]">
-          The search does not use this text. Choose a language from the list.
+          The search does not use the text in this box. Choose a file type from the list.
         </p>
       )}
       {chosen.length > 0 && (
@@ -182,10 +185,10 @@ export function SearchFilterPanel({
 
       {open && (
         <div id={panelId} className="grid gap-x-4 gap-y-0 sm:grid-cols-2">
-          <Field label="Path prefix" hint="A folder or a file inside the source, such as src/Auth. Leave out the source's own folder.">
+          <Field label="Path prefix" hint="Only search this folder or file, such as src/Auth. The path starts inside the source, so leave out the source's own folder.">
             <Input value={draft.pathPrefix} onChange={(e) => onChange({ pathPrefix: e.target.value })} />
           </Field>
-          <Field label="Source" hint="A folder that was added to a corpus. A folder above it matches every source beneath.">
+          <Field label="Source" hint="Only search files from this source folder. To search several sources at once, type the folder that contains them.">
             <SuggestInput
               text={draft.source}
               onText={(source) => onChange({ source })}
@@ -194,20 +197,20 @@ export function SearchFilterPanel({
               placeholder="Any source"
             />
           </Field>
-          <Field label="Language" hint="Choose one or more. A result can be in any of them.">
+          <Field label="File type" hint="Only search these types of file, such as C#, Markdown or SQL. You can choose several.">
             <LanguageFilter scope={scope} value={draft.language} onChange={(language) => onChange({ language })} />
           </Field>
-          <Field label="Symbol" hint="A class or function name as the code declares it, without its namespace, such as SearchService. Upper and lower case matter.">
+          <Field label="Symbol" hint="Only search code that declares this class, function or other name, such as SearchService. Leave out the namespace, and use the same upper and lower case as the code. Works for C#, TypeScript, JavaScript, Python, Go, Rust and Java, but does not find every method, for example those of TypeScript and JavaScript classes.">
             <Input value={draft.symbol} onChange={(e) => onChange({ symbol: e.target.value })} />
           </Field>
-          <Field label="Exact phrase" hint="Words in this order. Searched on its own when the query is empty.">
+          <Field label="Exact phrase" hint="Only show results that contain these words next to each other, in this order. You can leave the query empty and search for the phrase alone.">
             <Input value={draft.phrase} onChange={(e) => onChange({ phrase: e.target.value })} />
           </Field>
           <Field
             label="Characters per hit"
             hint={charsProblem
               ? <span role="alert" className="text-[var(--danger-text)]">{charsProblem}.</span>
-              : 'Empty uses the server default. 0 returns whole chunks.'}
+              : 'How much text to show for each result. Leave this empty for the server default, or enter 0 to show whole chunks.'}
           >
             <Input
               type="number"
@@ -223,7 +226,7 @@ export function SearchFilterPanel({
           <div className="sm:col-span-2">
             <CheckField
               label="One hit per title"
-              hint="Documents that share a title, such as a PDF and its EPUB, return one hit."
+              hint="Show one result per file. The same document in two formats in one folder, such as a PDF and an EPUB, counts as one file."
               // Back on is the server's default, which is stored as no choice so that it is not sent and not counted.
               checked={draft.distinctTitles ?? true}
               onChange={(on) => onChange({ distinctTitles: on ? null : false })}
