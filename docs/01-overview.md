@@ -67,10 +67,10 @@ Dexicon will not add these unless someone makes a new case for them.
 
 New features follow these rules.
 
-1. A search that names no corpus covers every corpus its key can reach. If a search is left
-   with no corpus to look in, for instance because the key cannot reach the ones it names,
-   Dexicon returns an error. It does not search more widely. Every query sent to Qdrant
-   filters on `corpus_id`. See [Search](05-search.md) and [Auth](07-auth.md).
+1. A search that names no corpus covers every corpus its key can reach. If it names a corpus
+   the key cannot reach, or no corpus is left to search, Dexicon returns an error. It does not
+   search more widely. Every search sent to Qdrant filters on `corpus_id`. See
+   [Search](05-search.md) and [Auth](07-auth.md).
 2. Vectors from different providers, models or dimensions are kept in separate Qdrant
    collections, and changing any of these requires a rebuild. If a model changes while
    keeping its name, Dexicon reports the change but does not rebuild the index.
@@ -92,6 +92,7 @@ Dexicon v1 is done when, on a clean machine:
 - A repository of tens of thousands of files indexes without manual intervention, and the
   cost of a later refresh is in proportion to what changed. Measured: one unattended pass
   over a repository of 27,001 files indexed 26,992 of them, as 63,540 chunks. A later refresh
-  found one changed file and re-embedded only its 11 chunks.
+  found one changed file and re-embedded only its 11 chunks. No particular file count is
+  required.
 - A key cannot read content from a corpus it does not reach, through any interface, and a
   test checks this.

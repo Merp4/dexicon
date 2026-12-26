@@ -60,7 +60,7 @@ the embedding model's memory when Dexicon is idle (see
 
 Open **Access** in the web UI and issue a key. Choose which corpora the key can reach and
 what it can do with them. A new key can only search. You can also allow it to refresh
-indexes, or to create corpora and add folders to them. If you let it create, you also choose
+indexes, or to create corpora and add or change their sources. If you let it create, you also choose
 whether each change waits for your approval. [Key scopes](docs/12-clients.md#key-scopes) lists every option.
 
 For Claude Code:
@@ -91,8 +91,8 @@ The script needs PowerShell 7 (`pwsh`) and a key. Without `-Token` it reads
 removes the skill and hooks. To remove the MCP server entry as well, run
 `claude mcp remove dexicon`.
 
-A second hook, which searches on every prompt, stays off unless you pass `-WithContextHook`.
-The [hooks README](hooks/claude/README.md) describes both.
+A second hook can add a matching passage from the index to your prompts. It stays off unless
+you pass `-WithContextHook`. The [hooks README](hooks/claude/README.md) describes both.
 
 ## Features
 
@@ -108,9 +108,9 @@ Scripts and CI jobs can ask for a single cited passage of limited length over HT
 
 ### Indexing
 
-A refresh skips a file whose content and index settings are unchanged. Changing chunk or
-embedding settings, or upgrading to a version that reads or splits files differently, makes
-the next refresh re-embed the files affected.
+A refresh skips a file whose content and index settings are unchanged. If you change a chunk
+set's settings or a model's document template, or upgrade to a version that reads or splits
+files differently, the next refresh re-embeds the files affected.
 
 Git history is searchable one commit at a time, including stashes if you turn them on
 ([git history](docs/04-ingestion.md#git-history-a-repositorys-commits)). Claude Code
@@ -122,7 +122,7 @@ background while searches keep using the first, and you switch over when it is c
 ([chunk sets](docs/04-ingestion.md#chunk-sets-a-corpus-can-be-cut-several-ways-at-once)).
 
 A search can come back empty because the index is half built, the corpus has nothing in it,
-or files or folders could not be read. Dexicon reports each of these.
+or files were skipped or could not be read. Dexicon reports each of these.
 
 ### Access
 
