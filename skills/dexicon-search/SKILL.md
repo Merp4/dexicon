@@ -1,7 +1,7 @@
 ---
-# dexicon-skill-version: 12
+# dexicon-skill-version: 13
 name: dexicon-search
-description: Search indexed code and documents by meaning using the Dexicon MCP server. Use when looking for where something is implemented, how a concept is handled, or what a document says about a topic — anything where you know the idea but not the term. Also covers reading an indexed file back, diagnosing an empty result, and changing what is indexed, including adding folders and corpora, and asking for a removal, when the key allows it.
+description: Search indexed code and documents by meaning using the Dexicon MCP server. Use when looking for where something is implemented, how a concept is handled, or what a document says about a topic, whenever you know the idea but not the term. Also covers reading an indexed file back, diagnosing an empty result, and changing what is indexed, including adding folders and corpora, and asking for a removal, when the key allows it.
 ---
 
 # Dexicon
@@ -40,8 +40,8 @@ state and what each holds, and those names are the only legal values for `search
 
 Reach for `search_index` when you know **what you mean** but not what it is **called**:
 
-- "where do we decide a token is expired" — the code may say `NotAfter`, `ttl`, `lease`.
-- "what does the manual say about torque on the rear hub" — the manual may never write
+- "where do we decide a token is expired": the code may say `NotAfter`, `ttl`, `lease`.
+- "what does the manual say about torque on the rear hub": the manual may never write
   "torque" in that section.
 - code that is *about* a thing without naming it: retry loops, cache invalidation, the
   place two subsystems agree on a format.
@@ -53,7 +53,7 @@ best-ranked matches and grep returns every match, so when you need *every* occur
 The two work well together: search to find the right part of the tree, then grep to find every
 occurrence in it.
 
-A corpus can hold documents that exist nowhere on disk — uploaded PDFs, EPUBs, scraped
+A corpus can hold documents that exist nowhere on disk: uploaded PDFs, EPUBs, scraped
 pages. For those there is no grep to fall back to, so search is not the faster option, it
 is the only one.
 
@@ -64,7 +64,7 @@ search_index(query, corpus?, mode?, limit?, pathPrefix?, source?, language?, sym
 ```
 
 Write the query as a **question or a description**, not keywords. "how are refresh tokens
-revoked" outperforms "refresh token revoke" — the embedding model was trained on prose.
+revoked" outperforms "refresh token revoke", because the embedding model was trained on prose.
 
 `mode` is `hybrid` by default, which blends meaning with exact terms and is the right
 choice almost always. Use `semantic` when the wording in the source is certainly different
@@ -110,7 +110,7 @@ elsewhere.
 
 ### Chunk sets: `corpus:set`
 
-A corpus can hold the **same documents chunked several different ways** — a different chunk
+A corpus can hold the **same documents chunked several different ways**: a different chunk
 size, or a different embedding model. Each chunking is a *set*, and any of them is
 addressable as `corpus:set`:
 
@@ -137,7 +137,7 @@ path with its anchor finds nothing. For a hit in a book, `aroundLine` is one int
 from the `lines 120-160` span the hit prints: `120` for the hit itself, `160` to read on past
 it. This returns the surrounding lines and reports any gap in them.
 
-If the corpus indexes a local source tree you can also just read the file directly — that
+If the corpus indexes a local source tree you can also just read the file directly. That
 is usually better, because it is the live file and Dexicon's copy is as old as the last
 index. Use `get_context` when the file is not on your disk (an uploaded document), or when
 you want the same view the index has.
@@ -162,7 +162,7 @@ Do not conclude the content is absent. There are five common reasons for an empt
 - **Indexed, but the query missed.** Try `keyword` mode with a term you are sure appears.
   If keyword finds it and hybrid did not, your phrasing was too far from the source.
 - **Degraded.** A `! DEGRADED:` line after the result header means embeddings were
-  unavailable and you got **keyword-only** results. They are real, but they are not semantic — do not report
+  unavailable and you got **keyword-only** results. They are real, but they are not semantic, so do not report
   "nothing found" from a degraded search without saying it was degraded.
 - **Left out.** A filter excluded the file, it was over the size limit, it failed to
   extract or held no text (a scanned PDF), or no source covers its folder. `index_status`
@@ -172,7 +172,7 @@ Do not conclude the content is absent. There are five common reasons for an empt
 
 If you know files changed on disk and the index is behind, `index_refresh(corpus)` queues a
 reindex and returns immediately; it does not block, and results will not improve in this
-turn. `full: true` re-embeds everything and is slow — only for a corpus you believe is
+turn. `full: true` re-embeds everything and is slow. Use it only for a corpus you believe is
 corrupt.
 
 ## When a call fails with a connection error
@@ -284,5 +284,5 @@ which field, and the value, with the current one from `index_status`.
 
 Cite the path and line from the hit, so it can be checked. Dexicon returns ranked
 approximate matches: a top result is the best match, not a correct answer. Read it before
-you rely on it — especially in a prose corpus, where a confidently-worded passage may be
+you rely on it, especially in a prose corpus, where a confidently-worded passage may be
 answering a different question from the one you asked.

@@ -1,17 +1,17 @@
-# 04 — Ingestion
+# Ingestion
 
 ## Sources
 
 Three kinds, same pipeline after discovery: `workspace`, `upload` and `git-history`.
 
-### `workspace` — recursive folder index
+### `workspace`: recursive folder index
 
 A path under `/workspaces`, bind-mounted read-only from the host. This is the code-search
 case: point Dexicon at a repository and it indexes the tree.
 
 Discovery walks the tree and applies, **in order**:
 
-1. **Always-exclude** — binaries, media, archives, build output, VCS internals, lock files.
+1. **Always-exclude**: binaries, media, archives, build output, VCS internals, lock files.
    Built in, with no setting to change them, because nothing good comes of embedding a
    `.dll` (`WorkspaceWalker.AlwaysExclude`). They are the first patterns applied, so a later
    negation wins: a root `.gitignore` containing `!.vscode/launch.json` brings that one file
@@ -35,7 +35,7 @@ Discovery walks the tree and applies, **in order**:
    directory is pruned before the re-inclusion test that would otherwise walk the whole
    object store. Git makes the same call: `.git` cannot be un-ignored at all, whatever the
    ignore files say. A repository's history has its own source type below.
-2. **`.git/info/exclude`** — git's per-clone ignore file, read when `use_gitignore` is on.
+2. **`.git/info/exclude`**: git's per-clone ignore file, read when `use_gitignore` is on.
    It holds what a checkout excludes without the repository saying so, which is where
    anything that adds directories to someone's working copy puts them: `git worktree`, and
    the editors and agents that make worktrees inside the repository.
@@ -47,22 +47,22 @@ Discovery walks the tree and applies, **in order**:
    repository**, which has no `.git` of its own and so does not get the repository's
    rules, just as it does not get its `.gitignore`. `core.excludesFile`, git's third
    layer, is per-user and outside the workspace entirely; it is not read at all.
-3. **`.gitignore`** — honoured by default, in every directory the walk reaches, not only
+3. **`.gitignore`**: honoured by default, in every directory the walk reaches, not only
    at the source root. Disable per source with `use_gitignore: false`, which turns off `2`
    with it: one setting, and it says whether git decides what is indexed.
-4. **`.dexiconignore`** — same syntax and the same reach, for things that are checked in
+4. **`.dexiconignore`**: same syntax and the same reach, for things that are checked in
    but not worth indexing (generated clients, vendored trees). Separate from
    `.gitignore` so you never have to change VCS behaviour to change index behaviour, and
    read whatever `use_gitignore` says, because that setting is a statement about git.
 5. **`exclude_globs`**, then **`include_globs`**. A non-empty include list keeps only the
    files it matches, after every rule above has run, so it narrows the set and cannot bring
    back a file an earlier rule dropped. An empty list means everything not excluded.
-6. **Size cap** — `max_file_bytes`, default 256 KB, for code and text. A PDF, DOCX, PPTX,
+6. **Size cap**: `max_file_bytes`, default 256 KB, for code and text. A PDF, DOCX, PPTX,
    EPUB or HTML file, and a `.jsonl` file that is a Claude Code transcript
    ([below](#claude-code-session-transcripts)), has its own cap,
    `DEXICON__INDEXING__DOCUMENTMAXBYTES` (default 512 MB). A file over its cap is recorded as
    `skipped` with the reason, never dropped without record.
-7. **Binary sniff** — a NUL byte in the first 8 KB of a code or text file means binary,
+7. **Binary sniff**: a NUL byte in the first 8 KB of a code or text file means binary,
    whatever the extension. Document formats are not sniffed.
 
 Within `2`, `3` and `4` the later file wins, which is git's precedence: a `!generated/` in
@@ -449,7 +449,7 @@ says it is incomplete or damaged. A file that passes the check and is still slow
 one whose cross-reference table is broken or whose HTML is nested very deeply, is stopped by the
 extraction timeout.
 
-### `upload` — files pushed through the UI or API
+### `upload`: files pushed through the UI or API
 
 Bytes are content-addressed into `/data/blobs/<sha256[0:2]>/<sha256>` and recorded in
 `blobs` once their text is extracted. Two uploads of the same file store one blob. An upload whose
@@ -459,7 +459,7 @@ extraction times out or fails for a reason on the server leaves its bytes in `/d
 A file with no document extractor (anything but PDF, DOCX, PPTX, EPUB and HTML, so an uploaded `.jsonl` too, see
 [transcripts](#claude-code-session-transcripts)) is read as text: UTF-16 with a byte order mark, otherwise UTF-8, otherwise
 Latin-1. One with a NUL byte in its first 8 KB and no UTF-16 byte order mark is binary by the walk's test
-([step 7](#workspace--recursive-folder-index) above): it is stored with no text and that reason, and its file in each
+([step 7](#workspace-recursive-folder-index) above): it is stored with no text and that reason, and its file in each
 corpus is `empty` (shown as **no text** in the web UI) with no chunks. The test applies when an upload is first extracted, not when stored text is read again.
 Identical bytes uploaded to one corpus under two names are one document, named by the later upload, unless the later name
 is already another document's in that corpus: then that file is refused and nothing is renamed.
@@ -721,7 +721,7 @@ size left every file looking unchanged, so a refresh re-chunked nothing and the 
 had no effect. The fingerprint marks precisely the affected files as stale and no
 others.
 
-### `git-history` — a repository's commits
+### `git-history`: a repository's commits
 
 A source whose units are commits rather than files, and with `includeStashes` the repository's stashes and
 the untracked files they hold. The root is a folder in the workspace
@@ -1096,7 +1096,7 @@ See [D-34](decisions.md#d-34-a-commit-is-a-document).
 | Plain text | `.txt`, `.log`, code | — | — | line | Encoding-detected |
 | Markdown | `.md`, `.markdown` | — | — | line + heading | Plain text, no extractor. ATX headings outside code fences become the heading trail and `section`, which is the heading in effect on the chunk's first line |
 | HTML | `.html`, `.htm` | AngleSharp | MIT | line | One line per block element; `script`/`style` skipped; `<title>` kept |
-| PDF | `.pdf` | PdfPig | Apache-2.0 | **page** | Text layer only — no OCR |
+| PDF | `.pdf` | PdfPig | Apache-2.0 | **page** | Text layer only; no OCR |
 | DOCX | `.docx` | DocumentFormat.OpenXml | MIT | none | One line per non-empty paragraph; headings are not detected |
 | PPTX | `.pptx` | DocumentFormat.OpenXml | MIT | **slide** | Slide notes included |
 | EPUB | `.epub` | VersOne.Epub | MIT | **chapter** | Reading order from `content.opf`; chapter HTML walked block by block |
@@ -1378,7 +1378,7 @@ schema assumes text came from a text layer.
 
 Two strategies, selected by content kind, both producing chunks with provenance.
 
-### Code and plain text — line-accumulating, language-aware
+### Code and plain text: line-accumulating, language-aware
 
 Accumulates whole lines up to `chunk_size` tokens with `chunk_overlap` carried into the
 next chunk, so every chunk has an exact `start_line`/`end_line`. A line is split only when it is longer than the whole
@@ -1447,7 +1447,7 @@ does not reject an over-budget chunk, it truncates, and the missing text is stil
 as indexed. A property test asserts the bound across chunk sizes, including on input with no
 spaces at all (a minified bundle, a base64 blob).
 
-### Task framing — what the model is told the text is for
+### Task framing: what the model is told the text is for
 
 Most embedding models are trained with a task instruction wrapped around the input, and it
 is not decoration. `nomic-embed-text` wants `search_document:` on indexed text and
@@ -1498,9 +1498,9 @@ override if a corpus has the opposite shape.
 
 Resolution, in order:
 
-1. **a saved row** for this `(provider, model)` — always wins
-2. **a built-in suggestion** for a recognised name — correct out of the box
-3. **nothing** — the text goes through unchanged
+1. **a saved row** for this `(provider, model)`, which always wins
+2. **a built-in suggestion** for a recognised name, correct out of the box
+3. **nothing**: the text goes through unchanged
 
 Models are added at **runtime**, through the Embedding models screen, so built-ins are a fallback
 rather than the mechanism: any can be overridden by saving a row, and the UI states which of
@@ -1554,7 +1554,7 @@ token figure without putting a tokenizer in the hot path.
 ratio of 2.82 (704 at the flat 4), and the default of 256 tokens is well inside that. The probe exists because a default of 768 tokens (3,072
 characters) truncated every full-size chunk on that model.
 
-### Chunk sets — a corpus can be cut several ways at once
+### Chunk sets: a corpus can be cut several ways at once
 
 Chunk size, overlap, boundary mode and the embedding model belong to a **chunk set**, not
 to the corpus. A corpus owns content, sources and visibility; a set owns a vector space and
@@ -1762,7 +1762,7 @@ short pages yields short chunks.
 **Sections.** A git-history document names its message, stat and diff, and the chunker treats each section's first
 line as it does a unit's: a chunk ends there however little it holds, and no overlap is carried across. The set does
 not choose this, because a chunk that holds two sections cannot be searched as either
-([git-history sources](#git-history--a-repositorys-commits)). The cost is the same as for units: a short section is a
+([git-history sources](#git-history-a-repositorys-commits)). The cost is the same as for units: a short section is a
 short chunk, and a commit with a one-line message and a three-line stat is two small chunks.
 
 **Sentence-aware splitting.** When a split lands inside a line, cut at a sentence rather
@@ -1813,7 +1813,7 @@ explicit boundary, since a custom pattern or a markdown heading is a request to 
 that point. A set with no overlap has no stall to prevent, so the rule then rejects only a
 zero-length chunk.
 
-### Documents — unit-aware overlapping
+### Documents: unit-aware overlapping
 
 A chunk set with unit-aware boundaries on (off by default) splits at each page of a PDF,
 slide of a PPTX or chapter of an EPUB first, then size-chunks within the unit. A Markdown
@@ -1867,7 +1867,7 @@ Pinned per chunk set at creation. Candidates, all available through Ollama:
 
 | Model | Dims | Size | Use for |
 |---|---|---|---|
-| `embeddinggemma` | 768 | ~620 MB | **Default.** Won both sweeps — best mean MRR on documents and on code. |
+| `embeddinggemma` | 768 | ~620 MB | **Default.** Won both sweeps, with the best mean MRR on documents and on code. |
 | `mxbai-embed-large` | 1024 | ~670 MB | Close behind, and took the single best code configuration. Accepts only 2,816 characters, about 1,000 tokens at its measured 2.82 characters per token. A chunk set's size is capped at 90% of a model's measured context, and a chunk the provider refuses is split; the default of 256 tokens is well inside it. |
 | `nomic-embed-text` | 768 | ~300 MB | About half the download. Mid on documents, last on code by a clear margin. |
 | `qwen3-embedding:0.6b` | 1024 | ~1.5 GB | Strongest general quality per VRAM; 32k context; multilingual. Not yet swept. |

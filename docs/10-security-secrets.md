@@ -1,4 +1,4 @@
-# 10 — Security and secrets
+# Security and secrets
 
 The project is intended to be published. Secret hygiene that is retrofitted before a first
 public push has already failed, because the history is what gets scanned. These rules apply from
@@ -11,14 +11,14 @@ commit one.
 | File | Tracked | Contains |
 |---|---|---|
 | `.env.example` | **yes** | Every variable, documented, all secret values blank |
-| `.env` | no — gitignored | Real values. Read by Compose, substituted into the container environment. |
-| `secrets/` | no — gitignored | Key material for anyone who needs file-based secrets |
+| `.env` | no, gitignored | Real values. Read by Compose, substituted into the container environment. |
+| `secrets/` | no, gitignored | Key material for anyone who needs file-based secrets |
 | `appsettings.json` | yes | Non-secret defaults **only** |
-| `appsettings.Development.json` | no — gitignored | Local overrides |
+| `appsettings.Development.json` | no, gitignored | Local overrides |
 
 Configuration precedence, highest first:
 
-1. `/run/secrets/*` — Docker/Swarm/K8s secret files, read as `DEXICON__SECTION__KEY`
+1. `/run/secrets/*`: Docker/Swarm/K8s secret files, read as `DEXICON__SECTION__KEY`
 2. Environment variables
 3. `appsettings.{Environment}.json`
 4. `appsettings.json`
@@ -124,7 +124,7 @@ as the rule it protects.
 | Every option is read | `EveryOptionPropertyIsReadSomewhere` asserts every property of the options classes is read by code under `src`. |
 | No credential in a derived key or digest, no forged log line | `PrincipalCacheKeyNeverContainsTheToken` asserts the principal cache key does not contain the token's secret; `CallerDigestNeverContainsTheCredential` asserts the caller digest holds neither the secret nor the id and is hex; `LogForgingTests` asserts a request path carrying a newline cannot start a log line; `ExceptionLogForgingTests` asserts the same for an exception (message, inner exception, aggregate member, stack frame, `ToString`) and for a logged value, through the console sink; `McpEchoTests` and `EchoSiteTests` assert a tool error repeats a hostile value on one line and cut, at each site they can drive, and `EchoSiteTests` reads the source of the tools to hold the rest. No test scans log calls for credentials. |
 | No unfiltered vector query | `VectorStoreRefusesAQueryWithNoCorpusFilter` asserts that `SearchAsync` throws on an empty scope. The other read methods take a chunk set and are reached from a request only after scope resolution; the indexer and the start-up passes (`PurgeUnsetChunksAsync`, the path-prefix backfill) also read without a corpus filter and answer no request. |
-| Key scoping | `KeyScopingTests` and `AdminPasswordTests` — see [07](07-auth.md). |
+| Key scoping | `KeyScopingTests` and `AdminPasswordTests`; see [07](07-auth.md). |
 
 Each guard is verified by **breaking the value and watching it go red**, then restoring it.
 A guard that has never failed has not been shown to work. The failure mode is a check
@@ -162,11 +162,11 @@ What constrains it:
 
 | Property | Why |
 |---|---|
-| Binds `127.0.0.1` | Nothing off the machine can reach it. `--bind` widens it, for the case where the browser is in another network namespace (WSL, a container) and cannot reach loopback on this host — it says so on stderr when you do, because the loopback bind is most of what makes this safe. |
+| Binds `127.0.0.1` | Nothing off the machine can reach it. `--bind` widens it, for the case where the browser is in another network namespace (WSL, a container) and cannot reach loopback on this host. It says so on stderr when you do, because the loopback bind is most of what makes this safe. |
 | Single-use nonce in the path, compared in constant time | A page that guesses the port gets a 404, and a replay gets a 404. |
 | `Access-Control-Allow-Origin` names one origin | A wildcard would let every page the browser has open read the token while it listens. |
 | Serves once, then exits; `--timeout` bounds the wait | The window is seconds, not a session. |
-| Refuses to share a port | `http.server` sets `SO_REUSEADDR`, and on Windows that lets a second instance bind the same port — two nonces, one socket, and a handover that silently lands nowhere. |
+| Refuses to share a port | `http.server` sets `SO_REUSEADDR`, and on Windows that lets a second instance bind the same port: two nonces, one socket, and a handover that silently lands nowhere. |
 
 **This is a development tool and must not become a login mechanism.** It is not in the
 image, it reads a file that only exists on a developer's machine, and production signs in
@@ -183,7 +183,7 @@ Audited 2026-09-17 by provoking each failure against the running stack.
 
 | Probe | What comes back |
 |---|---|
-| Unknown corpus | `Unknown corpus 'x'. Corpora this key can reach: books, docs.` — only what this key reaches |
+| Unknown corpus | `Unknown corpus 'x'. Corpora this key can reach: books, docs.`, naming only what this key reaches |
 | Unknown file, `get_context` | The path and the corpus, nothing else. A value the caller sent is shown on one line and cut at 200 characters, with `...` after it: line breaks become spaces and other control characters become U+FFFD. The cut is made first, so a long value is not read in full. |
 | Resolver errors (`Unknown corpus`, `No corpus named`, `has no chunk set`, `No source at`) | The caller's name is quoted up to 200 characters, as above, and only the first three of the names a caller asked for are quoted, then `(and N more)`. A list of corpora, sets or roots names up to 1,500 characters of them (each name cut at 200), ending at a whole name, then `(and N more)`. The tools hold the whole message to one line and 4,000 characters, plus `...` when it is cut, which a message built this way does not reach. A REST caller gets the same message as the `detail` of a 400. |
 | Stored text a tool shows | A degraded reason, a search note, a corpus or source description, a file warning and a job error are held to one line and cut at 4,000 characters, with `...` after it. A caller's name, path or glob in an error is cut at 200 (above), and a list of names at 1,500. |
@@ -191,11 +191,11 @@ Audited 2026-09-17 by provoking each failure against the running stack.
 | Embedding service down, `configure_corpus` creating a corpus | `The embedding service did not answer a probe of 'ollama/model'. The corpus was not created. Whoever runs Dexicon can see why in its log.` The provider's message goes to the log under the key's name. `POST /api/corpora` is an admin endpoint and returns it in full. The same goes for a path the workspace resolver refuses, which names where a link leads. |
 | Line outside the file | `…has no content around line -9999; it spans lines 1-197.` |
 | Unknown source filter | `No source at '../../etc' in the corpora searched.` |
-| **Vector store down** (`search_index`) | `An error occurred invoking 'search_index'.` — no message, no type, no host |
+| **Vector store down** (`search_index`) | `An error occurred invoking 'search_index'.`, with no message, no type, no host |
 | **Vector store down** (REST) | RFC 9457 problem: `An error occurred while processing your request.` + a traceId |
 | No `Authorization` header | 401 `Missing credentials` |
 | Malformed token | 401 `Invalid credentials` |
-| Well-formed unknown token | 401 `Invalid credentials` — **identical**, so nothing says whether a token exists, is revoked or has expired |
+| Well-formed unknown token | 401 `Invalid credentials`, **identical** in each case, so nothing says whether a token exists, is revoked or has expired |
 | `POST /mcp` unauthenticated | 401 before any tool listing; the tool surface is not enumerable |
 | A path that does not exist, or a method an endpoint does not take, with a credential | 404 or 405 with that endpoint's `Allow` (`Allow: POST` for `/mcp`), never the web UI page. Without a credential, any path outside the anonymous list is 401 ([07](07-auth.md#paths-served-without-a-credential)). |
 
@@ -250,7 +250,7 @@ Covered operationally in [09](09-deployment.md); the security-relevant points:
 | Oversized upload | Partial. The upload endpoint reads the multipart body with a `MultipartReader` and streams each file to the blob store, which applies `DEXICON__UPLOAD__MAXFILEBYTES` (200 MB per file) as the bytes arrive, so nothing is buffered in `/tmp` (a tmpfs in the compose file). A 400 MB file measured an empty `/tmp` throughout, then a 400 response. The request as a whole is bounded at ten files at the cap plus 1 MiB of framing (2,098,200,576 bytes at the default): a larger body gets a `413` naming the bound, before it is read when `Content-Length` is declared and otherwise when it reaches the bound. A request is also read for at most ten file parts and one hundred multipart sections (form fields included); past either the application reads no more and answers with a request-level failure. A probe against Kestrel with the body-size limit unset, as `UploadAsync` sets it, found that the server reads and discards the unread rest of a request after the handler returns (2,500 MB accepted, above the 2,098,200,576 byte bound, and the connection was reused), and the same for a `413` answered from the declared `Content-Length` before any body byte was read (2,500 MB accepted). No cap on the discard was found up to 2,500 MB, so the bytes of such a request cross the network in full. A file refused for its size is read off the connection and discarded as well. Extraction of an uploaded file is abandoned after `DEXICON__INDEXING__EXTRACTIONTIMEOUTSECONDS` (300 s) of reading, and no document record is created for it; its bytes stay in the blob store until the next start deletes them. Each upload in flight holds one temp copy of its current file, at most the cap, under `/data/blobs`, and concurrent uploads are not limited. The caller needs `ingest` or the admin session. |
 | Regex denial of service (custom boundary patterns) | Compiled with a 500 ms `matchTimeout`; timeout fails the job explicitly rather than falling back. |
 | Stored content echoed into the UI | React escapes by default; syntax highlighting operates on text nodes, never `dangerouslySetInnerHTML`. |
-| SSRF via configured endpoints | Endpoints come from the environment only — never from a request body or the UI. |
+| SSRF via configured endpoints | Endpoints come from the environment only, never from a request body or the UI. |
 
 ## Supply chain
 
@@ -309,13 +309,13 @@ the tree:
 
 | Package | Licence | Ships? |
 |---|---|---|
-| `lightningcss`, `lightningcss-win32-x64-msvc` | MPL-2.0 (weak copyleft) | No — CSS transform at build |
-| `caniuse-lite` | CC-BY-4.0 (attribution) | No — browser targets at build |
+| `lightningcss`, `lightningcss-win32-x64-msvc` | MPL-2.0 (weak copyleft) | No: CSS transform at build |
+| `caniuse-lite` | CC-BY-4.0 (attribution) | No: browser targets at build |
 | `argparse` | Python-2.0 | No |
 | `mdn-data` | CC0-1.0 | No |
 | `lru-cache` | BlueOak-1.0.0 | No |
 | `@csstools/color-helpers`, `@csstools/css-syntax-patches-for-csstree` | MIT-0 | No |
-| `tslib` | 0BSD | **Yes**, in the browser bundle — 0BSD requires no attribution |
+| `tslib` | 0BSD | **Yes**, in the browser bundle; 0BSD requires no attribution |
 
 MPL-2.0 is file-level copyleft: using `lightningcss` as a build tool creates no obligation,
 and modifying its sources would. Nothing here modifies it. CC-BY-4.0 on `caniuse-lite`
@@ -335,7 +335,7 @@ include globs reach, and in every commit whose patch is within `maxDiffBytes` (6
 unless set). With the diff off, what remains is what `includeMessage` and
 `includeStat` keep, which by default is every commit message and every changed path.
 `.gitignore` only ever kept out what it listed at the time, and a history source takes no
-exclude globs for its commits, so its include globs are the only narrowing ([04](04-ingestion.md#git-history--a-repositorys-commits)). Scan a
+exclude globs for its commits, so its include globs are the only narrowing ([04](04-ingestion.md#git-history-a-repositorys-commits)). Scan a
 repository's full history before indexing it with the diff on; this repository's CI runs
 gitleaks over its own for the same reason.
 

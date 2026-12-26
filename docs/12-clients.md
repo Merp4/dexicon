@@ -1,4 +1,4 @@
-# 12 — Connecting an agent
+# Connecting an agent
 
 Dexicon is a **remote MCP server over streamable HTTP with bearer auth**, which is the
 shape most clients now support natively:

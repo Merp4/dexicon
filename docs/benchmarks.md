@@ -1,11 +1,11 @@
-# Benchmarks — are the defaults earned?
+# Benchmarks
 
 Run 2026-09-17 by `scripts/bench/sweep.py` against **two** corpora of this repository:
 
 | Corpus | Content | Queries |
 |---|---|---|
-| documents | `docs/` — 14 markdown files | 55, in `scripts/bench/queries-docs.json` |
-| code | `src/` — the C# tree | 52, in `scripts/bench/queries-code.json` |
+| documents | `docs/`, 14 markdown files | 55, in `scripts/bench/queries-docs.json` |
+| code | `src/`, the C# tree | 52, in `scripts/bench/queries-code.json` |
 
 Each is swept independently, so a default can be judged on both rather than on prose
 alone.

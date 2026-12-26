@@ -1,11 +1,11 @@
-# 03 — Data model
+# Data model
 
 Two stores, with a strict division:
 
-- **SQLite (`/data/catalog.db`)** — the control plane. Who exists, what is indexed, what is
+- **SQLite (`/data/catalog.db`)**: the control plane. Who exists, what is indexed, what is
   visible to whom, what the indexer did. Everything that needs to be listed, filtered,
   joined, or audited.
-- **Qdrant** — the retrieval plane. Chunks and their vectors. Everything that needs to be
+- **Qdrant**: the retrieval plane. Chunks and their vectors. Everything that needs to be
   searched by similarity.
 
 Nothing is authoritative in both. Where a fact appears in both (file hash, chunk count) the
@@ -39,7 +39,7 @@ things:
 
 One document can therefore live in several corpora AND be cut several ways within one of
 them, with the expensive part, storage and extraction, performed once. See
-[04](04-ingestion.md#chunk-sets--a-corpus-can-be-cut-several-ways-at-once).
+[04](04-ingestion.md#chunk-sets-a-corpus-can-be-cut-several-ways-at-once).
 
 A corpus is the right grain for visibility because it is the thing a human names
 ("the API repo", "the RFC library") and the thing an agent scopes a query to. It is the
@@ -162,7 +162,7 @@ CREATE TABLE chunk_sets (
   heading_context         INTEGER NOT NULL,    -- embed under the heading trail
   title_context           INTEGER,             -- embed under the file's title; NULL = made before the option, off
   -- Exactly one per corpus. It is what an unqualified corpus name resolves to, and
-  -- promotion — flipping this flag — is the only moment search changes.
+  -- promotion (flipping this flag) is the only moment search changes.
   is_default              INTEGER NOT NULL,
   state                   TEXT NOT NULL,       -- Ready | Degraded | Unavailable, as for corpora
   created_utc             TEXT NOT NULL,
@@ -214,7 +214,7 @@ CREATE TABLE files (
   source_id       TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
   relative_path   TEXT NOT NULL,            -- forward slashes, always
   -- Upload-sourced files only: the blob this is an attachment OF. Several corpora
-  -- can point at one blob and chunk it differently — the point of the split.
+  -- can point at one blob and chunk it differently, which is the point of the split.
   blob_sha256     TEXT REFERENCES blobs(sha256) ON DELETE RESTRICT,
   size_bytes      INTEGER NOT NULL,
   media_type      TEXT,
@@ -225,7 +225,7 @@ CREATE TABLE files (
 CREATE INDEX ix_files_blob ON files(blob_sha256);
 
 -- One file as ONE chunk set sees it. This is where indexing state lives, because a hash,
--- a chunk count and a status are properties of a file *as cut by a particular set* — not
+-- a chunk count and a status are properties of a file *as cut by a particular set*, not
 -- of the attachment. The same document can be freshly indexed in one set and pending in
 -- another, and while a replacement set backfills that is the normal state of affairs.
 CREATE TABLE file_chunk_states (
@@ -476,9 +476,9 @@ existing sets where they are rather than moving them underneath a running system
 | Name | Kind | Config |
 |---|---|---|
 | `dense` | dense | size = model dimensions, distance = Cosine |
-| `sparse` | sparse | `modifier: idf` — clients push saturated term frequencies for chunks and raw counts for queries, Qdrant applies IDF |
+| `sparse` | sparse | `modifier: idf`: clients push saturated term frequencies for chunks and raw counts for queries, Qdrant applies IDF |
 
-### Collection config — multitenancy
+### Collection config: multitenancy
 
 ```json
 {
@@ -503,7 +503,7 @@ indexed:
 | Query | Mean over 25 runs |
 |---|---|
 | Filtered to one corpus | **1.5 ms** |
-| No filter | **3.1 ms** — 2.0× slower |
+| No filter | **3.1 ms**, 2.0× slower |
 
 Two caveats. The gap is a factor of two rather than a hard barrier: it is a deterrent and
 a signal, not a safety mechanism. The application and repository guards in
@@ -559,12 +559,12 @@ overwrite each other, without error, and only for the paths they share.
 ```jsonc
 {
   "kind":        "chunk",            // always chunk
-  "sparse_weighting": "saturated",   // the sparse vector holds saturated term frequencies (k1 = 1.2); absent on a chunk stored before the field existed — indexed, read by the start-up backfill
-  "corpus_id":    "01JD...",         // scope key — indexed, is_tenant
-  "chunk_set_id": "01JD...",         // which chunking produced this — indexed, ordinary filter
+  "sparse_weighting": "saturated",   // the sparse vector holds saturated term frequencies (k1 = 1.2); absent on a chunk stored before the field existed; indexed, read by the start-up backfill
+  "corpus_id":    "01JD...",         // scope key; indexed, is_tenant
+  "chunk_set_id": "01JD...",         // which chunking produced this; indexed, ordinary filter
   "source_id":   "01JD...",
   "file_path":   "src/Auth/TokenService.cs",   // relative to source root
-  "path_prefixes": ["src", "src/auth", "src/auth/tokenservice.cs"],   // the folders above file_path and the file, lower-cased — indexed; what pathPrefix matches
+  "path_prefixes": ["src", "src/auth", "src/auth/tokenservice.cs"],   // the folders above file_path and the file, lower-cased; indexed; what pathPrefix matches
   "file_hash":   "a1b2c3...",        // lets a reindex detect staleness without a catalog hit
   "media_type":  "text/x-csharp",
   "language":    "csharp",
@@ -589,7 +589,7 @@ before it takes that section's heading, as `page` takes the page of the chunk's 
 
 For a commit or a stash of a git-history source, `section` is `message`, `stat` or `diff`, and every line of the chunk
 is in that section: the chunker starts a new chunk where a section starts
-([04](04-ingestion.md#git-history--a-repositorys-commits)). The search filter `section` matches the value exactly
+([04](04-ingestion.md#git-history-a-repositorys-commits)). The search filter `section` matches the value exactly
 ([05](05-search.md#shape-of-a-query)).
 
 Point id is a deterministic UUID derived from a SHA-256 of
@@ -618,7 +618,7 @@ built from uploads may have no file to open.
 
 | Action | Effect |
 |---|---|
-| Delete file from disk | Next reconcile deletes its chunks (`chunk_set_id`, `source_id`, `file_path`) and its state row, per set. The `files` row survives until the LAST set has let go of it — removing it earlier would strand the other sets' vectors with nothing left to name them. |
+| Delete file from disk | Next reconcile deletes its chunks (`chunk_set_id`, `source_id`, `file_path`) and its state row, per set. The `files` row survives until the LAST set has let go of it. Removing it earlier would strand the other sets' vectors with nothing left to name them. |
 | Detach document | Chunks deleted per set, then the `files` row (its state rows cascade). When no other `files` row references the blob, the blob row, its `blob_texts` row and its bytes are deleted too ([D-43](decisions.md#d-43-detaching-a-document-deletes-it-when-no-corpus-holds-it)). |
 | Delete source | Chunks deleted per file, once per chunk set (`chunk_set_id`, `source_id`, `file_path`); the source's files and their state rows cascade. For an upload source, each blob that no other `files` row references is then deleted as for a detach. |
 | Delete chunk set | Chunks deleted by `chunk_set_id` filter; state rows cascade. Refused for the default set, for the only set (a corpus with no sets is a corpus nothing can search) and while a job is working on the set. |
