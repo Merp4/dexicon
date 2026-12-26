@@ -19,6 +19,7 @@ internal static class BackgroundServices
         services.AddHostedService<SearchLogWriter>();
         services.AddHostedService<WorkerPool>();
         services.AddHostedService<ScheduledRefreshService>();
+        services.AddHostedService<JobHistory>();
         // Reads each chunk set's model canary every few hours (ModelCanary), so a model replaced under a set
         // is reported without waiting for the next pass to find it.
         services.AddHostedService<ModelCanaryService>();
