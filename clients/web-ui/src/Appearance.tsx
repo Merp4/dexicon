@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { choices, choose, current, type Choice, type Preference } from '@/lib/appearance';
+import { cn } from '@/lib/utils';
 import { Segmented } from './ui';
 
 function usePreference<P extends Preference>(name: P) {
@@ -55,16 +56,21 @@ export function Appearance() {
       <Row name="Accent colour">
         <Segmented
           label="Accent colour"
+          className="h-auto flex-wrap"
           value={accent}
           onChange={setAccent}
-          // Swatches alone, to keep the row short. Each still has its name for a screen reader
-          // and as a tooltip, and the chosen one is written beside the control.
+          // Swatches alone, to keep the row short. Each still has its name for a screen reader and as a tooltip. The
+          // chosen one is outlined, because a swatch cannot change its text colour as the other controls do.
           options={choices('accent').map((value) => ({
             value,
             title: value,
             label: (
               <>
-                <span aria-hidden="true" data-swatch={value} className="swatch size-3.5 rounded-full" />
+                <span
+                  aria-hidden="true"
+                  data-swatch={value}
+                  className={cn('swatch size-3.5 rounded-full', value === accent && 'outline-2 outline-offset-2 outline-[var(--text)]')}
+                />
                 <span className="sr-only">{value}</span>
               </>
             ),

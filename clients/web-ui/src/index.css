@@ -28,16 +28,17 @@
    * the words sitting on that fill. `--warn` as text measured 2.95:1 on the light surface
    * and `--ok` 3.31:1, against the 4.5:1 that 12px type needs; in dark mode the same
    * tokens came out between 3.63 and 4.24. Every badge in the app and both remaining
-   * coloured sentences failed, in both themes.
+   * coloured sentences failed, in both modes.
    *
    * Splitting them keeps the fills and borders exactly as they were and moves only what
    * is read. Chroma drops slightly as lightness does, which is what keeps these inside
-   * sRGB. Measured after the change by walking every view in both themes and resolving
+   * sRGB. Measured after the change with the default theme and blue accent,
+   * by walking every view in both modes and resolving
    * the oklch to sRGB: no text below the AA threshold for its size. */
   --ok-text: oklch(45% 0.12 155);
   --warn-text: oklch(47% 0.11 75);
   --danger-text: oklch(48% 0.17 25);
-  --accent-text: oklch(48% calc(0.15 * var(--accent-k)) var(--accent-h));
+  --accent-text: oklch(var(--accent-text-l) calc(0.15 * var(--accent-k)) var(--accent-h));
   /* Search-match highlight. Amber rather than the accent, which already means
      "default" and "in use": a hit's matched words are a third thing. */
   --mark-bg: oklch(89% 0.14 95);
@@ -130,6 +131,8 @@
 /* Each swatch shows its accent as the current mode draws it. */
 .swatch {
   background: oklch(var(--accent-l) calc(0.16 * var(--accent-k)) var(--accent-h));
+  /* Windows contrast themes would otherwise paint every swatch in the background colour. */
+  forced-color-adjust: none;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -147,6 +150,13 @@
 :root {
   --tint-h: 260;
   --tint-on: 0;
+  --accent-text-l: 48%;
+}
+
+/* Every other theme has darker panels in light mode, so the accent's text is darker there to stay readable on its
+   badge tint. Dark mode sets its own lightness. */
+:root[data-palette] {
+  --accent-text-l: 41%;
 }
 
 :root[data-palette='blue'] {
@@ -177,7 +187,7 @@
 :root[data-palette='slate'] {
   --bg: oklch(92% 0.012 250);
   --surface: oklch(95.5% 0.008 250);
-  --surface-2: oklch(89.2% 0.018 250);
+  --surface-2: oklch(89.8% 0.018 250);
   --border: oklch(79% 0.025 250);
   --text: oklch(26% 0.03 255);
   --text-dim: oklch(43% 0.035 255);
@@ -351,8 +361,8 @@
  * time, which is what lets the dark-mode overrides above reach these too.
  *
  * Note shadcn's `accent` means "subtle hover surface", not a brand colour. Dexicon's
- * `--accent` is the brand blue and is `primary` here. That is why the blue is NOT
- * mapped to `--color-accent`: nothing redefines `--accent`, so `var(--accent)` in the
+ * `--accent` is the accent colour and is `primary` here. That is why it is not
+ * mapped to `--color-accent`: nothing here redefines `--accent`, so `var(--accent)` in the
  * app's own styles still means what it always meant.
  */
 @theme inline {
@@ -425,7 +435,7 @@ body {
  * SYSTEM. On an OS set to light, choosing dark in Settings produced a dark app with pale
  * scrollbars down the side of every code block and a white caret well in the token box.
  *
- * Declared per theme rather than once, because the whole point is that the app's own
+ * Declared per mode rather than once, because the whole point is that the app's own
  * choice wins over the OS. `light dark` on the default keeps `auto` meaning auto. */
 :root {
   color-scheme: light dark;

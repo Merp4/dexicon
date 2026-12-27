@@ -1,5 +1,5 @@
 // Display preferences kept in this browser. Each one is a data attribute on <html> that index.css reads, and the
-// first value of each list is the default, which sets no attribute. `theme` is light or dark, which Settings calls
+// first value of each list is the default, which sets no attribute. `theme` is auto, light or dark, which Settings calls
 // Mode, and `palette` is what Settings calls Theme.
 const PREFERENCES = {
   theme: { key: 'dexicon.theme', values: ['auto', 'light', 'dark'] },

@@ -132,18 +132,6 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
 
         <Field
           label="Admin password"
-          // Set as code, so the command reads as one thing to copy rather than as a
-          // sentence that happens to contain a pipe.
-          hint={
-            help && (
-              <>
-                On a fresh install it is printed once in the container log, in quotes on the third line:{' '}
-                <code className="mono">docker compose logs dexicon | grep -A 2 'admin password'</code>. Enter it without
-                the quotes. Set <code className="mono">DEXICON_ADMIN_PASSWORD</code> in{' '}
-                <code className="mono">.env</code> to pin your own.
-              </>
-            )
-          }
         >
           <Input
             type="password"
@@ -158,10 +146,19 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
           type="button"
           className="dim -mt-2 mb-3.5 min-h-[24px] text-xs underline underline-offset-2"
           aria-expanded={help}
+          aria-controls="password-help"
           onClick={() => setHelp((shown) => !shown)}
         >
           Where do I find the password?
         </button>
+        {/* Set as code, so the command reads as one thing to copy rather than as a sentence that happens to
+            contain a pipe. */}
+        <p id="password-help" hidden={!help} className="dim -mt-2 mb-3.5 text-xs">
+          On a fresh install it is printed once in the container log, in quotes on the third line:{' '}
+          <code className="mono">docker compose logs dexicon | grep -A 2 'admin password'</code>. Enter it without the
+          quotes. Set <code className="mono">DEXICON_ADMIN_PASSWORD</code> in <code className="mono">.env</code> to pin
+          your own.
+        </p>
 
         {error != null && <div className="mb-3.5"><ErrorBanner error={error} /></div>}
 

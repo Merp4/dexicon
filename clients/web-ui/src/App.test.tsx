@@ -133,17 +133,17 @@ describe('the sign-in page', () => {
     setToken(null);
     render(<App />);
 
-    expect(screen.queryByText(/printed once in the container log/)).not.toBeInTheDocument();
+    expect(screen.getByText(/printed once in the container log/)).not.toBeVisible();
     await userEvent.click(help());
 
-    expect(screen.getByText(/printed once in the container log/)).toBeInTheDocument();
+    expect(screen.getByText(/printed once in the container log/)).toBeVisible();
     expect(help()).toHaveAttribute('aria-expanded', 'true');
   });
 
   it.each([
     [401, 'Incorrect password', 'true'],
     [429, 'Too many attempts', 'false'],
-  ])('after a %i answer leaves the help open: %s', async (status, title, expanded) => {
+  ])('after a %i answer (%s) has the help open: %s', async (status, title, expanded) => {
     setToken(null);
     signIn.mockRejectedValue(new ApiError(status, title));
     render(<App />);
