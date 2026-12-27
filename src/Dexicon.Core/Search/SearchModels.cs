@@ -65,6 +65,16 @@ public sealed record SearchHit
     /// </summary>
     public string? SourceRoot { get; set; }
 
+    /// <summary>
+    /// A source root as text that the `source` filter takes. A source at the workspace root has an empty path, shown as
+    /// "/". Null for an upload, which has no folder.
+    /// </summary>
+    public static string? SourceLabel(string? root) => root is { Length: 0 } ? "/" : root;
+
+    /// <summary>Whether the hits come from more than one source folder, so that each has to name its own.</summary>
+    public static bool SpanSources(IEnumerable<SearchHit> hits) =>
+        hits.Select(h => h.SourceRoot).Where(r => r is not null).Distinct(StringComparer.Ordinal).Count() > 1;
+
     public required string FilePath { get; init; }
     public string? Language { get; init; }
     public int StartLine { get; init; }

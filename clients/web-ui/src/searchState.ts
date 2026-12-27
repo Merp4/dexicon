@@ -55,19 +55,27 @@ export function languagesOf(value: string): string[] {
   return [...new Set(value.split(',').map((name) => name.trim()).filter(Boolean))];
 }
 
-/** The folders that the corpora in scope read, once each, with the corpora that read them. */
-export function sourceSuggestions(scope: string[], corpora: Corpus[]): { value: string; note: string }[] {
+/**
+ * The folders that the corpora in scope read, once each, with the corpora that read them. A source at the workspace root has
+ * an empty path, and `/` is the filter that selects it. Uploads have no folder and are left out.
+ */
+export function sourceSuggestions(scope: string[], corpora: Corpus[]): { value: string; label?: string; note: string }[] {
   const inScope = scope.map(corpusOf);
   const readBy = new Map<string, string[]>();
   for (const c of corpora) {
     if (inScope.length && !inScope.includes(c.name)) continue;
     for (const s of c.sources ?? []) {
-      if (!s.rootPath) continue;
-      const names = readBy.get(s.rootPath) ?? [];
-      readBy.set(s.rootPath, names.includes(c.name) ? names : [...names, c.name]);
+      if (typeof s.rootPath !== 'string') continue;
+      const folder = s.rootPath === '' ? '/' : s.rootPath;
+      const names = readBy.get(folder) ?? [];
+      readBy.set(folder, names.includes(c.name) ? names : [...names, c.name]);
     }
   }
-  return [...readBy].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([value, names]) => ({ value, note: names.join(', ') }));
+  return [...readBy].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([value, names]) => ({
+    value,
+    ...(value === '/' && { label: '/ (workspace root)' }),
+    note: names.join(', '),
+  }));
 }
 
 /** The corpus a scope entry names: `docs:fine` is the set `fine` of `docs`. A corpus name has no colon. */

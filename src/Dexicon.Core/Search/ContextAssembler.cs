@@ -210,9 +210,7 @@ public static class ContextAssembler
         // "(corpus: docs · in docs)" on every block; a corpus with ten needs it, because
         // a file path is relative to its source root and two of its books share one.
         // The citation carries the root either way.
-        var spansSources = blocks
-            .Select(b => b.Hit.SourceRoot).Where(r => r is { Length: > 0 })
-            .Distinct(StringComparer.Ordinal).Count() > 1;
+        var spansSources = SearchHit.SpanSources(blocks.Select(b => b.Hit));
 
         // Best first. Truncation drops the worst matches, so the caller that reads only
         // the start of the passage reads the strongest part of it.
@@ -340,7 +338,7 @@ public static class ContextAssembler
         if (hit.Page is not null) sb.Append($" · lines {startLine}-{endLine}");
 
         sb.Append($" (corpus: {hit.CorpusName ?? hit.CorpusId}");
-        if (spansSources && hit.SourceRoot is { Length: > 0 } root) sb.Append($" · in {root}");
+        if (spansSources && SearchHit.SourceLabel(hit.SourceRoot) is { } root) sb.Append($" · in {root}");
         sb.Append(')');
 
         if (hit.Section is { Length: > 0 } section) sb.Append($" · {section}");

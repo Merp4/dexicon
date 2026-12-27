@@ -113,6 +113,21 @@ public sealed class ContextAssemblyTests
     }
 
     [Fact]
+    public void APassageFromTheWorkspaceRootNamesItsSourceAsASlash()
+    {
+        var result = ContextAssembler.Assemble(
+        [
+            Alone(Hit(path: "a.md", sourceId: "root", sourceRoot: "", score: 0.9f)),
+            Alone(Hit(path: "a.md", sourceId: "docs", sourceRoot: "docs", score: 0.8f)),
+        ], maxChars: 8_000, lineNumbers: false);
+
+        result.Text.ShouldContain("(corpus: docs · in /)");
+        result.Text.ShouldContain("(corpus: docs · in docs)");
+        // The citation gives the path as the catalogue holds it.
+        result.Citations[0].SourceRoot.ShouldBe("");
+    }
+
+    [Fact]
     public void OneSourceRootIsNotRepeatedInEveryHeader()
     {
         // Found by calling the endpoint: a corpus with a single source rendered

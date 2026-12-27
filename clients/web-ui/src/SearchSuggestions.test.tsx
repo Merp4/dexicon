@@ -278,6 +278,19 @@ describe('the Source filter', () => {
     expect(options()).toEqual(['repos/app/docsdocs']);
   });
 
+  it('suggests a source at the workspace root as a slash, and sends the slash', async () => {
+    const atRoot = [{ id: 'c4', name: 'all', chunkSets: [], sources: [{ id: 's4', kind: 'workspace', rootPath: '' }] }] as unknown as Corpus[];
+    const user = userEvent.setup();
+    render(<SearchView corpora={[...corpora, ...atRoot]} />);
+    await user.type(screen.getByPlaceholderText(/Ask a question/), 'q');
+    await user.click(screen.getByRole('button', { name: /^Filters/ }));
+    await user.click(sourceBox());
+    expect(options()).toEqual(['/ (workspace root)all', 'repos/appcode, log', 'repos/app/docsdocs']);
+    await user.click(screen.getByRole('option', { name: /workspace root/ }));
+    expect(sourceBox()).toHaveValue('/');
+    expect(await sent(user)).toMatchObject({ source: '/' });
+  });
+
   it('is limited to the scope, by corpus also for a named chunk set', () => {
     expect(sourceSuggestions(['docs:fine'], corpora)).toEqual([{ value: 'repos/app/docs', note: 'docs' }]);
   });
