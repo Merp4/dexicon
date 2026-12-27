@@ -213,7 +213,7 @@ public sealed class SelectionService(
         if (await SettingsAsync(corpus, ct) is not { } settings) return NotCurated(corpus);
 
         var paths = body.Paths?.Distinct(StringComparer.Ordinal).ToList() ?? [];
-        if (paths.Count is 0 or > MaxPathsPerDecision)
+        if (paths.Count is 0 or > MaxPathsPerDecision || paths.Any(string.IsNullOrWhiteSpace))
             return new ConfigRefusal("Choose some documents",
                 $"Send the paths of 1 to {MaxPathsPerDecision:N0} documents.", 400);
 
@@ -281,7 +281,8 @@ public sealed class SelectionService(
     /// <summary>The inputs and rules of a request with corpora as ids, or why they cannot be used.</summary>
     private async Task<ConfigOutcome<Parsed>> ReadRequestAsync(Corpus corpus, SelectionRequest body, CancellationToken ct)
     {
-        if (body.Inputs is not { Count: > 0 })
+        // A JSON array can hold nulls whatever its declared type says.
+        if (body.Inputs is not { Count: > 0 } || body.Inputs.Any(string.IsNullOrWhiteSpace))
             return new ConfigRefusal("Choose at least one corpus", "Send the corpora to choose documents from in inputs.", 400);
 
         var corpora = await db.Corpora.AsNoTracking().Select(c => new { c.Id, c.Name }).ToListAsync(ct);
@@ -303,6 +304,9 @@ public sealed class SelectionService(
         var rules = new List<SelectionRule>();
         foreach (var rule in body.Rules ?? [])
         {
+            if (rule is null)
+                return new ConfigRefusal("Rule cannot be used", $"Rule {rules.Count + 1} is empty.", 400);
+
             var ids = rule.Inputs?.Select(n => (Name: n, Id: IdOf(n))).ToList();
             if (ids?.FirstOrDefault(i => i.Id is null || !inputs.Contains(i.Id)) is { Name: { } stranger })
                 return new ConfigRefusal("Rule names another corpus",

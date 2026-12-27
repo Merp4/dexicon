@@ -126,6 +126,9 @@ public sealed class SelectionServiceTests : IAsyncDisposable
 
         Assert.Equal(400, (await service.SaveAsync(picks, new(null), Ct)).Refusal!.Status);
         Assert.Equal(404, (await service.SaveAsync(picks, new(["absent"]), Ct)).Refusal!.Status);
+        Assert.Equal(400, (await service.SaveAsync(picks, new([null!]), Ct)).Refusal!.Status);
+        Assert.Equal(400, (await service.SaveAsync(picks, new(["one"], null, [null!]), Ct)).Refusal!.Status);
+        Assert.Equal(400, (await service.SaveAsync(picks, new(["one"], null, [new(Verdict.Include, Inputs: [null!])]), Ct)).Refusal!.Status);
         Assert.Equal(400, (await service.SaveAsync(picks, new(["two"], null, OnlyOne), Ct)).Refusal!.Status);
         Assert.Equal(400, (await service.SaveAsync(picks, new(["one"], null, [new(Verdict.Include, TextPattern: "(")]), Ct)).Refusal!.Status);
         Assert.Equal(400, (await service.SaveAsync(picks, new(["one"], new string('x', 2001)), Ct)).Refusal!.Status);
@@ -166,6 +169,7 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         Assert.Equal(400, (await service.DecideAsync(picks, new(["one/book.pdf"]), Admin, Ct)).Refusal!.Status);
         Assert.Equal(400, (await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include, Withdraw: true), Admin, Ct)).Refusal!.Status);
         Assert.Equal(400, (await service.DecideAsync(picks, new([], Verdict.Include), Admin, Ct)).Refusal!.Status);
+        Assert.Equal(400, (await service.DecideAsync(picks, new([null!], Verdict.Include), Admin, Ct)).Refusal!.Status);
         Assert.Equal(404, (await service.DecideAsync(picks, new(["one/book.pdf", "two/book.pdf"], Verdict.Include), Admin, Ct)).Refusal!.Status);
         Assert.Equal(404, (await service.DecideAsync(await CorpusAsync(db, "one"), new(["one/book.pdf"], Verdict.Include), Admin, Ct)).Refusal!.Status);
         Assert.False(await db.SelectionDecisions.AnyAsync(Ct));
