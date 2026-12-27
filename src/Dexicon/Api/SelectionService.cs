@@ -320,6 +320,9 @@ public sealed class SelectionService(
         string? IdOf(string named) => corpora.FirstOrDefault(c =>
             c.Id == named || c.Name.Equals(named, StringComparison.OrdinalIgnoreCase))?.Id;
 
+        // Saved rules hold ids.
+        string NameOf(string named) => corpora.FirstOrDefault(c => c.Id == named)?.Name ?? named;
+
         var inputs = new HashSet<string>(StringComparer.Ordinal);
         foreach (var named in body.Inputs)
         {
@@ -341,7 +344,7 @@ public sealed class SelectionService(
             var ids = rule.Inputs?.Select(n => (Name: n, Id: IdOf(n))).ToList();
             if (ids?.FirstOrDefault(i => i.Id is null || !inputs.Contains(i.Id)) is { Name: { } stranger })
                 return new ConfigRefusal("Rule names another corpus",
-                    $"Rule {rules.Count + 1} names '{stranger}', which is not one of the corpora in inputs.", 400);
+                    $"Rule {rules.Count + 1} names '{NameOf(stranger)}', which is not one of the corpora in inputs.", 400);
             rules.Add(rule with
             {
                 Inputs = ids?.Select(i => i.Id!).ToList(),

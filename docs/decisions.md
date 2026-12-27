@@ -3537,8 +3537,8 @@ curated copy as one document when a search covers both.
 - A key that can add folders to an input can add documents that the rules then include.
 - A corpus cannot be deleted while a curated corpus reads it, and two corpora cannot read each other, directly or through others.
 - A document stays when its input is being rebuilt or its folder is unavailable. It leaves when its input no longer lists it or
-  skips it, or when the file is gone from a folder that is available. While any included document's folder is unavailable, no
-  document leaves.
+  skips it, or when the file is gone from a folder that is available. While any included document's folder is unavailable, a
+  refresh adds and removes nothing.
 - Inputs contribute the files of folder sources and of other curated corpora. Uploads and commits are not offered.
 - The configuration export leaves curated corpora out and says so.
 

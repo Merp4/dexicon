@@ -1299,6 +1299,7 @@ public sealed class CorpusIndexer(
             members.Files, skipped: [], (files, token) => selection.ReadAsync(members, files, token), alwaysProse: false,
             fingerprintOf: null, onEmbeddingFailure, ct);
 
+        job.FilesSkipped += members.Withheld;
         await selection.RecordAsync(members, ct);
     }
 

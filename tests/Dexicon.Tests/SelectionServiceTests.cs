@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Dexicon.Tests;
 
 /// <summary>Setting up a curated corpus and deciding on its documents, as the API does it.</summary>
+[Collection(nameof(AttachmentLockCollection))]
 public sealed class SelectionServiceTests : IAsyncDisposable
 {
     private IndexingHarness _harness = null!;

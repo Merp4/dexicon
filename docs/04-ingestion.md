@@ -1114,16 +1114,16 @@ Case is ignored in every condition, and so is a space at either end of an entry 
 rule with a condition on the text makes the refresh read each new or changed document that meets the rule's other conditions and
 that no earlier rule decided.
 
-A document marked for review is not indexed until a person includes it, or the rules do after you edit them. The API also accepts `needsPerson`, which waits in the same way.
+A document marked for review is not indexed until a person includes it, or the rules do after an edit or a change to the file. The API also accepts `needsPerson`, which waits in the same way.
 
 **A person's verdict** replaces the rules' verdict for a document until they withdraw it. Editing the rules does not change it. If the
 file changes afterwards, the verdict stands and the document is marked as changed.
 
 **A refresh** lists the documents, runs the rules on those that are new or changed (or on all of them after the rules or inputs were
-edited), and indexes the included ones. A verdict given by hand therefore reaches search at the next refresh. A file that changed
-after its input last read it is judged on the text it has now. When the folder of an included document is not available, the
-refresh reports the corpus as unavailable and removes nothing, so a document that you have just left out also stays in search
-until the folder is back. A folder that was deleted counts as unavailable until its input's next refresh. The curated corpus reads an input's
+edited), and indexes the included ones. A verdict given by hand therefore reaches search at the next refresh. An included file
+that changed after its input last read it is judged on the text it has now. When the folder of an included document is not available, the
+refresh reports the corpus as unavailable and neither adds nor removes anything, so a document that you have just left out also stays in
+search until the folder is back. A folder that was deleted counts as unavailable until its input's next refresh. The curated corpus reads an input's
 catalogue, so a new file appears in it after a refresh of the input and then one of the curated corpus.
 
 Every decision is kept with its author, reason and time ([D-61](decisions.md#d-61-a-curated-corpus-chooses-its-documents-from-other-corpora)).

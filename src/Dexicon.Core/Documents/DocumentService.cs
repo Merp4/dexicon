@@ -91,7 +91,8 @@ public sealed class DocumentService(
     /// chunk set deletes its points.
     ///
     /// Lock order: <c>ProposalService</c> holds its decision lock and then takes this one inside the removal
-    /// it runs. Nothing waits for another lock while holding this one: the refresh that a refused chunk set
+    /// it runs. The removal of a corpus and the save of a selection take <c>CorpusConfiguration.Naming</c> while
+    /// holding this one, so nothing may wait for this one while holding that. The refresh that a refused chunk set
     /// removal asks for is queued after the lock is released, and the queue's own lock is always the last one
     /// taken.
     /// </summary>

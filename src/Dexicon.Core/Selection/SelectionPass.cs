@@ -36,6 +36,9 @@ public sealed class SelectionPass(
 
         /// <summary>Verdicts made while the files were read, for <see cref="RecordAsync"/>.</summary>
         internal List<SelectionDecision> Rejudged { get; } = [];
+
+        /// <summary>How many files <see cref="ReadAsync"/> read and did not return.</summary>
+        internal int Withheld { get; set; }
     }
 
     internal sealed record Basis(
@@ -71,9 +74,10 @@ public sealed class SelectionPass(
     }
 
     /// <summary>
-    /// Reads members for indexing. A verdict is for the content an input last read, and the file can have changed since:
-    /// one that a rule on the text included is judged again if so, and is left out of the result when the rules no
-    /// longer include it. The indexer removes a member it is not given.
+    /// Reads members for indexing. The rules' verdict is for the content an input last read, and the file can have changed
+    /// since. If so, and the rules need the text, they judge it again. A document that is in by their verdict is left out
+    /// of the result when they no longer include it, and the indexer removes a member it is not given. One that a person
+    /// included stays, and the new verdict is there if they withdraw theirs.
     /// </summary>
     public async IAsyncEnumerable<ReadFile> ReadAsync(Members members, IReadOnlyList<WorkspaceWalker.Candidate> files,
         [EnumeratorCancellation] CancellationToken ct)
@@ -84,14 +88,18 @@ public sealed class SelectionPass(
         await foreach (var read in reader.ReadAsync(files, ct))
         {
             var document = documents[read.Candidate.RelativePath];
-            var standing = decisions[document.Path].Standing;
+            var held = decisions[document.Path];
 
-            if (read.Read is { } text && standing?.Method == DecisionMethods.Rule && standing.Sha256 != text.Sha256
+            if (read.Read is { } text && held.Rule is { } judged && judged.Sha256 != text.Sha256
                 && rules.Evaluate(new SelectableDocument(document.Path, document.Inputs, Text: null)) is null)
             {
                 var verdict = rules.Evaluate(new SelectableDocument(document.Path, document.Inputs, text.Text.Text))!;
                 members.Rejudged.Add(EntryFor(settings, document, text.Sha256, verdict));
-                if (verdict.Verdict != Verdict.Include) continue;
+                if (verdict.Verdict != Verdict.Include && held.Standing == judged)
+                {
+                    members.Withheld++;
+                    continue;
+                }
             }
 
             yield return read;

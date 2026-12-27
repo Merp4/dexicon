@@ -19,6 +19,7 @@ namespace Dexicon.Tests;
 /// <summary>
 /// What the rest of the server does with a curated corpus, whose one source is a selection and not a folder.
 /// </summary>
+[Collection(nameof(AttachmentLockCollection))]
 public sealed class CuratedCorpusSourceKindTests : IAsyncLifetime
 {
     private IndexingHarness _harness = null!;

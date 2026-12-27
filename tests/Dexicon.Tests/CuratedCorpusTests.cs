@@ -311,7 +311,8 @@ public sealed class CuratedCorpusTests : IAsyncDisposable
 
         var file = Path.Combine(harness.SourceDirectories[0], "a.md");
         await File.WriteAllTextAsync(file, "Now private text", Ct);
-        await RefreshAsync(harness);
+        var job = await RefreshAsync(harness);
+        Assert.Equal((1, 1), (job.FilesTotal, job.FilesSkipped));
         Assert.Empty(await IndexedAsync(harness));
         Assert.Equal(0, harness.Vectors.CountFor("shelf/a/a.md"));
         Assert.Equal(2, await EntriesAsync(harness));
@@ -360,6 +361,10 @@ public sealed class CuratedCorpusTests : IAsyncDisposable
         await RefreshAsync(harness);
 
         Assert.Equal(["shelf/a/a.md"], await IndexedAsync(harness));
+
+        await DecideAsync(harness, "shelf/a/a.md", verdict: null);
+        await RefreshAsync(harness);
+        Assert.Empty(await IndexedAsync(harness));
     }
 
     [Fact]
