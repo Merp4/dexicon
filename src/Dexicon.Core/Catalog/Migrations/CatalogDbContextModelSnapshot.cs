@@ -15,7 +15,7 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226024907_SearchLogRecordsFilters";
+    public override string LastMigrationId => "20261227082955_CuratedCorpora";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -778,6 +778,110 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("search_log");
             });
 
+        modelBuilder.Entity("Dexicon.Core.Catalog.SelectionDecision", b =>
+            {
+                b.Property<long>("Sequence")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("ActorId")
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ActorName")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("CriteriaVersion")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("DecidedUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("EvaluatedFor")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Method")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Path")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(300)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("RulesVersion")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Sha256")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("SourceId")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Verdict")
+                    .HasMaxLength(20)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Sequence");
+
+                b.HasIndex("SourceId", "Path", "Sequence");
+
+                b.ToTable("selection_decisions");
+            });
+
+        modelBuilder.Entity("Dexicon.Core.Catalog.SelectionInput", b =>
+            {
+                b.Property<string>("SourceId")
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("CorpusId")
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("SourceId", "CorpusId");
+
+                b.HasIndex("CorpusId");
+
+                b.ToTable("selection_inputs");
+            });
+
+        modelBuilder.Entity("Dexicon.Core.Catalog.SelectionSettings", b =>
+            {
+                b.Property<string>("SourceId")
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Criteria")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("CriteriaVersion")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Rules")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("RulesVersion")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("SourceId");
+
+                b.ToTable("selections");
+            });
+
         modelBuilder.Entity("Dexicon.Core.Catalog.Source", b =>
             {
                 b.Property<string>("Id")
@@ -925,6 +1029,45 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Source");
             });
 
+        modelBuilder.Entity("Dexicon.Core.Catalog.SelectionDecision", b =>
+            {
+                b.HasOne("Dexicon.Core.Catalog.SelectionSettings", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Dexicon.Core.Catalog.SelectionInput", b =>
+            {
+                b.HasOne("Dexicon.Core.Catalog.Corpus", "Corpus")
+                    .WithMany()
+                    .HasForeignKey("CorpusId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Dexicon.Core.Catalog.SelectionSettings", "Settings")
+                    .WithMany("Inputs")
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Corpus");
+
+                b.Navigation("Settings");
+            });
+
+        modelBuilder.Entity("Dexicon.Core.Catalog.SelectionSettings", b =>
+            {
+                b.HasOne("Dexicon.Core.Catalog.Source", "Source")
+                    .WithOne()
+                    .HasForeignKey("Dexicon.Core.Catalog.SelectionSettings", "SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Source");
+            });
+
         modelBuilder.Entity("Dexicon.Core.Catalog.Source", b =>
             {
                 b.HasOne("Dexicon.Core.Catalog.Corpus", "Corpus")
@@ -982,6 +1125,11 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Dexicon.Core.Catalog.IndexedFile", b =>
             {
                 b.Navigation("ChunkStates");
+            });
+
+        modelBuilder.Entity("Dexicon.Core.Catalog.SelectionSettings", b =>
+            {
+                b.Navigation("Inputs");
             });
 
         modelBuilder.Entity("Dexicon.Core.Catalog.Source", b =>

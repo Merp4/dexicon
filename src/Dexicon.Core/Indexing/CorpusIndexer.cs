@@ -9,6 +9,7 @@ using Dexicon.Core.Embedding;
 using Dexicon.Core.Extraction;
 using Dexicon.Core.Search;
 using Dexicon.Core.Vectors;
+using Dexicon.Core.Selection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -47,6 +48,7 @@ public sealed record IndexProgress(
 public sealed class CorpusIndexer(
     CatalogDbContext db,
     WorkspaceFileReader reader,
+    SelectionPass selection,
     IVectorStore vectors,
     IEmbeddingService embedder,
     IModelProfiles profiles,
@@ -379,6 +381,11 @@ public sealed class CorpusIndexer(
                             // Without titles, so the setting leaves a history source's fingerprints and
                             // vectors as they are (see TitleFor).
                             await IndexGitHistorySourceAsync(corpus, set, templates.WithTitles(false), chunking, source, job,
+                                progress, full, onEmbeddingFailure: () => embeddingFailed = true, ct);
+                            break;
+
+                        case SourceKind.Selection:
+                            await IndexSelectionSourceAsync(corpus, set, templates, chunking, source, job,
                                 progress, full, onEmbeddingFailure: () => embeddingFailed = true, ct);
                             break;
 
@@ -1265,6 +1272,31 @@ public sealed class CorpusIndexer(
 
         await IndexUnitsAsync(corpus, set, templates, chunking, source, job, progress, full,
             walk.Owned, walk.Skipped, reader.ReadAsync, alwaysProse: false,
+            fingerprintOf: null, onEmbeddingFailure, ct);
+    }
+
+    /// <summary>
+    /// One pass over a curated corpus: the files its selection includes, read from the workspace like any other. Each
+    /// is stored under its whole workspace path, so files of the same name from two inputs stay apart.
+    /// </summary>
+    private async Task IndexSelectionSourceAsync(Corpus corpus, ChunkSet set, ModelTemplates templates,
+        ChunkOptions chunking,
+        Source source, IndexJob job,
+        IProgress<IndexProgress>? progress, bool full, Action onEmbeddingFailure, CancellationToken ct)
+    {
+        var members = await selection.RunAsync(source.Id, ct);
+
+        if (members.Unavailable is { } folder)
+        {
+            // As for a workspace source: the reconcile removes what is not in the list, and a file under a folder that
+            // is away is not in it.
+            Unreachable(corpus, job,
+                $"Workspace path '{SourceLabel(folder)}', which holds documents of this corpus, is not available under {_indexing.WorkspaceRoot}.");
+            return;
+        }
+
+        await IndexUnitsAsync(corpus, set, templates, chunking, source, job, progress, full,
+            members.Files, skipped: [], reader.ReadAsync, alwaysProse: false,
             fingerprintOf: null, onEmbeddingFailure, ct);
     }
 

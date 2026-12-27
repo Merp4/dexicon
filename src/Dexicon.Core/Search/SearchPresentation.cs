@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using Dexicon.Core.Extraction;
+using Dexicon.Core.Selection;
 
 namespace Dexicon.Core.Search;
 
@@ -245,6 +246,10 @@ public static class SearchPresentation
         var dot = file.LastIndexOf('.');
         if (dot > 0 && ExtractorRegistry.For(file) is not null) file = file[..dot];
 
-        return $"{hit.SourceRoot ?? hit.SourceId ?? string.Empty}\0{dir}{file}";
+        // Joined into one workspace path, so a file reached through two sources is one document: a curated corpus holds
+        // its documents under their whole path, and the corpus each came from holds it under the source's folder.
+        return hit.SourceRoot is { } root
+            ? SelectionInventory.Join(root, $"{dir}{file}")
+            : $"{hit.SourceId}\0{dir}{file}";
     }
 }

@@ -21,6 +21,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     public DbSet<FileChunkState> FileChunkStates => Set<FileChunkState>();
     public DbSet<Source> Sources => Set<Source>();
     public DbSet<IndexedFile> Files => Set<IndexedFile>();
+    public DbSet<SelectionSettings> Selections => Set<SelectionSettings>();
+    public DbSet<SelectionInput> SelectionInputs => Set<SelectionInput>();
+    public DbSet<SelectionDecision> SelectionDecisions => Set<SelectionDecision>();
     public DbSet<Blob> Blobs => Set<Blob>();
     public DbSet<BlobText> BlobTexts => Set<BlobText>();
     public DbSet<FileText> FileTexts => Set<FileText>();
@@ -174,6 +177,50 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             e.Property(x => x.RootPath).HasMaxLength(1000);
             e.HasOne(x => x.Corpus).WithMany(c => c.Sources)
                 .HasForeignKey(x => x.CorpusId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SelectionSettings>(e =>
+        {
+            e.ToTable("selections");
+            e.HasKey(x => x.SourceId);
+            e.Property(x => x.SourceId).HasMaxLength(40);
+            e.Property(x => x.Criteria).HasMaxLength(2000).IsRequired();
+            e.Property(x => x.Rules).IsRequired();
+            e.HasOne(x => x.Source).WithOne()
+                .HasForeignKey<SelectionSettings>(x => x.SourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SelectionInput>(e =>
+        {
+            e.ToTable("selection_inputs");
+            e.HasKey(x => new { x.SourceId, x.CorpusId });
+            e.Property(x => x.SourceId).HasMaxLength(40);
+            e.Property(x => x.CorpusId).HasMaxLength(40);
+            e.HasOne(x => x.Settings).WithMany(s => s.Inputs)
+                .HasForeignKey(x => x.SourceId).OnDelete(DeleteBehavior.Cascade);
+            // Restrict, so a corpus cannot be deleted while a selection reads it. The removal checks first and says
+            // which curated corpus it is; this holds if one is added in between.
+            e.HasOne(x => x.Corpus).WithMany()
+                .HasForeignKey(x => x.CorpusId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SelectionDecision>(e =>
+        {
+            e.ToTable("selection_decisions");
+            e.HasKey(x => x.Sequence);
+            e.Property(x => x.Sequence).ValueGeneratedOnAdd();
+            e.Property(x => x.SourceId).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Path).HasMaxLength(2000).IsRequired();
+            e.Property(x => x.Sha256).HasMaxLength(64);
+            e.Property(x => x.Verdict).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Method).HasMaxLength(20).IsRequired();
+            e.Property(x => x.ActorId).HasMaxLength(40);
+            e.Property(x => x.ActorName).HasMaxLength(200);
+            e.Property(x => x.EvaluatedFor).HasMaxLength(64);
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.HasOne<SelectionSettings>().WithMany()
+                .HasForeignKey(x => x.SourceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.SourceId, x.Path, x.Sequence });
         });
 
         modelBuilder.Entity<IndexedFile>(e =>

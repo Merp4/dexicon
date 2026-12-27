@@ -286,8 +286,12 @@ public sealed class ChunkSet
 /// descent, and the counts stay legible instead of mixing 27,000 files with 5,000
 /// commits under one source. Adding one is a checkbox on the add-source form, so a
 /// repository whose files and history are both wanted is the same folder added twice.
+///
+/// A selection is the only source of a curated corpus. Its documents are workspace files that other corpora index, its
+/// root is the workspace root, and which of them it holds is decided by the record in <see cref="SelectionDecision"/>
+/// and never by a walk.
 /// </summary>
-public enum SourceKind { Workspace = 0, Upload = 1, GitHistory = 2 }
+public enum SourceKind { Workspace = 0, Upload = 1, GitHistory = 2, Selection = 3 }
 
 public sealed class Source
 {
@@ -354,6 +358,81 @@ public sealed class Source
     public DateTime CreatedUtc { get; set; }
 
     public List<IndexedFile> Files { get; set; } = [];
+}
+
+/// <summary>The settings of a <see cref="SourceKind.Selection"/> source: what belongs in it and the rules that decide.</summary>
+public sealed class SelectionSettings
+{
+    public required string SourceId { get; set; }
+    public Source? Source { get; set; }
+
+    /// <summary>What belongs in the corpus, in words, for the people and agents who review documents.</summary>
+    public string Criteria { get; set; } = string.Empty;
+
+    /// <summary>JSON, read and written through <see cref="Selection.SelectionRules"/>.</summary>
+    public string Rules { get; set; } = "[]";
+
+    /// <summary>
+    /// Raised when the rules or the criteria change, separately, because each makes a different set of decisions out
+    /// of date. Recorded on every decision.
+    /// </summary>
+    public int RulesVersion { get; set; } = 1;
+    public int CriteriaVersion { get; set; } = 1;
+
+    public List<SelectionInput> Inputs { get; set; } = [];
+}
+
+/// <summary>A corpus whose documents a selection chooses from.</summary>
+public sealed class SelectionInput
+{
+    public required string SourceId { get; set; }
+    public SelectionSettings? Settings { get; set; }
+    public required string CorpusId { get; set; }
+    public Corpus? Corpus { get; set; }
+}
+
+/// <summary>
+/// One entry of a selection's record: what was decided about one document, by whom and why. Entries are added and never
+/// changed or removed while the selection exists. Read and written through <see cref="Selection.SelectionRecord"/>,
+/// which says which entry counts.
+///
+/// Keyed by the document's path and not by a file row, because the index removes the row of a document that is left out
+/// or gone and the record has to outlive it.
+/// </summary>
+public sealed class SelectionDecision
+{
+    /// <summary>Assigned by the database, in the order entries are added.</summary>
+    public long Sequence { get; set; }
+
+    public required string SourceId { get; set; }
+
+    /// <summary>The path in the workspace, with forward slashes.</summary>
+    public required string Path { get; set; }
+
+    /// <summary>SHA-256 of the file's bytes as an input last read them, or null when none has.</summary>
+    public string? Sha256 { get; set; }
+
+    /// <summary>Null when a reviewer withdraws their verdict, which leaves the document to the rules.</summary>
+    public Selection.Verdict? Verdict { get; set; }
+
+    /// <summary>One of <see cref="Selection.DecisionMethods"/>.</summary>
+    public required string Method { get; set; }
+
+    /// <summary>The key that decided, or null for a rule and for a person signed in to the UI.</summary>
+    public string? ActorId { get; set; }
+    public string? ActorName { get; set; }
+
+    public int RulesVersion { get; set; }
+    public int CriteriaVersion { get; set; }
+
+    /// <summary>
+    /// For a rule's verdict, what it was worked out from: the content, the rules and the inputs holding the document.
+    /// While that is unchanged the rules are not run on the document again.
+    /// </summary>
+    public string? EvaluatedFor { get; set; }
+
+    public string? Reason { get; set; }
+    public DateTime DecidedUtc { get; set; }
 }
 
 /// <summary>

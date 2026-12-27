@@ -4,6 +4,7 @@ using Dexicon.Core.Configuration;
 using Dexicon.Core.Documents;
 using Dexicon.Core.Embedding;
 using Dexicon.Core.Indexing;
+using Dexicon.Core.Selection;
 using Dexicon.Core.Search;
 using Dexicon.Core.Vectors;
 using Microsoft.EntityFrameworkCore;
@@ -222,6 +223,11 @@ internal sealed class IndexingHarness : IAsyncDisposable
         await refresher.RunTickAsync(default);
     }
 
+    /// <summary>A curated corpus's part of a refresh, over one catalogue context, as the app builds it.</summary>
+    public SelectionPass NewSelectionPass(CatalogDbContext db) =>
+        new(db, new SelectionInventory(db), new SelectionRecord(db),
+            new WorkspaceFileReader(_services.GetRequiredService<IServiceScopeFactory>(), Settings), Settings);
+
     /// <summary>
     /// Leases over the harness's catalogue. The state is the corpus row, so a hold taken
     /// through one instance is seen by every other.
@@ -388,6 +394,7 @@ internal sealed class IndexingHarness : IAsyncDisposable
         var indexer = new CorpusIndexer(
             runDb,
             new WorkspaceFileReader(scopes, options),
+            NewSelectionPass(runDb),
             Vectors,
             Embedder,
             Profiles,
@@ -416,6 +423,7 @@ internal sealed class IndexingHarness : IAsyncDisposable
         var indexer = new CorpusIndexer(
             runDb,
             new WorkspaceFileReader(scopes, options),
+            NewSelectionPass(runDb),
             Vectors,
             Embedder,
             Profiles,
