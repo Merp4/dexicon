@@ -117,7 +117,7 @@ describe('conditions on absent words and on how often words appear', () => {
 
     for (const value of ['abc', '0', '-1', '1001']) {
       await type(value);
-      expect(within(dialog).getByText('Rule 1: how often must be a number above 0 and no more than 1,000.'))
+      expect(within(dialog).getByText('Rule 1: "How often" must be a number above 0 and no more than 1,000.'))
         .toBeInTheDocument();
       expect(save).toBeDisabled();
       expect(preview).toBeDisabled();
@@ -129,7 +129,7 @@ describe('conditions on absent words and on how often words appear', () => {
     expect(preview).toBeEnabled();
 
     await user.clear(field(group(dialog, 1), 'Words in the text'));
-    expect(within(dialog).getByText('Rule 1: add the words to count in the text, or clear how often.'))
+    expect(within(dialog).getByText('Rule 1: fill in "Words in the text", or clear "How often".'))
       .toBeInTheDocument();
     expect(save).toBeDisabled();
   });
@@ -158,7 +158,7 @@ describe('the saved rules on a curated corpus', () => {
     await user.click(second);
     await waitFor(() => expect(asked()).toEqual({ rule: '2', offset: 0, limit: 50 }));
     expect(second).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('Showing documents that match rule 2.')).toBeInTheDocument();
+    expect(screen.getByText('Showing documents where rule 2 is the first that matches.')).toBeInTheDocument();
     await user.click(second);
     await waitFor(() => expect(asked()).toEqual({ offset: 0, limit: 50 }));
     expect(second).toHaveAttribute('aria-pressed', 'false');
@@ -172,8 +172,9 @@ describe('the saved rules on a curated corpus', () => {
   it('names the rule that matched a document, on the row and in its history', async () => {
     selectionDocuments.mockResolvedValue(page([
       doc('a.md', { rule: 3 }),
-      doc('b.md', { rule: null, verdict: 'Exclude' }),
+      doc('b.md', { rule: null, matchesNoRule: true, verdict: 'Exclude' }),
       doc('c.md', { method: 'person', actorName: 'Sam', rule: 1 }),
+      doc('d.md', { rule: null }),
     ]));
     selectionHistory.mockResolvedValue([
       { verdict: 'Exclude', method: 'rule', actorName: null, reason: null, rule: 2, decidedUtc: '2026-01-01T00:00:00Z' },
@@ -185,6 +186,7 @@ describe('the saved rules on a curated corpus', () => {
     expect(rows[1]).toHaveTextContent('No rule matched');
     expect(rows[2]).toHaveTextContent('Decided by Sam');
     expect(rows[2]).not.toHaveTextContent('Decided by rule');
+    expect(rows[3]).toHaveTextContent('Decided by earlier rules');
 
     await user.click(screen.getByRole('button', { name: 'History of a.md' }));
     expect(await within(rows[0]).findByText(/Decided by rule 2/)).toBeInTheDocument();
@@ -231,7 +233,7 @@ describe('suggested documents and the order of the list', () => {
     await user.click(screen.getByRole('button', { name: 'Left out 1' }));
     await waitFor(() => expect(asked()).toEqual({ verdict: 'exclude', order: 'Furthest', offset: 0, limit: 50 }));
 
-    await choose('In path order');
+    await choose('By path');
     await waitFor(() => expect(asked()).toEqual({ verdict: 'exclude', order: 'Path', offset: 0, limit: 50 }));
   });
 });

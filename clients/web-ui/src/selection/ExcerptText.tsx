@@ -37,7 +37,7 @@ export function ExcerptText({ excerpt, hasWords, badged }: {
   if (!excerpt.text) return badged ? null : <p className="dim m-0 text-xs">No text found in this file.</p>;
 
   const found = excerpt.words.map((w) => `${w.word} ${count(w.count, 'time')}`).join(', ')
-    || (excerpt.fromStart && hasWords ? 'None of the words in the rules' : '');
+    || (excerpt.fromStart && hasWords ? 'None of the words that would include it or mark it for review' : '');
 
   return (
     <div className="my-1">

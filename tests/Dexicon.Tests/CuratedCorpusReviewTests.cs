@@ -1,6 +1,7 @@
 using Dexicon.Api;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Embedding;
+using Dexicon.Core.Extraction;
 using Dexicon.Core.Selection;
 using Microsoft.EntityFrameworkCore;
 
@@ -172,13 +173,44 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
         Assert.True((await ViewAsync()).Compared);
     }
 
+    /// <summary>A document that cannot be read now is compared when it can be, and not by its title alone until it changes.</summary>
+    [Fact]
+    public async Task ADocumentThatCannotBeReadIsComparedByALaterRefresh()
+    {
+        await StartAsync("", [new(Verdict.Review)], Shelf);
+        var file = Path.Combine(_harness.SourceDirectories[0], "c.txt");
+        File.Move(file, file + "-away");
+        await DescribeAsync("Database");
+        await RefreshAsync();
+        Assert.Equal(2, _embedder.Documents.Count);
+
+        File.Move(file + "-away", file);
+        await RefreshAsync();
+        Assert.Equal("shelf/c.txt\nA database of databases", _embedder.Documents[2]);
+    }
+
+    [Fact]
+    public async Task ANewDescriptionHasNoOrderUntilDocumentsAreComparedWithIt()
+    {
+        await StartAsync("Database", [new(Verdict.Review)], Shelf);
+        await DescribeAsync("Gardens");
+
+        var view = await ViewAsync();
+        Assert.Equal((false, 0), (view.Compared, view.Suggested));
+        Assert.Equal(["a.txt", "b.txt", "c.txt"], await ListAsync());
+
+        await RefreshAsync();
+        Assert.True((await ViewAsync()).Compared);
+    }
+
     [Fact]
     public async Task ATextTheModelRefusesAsTooLongIsShortened()
     {
         _embedder.LongestInput = 60;
-        await StartAsync("Database", [new(Verdict.Review)], ("long.txt", new string('x', 200)), ("b.txt", "A database"));
+        await StartAsync("Database" + new string(' ', 200) + "x", [new(Verdict.Review)], ("long.txt", new string('x', 200)), ("b.txt", "A database"));
 
         Assert.Equal(["b.txt", "long.txt"], await ListAsync());
+        Assert.InRange(Assert.Single(_embedder.Descriptions).Length, 1, 60);
         Assert.All(_embedder.Documents, d => Assert.InRange(d.Length, 1, 60));
     }
 
@@ -249,6 +281,9 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
         await db.Selections.ExecuteUpdateAsync(u => u.SetProperty(s => s.RulesVersion, s => s.RulesVersion + 1), Ct);
         Assert.Empty(await ListAsync(new(Rule: "1")));
         Assert.Empty(await ListAsync(new(Rule: "none")));
+        Assert.All((await AskAsync((review, c) => review.ListAsync(c, new(), SelectionOrder.Path, 0, 50, Ct))).Documents,
+            d => Assert.Equal((null, false), (d.Rule, d.MatchesNoRule)));
+        Assert.Equal(400, (await _harness.NewReview(db).ListAsync(picks, new(), (SelectionOrder)99, 0, 50, Ct)).Refusal!.Status);
     }
 
     [Fact]
@@ -287,7 +322,7 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
     {
         await StartAsync("", [new(Verdict.Review)], ("a.pdf", "not a PDF"));
         await using var db = _harness.NewContext();
-        db.FileTexts.Add(new FileText { Sha256 = "abc", Extractor = "PdfTextExtractor", Text = "A stored database", ExtractedUtc = DateTime.UtcNow });
+        db.FileTexts.Add(new FileText { Sha256 = "abc", Extractor = "PdfTextExtractor", Text = "A stored database", ExtractedChars = 17, ExtractorVersion = ExtractorVersions.Current, ExtractedUtc = DateTime.UtcNow });
         await db.SaveChangesAsync(Ct);
         InputDocument document = new("shelf/a.pdf", ["one-id"], "abc", 9, new InputFile("one-id", "a.pdf"));
 
@@ -298,5 +333,30 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
         Assert.Equal("A stored database", Assert.Single(whole).Text);
         Assert.Equal("A stored", Assert.Single(start).Text);
         Assert.Empty(other);
+    }
+
+    /// <summary>The cache extracts such a file again, so its stored text is not judged.</summary>
+    [Theory]
+    [InlineData(17, -1)]
+    [InlineData(900, 0)]
+    public async Task StoredTextThatIsDamagedOrFromAnOlderExtractorIsNotUsed(int written, int version)
+    {
+        await StartAsync("", [new(Verdict.Review)], ("a.html", "A new database"));
+        await using var db = _harness.NewContext();
+        var file = new InputFile("one-id", "a.html");
+        db.FileTexts.Add(new FileText
+        {
+            Sha256 = "abc",
+            Extractor = ExtractorRegistry.NamesFor("a.html").Single(),
+            Text = "A stored database",
+            ExtractedChars = written,
+            ExtractorVersion = ExtractorVersions.Current + version,
+            ExtractedUtc = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync(Ct);
+
+        InputDocument document = new("shelf/a.html", ["one-id"], "abc", 9, file);
+        foreach (int? length in new int?[] { null, 100 })
+            Assert.Contains("A new database", Assert.Single(await _harness.NewTexts(db).ReadAsync([document], length, Ct).ToListAsync(Ct)).Text);
     }
 }

@@ -300,21 +300,24 @@ public sealed class CuratedCorpusTests : IAsyncDisposable
         Assert.Equal(["shelf/a/a.md"], await IndexedAsync(harness));
     }
 
-    [Fact]
-    public async Task AFileThatChangedBeforeItsInputReadItIsJudgedAsItIsNow()
+    /// <summary>The text of an .html file is in the catalogue as the input read it, and that of an .md file is not.</summary>
+    [Theory]
+    [InlineData("a.md")]
+    [InlineData("a.html")]
+    public async Task AFileThatChangedBeforeItsInputReadItIsJudgedAsItIsNow(string name)
     {
         var harness = await StartAsync(new SelectionRule(Verdict.Exclude, TextContains: ["private"]), IncludeAll);
-        await AddFileAsync(harness, "one", "a.md", "Open text");
-        await SetReadAsync(harness, "one/a.md", "Open text");
+        await AddFileAsync(harness, "one", name, "Open text");
+        await SetReadAsync(harness, $"one/{name}", "Open text");
         await RefreshAsync(harness);
-        Assert.Equal(["shelf/a/a.md"], await IndexedAsync(harness));
+        Assert.Equal([$"shelf/a/{name}"], await IndexedAsync(harness));
 
-        var file = Path.Combine(harness.SourceDirectories[0], "a.md");
+        var file = Path.Combine(harness.SourceDirectories[0], name);
         await File.WriteAllTextAsync(file, "Now private text", Ct);
         var job = await RefreshAsync(harness);
         Assert.Equal((1, 1), (job.FilesTotal, job.FilesSkipped));
         Assert.Empty(await IndexedAsync(harness));
-        Assert.Equal(0, harness.Vectors.CountFor("shelf/a/a.md"));
+        Assert.Equal(0, harness.Vectors.CountFor($"shelf/a/{name}"));
         Assert.Equal(2, await EntriesAsync(harness));
 
         // Until the input reads the file, each refresh judges it and records nothing new.
@@ -324,7 +327,7 @@ public sealed class CuratedCorpusTests : IAsyncDisposable
 
         await File.WriteAllTextAsync(file, "Open text", Ct);
         await RefreshAsync(harness);
-        Assert.Equal(["shelf/a/a.md"], await IndexedAsync(harness));
+        Assert.Equal([$"shelf/a/{name}"], await IndexedAsync(harness));
     }
 
     /// <summary>"one" comes first by id and its reading is older.</summary>

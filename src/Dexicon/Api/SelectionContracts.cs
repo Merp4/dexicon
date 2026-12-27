@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Dexicon.Api;
 
 /// <param name="Inputs">Names or ids of the corpora to choose documents from.</param>
-/// <param name="Criteria">What belongs in the corpus, in words, for whoever reviews its documents. Left out, the saved text stays.</param>
+/// <param name="Criteria">What belongs in the corpus, in words. Orders the documents for a reviewer and suggests ones no rule matches. Left out, the saved text stays.</param>
 /// <param name="Rules">
 /// In order: the first that matches a document decides. An input is named as in <paramref name="Inputs"/>. Left out, the
 /// saved rules stay. An empty list removes them.
@@ -26,7 +26,7 @@ public sealed record SelectionCounts(int Include, int Exclude, int Review, int N
 /// <param name="ToRemove">Documents still in the index that are no longer included. The next refresh removes them.</param>
 /// <param name="ByRule">How many documents match each rule, in the order of the rules, whatever a person decided on them since.</param>
 /// <param name="NoRule">How many documents match no rule.</param>
-/// <param name="Suggested">How many documents that match no rule are among the closest in meaning to the description.</param>
+/// <param name="Suggested">How many documents that match no rule, and that no person decided on, are among the closest in meaning to the description.</param>
 /// <param name="Compared">Whether the documents have been compared with the description, which gives the list its order.</param>
 public sealed record SelectionView(
     IReadOnlyList<string> Inputs, string Criteria, IReadOnlyList<SelectionRule> Rules,
@@ -39,13 +39,14 @@ public sealed record SelectionView(
 /// The rule that matches the document, counted from 1, whoever gave the verdict. Null when none does, or when the rules
 /// were changed and no refresh has run them yet.
 /// </param>
+/// <param name="MatchesNoRule">The current rules have run on it and none matched.</param>
 /// <param name="Changed">The file is different from the one this verdict was given for.</param>
 /// <param name="IndexStatus">What the last refresh made of the file. Null when it has not been indexed.</param>
 /// <param name="ReadFrom">Where the text of the document can be read: a corpus and the path the document has in it.</param>
 public sealed record SelectionDocument(
     string Path, string Title, IReadOnlyList<string> Inputs, long SizeBytes,
     Verdict? Verdict, string? Method, string? ActorName, string? Reason, DateTime? DecidedUtc,
-    int? Rule, bool Changed, FileStatus? IndexStatus, SelectionReadFrom ReadFrom);
+    int? Rule, bool MatchesNoRule, bool Changed, FileStatus? IndexStatus, SelectionReadFrom ReadFrom);
 
 public sealed record SelectionReadFrom(string Corpus, string Path);
 
@@ -82,7 +83,7 @@ public sealed record SelectionPreviewDocument(string Path, string Title);
 
 /// <summary>What the document list is narrowed to. Everything set has to match.</summary>
 /// <param name="Rule">A rule counted from 1, or "none" for the documents that match no rule.</param>
-/// <param name="Suggested">Only documents that match no rule and are among the closest to the description.</param>
+/// <param name="Suggested">Only documents that match no rule, that no person decided on, and that are among the closest to the description.</param>
 public sealed record SelectionFilter(
     string? Verdict = null, string? Method = null, string? Input = null, string? Text = null, bool Changed = false,
     string? Rule = null, bool Suggested = false);

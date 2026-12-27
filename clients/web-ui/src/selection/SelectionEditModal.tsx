@@ -88,6 +88,8 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
   };
 
   async function runPreview() {
+    // Not disabled meanwhile, which would take focus from the button.
+    if (previewing) return;
     const mine = ++asked.current;
     setPreviewing(true);
     setError(null);
@@ -136,6 +138,7 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
           <p className="mt-0 mb-2 text-xs">
             Rules are tried in order, and the first one that matches a document decides what happens to it. A rule
             matches when all its conditions are met. Documents that no rule matches are left out.
+            Documents marked for review cannot be searched until someone includes them.
           </p>
           {rules.map((rule, i) => (
             <RuleFields
@@ -158,7 +161,7 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
         ))}
 
         <div className="mt-3">
-          <Button type="button" size="sm" disabled={busy || previewing || problems.length > 0} onClick={runPreview}>
+          <Button type="button" size="sm" className="aria-disabled:opacity-50" aria-disabled={previewing} disabled={busy || problems.length > 0} onClick={runPreview}>
             {previewing ? <Spinner /> : null} Preview
           </Button>
           <PreviewResult preview={shown} rules={body.rules ?? []} compared={view.compared} />

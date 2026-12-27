@@ -68,7 +68,7 @@ describe('excerpts in the list of documents', () => {
     expect(rows()[0]).toHaveTextContent('One database and an SQL database here.');
     expect(within(rows()[1]).getByText('The text could not be read.')).toBeInTheDocument();
     expect(within(rows()[2]).getByText('No text found in this file.')).toBeInTheDocument();
-    expect(within(rows()[3]).getByText('None of the words in the rules · about 120 words')).toBeInTheDocument();
+    expect(within(rows()[3]).getByText('None of the words that would include it or mark it for review · about 120 words')).toBeInTheDocument();
     expect(selectionExcerpts).toHaveBeenCalledExactlyOnceWith('c9', ['a.md', 'b.md', 'c.md', 'd.md']);
   });
 

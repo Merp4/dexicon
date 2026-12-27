@@ -366,7 +366,7 @@ public sealed class SelectionSettings
     public required string SourceId { get; set; }
     public Source? Source { get; set; }
 
-    /// <summary>What belongs in the corpus, in words, for the people and agents who review documents.</summary>
+    /// <summary>What belongs in the corpus, in words. Orders the documents for a reviewer and suggests ones no rule matches.</summary>
     public string Criteria { get; set; } = string.Empty;
 
     /// <summary>JSON, read and written through <see cref="Selection.SelectionRules"/>.</summary>
@@ -459,7 +459,7 @@ public sealed class SelectionDocumentCloseness
     /// </summary>
     public required string MadeFrom { get; set; }
 
-    /// <summary>The start of the document, embedded. Little-endian float32. Kept so a new description embeds only itself.</summary>
+    /// <summary>The title and the start of the document, embedded. Little-endian float32. Kept so a new description embeds only itself.</summary>
     public required byte[] Vector { get; set; }
 
     /// <summary>The cosine similarity to the description of <see cref="CriteriaVersion"/>.</summary>

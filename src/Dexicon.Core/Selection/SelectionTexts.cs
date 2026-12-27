@@ -16,11 +16,12 @@ public readonly record struct DocumentText(InputDocument Document, string Sha256
 /// </summary>
 public sealed class SelectionTexts(CatalogDbContext db, SelectionFiles files, WorkspaceFileReader reader)
 {
-    /// <summary>How many texts are read from the catalogue at once. One book's text can be several million characters.</summary>
-    private const int BatchSize = 32;
+    /// <summary>How many texts are held in memory at once. One book's text can be several million characters.</summary>
+    private const int WholeTexts = 8;
+    private const int Openings = 64;
 
     /// <summary>
-    /// The documents that could be read, in no particular order. One whose text is not in the catalogue is read from its
+    /// The documents that could be read, in no particular order. One with no usable text in the catalogue is read from its
     /// file, and left out when that is gone or cannot be read.
     /// </summary>
     /// <param name="length">Returns no more than this many characters of the start of each. Null for the whole text.</param>
@@ -30,13 +31,16 @@ public sealed class SelectionTexts(CatalogDbContext db, SelectionFiles files, Wo
         var extracted = documents.Where(d => ExtractorRegistry.NamesFor(d.Path).Count > 0).ToList();
         var onDisk = documents.Except(extracted).ToList();
 
-        foreach (var batch in extracted.Chunk(BatchSize))
+        foreach (var batch in extracted.Chunk(length is null ? WholeTexts : Openings))
         {
             var hashes = batch.Select(d => d.Sha256).OfType<string>().Distinct().ToList();
-            var rows = db.FileTexts.AsNoTracking().Where(t => hashes.Contains(t.Sha256));
+            var rows = db.FileTexts.AsNoTracking().Where(t => hashes.Contains(t.Sha256))
+                .Where(t => t.ExtractorVersion >= ExtractorVersions.Current);
             var texts = (length is { } start
-                    ? await rows.Select(t => new { t.Sha256, t.Extractor, Text = t.Text.Substring(0, start) }).ToListAsync(ct)
-                    : await rows.Select(t => new { t.Sha256, t.Extractor, t.Text }).ToListAsync(ct))
+                    ? await rows.Select(t => new { t.Sha256, t.Extractor, t.ExtractedChars, Text = t.Text.Substring(0, start) }).ToListAsync(ct)
+                    : await rows.Select(t => new { t.Sha256, t.Extractor, t.ExtractedChars, t.Text }).ToListAsync(ct))
+                // One shorter than it was written is damaged. The cache extracts it again, as it does an older version.
+                .Where(t => t.Text.Length >= Math.Min(t.ExtractedChars, length ?? int.MaxValue))
                 .ToLookup(t => t.Sha256, StringComparer.Ordinal);
 
             foreach (var document in batch)
@@ -50,8 +54,15 @@ public sealed class SelectionTexts(CatalogDbContext db, SelectionFiles files, Wo
             }
         }
 
-        var byPath = onDisk.ToDictionary(d => d.Path, StringComparer.Ordinal);
-        await foreach (var read in reader.ReadAsync(files.For(onDisk).Files, ct))
+        await foreach (var text in ReadFilesAsync(onDisk, length, ct)) yield return text;
+    }
+
+    /// <summary>The same from the files as they are now, whatever the catalogue holds. Slower: every file is opened.</summary>
+    public async IAsyncEnumerable<DocumentText> ReadFilesAsync(
+        IReadOnlyCollection<InputDocument> documents, int? length, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var byPath = documents.ToDictionary(d => d.Path, StringComparer.Ordinal);
+        await foreach (var read in reader.ReadAsync(files.For(documents).Files, ct))
             if (read.Read is { } plain)
                 yield return new DocumentText(byPath[read.Candidate.RelativePath], plain.Sha256,
                     length is { } limit && plain.Text.Text.Length > limit ? plain.Text.Text[..limit] : plain.Text.Text);

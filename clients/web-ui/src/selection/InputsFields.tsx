@@ -51,7 +51,7 @@ export function InputsFields({ corpora, self, inputs, onInputs, criteria, onCrit
       </Notice>
       <Field
         label="What to include (optional)"
-        hint="Describe the documents this corpus is for. Dexicon uses this to list the closest documents first and to suggest ones your rules missed. It never includes a document by itself."
+        hint="Describe the documents this corpus is for. Dexicon uses this to list the closest documents first and to suggest ones your rules missed. Only the rules and people's decisions include documents."
       >
         <Textarea rows={3} maxLength={CRITERIA_MAX} value={criteria} onChange={(e) => onCriteria(e.target.value)} />
       </Field>

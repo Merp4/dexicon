@@ -125,9 +125,10 @@ public sealed class WordList
                && (char.IsLower(before) || (char.IsUpper(before) && at + 1 < text.Length && char.IsLower(text[at + 1])));
     }
 
-    // A combining accent belongs to the letter before it.
+    // A combining accent or vowel sign belongs to the letter before it.
     private static bool IsWordCharacter(char c) =>
-        char.IsLetterOrDigit(c) || char.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark;
+        char.IsLetterOrDigit(c) || char.GetUnicodeCategory(c)
+            is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
     private static bool IsWrittenWithoutSpaces(char c) =>
         c is >= '\u0E00' and <= '\u0EFF'      // Thai and Lao

@@ -18,8 +18,9 @@ public sealed class SelectionReview(
     public const int MaxExcerpts = 50;
 
     /// <summary>
-    /// How many of the closest documents are looked at for suggestions: one in twenty, from 5 to 100. Measured on one
-    /// topic in a library of 2,398 books and papers, 86 of the closest 100 belonged to it and 109 of the closest 200.
+    /// How many of the closest documents are looked at for suggestions: one in twenty, from 5 to 100. For one topic in a
+    /// library of 2,398 books and papers, judged by their titles, 90 of the closest 100 belonged to it and 117 of the
+    /// closest 200.
     /// </summary>
     private static int ClosestLookedAt(int documents) => Math.Clamp((int)Math.Ceiling(documents / 20.0), 5, 100);
 
@@ -46,7 +47,7 @@ public sealed class SelectionReview(
             included.Values.Count(d => d.IndexStatus is null or FileStatus.Pending),
             statuses.Count(s => s.Value == FileStatus.Indexed && !included.ContainsKey(s.Key)),
             [.. rules.Select((_, i) => rows.Count(r => r.Document.Rule == i + 1))],
-            rows.Count(r => r.MatchesNoRule),
+            rows.Count(r => r.Document.MatchesNoRule),
             rows.Count(r => r.Suggested),
             rows.Any(r => r.Closeness is not null));
     }
@@ -55,6 +56,10 @@ public sealed class SelectionReview(
         Corpus corpus, SelectionFilter filter, SelectionOrder order, int offset, int limit, CancellationToken ct)
     {
         if (await SettingsAsync(corpus, ct) is not { } settings) return NotCurated(corpus);
+
+        // Binding takes any number for an enum.
+        if (!Enum.IsDefined(order))
+            return new ConfigRefusal("Unknown order", "order can be closest, furthest or path.", 400);
 
         Verdict? verdict = null;
         var undecided = string.Equals(filter.Verdict, "undecided", StringComparison.OrdinalIgnoreCase);
@@ -79,7 +84,7 @@ public sealed class SelectionReview(
 
         var matching = (await RowsAsync(settings, await InputNamesAsync(settings, ct), ct))
             .Where(r => (!filter.Suggested || r.Suggested)
-                        && (!noRule || r.MatchesNoRule)
+                        && (!noRule || r.Document.MatchesNoRule)
                         && (rule is null || r.Document.Rule == rule)
                         && IsWanted(r.Document))
             .OrderBy(r => r.Document.Verdict switch
@@ -141,15 +146,14 @@ public sealed class SelectionReview(
 
         var excerpts = new Dictionary<string, Excerpt>(StringComparer.Ordinal);
         await foreach (var (document, _, text) in texts.ReadAsync(documents, length: null, ct))
-            excerpts[document.Path] = Excerpt.Of(text, rules?.FindMentions(text) ?? []);
+            excerpts[document.Path] = Excerpt.Of(text, rules?.FindMentions(text, Excerpt.MaxMentions, ct) ?? []);
 
         return new ConfigOutcome<IReadOnlyList<SelectionExcerpt>>(
             [.. documents.Select(d => new SelectionExcerpt(d.Path, excerpts.GetValueOrDefault(d.Path)))], null);
     }
 
-    /// <param name="MatchesNoRule">The rules of now have run on it and none matched.</param>
     /// <param name="Closeness">To the description, higher for closer. Null when it was not compared.</param>
-    private sealed record Row(SelectionDocument Document, bool MatchesNoRule, double? Closeness)
+    private sealed record Row(SelectionDocument Document, double? Closeness)
     {
         public bool Suggested { get; init; }
     }
@@ -174,12 +178,11 @@ public sealed class SelectionReview(
             return new Row(new SelectionDocument(
                 d.Path, DocumentTitle.For(d.Path), [.. d.Inputs.Select(NameOf)], d.SizeBytes,
                 standing?.Verdict, standing?.Method, standing?.ActorName, standing?.Reason, standing?.DecidedUtc,
-                judged?.Rule,
+                judged?.Rule, noRule,
                 // A rule's verdict is worked out again when the file changes, so only a reviewer's can be out of date.
                 standing is { Method: not DecisionMethods.Rule, Sha256: { } decided } && d.Sha256 is { } now && decided != now,
                 statuses.TryGetValue(d.Path, out var status) ? status : null,
                 new SelectionReadFrom(NameOf(d.ReadBy.CorpusId), d.ReadBy.RelativePath)),
-                noRule,
                 scores.TryGetValue(d.Path, out var score) ? score : null)
             {
                 Suggested = noRule && standing == judged && close.Contains(d.Path),

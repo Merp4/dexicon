@@ -176,13 +176,16 @@ export function SelectionDocuments({
           >
             <SelectItem value="Closest">Closest to the description first</SelectItem>
             <SelectItem value="Furthest">Furthest from the description first</SelectItem>
-            <SelectItem value="Path">In path order</SelectItem>
+            <SelectItem value="Path">By path</SelectItem>
           </Select>
         )}
       </div>
 
       {!query.verdict && (
-        <p className="dim mt-0 mb-2 text-xs">Documents marked for review are listed first, then the rest by decision.</p>
+        <p className="dim mt-0 mb-2 text-xs">
+          Documents marked for review come first, then those not decided yet, included and left out.
+          {compared && ' The order you choose applies within each group.'}
+        </p>
       )}
 
       {query.changed && (
@@ -194,7 +197,7 @@ export function SelectionDocuments({
 
       {query.rule && (
         <p className="mt-0 mb-2 text-sm">
-          {query.rule === 'none' ? 'Showing documents that no rule matches.' : `Showing documents that match rule ${query.rule}.`}{' '}
+          {query.rule === 'none' ? 'Showing documents that no rule matches.' : `Showing documents where rule ${query.rule} is the first that matches.`}{' '}
           <Button size="sm" onClick={() => { narrow({ rule: '' }); focusStatus(); }}>Show all documents</Button>
         </p>
       )}

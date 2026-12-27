@@ -4,7 +4,7 @@ import { Badge, Button, Checkbox, Spinner, localTime } from '../ui';
 import { ExcerptText } from './ExcerptText';
 import { verdictOf } from './verdicts';
 
-/** `rule` is the rule that matches the document, which is also set where a person has decided. */
+/** `rule` is null for the rules' verdict when none matched. */
 function decidedBy(method: string, actorName: string | null, rule: number | null): string {
   if (method === 'rule') return rule == null ? 'No rule matched' : `Decided by rule ${rule}`;
   return actorName ? `Decided by ${actorName}` : 'Decided by a person';
@@ -34,6 +34,8 @@ export function DocumentRow({ corpusId, document, selected, onSelect, excerpt, h
 }) {
   const [open, setOpen] = useState(false);
   const verdict = verdictOf(document.verdict);
+  // The rules were edited and have not run on it since.
+  const rulesChanged = document.method === 'rule' && document.rule == null && !document.matchesNoRule;
 
   return (
     <li className="flex gap-2.5 border-t border-border px-3 py-2 first:border-t-0">
@@ -53,7 +55,7 @@ export function DocumentRow({ corpusId, document, selected, onSelect, excerpt, h
         {document.title !== document.path && <div className="mono dim text-xs break-all">{document.path}</div>}
         <div className="dim text-xs [overflow-wrap:anywhere]">
           From {document.inputs.join(', ')}
-          {document.method && ` · ${decidedBy(document.method, document.actorName, document.rule)}`}
+          {document.method && ` · ${rulesChanged ? 'Decided by earlier rules' : decidedBy(document.method, document.actorName, document.rule)}`}
           {document.reason && `: ${document.reason}`}
         </div>
         {excerpt !== undefined && (

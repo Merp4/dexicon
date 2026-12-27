@@ -344,12 +344,15 @@ describe('editing the rules of a curated corpus', () => {
     const button = within(dialog).getByRole('button', { name: 'Preview' });
 
     await user.click(button);
-    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(previewSelection).toHaveBeenCalledOnce();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveFocus();
     answer({ documents: 0, rules: [], noRule: { count: 0, documents: [] }, unread: 0 });
 
     expect(await within(dialog).findByText('Each list starts with the documents closest to the saved description.'))
       .toBeInTheDocument();
-    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('aria-disabled', 'false');
     expect(within(dialog).queryByText(/could not be read/)).not.toBeInTheDocument();
   });
 });

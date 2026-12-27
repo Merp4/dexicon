@@ -6,7 +6,7 @@ namespace Dexicon.Core.Selection;
 /// <param name="Text">On one line. Empty when the document has no text.</param>
 /// <param name="Marks">Where <paramref name="Text"/> has the words the rules look for.</param>
 /// <param name="FromStart">It is the start of the document, because the document has none of those words.</param>
-/// <param name="Words">How often the whole document has each of them, most often first.</param>
+/// <param name="Words">How often the whole document has the five it has most often, that one first.</param>
 /// <param name="WordCount">About how many words the whole document has.</param>
 public sealed record Excerpt(
     string Text, IReadOnlyList<ExcerptMark> Marks, bool FromStart, IReadOnlyList<ExcerptWord> Words, int WordCount)
@@ -60,7 +60,8 @@ public sealed record Excerpt(
         if (at == 0) return 0;
         for (var i = at; i < at + LeadIn / 2 && i < text.Length; i++)
             if (char.IsWhiteSpace(text[i])) return i + 1;
-        return at;
+        // Not between the two halves of a surrogate pair.
+        return char.IsLowSurrogate(text[at]) ? at + 1 : at;
     }
 
     /// <summary>Copies from a position with each run of white space and control characters as one space.</summary>
@@ -85,9 +86,9 @@ public sealed record Excerpt(
             else if (line.Length > 0 && line[^1] != ' ') line.Append(' ');
         }
 
-        Close();
-        // Not between the two halves of a surrogate pair.
+        // The end can also fall between the two halves of a pair. Cut before the last mark is closed, which measures the line.
         if (line.Length > 0 && char.IsHighSurrogate(line[^1])) line.Length--;
+        Close();
         return (line.ToString(), marks);
 
         void Close()

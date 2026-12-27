@@ -136,21 +136,29 @@ public sealed class SelectionRules
 
     /// <summary>
     /// Where a text has the words and patterns that make a document match, in order. Leaves out those of a rule that
-    /// leaves documents out, and the words that a document must not have.
+    /// leaves documents out, and the words that a document must not have. The words, and each pattern, give at most
+    /// <paramref name="most"/>.
     /// </summary>
-    public IEnumerable<Mention> FindMentions(string text)
+    /// <param name="ct">
+    /// Finding every match of a pattern can take time that grows with the square of the text, because each match can read
+    /// to the end of it: a[^b]*b|a took 1.4 s on 40,000 characters.
+    /// </param>
+    public IEnumerable<Mention> FindMentions(string text, int most, CancellationToken ct)
     {
         var rules = _rules.Where(r => r.Verdict != Verdict.Exclude).ToList();
         var words = rules.SelectMany(r => r.Words).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-        var found = words.Count > 0 ? WordList.Of(words).Find(text) : [];
-        foreach (var pattern in rules.Select(r => r.Pattern).OfType<Regex>()) found = found.Concat(Matches(pattern));
+        var found = words.Count > 0 ? WordList.Of(words).Find(text).Take(most) : [];
+        foreach (var pattern in rules.Select(r => r.Pattern).OfType<Regex>()) found = found.Concat(Matches(pattern).Take(most));
         return found.OrderBy(m => m.Start);
 
         IEnumerable<Mention> Matches(Regex pattern)
         {
             for (var match = pattern.Match(text); match.Success; match = match.NextMatch())
+            {
+                ct.ThrowIfCancellationRequested();
                 if (match.Length > 0) yield return new Mention(match.Index, match.Length, pattern.ToString());
+            }
         }
     }
 
@@ -273,6 +281,9 @@ public sealed class SelectionRules
 
             if (!ReadsText) return true;
             if (document.Text is not { } text) return null;
+
+            // Such as a scanned PDF. That it lacks a word says nothing about it.
+            if (string.IsNullOrWhiteSpace(text)) return false;
 
             return (_text is null || IsMentionedEnough(_text, text))
                    && _notText?.IsIn(text) is not true

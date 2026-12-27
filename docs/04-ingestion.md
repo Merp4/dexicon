@@ -1109,41 +1109,44 @@ has a verdict (include, exclude or review) and any of these conditions, all of w
 | `titleContains` | The title contains one of the words or phrases. The title is the file name without its extension for a PDF, Word, PowerPoint, EPUB or HTML file, and the path for any other file. |
 | `titleDoesNotContain` | The title contains none of the words or phrases. |
 | `textContains` | The document contains one of the words or phrases. |
-| `textMinPerThousand` | The words and phrases of `textContains`, counted together, appear at least this many times in every 1,000 words. It needs `textContains`. |
+| `textMinPerThousand` | The words and phrases of `textContains`, counted together, appear at least this many times per 1,000 words, on average over the whole document. It needs `textContains`. |
 | `textDoesNotContain` | The document contains none of the words or phrases. |
 | `textPattern` | The document contains a match for a regular expression. Lookahead, lookbehind and backreferences are not supported. |
 
-Case is ignored in every condition, and so is a space at either end of an entry in a list. A rule with a condition on the text
+Case is ignored in every condition, and so is a space at either end of a path pattern, word or phrase. A document with no
+text, such as a scanned PDF, does not meet any condition on the text, including `textDoesNotContain`. A rule with a condition on the text
 makes the refresh read each new or changed document that meets the rule's other conditions and that no earlier rule decided.
 
 **Words and phrases** match whole words, so `raft` does not match `draft`. These also match:
 
-- The plural with `s` or `es`: `index` matches `indexes`.
-- Any ending, when the entry ends with `*`: `index*` matches `indexing`.
+- The plural with `s` or `es`: `index` matches `indexes`. Other forms of a word do not match: `restore` does not find `restored`.
+- Any ending of the last word, when the entry ends with `*`: `restore*` matches `restored` and `restores`.
 - A word inside a name written with capitals: `sql` matches `MySQLNotes` and `PostgreSQL`.
 - Any white space for a space in a phrase: `lock free` matches the two words on separate lines.
 
-An entry in a script that is written without spaces, such as Chinese, matches anywhere.
+An entry in Chinese, Japanese, Thai or another script that is written without spaces matches anywhere, and so does one in Korean.
 
 **Choosing by the text.** Most long documents mention most common words, so one mention says little about the subject. On a
 library of 2,398 technical documents, `database` or `sql` appeared in 37% of them, and in 5.5% at least 3 times per 1,000 words.
 For the main words of a topic, start with a `textMinPerThousand` of 3. The number of words is estimated as the number of
 characters divided by 6. `textDoesNotContain` rejects a document for a single mention. To leave out documents that are mainly about
-a subject, put an exclude rule with a `textMinPerThousand` above the include rule.
+a subject, add an exclude rule with a `textMinPerThousand` and place it before the include rule.
 
 **Preview** (`POST /api/corpora/{name}/selection/preview`) runs unsaved rules over every document and returns, for each rule and for
-the documents that no rule matches, the number of documents and the first 100. It reads the text that the inputs have already
-extracted, so a rule on the text can take some seconds on a large library.
+the documents that no rule matches, the number of documents and the first 100. For a rule on the text it uses the text already
+extracted from PDFs and other document formats and reads plain text from the files, which can take some seconds on a large library.
+`unread` is the number of documents whose text it could not read.
 
 **The description** (`criteria`) says what belongs in the corpus. The rules do not use it. A refresh compares the title and the start of each
 document with it, using the curated corpus's embedding model, and stores how close they are. The document list then puts the
-closest first, and the panel suggests documents that are among the closest and that no rule matches. A suggestion is only a
-prompt for a person: closeness never includes or leaves out a document. The number of closest documents considered is 5% of all
-the documents, with a minimum of 5 and a maximum of 100. Later refreshes compare only new and changed documents, and a new description needs one
-call to the model. If the model cannot be reached, the refresh carries on without the comparison and the next one tries again.
+closest first, and the panel suggests documents that are among the closest, that no rule matches and that nobody has decided
+on. A person decides what to do with a suggestion: closeness never includes or leaves out a document. The number of closest documents
+considered is 5% of those compared, with a minimum of 5 and a maximum of 100. Later refreshes compare only new and changed documents.
+A new description needs one call to the model, and a change of embedding model or template compares every document again. After you
+change the description, the list is in path order until a refresh has compared the documents with it. If the model cannot be reached, the refresh carries on without the comparison and the next one tries again.
 
 **An excerpt** (`POST /api/corpora/{name}/selection/excerpts`) shows a reviewer the part of a document with the most of the
-rules' words, and how often each word appears.
+words that the include and review rules look for, and how often the five most frequent of them appear.
 
 A document marked for review is not indexed until a person includes it, or the rules do after an edit or a change to the file. The API also accepts `needsPerson`, which waits in the same way.
 
@@ -1157,7 +1160,7 @@ refresh reports the corpus as unavailable and neither adds nor removes anything,
 search until the folder is back. A folder that was deleted counts as unavailable until its input's next refresh. The curated corpus reads an input's
 catalogue, so a new file appears in it after a refresh of the input and then one of the curated corpus.
 
-Every decision is kept with its author, reason and time ([D-61](decisions.md#d-61-a-curated-corpus-chooses-its-documents-from-other-corpora)).
+Every decision is kept, with its time, the person or rule that made it, and the reason if a person gave one ([D-61](decisions.md#d-61-a-curated-corpus-chooses-its-documents-from-other-corpora)).
 
 A key that can search the curated corpus can read its documents, even if it cannot search the inputs.
 
@@ -1174,7 +1177,7 @@ This example collects what a team knows about backups and recovery from three co
    <img src="images/curated-create.png" width="420" alt="The New corpus dialog with Choose from other corpora selected, three corpora chosen, and a description of what to include.">
 
 2. Choose **Edit corpora and rules** and add the rules. The first leaves out drafts, the second includes documents by title, and the
-   third marks for review any other document whose text mentions a restore or a snapshot. **Preview** lists the documents that each
+   third marks for review any other document whose text has `snapshot` or a word that starts with `restor`. **Preview** lists the documents that each
    rule matches.
 
    <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restore or recovery, and mark for review text with restore or snapshot. The preview gives the number of documents for each rule, with the list for the third rule open.">

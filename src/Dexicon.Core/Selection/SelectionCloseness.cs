@@ -28,12 +28,12 @@ public sealed class SelectionCloseness(
 
     /// <summary>
     /// The score of every document that has one, by path, highest for the closest. Empty when the selection has no
-    /// description or no refresh has worked them out.
+    /// description or no refresh has compared the documents with it, as when the description was just changed.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, double>> ReadAsync(SelectionSettings settings, CancellationToken ct) =>
         settings.Criteria.Length == 0
             ? new Dictionary<string, double>()
-            : await db.SelectionCloseness.AsNoTracking().Where(c => c.SourceId == settings.SourceId)
+            : await db.SelectionCloseness.AsNoTracking().Where(c => c.SourceId == settings.SourceId && c.CriteriaVersion == settings.CriteriaVersion)
                 .ToDictionaryAsync(c => c.Path, c => c.Score, StringComparer.Ordinal, ct);
 
     /// <summary>
@@ -64,15 +64,35 @@ public sealed class SelectionCloseness(
 
         try
         {
-            var wanted = (await embedder.EmbedAsync(
-                set.Target(), EmbedPurpose.Query, [settings.Criteria], source: "selection description", ct: ct))[0];
+            float[]? wanted = null;
+            if (renew) await ScoreAgainAsync(await WantedAsync());
 
-            if (renew) await ScoreAgainAsync(wanted);
-            foreach (var batch in stale.Chunk(BatchSize)) await EmbedAsync(batch, wanted);
+            foreach (var batch in stale.Chunk(BatchSize))
+            {
+                // One that cannot be read, as when its folder is away, is tried again by the next refresh.
+                var openings = new List<DocumentText>();
+                await foreach (var opening in texts.ReadAsync(batch, OpeningLength, ct)) openings.Add(opening);
+                if (openings.Count > 0) await EmbedAsync(openings, await WantedAsync());
+            }
+
+            async Task<float[]> WantedAsync() => wanted ??= await DescriptionAsync(settings.Criteria);
         }
         catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
         {
             log.LogWarning(ex, "Selection {Source}: documents could not be compared with the description", sourceId);
+        }
+
+        async Task<float[]> DescriptionAsync(string description)
+        {
+            try
+            {
+                return (await embedder.EmbedAsync(
+                    set.Target(), EmbedPurpose.Query, [description], source: "selection description", ct: ct))[0];
+            }
+            catch (EmbeddingInputTooLongException) when (description.Length > 1)
+            {
+                return await DescriptionAsync(description[..(description.Length / 2)]);
+            }
         }
 
         string KeyOf(InputDocument document) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
@@ -90,20 +110,16 @@ public sealed class SelectionCloseness(
             await SaveAsync(older);
         }
 
-        async Task EmbedAsync(InputDocument[] batch, float[] wanted)
+        async Task EmbedAsync(List<DocumentText> openings, float[] wanted)
         {
-            var openings = new Dictionary<string, string>(StringComparer.Ordinal);
-            await foreach (var (document, _, text) in texts.ReadAsync(batch, OpeningLength, ct)) openings[document.Path] = text;
+            // A document with no text in it is compared by its title.
+            var vectors = await VectorsAsync([.. openings.Select(o => (DocumentTitle.For(o.Document.Path), o.Text))]);
 
-            // A document with no text is compared by its title.
-            var vectors = await VectorsAsync([.. batch.Select(d =>
-                (DocumentTitle.For(d.Path), openings.GetValueOrDefault(d.Path) ?? string.Empty))]);
-
-            var added = batch.Zip(vectors, (document, vector) => new SelectionDocumentCloseness
+            var added = openings.Zip(vectors, (opening, vector) => new SelectionDocumentCloseness
             {
                 SourceId = sourceId,
-                Path = document.Path,
-                MadeFrom = KeyOf(document),
+                Path = opening.Document.Path,
+                MadeFrom = KeyOf(opening.Document),
                 Vector = ModelCanary.Pack(vector),
                 Score = ModelCanary.Similarity(wanted, vector),
                 CriteriaVersion = settings.CriteriaVersion,
@@ -139,8 +155,9 @@ public sealed class SelectionCloseness(
 
         async Task SaveAsync(List<SelectionDocumentCloseness> changed)
         {
-            await db.SaveChangesAsync(ct);
-            foreach (var row in changed) db.Entry(row).State = EntityState.Detached;
+            // Detached after a failed save too: the refresh saves the job's outcome with the same context.
+            try { await db.SaveChangesAsync(ct); }
+            finally { foreach (var row in changed) db.Entry(row).State = EntityState.Detached; }
         }
     }
 }

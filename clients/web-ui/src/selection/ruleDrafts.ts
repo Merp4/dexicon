@@ -83,8 +83,8 @@ function rateOf(typed: string): number | null {
 /** Why the number for how often cannot be used, for the dialog to show before saving. */
 export function rateProblem(draft: RuleDraft): string | null {
   if (!draft.textMinPerThousand.trim()) return null;
-  if (rateOf(draft.textMinPerThousand) === null) return 'how often must be a number above 0 and no more than 1,000.';
-  return lines(draft.textContains).length ? null : 'add the words to count in the text, or clear how often.';
+  if (rateOf(draft.textMinPerThousand) === null) return '"How often" must be a number above 0 and no more than 1,000.';
+  return lines(draft.textContains).length ? null : 'fill in "Words in the text", or clear "How often".';
 }
 
 /** A test nobody filled in is left out: the server refuses an empty list. */

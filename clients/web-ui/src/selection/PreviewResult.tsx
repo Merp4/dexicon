@@ -42,7 +42,7 @@ export function PreviewResult({ preview, rules, compared }: {
             />
           ))}
           <Group label="No rule matches, so left out" name="Documents that no rule matches" group={preview.noRule} />
-          <p className="mt-2 mb-0">Documents that a person has decided on keep that decision.</p>
+          <p className="mt-2 mb-0">Decisions that people have made stay as they are.</p>
         </>
       )}
     </div>

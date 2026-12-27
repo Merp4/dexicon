@@ -1289,7 +1289,7 @@ public sealed class CorpusIndexer(
 
         // Before the indexing, which can take much longer, because people review the documents while it runs. Once for
         // the corpus, with the set that search uses.
-        if (set.IsDefault)
+        if (set.IsDefault && members.ChosenFrom is { Settings.Criteria.Length: > 0 })
         {
             job.Phase = "compare";
             await db.SaveChangesAsync(ct);

@@ -118,7 +118,29 @@ public sealed class SelectionRulesTests
             new SelectionRule(Verdict.Review, TitleContains: ["join"], TextPattern: @"b\w+e\b"));
 
         Assert.Equal(["join", @"b\w+e\b", "index"],
-            rules.FindMentions("join a btree cooking recipe index").Select(m => m.Entry));
+            rules.FindMentions("join a btree cooking recipe index", 10, TestContext.Current.CancellationToken).Select(m => m.Entry));
+    }
+
+    [Fact]
+    public void FindingMentionsStopsAtTheLimitOfEachSourceAndWhenCancelled()
+    {
+        var rules = Compile(new SelectionRule(Verdict.Include, TextContains: ["a"], TextPattern: "b"));
+        var text = string.Concat(Enumerable.Repeat("a b ", 50));
+
+        Assert.Equal(6, rules.FindMentions(text, 3, TestContext.Current.CancellationToken).Count());
+        Assert.Throws<OperationCanceledException>(() => rules.FindMentions(text, 3, new CancellationToken(canceled: true)).ToList());
+    }
+
+    [Fact]
+    public void ADocumentWithNoTextPassesNoTestOnTheText()
+    {
+        var rules = Compile(
+            new SelectionRule(Verdict.Include, TextDoesNotContain: ["draft"]),
+            new SelectionRule(Verdict.Include, TextPattern: "x*"),
+            new SelectionRule(Verdict.Review));
+
+        Assert.Equal(new RuleVerdict(Verdict.Review, 2), rules.Evaluate(Document("scan.pdf", " \n")));
+        Assert.Equal(new RuleVerdict(Verdict.Include, 0), rules.Evaluate(Document("a.pdf", "words")));
     }
 
     [Fact]

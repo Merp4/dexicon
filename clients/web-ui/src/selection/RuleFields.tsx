@@ -52,20 +52,20 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
       control: <Textarea rows={rowsFor(rule.paths)} className="mono" value={rule.paths} onChange={(e) => set({ paths: e.target.value })} />,
     },
     titleContains: {
-      hint: 'One word or phrase on each line. The title must contain at least one of them. Plurals are found too. End a word with * to find every ending, such as index*.',
+      hint: 'One word or phrase on each line. The title must contain at least one of them. Plurals are found too. Put * at the end of a line to find every ending of its last word, such as restor*.',
       control: <Textarea rows={rowsFor(rule.titleContains)} value={rule.titleContains} onChange={(e) => set({ titleContains: e.target.value })} />,
     },
     titleDoesNotContain: {
-      hint: 'One word or phrase on each line. The title must contain none of them.',
+      hint: 'One word or phrase on each line. The title must contain none of them. Plurals and * work here too.',
       control: <Textarea rows={rowsFor(rule.titleDoesNotContain)} value={rule.titleDoesNotContain} onChange={(e) => set({ titleDoesNotContain: e.target.value })} />,
     },
     textContains: {
-      hint: 'One word or phrase on each line. The text must contain at least one of them. Plurals are found too. End a word with * to find every ending, such as index*.',
+      hint: 'One word or phrase on each line. The text must contain at least one of them. Plurals are found too. Put * at the end of a line to find every ending of its last word, such as restor*.',
       control: <Textarea rows={rowsFor(rule.textContains)} value={rule.textContains} onChange={(e) => set({ textContains: e.target.value })} />,
       extra: (
         <Field
           label="How often (optional)"
-          hint="The fewest times these words must appear in every 1,000 words. Leave this empty to accept a single mention. For the main words of a topic, start with 3."
+          hint="The fewest times these words, counted together, must appear per 1,000 words, on average over the document. Leave this empty to accept a single mention. To find documents that are mainly about a topic, try 3."
         >
           <Input
             className="w-24"
@@ -77,7 +77,7 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
       ),
     },
     textDoesNotContain: {
-      hint: 'One word or phrase on each line. One mention is enough to rule a document out. To rule out documents that are mainly about something, add a Leave out rule above this one instead.',
+      hint: 'One word or phrase on each line. If the text mentions any of them, even once, this rule does not match. Plurals and * work here too. To leave out documents that are mainly about something, add a Leave out rule above this one instead and fill in its How often field.',
       control: <Textarea rows={rowsFor(rule.textDoesNotContain)} value={rule.textDoesNotContain} onChange={(e) => set({ textDoesNotContain: e.target.value })} />,
     },
     textPattern: {

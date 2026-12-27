@@ -36,6 +36,7 @@ import { WorkspacePicker } from './WorkspacePicker';
 import { FileViewer } from './FileViewer';
 import { InputsFields } from './selection/InputsFields';
 import { SelectionPanel } from './selection/Selection';
+import { refreshStage } from './selection/refreshStage';
 import { AddSourceModal, CorpusDefaultsModal, EditHistorySourceModal, EditSourceModal } from './SourceDialogs';
 
 import { DocumentsView } from './Documents';
@@ -828,7 +829,7 @@ const PHASE_LABEL: Record<string, string> = {
   embed: 'Embedding',
   upsert: 'Saving',
   reconcile: 'Finishing',
-  compare: 'Comparing with the description',
+  compare: 'Comparing documents with the description',
 };
 
 /**
@@ -2005,7 +2006,7 @@ export function CorpusDetail({
           key={corpus.id}
           corpus={corpus}
           corpora={corpora}
-          run={job && job.phase !== 'queued' ? `${job.jobId} ${isRunning(job)}` : ''}
+          run={refreshStage(job)}
           onRefresh={refresh}
           onSaved={async () => { await load(); await onRefresh(); }}
           onError={onError}

@@ -32,6 +32,20 @@ public sealed class ExcerptTests
     public void AnEmptyTextGivesAnEmptyExcerpt() => Assert.Equal(string.Empty, Excerpt.Of(string.Empty, []).Text);
 
     [Fact]
+    public void ACutBesideAnEmojiLeavesNoHalfCharacter()
+    {
+        const string emoji = "\U0001F600";
+        var atTheEnd = new string('x', Excerpt.Length - 1) + emoji;
+        var cut = Excerpt.Of(atTheEnd, [new Mention(60, 1, "x"), new Mention(Excerpt.Length - 1, 2, "smile")]);
+        var opened = Excerpt.Of(string.Concat(Enumerable.Repeat(emoji, 50)) + "xsql", [new Mention(101, 3, "sql")]);
+
+        Assert.All(new[] { cut, opened }, e => Assert.True(e.Text.IsNormalized()));
+        Assert.Equal(new string('x', Excerpt.Length - 1), cut.Text[..(Excerpt.Length - 1)]);
+        Assert.All(cut.Marks, m => Assert.InRange(m.Start + m.Length, 1, cut.Text.Length));
+        Assert.False(char.IsLowSurrogate(opened.Text[0]));
+    }
+
+    [Fact]
     public void OverlappingMentionsAndACutAtTheEndKeepMarksInsideTheText()
     {
         var text = string.Concat(Enumerable.Repeat("database ", 80));

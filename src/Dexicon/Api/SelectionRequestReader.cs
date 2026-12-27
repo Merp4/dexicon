@@ -11,7 +11,7 @@ public sealed record ParsedSelection(IReadOnlySet<string> Inputs, IReadOnlyList<
 public sealed class SelectionRequestReader(CatalogDbContext db)
 {
     /// <summary>
-    /// A space around an entry would be matched without being seen. A rule that needs one is a pattern, as \bAI\b.
+    /// A space around an entry cannot be seen in the form, and a path pattern would match it.
     /// </summary>
     private static List<string>? Trimmed(IReadOnlyList<string>? entries) => entries?.Select(e => e?.Trim()!).ToList();
 

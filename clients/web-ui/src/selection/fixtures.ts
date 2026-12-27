@@ -39,6 +39,7 @@ export function doc(path: string, over: Partial<SelectionDocument> = {}): Select
     reason: null,
     decidedUtc: '2026-01-01T00:00:00Z',
     rule: 1,
+    matchesNoRule: false,
     changed: false,
     indexStatus: 'Indexed',
     readFrom: { corpus: 'manuals', path: `original/${path}` },

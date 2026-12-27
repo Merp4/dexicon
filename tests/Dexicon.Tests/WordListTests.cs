@@ -29,6 +29,7 @@ public sealed class WordListTests
     [InlineData("数据库", "分布式数据库系统", true)]
     [InlineData("cafe", "cafe\u0301", false)]
     [InlineData("pdf", "PDFs", true)]
+    [InlineData("\u0915\u092E", "\u0915\u092E\u0940", false)]
     public void AnEntryFindsWholeWords(string entry, string text, bool found) =>
         Assert.Equal(found, WordList.Of([entry]).IsIn(text));
 

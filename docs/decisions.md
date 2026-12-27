@@ -3529,9 +3529,9 @@ letters found 15 titles for `raft` in a library of 2,398 documents, of which 1 h
 per 1,000 words, because a plain count grows with the length of the document: 5 or more mentions of the main words of a topic still
 matched 20% of that library.
 
-**Closeness orders and suggests.** The title and the start of each document are embedded with the curated corpus's model and
-compared with the description. In one evaluation, with one description, 48 of the 50 closest documents belonged to the topic
-and 90 of the 100 closest, and the share fell quickly after that. No cut-off separated the documents that belong, so the score decides nothing.
+**The description only orders and suggests.** The title and the start of each document are embedded with the curated corpus's model and
+compared with the description. In one evaluation, with one description and documents judged by their titles, 48 of the 50
+closest belonged to the topic and 90 of the 100 closest, and the share fell quickly after that. No score separated the documents that belong from those that do not, so the score decides nothing.
 It is worked out in a refresh and stored, so listing documents calls no model.
 
 **Its own index.** The included documents are chunked and embedded again for the curated corpus. A search is then limited by the

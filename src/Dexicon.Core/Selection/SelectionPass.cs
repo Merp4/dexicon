@@ -135,7 +135,7 @@ public sealed class SelectionPass(
         entries.Clear();
 
         // What is left needs its text. A file that cannot be read keeps the verdict it has and is tried next time.
-        await foreach (var (document, sha256, text) in texts.ReadAsync(due.Values, length: null, ct))
+        await foreach (var (document, sha256, text) in TextsAsync())
         {
             var verdict = rules.Evaluate(new SelectableDocument(document.Path, document.Inputs, text))!;
 
@@ -152,6 +152,16 @@ public sealed class SelectionPass(
         }
 
         await record.AppendAsync(entries, ct);
+
+        // The last verdict was for other content than the input read. That content is older, or it is newer because the
+        // file changed and ReadAsync judged it as it is now. Only the file tells which, and judging the input's text in
+        // the second case would bring the older verdict back on every pass.
+        async IAsyncEnumerable<DocumentText> TextsAsync()
+        {
+            var unclear = due.Values.ToLookup(d => decisions.GetValueOrDefault(d.Path)?.Rule is { } last && last.Sha256 != d.Sha256);
+            await foreach (var text in texts.ReadAsync([.. unclear[false]], length: null, ct)) yield return text;
+            await foreach (var text in texts.ReadFilesAsync([.. unclear[true]], length: null, ct)) yield return text;
+        }
     }
 
     private static SelectionDecision EntryFor(
