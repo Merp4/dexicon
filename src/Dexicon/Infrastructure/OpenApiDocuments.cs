@@ -95,11 +95,12 @@ public static class OpenApiDocuments
             return Task.CompletedTask;
         });
 
-        // The API leaves a null out of its JSON (Program.cs), so a member that can be null may be missing.
+        // The API leaves a null out of its JSON (Program.cs), so a member that can be null may be missing. Configuration
+        // export writes its nulls (ConfigExport.FileJson), which an optional member that can be null also describes.
         options.AddDocumentTransformer((doc, _, _) =>
         {
-            foreach (var schema in doc.Components?.Schemas?.Values ?? [])
-                LeaveOptionalWhatCanBeNull(schema);
+            foreach (var (name, schema) in doc.Components?.Schemas ?? new Dictionary<string, IOpenApiSchema>())
+                LeaveOptionalWhatCanBeNull(name, schema);
 
             return Task.CompletedTask;
         });
@@ -121,13 +122,26 @@ public static class OpenApiDocuments
         });
     }
 
-    private static void LeaveOptionalWhatCanBeNull(IOpenApiSchema schema)
+    /// <summary>
+    /// Request members that are nullable in C#, so that the handler can say what is missing, and that it refuses a
+    /// request without. They are published as required and not null.
+    /// </summary>
+    private static readonly string[] RefusedWhenMissing =
+        ["SelectionRequest.inputs", "SelectionExcerptRequest.paths", "SelectionDecisionRequest.paths"];
+
+    private static void LeaveOptionalWhatCanBeNull(string schemaName, IOpenApiSchema schema)
     {
         if (schema.Required is not { } required || schema.Properties is not { } properties) return;
 
         foreach (var (name, property) in properties)
-            if (AllowsNull(property))
+        {
+            if (!AllowsNull(property)) continue;
+
+            if (property is OpenApiSchema declared && RefusedWhenMissing.Contains($"{schemaName}.{name}"))
+                declared.Type &= ~JsonSchemaType.Null;
+            else
                 required.Remove(name);
+        }
     }
 
     private static bool AllowsNull(IOpenApiSchema property) =>

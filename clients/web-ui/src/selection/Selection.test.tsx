@@ -402,7 +402,7 @@ describe('editing the rules of a curated corpus', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Preview' }));
 
-    expect(await within(dialog).findByText('The embedding model did not answer in time, so the topic could not be previewed. It may be busy indexing.'))
+    expect(await within(dialog).findByText('The topic could not be previewed, because the embedding model did not answer or could not be used. The server log says why.'))
       .toBeInTheDocument();
     expect(within(dialog).queryByRole('list', { name: 'Documents closest to the topic' })).not.toBeInTheDocument();
   });

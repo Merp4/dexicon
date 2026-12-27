@@ -155,7 +155,7 @@ function Summary({ view, filters, onRefresh }: {
       {suggested > 0 && (
         <p className="mt-2 mb-0 flex flex-wrap items-center gap-2">
           <span id={suggestion}>
-            {count(suggested, 'document')} among the closest to the topic {suggested === 1 ? 'matches' : 'match'} no rule.
+            {count(suggested, 'document')} among the closest to the topic {suggested === 1 ? 'matches' : 'match'} no rule and {suggested === 1 ? 'has' : 'have'} no decision from a person.
           </span>
           <Button size="sm" aria-describedby={suggestion} onClick={() => showOnly({ suggested: true })}>
             Show {suggested === 1 ? 'it' : 'them'}

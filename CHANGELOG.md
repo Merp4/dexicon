@@ -51,7 +51,7 @@ with no section here fails its release rather than publishing an undescribed one
 - **The Corpora list has a Sort by menu:** name, recently indexed, recently added, or most files, chunks, sources, chunk sets or failed files. The browser remembers the choice.
 - The text filter on the Corpora list puts matches in the name first, then matches in the description. It also finds a corpus by its source folders, and a corpus found only that way shows the folder on its card.
 - Settings has one **Configuration** panel, with an **Export** part and an **Import** part. They were two panels.
-- **The OpenAPI documents no longer list a member that can be null as required.** The API leaves a null member out of its JSON, so a client generated from the document now treats it as optional. No response changed. A client generated again may need to handle a missing value.
+- **The OpenAPI documents no longer list a member that can be null as required.** The API leaves a null member out of its JSON, except in configuration export, which writes it as `null`. A client generated from the document now treats such a member as optional. No response changed. A client generated again may need to handle a missing value.
 
 ## 0.13.0 — 2026-12-26
 

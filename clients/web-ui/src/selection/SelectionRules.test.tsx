@@ -197,11 +197,11 @@ describe('suggested documents and the order of the list', () => {
   it('shows the suggested documents, then all of them again', async () => {
     selection.mockResolvedValue(view({ suggested: 2 }));
     const user = await open();
-    expect(screen.getByText('2 documents among the closest to the topic match no rule.')).toBeInTheDocument();
+    expect(screen.getByText('2 documents among the closest to the topic match no rule and have no decision from a person.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Show them' }));
     await waitFor(() => expect(asked()).toEqual({ suggested: true, offset: 0, limit: 50 }));
-    expect(screen.getByText('Showing documents among the closest to the topic that no rule matches.'))
+    expect(screen.getByText('Showing documents among the closest to the topic that no rule matches and no person has decided on.'))
       .toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show all documents' }));
     await waitFor(() => expect(asked()).toEqual({ offset: 0, limit: 50 }));

@@ -146,12 +146,6 @@ public sealed class IntegrationDocumentTests
     {
         // The API writes no JSON null (Program.cs), and a record member without a default is published as
         // required, so a client following the document would expect a key the server never sends.
-        static bool AllowsNull(JsonElement property) =>
-            (property.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.Array
-                && type.EnumerateArray().Any(t => t.GetString() == "null"))
-            || (property.TryGetProperty("oneOf", out var one)
-                && one.EnumerateArray().Any(o => o.TryGetProperty("type", out var t) && t.GetString() == "null"));
-
         var checkedMembers = 0;
         var wronglyRequired = new List<string>();
         foreach (var schema in Document(file).GetProperty("components").GetProperty("schemas").EnumerateObject())
@@ -171,6 +165,24 @@ public sealed class IntegrationDocumentTests
         checkedMembers.ShouldBeGreaterThan(10, "the premise: the schemas have members that can be null");
         wronglyRequired.ShouldBeEmpty();
     }
+
+    [Theory]
+    [InlineData("SelectionRequest", "inputs")]
+    [InlineData("SelectionExcerptRequest", "paths")]
+    [InlineData("SelectionDecisionRequest", "paths")]
+    public void AMemberThatARequestIsRefusedWithoutIsPublishedAsRequired(string schemaName, string member)
+    {
+        var schema = Document("Dexicon.json").GetProperty("components").GetProperty("schemas").GetProperty(schemaName);
+
+        schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()).ShouldContain(member);
+        AllowsNull(schema.GetProperty("properties").GetProperty(member)).ShouldBeFalse();
+    }
+
+    private static bool AllowsNull(JsonElement property) =>
+        (property.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.Array
+            && type.EnumerateArray().Any(t => t.GetString() == "null"))
+        || (property.TryGetProperty("oneOf", out var one)
+            && one.EnumerateArray().Any(o => o.TryGetProperty("type", out var t) && t.GetString() == "null"));
 
     [Fact]
     public void BothDocumentsCarryTheSameApiVersion()

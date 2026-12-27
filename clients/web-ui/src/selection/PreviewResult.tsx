@@ -70,7 +70,7 @@ function Group({ label, name, group }: { label: string; name: string; group: Sel
 
 function TopicResult({ topic, rules }: { topic: SelectionTopicPreview; rules: SelectionRule[] }) {
   if (!topic.available) {
-    return <p className="mt-3 mb-0">The embedding model did not answer in time, so the topic could not be previewed. It may be busy indexing.</p>;
+    return <p className="mt-3 mb-0">The topic could not be previewed, because the embedding model did not answer or could not be used. The server log says why.</p>;
   }
 
   /** What would put the document in or leave it out if this were saved. */

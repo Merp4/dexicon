@@ -5422,13 +5422,13 @@
         }
       },
       "SelectionDecisionRequest": {
+        "required": [
+          "paths"
+        ],
         "type": "object",
         "properties": {
           "paths": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": "array",
             "items": {
               "type": "string"
             }
@@ -5588,13 +5588,13 @@
         }
       },
       "SelectionExcerptRequest": {
+        "required": [
+          "paths"
+        ],
         "type": "object",
         "properties": {
           "paths": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": "array",
             "items": {
               "type": "string"
             }
@@ -5742,13 +5742,13 @@
         }
       },
       "SelectionRequest": {
+        "required": [
+          "inputs"
+        ],
         "type": "object",
         "properties": {
           "inputs": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "type": "array",
             "items": {
               "type": "string"
             }
