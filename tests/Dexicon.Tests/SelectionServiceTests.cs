@@ -1,0 +1,233 @@
+using Dexicon.Api;
+using Dexicon.Core.Catalog;
+using Dexicon.Core.Indexing;
+using Dexicon.Core.Selection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Dexicon.Tests;
+
+/// <summary>Setting up a curated corpus and deciding on its documents, as the API does it.</summary>
+public sealed class SelectionServiceTests : IAsyncDisposable
+{
+    private IndexingHarness _harness = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public ValueTask DisposeAsync() => _harness.DisposeAsync();
+
+    /// <summary>Empty corpora "picks" and "more", and "one" and "two" with a file each.</summary>
+    private async Task<(CatalogDbContext Db, SelectionService Service)> StartAsync()
+    {
+        _harness = await IndexingHarness.StartAsync();
+        var db = _harness.NewContext();
+        foreach (var id in new[] { "picks", "more" })
+            db.Corpora.Add(new Corpus { Id = $"id-{id}", Name = id, CreatedUtc = DateTime.UtcNow });
+        foreach (var id in new[] { "one", "two" })
+            db.Corpora.Add(new Corpus
+            {
+                Id = $"id-{id}",
+                Name = id,
+                CreatedUtc = DateTime.UtcNow,
+                Sources =
+                [
+                    new Source
+                    {
+                        Id = $"files-{id}", CorpusId = $"id-{id}", RootPath = id, CreatedUtc = DateTime.UtcNow,
+                        Files = [new IndexedFile { Id = $"file-{id}", SourceId = $"files-{id}", RelativePath = "book.pdf", SizeBytes = 5 }],
+                    },
+                ],
+            });
+        await db.SaveChangesAsync();
+
+        var queue = new IndexJobQueue(db, new WorkScheduler(_harness.Settings), NullLogger<IndexJobQueue>.Instance);
+        return (db, new SelectionService(db, new SelectionInventory(db), new SelectionRecord(db), queue));
+    }
+
+    private static Task<Corpus> CorpusAsync(CatalogDbContext db, string name) =>
+        db.Corpora.SingleAsync(c => c.Name == name, Ct);
+
+    private static readonly SelectionRule[] OnlyOne = [new(Verdict.Include, Inputs: ["one"])];
+
+    [Fact]
+    public async Task SavingMakesAnEmptyCorpusACuratedOneAndQueuesARefresh()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+
+        var saved = await service.SaveAsync(await CorpusAsync(db, "picks"), new(["one", "two"], " Databases ", OnlyOne), Ct);
+
+        Assert.Null(saved.Refusal);
+        Assert.Equal(["one", "two"], saved.Value!.Inputs);
+        Assert.Equal("Databases", saved.Value.Criteria);
+        Assert.Equal(["one"], Assert.Single(saved.Value.Rules).Inputs!);
+        Assert.Equal(2, saved.Value.Counts.Undecided);
+        Assert.Equal(1, await db.Jobs.CountAsync(j => j.CorpusId == "id-picks", Ct));
+        Assert.Equal(SourceKind.Selection, (await db.Sources.SingleAsync(s => s.CorpusId == "id-picks", Ct)).Kind);
+    }
+
+    [Fact]
+    public async Task OnlyAChangeToTheRulesOrInputsRunsThemAgain()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+        var picks = await CorpusAsync(db, "picks");
+        await service.SaveAsync(picks, new(["one", "two"], "Databases", OnlyOne), Ct);
+        var before = await db.Selections.AsNoTracking().SingleAsync(Ct);
+
+        await service.SaveAsync(picks, new(["two", "one"], "Databases", OnlyOne), Ct);
+        var same = await db.Selections.AsNoTracking().SingleAsync(Ct);
+        await service.SaveAsync(picks, new(["one", "two"], "Storage engines", OnlyOne), Ct);
+        var reworded = await db.Selections.AsNoTracking().SingleAsync(Ct);
+        await service.SaveAsync(picks, new(["one"], "Storage engines", OnlyOne), Ct);
+        var narrowed = await db.Selections.AsNoTracking().Include(s => s.Inputs).SingleAsync(Ct);
+
+        Assert.Equal((before.RulesVersion, before.CriteriaVersion), (same.RulesVersion, same.CriteriaVersion));
+        Assert.Equal((before.RulesVersion, before.CriteriaVersion + 1), (reworded.RulesVersion, reworded.CriteriaVersion));
+        Assert.Equal(before.RulesVersion + 1, narrowed.RulesVersion);
+        Assert.Equal("id-one", Assert.Single(narrowed.Inputs).CorpusId);
+    }
+
+    [Fact]
+    public async Task CorporaThatWouldReadEachOtherAreRefused()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+        var (picks, more) = (await CorpusAsync(db, "picks"), await CorpusAsync(db, "more"));
+
+        Assert.Equal(409, (await service.SaveAsync(picks, new(["picks"]), Ct)).Refusal!.Status);
+
+        Assert.Null((await service.SaveAsync(picks, new(["one"]), Ct)).Refusal);
+        Assert.Null((await service.SaveAsync(more, new(["picks"]), Ct)).Refusal);
+        Assert.Equal(409, (await service.SaveAsync(picks, new(["one", "more"]), Ct)).Refusal!.Status);
+    }
+
+    [Fact]
+    public async Task ACorpusWithItsOwnFoldersIsRefused()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+
+        var refused = await service.SaveAsync(await CorpusAsync(db, "one"), new(["two"]), Ct);
+
+        Assert.Equal(409, refused.Refusal!.Status);
+        Assert.False(await db.Selections.AnyAsync(Ct));
+    }
+
+    [Fact]
+    public async Task ARequestThatCannotBeUsedChangesNothing()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+        var picks = await CorpusAsync(db, "picks");
+
+        Assert.Equal(400, (await service.SaveAsync(picks, new(null), Ct)).Refusal!.Status);
+        Assert.Equal(404, (await service.SaveAsync(picks, new(["absent"]), Ct)).Refusal!.Status);
+        Assert.Equal(400, (await service.SaveAsync(picks, new(["two"], null, OnlyOne), Ct)).Refusal!.Status);
+        Assert.Equal(400, (await service.SaveAsync(picks, new(["one"], null, [new(Verdict.Include, TextPattern: "(")]), Ct)).Refusal!.Status);
+        Assert.Equal(400, (await service.SaveAsync(picks, new(["one"], new string('x', 2001)), Ct)).Refusal!.Status);
+        Assert.False(await db.Sources.AnyAsync(s => s.CorpusId == "id-picks", Ct));
+    }
+
+    [Fact]
+    public async Task APersonsVerdictIsRecordedAndCanBeWithdrawn()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+        var picks = await CorpusAsync(db, "picks");
+        await service.SaveAsync(picks, new(["one", "two"]), Ct);
+
+        var decided = await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include, Reason: " Covers it "), Ct);
+        Assert.Equal((1, 1), (decided.Value!.Counts.Include, decided.Value.ToAdd));
+
+        var listed = await service.ListAsync(picks, new(Verdict: "include"), 0, 50, Ct);
+        var document = Assert.Single(listed.Value!.Documents);
+        Assert.Equal(("one/book.pdf", "book", "person", "Covers it"),
+            (document.Path, document.Title, document.Method, document.Reason));
+
+        var withdrawn = await service.DecideAsync(picks, new(["one/book.pdf"], Withdraw: true), Ct);
+        Assert.Equal((0, 2), (withdrawn.Value!.Counts.Include, withdrawn.Value.Counts.Undecided));
+
+        var history = (await service.HistoryAsync(picks, "one/book.pdf", Ct)).Value!;
+        Assert.Equal([null, Verdict.Include], history.Select(h => h.Verdict));
+    }
+
+    [Fact]
+    public async Task ADecisionThatCannotBeUsedSavesNothing()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+        var picks = await CorpusAsync(db, "picks");
+        await service.SaveAsync(picks, new(["one"]), Ct);
+
+        Assert.Equal(400, (await service.DecideAsync(picks, new(["one/book.pdf"]), Ct)).Refusal!.Status);
+        Assert.Equal(400, (await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include, Withdraw: true), Ct)).Refusal!.Status);
+        Assert.Equal(400, (await service.DecideAsync(picks, new([], Verdict.Include), Ct)).Refusal!.Status);
+        Assert.Equal(404, (await service.DecideAsync(picks, new(["one/book.pdf", "two/book.pdf"], Verdict.Include), Ct)).Refusal!.Status);
+        Assert.Equal(404, (await service.DecideAsync(await CorpusAsync(db, "one"), new(["one/book.pdf"], Verdict.Include), Ct)).Refusal!.Status);
+        Assert.False(await db.SelectionDecisions.AnyAsync(Ct));
+    }
+
+    [Fact]
+    public async Task AFileThatChangedSinceAPersonDecidedIsMarked()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+        var picks = await CorpusAsync(db, "picks");
+        db.ChunkSets.Add(new ChunkSet
+        {
+            Id = "set",
+            CorpusId = "id-one",
+            Name = "default",
+            EmbeddingModel = "m",
+            EmbeddingDimensions = 1,
+            CollectionName = "c",
+            BoundaryMode = "blank-line",
+            IsDefault = true,
+            CreatedUtc = DateTime.UtcNow,
+        });
+        var state = new FileChunkState { FileId = "file-one", ChunkSetId = "set", SourceSha256 = "before", Status = FileStatus.Indexed };
+        db.FileChunkStates.Add(state);
+        await db.SaveChangesAsync(Ct);
+        await service.SaveAsync(picks, new(["one"]), Ct);
+        await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include), Ct);
+        Assert.Equal(0, (await service.ViewAsync(picks, Ct)).Value!.Changed);
+
+        state.SourceSha256 = "after";
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Equal(1, (await service.ViewAsync(picks, Ct)).Value!.Changed);
+        Assert.Equal(1, (await service.ListAsync(picks, new(Changed: true), 0, 50, Ct)).Value!.Total);
+    }
+
+    [Fact]
+    public async Task APreviewCountsWhatEachRuleDecidesAndSavesNothing()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+        var picks = await CorpusAsync(db, "picks");
+
+        var preview = await service.PreviewAsync(picks, new(["one", "two"], null, OnlyOne), Ct);
+        var needsText = await service.PreviewAsync(picks, new(["one", "two"], null, [new(Verdict.Include, TextContains: ["x"])]), Ct);
+
+        Assert.Equal((2, 1, 1, 0), (preview.Value!.Documents, Assert.Single(preview.Value.ByRule), preview.Value.NoRule, preview.Value.NeedText));
+        Assert.Equal(2, needsText.Value!.NeedText);
+        Assert.False(await db.Selections.AnyAsync(Ct));
+    }
+
+    [Fact]
+    public async Task TheListIsNarrowedAndPaged()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+        var picks = await CorpusAsync(db, "picks");
+        await service.SaveAsync(picks, new(["one", "two"]), Ct);
+
+        var second = (await service.ListAsync(picks, new(), 1, 1, Ct)).Value!;
+        Assert.Equal((2, "two/book.pdf"), (second.Total, Assert.Single(second.Documents).Path));
+        Assert.Equal(1, (await service.ListAsync(picks, new(Input: "ONE"), 0, 50, Ct)).Value!.Total);
+        Assert.Equal(1, (await service.ListAsync(picks, new(Text: "TWO/"), 0, 50, Ct)).Value!.Total);
+        Assert.Equal(2, (await service.ListAsync(picks, new(Verdict: "undecided"), 0, 50, Ct)).Value!.Total);
+        Assert.Equal(400, (await service.ListAsync(picks, new(Verdict: "1"), 0, 50, Ct)).Refusal!.Status);
+    }
+}

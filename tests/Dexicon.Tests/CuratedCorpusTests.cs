@@ -210,8 +210,15 @@ public sealed class CuratedCorpusTests : IAsyncDisposable
         {
             db.ChunkSets.Add(new ChunkSet
             {
-                Id = "one-set", CorpusId = "one", Name = "default", EmbeddingModel = "m", EmbeddingDimensions = 768,
-                CollectionName = "c", BoundaryMode = "blank-line", IsDefault = true, CreatedUtc = DateTime.UtcNow,
+                Id = "one-set",
+                CorpusId = "one",
+                Name = "default",
+                EmbeddingModel = "m",
+                EmbeddingDimensions = 768,
+                CollectionName = "c",
+                BoundaryMode = "blank-line",
+                IsDefault = true,
+                CreatedUtc = DateTime.UtcNow,
             });
             db.FileChunkStates.Add(new FileChunkState { FileId = "one/a.md", ChunkSetId = "one-set", Status = FileStatus.Pending });
             await db.SaveChangesAsync(Ct);

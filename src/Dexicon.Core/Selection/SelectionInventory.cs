@@ -22,10 +22,13 @@ public sealed class SelectionInventory(CatalogDbContext db)
     /// input being rebuilt has files that are pending or failed, and leaving those out would drop them from the curated
     /// corpus until the rebuild ends.
     /// </summary>
-    public async Task<IReadOnlyList<InputDocument>> ListAsync(string sourceId, CancellationToken ct)
-    {
-        var inputs = db.SelectionInputs.Where(i => i.SourceId == sourceId).Select(i => i.CorpusId);
+    public async Task<IReadOnlyList<InputDocument>> ListAsync(string sourceId, CancellationToken ct) =>
+        await ListAsync(await db.SelectionInputs.Where(i => i.SourceId == sourceId).Select(i => i.CorpusId).ToListAsync(ct), ct);
 
+    /// <inheritdoc cref="ListAsync(string, CancellationToken)"/>
+    /// <param name="inputs">Ids of corpora, for inputs that are not saved.</param>
+    public async Task<IReadOnlyList<InputDocument>> ListAsync(IReadOnlyCollection<string> inputs, CancellationToken ct)
+    {
         var rows = await db.Files.AsNoTracking()
             .Where(f => inputs.Contains(f.Source!.CorpusId)
                         && (f.Source.Kind == SourceKind.Workspace || f.Source.Kind == SourceKind.Selection))
