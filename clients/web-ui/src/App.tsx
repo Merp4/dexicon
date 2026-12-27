@@ -35,6 +35,7 @@ import { sameModelName } from './lib/modelNames';
 import { parseHash, toHash, type View as RouteView } from './route';
 import { WorkspacePicker } from './WorkspacePicker';
 import { InputsFields } from './selection/InputsFields';
+import { SelectionPanel } from './selection/Selection';
 import { AddSourceModal, CorpusDefaultsModal, EditHistorySourceModal, EditSourceModal } from './SourceDialogs';
 
 import { DocumentsView } from './Documents';
@@ -460,6 +461,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
             }}
             onRefresh={refreshCorpora}
             onError={setError}
+            corpora={corpora}
           />
         )}
         {ready && view === 'documents' && (
@@ -1545,6 +1547,7 @@ const CHUNK_SETS_OPEN = 'dexicon.chunkSets.open';
 
 export function CorpusDetail({
   name,
+  corpora = [],
   live,
   onBack,
   onRenamed,
@@ -1552,6 +1555,8 @@ export function CorpusDetail({
   onError,
 }: {
   name: string;
+  /** Every corpus, which a curated corpus chooses from. */
+  corpora?: Corpus[];
   live: Record<string, Progress>;
   /** The corpus has a new name, which is its address on this page. */
   onRenamed: (name: string) => void;
@@ -1745,6 +1750,10 @@ export function CorpusDetail({
   const morePages = pageTo < totalFiles;
   const settling = nameFilter.trim() !== nameQuery;
 
+  // A curated corpus is chosen from other corpora, so it has no folders, filters or coverage of its own.
+  const curated = isCurated(corpus);
+  const refresh = async () => { try { await api.reindex(corpus.id); } catch (e) { onError(e); } };
+
   return (
     <div className="grid gap-4">
       <div className="flex gap-2.5 items-center flex-wrap">
@@ -1755,7 +1764,7 @@ export function CorpusDetail({
         </Button>
         <Badge tone={stateTone(corpus.state)}>{corpus.state}</Badge>
         <span className="flex-1" />
-        <Button title="Index new and changed files, and remove deleted ones" onClick={async () => { try { await api.reindex(corpus.id); } catch (e) { onError(e); } }}><RefreshCw />Refresh</Button>
+        <Button title="Index new and changed files, and remove deleted ones" onClick={refresh}><RefreshCw />Refresh</Button>
         {/* Asks first. Refresh is cheap and idempotent; this one re-embeds a corpus that
             may have taken hours, and it sat one click away from it with nothing between. */}
         <Button onClick={() => { leavingForChunkSets.current = false; setConfirmFullReindex(true); }}><RotateCcw />Full reindex</Button>
@@ -1768,11 +1777,11 @@ export function CorpusDetail({
         <Notice tone="warn">{STATE_REASON[corpus.state.toLowerCase()]} See the job under Activity, and any failed files below.</Notice>
       )}
 
-      <CoverageNotice
+      {!curated && <CoverageNotice
         gaps={gaps}
         canAddSource
         onAddSource={(path) => setAddingSource({ path })}
-      />
+      />}
 
       <div className="card p-3.5 grid gap-2 text-sm">
         <Row label="Description">
@@ -1789,7 +1798,7 @@ export function CorpusDetail({
             </Button>
           </span>
         </Row>
-        <Row label="Sources">
+        {!curated && <Row label="Sources">
           {corpus.sources.length === 0 ? (
             <span className="dim">None. Add a source, or upload documents.</span>
           ) : (
@@ -1955,7 +1964,7 @@ export function CorpusDetail({
               </Button>
             </span>
           )}
-        </Row>
+        </Row>}
         <Row label="In searches">
           <span className="mono">{corpus.name}</span>
           <span className="dim">
@@ -1970,6 +1979,18 @@ export function CorpusDetail({
           {corpus.failedCount > 0 && ` · ${corpus.failedCount} failed`}
         </Row>
       </div>
+
+      {curated && (
+        <SelectionPanel
+          key={corpus.id}
+          corpus={corpus}
+          corpora={corpora}
+          run={job && job.phase !== 'queued' ? `${job.jobId} ${isRunning(job)}` : ''}
+          onRefresh={refresh}
+          onSaved={async () => { await load(); await onRefresh(); }}
+          onError={onError}
+        />
+      )}
 
       <div ref={chunkSets} className="card p-3.5 scroll-mt-4">
         <ChunkSetsPanel
@@ -2027,9 +2048,11 @@ export function CorpusDetail({
         ) : files.length === 0 && totalFiles === 0 && !nameQuery && !filter ? (
           <Empty
             title={`No ${unitFor(corpus.sources, 0)}`}
-            hint={corpus.sources.length === 0
-              ? 'This corpus has no sources. Add one above, or upload documents on the Documents page.'
-              : 'Run a refresh to index this corpus.'}
+            hint={curated
+              ? 'Documents you include appear here after a refresh.'
+              : corpus.sources.length === 0
+                ? 'This corpus has no sources. Add one above, or upload documents on the Documents page.'
+                : 'Run a refresh to index this corpus.'}
           />
         ) : files.length === 0 && filter && !nameQuery ? (
           // A status tab on its own. That nothing has failed is the news, and "no file
