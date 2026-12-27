@@ -98,7 +98,8 @@ public sealed class CorpusConfiguration(
     /// made, which an unrestricted key does not keep.
     ///
     /// Held too while a key is created for chosen corpora, from the check that they exist to the save
-    /// of its rows, and while a corpus is removed, so that the two cannot interleave.
+    /// of its rows, and while a corpus is removed, so that the two cannot interleave. The same for a selection, from the
+    /// checks on the corpora it reads to the save.
     /// </summary>
     internal static readonly SemaphoreSlim Naming = new(1, 1);
 

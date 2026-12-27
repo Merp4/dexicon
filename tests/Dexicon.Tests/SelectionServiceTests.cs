@@ -106,6 +106,30 @@ public sealed class SelectionServiceTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ACorpusOrInputRemovedWhileTheRequestWaitsIsRefused()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+        var (picks, more) = (await CorpusAsync(db, "picks"), await CorpusAsync(db, "more"));
+
+        await CorpusConfiguration.Naming.WaitAsync(Ct);
+        Task<ConfigOutcome<SelectionView>> gone;
+        try
+        {
+            gone = service.SaveAsync(picks, new(["one"]), Ct);
+            await using var other = _harness.NewContext();
+            await other.Corpora.Where(c => c.Id == "id-picks" || c.Id == "id-two").ExecuteDeleteAsync(Ct);
+        }
+        finally
+        {
+            CorpusConfiguration.Naming.Release();
+        }
+
+        Assert.Equal(404, (await gone).Refusal!.Status);
+        Assert.Equal(404, (await service.SaveAsync(more, new(["two"]), Ct)).Refusal!.Status);
+    }
+
+    [Fact]
     public async Task ACorpusWithItsOwnFoldersIsRefused()
     {
         var (db, service) = await StartAsync();

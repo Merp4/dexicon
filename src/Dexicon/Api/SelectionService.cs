@@ -63,9 +63,6 @@ public sealed class SelectionService(
     public const int MaxPathsPerDecision = 1000;
     public const int MaxPage = 200;
 
-    /// <summary>Held from the loop check to the save. Two edits at once could each pass it and make a loop together.</summary>
-    private static readonly SemaphoreSlim Editing = new(1, 1);
-
     /// <summary>
     /// Sets the inputs, criteria and rules of a corpus, making it a curated one when it has no sources, and queues a
     /// refresh when something changed.
@@ -77,9 +74,16 @@ public sealed class SelectionService(
             return new ConfigRefusal("Description too long",
                 $"The description of what belongs can be at most {MaxCriteriaLength:N0} characters. This one has {criteria.Length:N0}.", 400);
 
-        await Editing.WaitAsync(ct);
+        bool queueRefresh;
+
+        // Held from the checks to the save: two edits at once could each pass the loop check and make a loop together,
+        // and a corpus being removed could be chosen as an input after its removal found no reader.
+        await CorpusConfiguration.Naming.WaitAsync(ct);
         try
         {
+            if (!await db.Corpora.AsNoTracking().AnyAsync(c => c.Id == corpus.Id, ct))
+                return new ConfigRefusal("No such corpus", $"Corpus '{corpus.Name}' was removed while this request waited.", 404);
+
             var sources = await db.Sources.Where(s => s.CorpusId == corpus.Id).ToListAsync(ct);
             if (sources.Any(s => s.Kind != SourceKind.Selection))
                 return new ConfigRefusal("Not a curated corpus",
@@ -131,16 +135,16 @@ public sealed class SelectionService(
             }
 
             await db.SaveChangesAsync(ct);
-
-            // Not cancellable: the change is saved, and the job is what applies it.
-            if (decidesDifferently) await queue.EnqueueAsync(corpus.Id, JobKind.Refresh, ct: CancellationToken.None);
+            queueRefresh = decidesDifferently;
         }
         finally
         {
-            Editing.Release();
+            CorpusConfiguration.Naming.Release();
         }
 
-        return await ViewAsync(corpus, ct);
+        // Not cancellable: the change is saved, the job is what applies it, and the answer says that it was saved.
+        if (queueRefresh) await queue.EnqueueAsync(corpus.Id, JobKind.Refresh, ct: CancellationToken.None);
+        return await ViewAsync(corpus, CancellationToken.None);
     }
 
     public async Task<ConfigOutcome<SelectionView>> ViewAsync(Corpus corpus, CancellationToken ct)
@@ -250,7 +254,7 @@ public sealed class SelectionService(
                 DecidedUtc = now,
             })], ct);
 
-        return await ViewAsync(corpus, ct);
+        return await ViewAsync(corpus, CancellationToken.None);
     }
 
     /// <summary>What some inputs and rules would decide, from paths and titles alone. Saves nothing.</summary>

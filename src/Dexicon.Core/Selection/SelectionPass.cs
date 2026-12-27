@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using Dexicon.Core.Catalog;
@@ -13,6 +14,9 @@ namespace Dexicon.Core.Selection;
 /// records the verdicts, and hands the included ones over as files to index. The choosing itself is in
 /// <see cref="SelectionRules"/> and <see cref="SelectionRecord"/>.
 /// </summary>
+[SuppressMessage("Dexicon.Cancellation", "TokenAfterCommit", Justification =
+    "A pass's token is its job's stop signal. Each batch of verdicts is complete by itself, and a document whose verdict "
+    + "was not saved is judged again by the next pass.")]
 public sealed class SelectionPass(
     CatalogDbContext db,
     SelectionInventory inventory,
