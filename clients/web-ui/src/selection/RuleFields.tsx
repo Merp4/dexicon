@@ -1,5 +1,6 @@
-import { Button, Field, Input, MultiSelect, Select, SelectItem, Textarea } from '../ui';
-import { matchesEverything, type RuleDraft } from './ruleDrafts';
+import type { ReactNode } from 'react';
+import { ActionMenu, Button, Field, Input, MultiSelect, Select, SelectItem, Textarea } from '../ui';
+import { matchesEverything, TESTS, withoutTest, type RuleDraft, type TestKey } from './ruleDrafts';
 import { RULE_ACTIONS } from './verdicts';
 
 export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRemove }: {
@@ -8,13 +9,57 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
   last: boolean;
   /** The corpora chosen above, which a rule can be limited to. */
   inputs: string[];
-  onChange: (rule: RuleDraft) => void;
+  /** `focus` selects, within the rule, where focus goes once the change is on screen. */
+  onChange: (rule: RuleDraft, focus?: string) => void;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
 }) {
   const set = (change: Partial<RuleDraft>) => onChange({ ...rule, ...change });
   // A corpus this rule names stays on offer after it is unticked above, so it can be unticked here too.
   const options = [...new Set([...inputs, ...rule.inputs])];
+  const unused = TESTS.filter((test) => !rule.shown.includes(test.key));
+
+  const addTest = (key: TestKey) => onChange(
+    { ...rule, shown: [...rule.shown, key] },
+    // The corpora test's control is the button that opens its list; its Remove button comes first in the page.
+    `[data-test="${key}"] ${key === 'inputs' ? '[aria-haspopup="menu"]' : key === 'textPattern' ? 'input' : 'textarea'}`,
+  );
+
+  const fields: Record<TestKey, { hint?: string; control: ReactNode }> = {
+    inputs: {
+      control: (
+        <MultiSelect
+          aria-label={`Rule ${number}: from these corpora`}
+          noneLabel="Any corpus"
+          summary={(n) => `${n} corpora`}
+          options={options}
+          value={rule.inputs}
+          onToggle={(name) => set({
+            inputs: rule.inputs.includes(name)
+              ? rule.inputs.filter((n) => n !== name)
+              : [...rule.inputs, name],
+          })}
+          onClear={() => set({ inputs: [] })}
+        />
+      ),
+    },
+    paths: {
+      hint: 'One pattern on each line, such as *.pdf or docs/**. A path can match any one.',
+      control: <Textarea rows={2} className="mono" value={rule.paths} onChange={(e) => set({ paths: e.target.value })} />,
+    },
+    titleContains: {
+      hint: 'One word or phrase on each line. A title can contain any one.',
+      control: <Textarea rows={2} value={rule.titleContains} onChange={(e) => set({ titleContains: e.target.value })} />,
+    },
+    textContains: {
+      hint: 'One word or phrase on each line. A document can contain any one.',
+      control: <Textarea rows={2} value={rule.textContains} onChange={(e) => set({ textContains: e.target.value })} />,
+    },
+    textPattern: {
+      hint: 'A regular expression to find in the text. Lookahead, lookbehind and backreferences cannot be used.',
+      control: <Input className="mono" value={rule.textPattern} onChange={(e) => set({ textPattern: e.target.value })} />,
+    },
+  };
 
   return (
     <fieldset
@@ -25,6 +70,7 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
       <legend className="px-1 text-xs font-semibold">Rule {number}</legend>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Select
+          className="w-full sm:w-fit"
           aria-label={`Rule ${number}: what to do`}
           value={rule.verdict}
           onValueChange={(v) => set({ verdict: v as RuleDraft['verdict'] })}
@@ -56,36 +102,38 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
           Remove
         </Button>
       </div>
-      <Field label="From these corpora">
-        <MultiSelect
-          aria-label={`Rule ${number}: from these corpora`}
-          noneLabel="Any corpus"
-          summary={(n) => `${n} corpora`}
-          options={options}
-          value={rule.inputs}
-          onToggle={(name) => set({
-            inputs: rule.inputs.includes(name)
-              ? rule.inputs.filter((n) => n !== name)
-              : [...rule.inputs, name],
-          })}
-          onClear={() => set({ inputs: [] })}
-        />
-      </Field>
-      <Field label="Path patterns" hint="One pattern on each line, such as *.pdf or docs/**. A path can match any one.">
-        <Textarea rows={2} className="mono" value={rule.paths} onChange={(e) => set({ paths: e.target.value })} />
-      </Field>
-      <Field label="Words in the title" hint="One word or phrase on each line. A title can contain any one.">
-        <Textarea rows={2} value={rule.titleContains} onChange={(e) => set({ titleContains: e.target.value })} />
-      </Field>
-      <Field label="Words in the text" hint="One word or phrase on each line. A document can contain any one.">
-        <Textarea rows={2} value={rule.textContains} onChange={(e) => set({ textContains: e.target.value })} />
-      </Field>
-      <Field
-        label="Text pattern"
-        hint="A regular expression to find in the text. Lookahead, lookbehind and backreferences cannot be used."
-      >
-        <Input className="mono" value={rule.textPattern} onChange={(e) => set({ textPattern: e.target.value })} />
-      </Field>
+      {TESTS.filter((test) => rule.shown.includes(test.key)).map(({ key, label }) => (
+        <div key={key} data-test={key}>
+          <Field
+            label={label}
+            hint={fields[key].hint}
+            aside={(
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-label={`Remove ${label.toLowerCase()} from rule ${number}`}
+                onClick={() => onChange(withoutTest(rule, key), '[data-add-test]')}
+              >
+                Remove
+              </Button>
+            )}
+          >
+            {fields[key].control}
+          </Field>
+        </div>
+      ))}
+      {unused.length > 0 && (
+        <div className="mb-3">
+          <ActionMenu
+            data-add-test
+            text="Add a test"
+            aria-label={`Rule ${number}: add a test`}
+            items={unused}
+            onChoose={addTest}
+          />
+        </div>
+      )}
       {matchesEverything(rule) && <p className="mt-0 mb-3 text-xs">This rule matches every document.</p>}
     </fieldset>
   );

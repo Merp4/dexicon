@@ -4,7 +4,6 @@ import { Button, Checkbox, Empty, Input, Select, SelectItem, Spinner } from '../
 import { count } from '../lib/units';
 import { DocumentRow } from './DocumentRow';
 import type { DocumentFilters } from './useDocumentQuery';
-import { VERDICT_FILTERS } from './verdicts';
 
 const PAGE = 50;
 
@@ -76,6 +75,8 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
   const selected = documents.filter((d) => paths.has(d.path));
   const byPerson = selected.filter((d) => d.method === 'person');
   const filtered = Boolean(query.verdict || query.input || query.method || query.text || query.changed);
+  // A corpus being filtered by stays on offer when it is no longer chosen, so the filter can be changed.
+  const corpora = query.input && !inputs.includes(query.input) ? [...inputs, query.input] : inputs;
 
   const select = (path: string, on: boolean) => {
     const next = new Set(paths);
@@ -114,28 +115,24 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
         <Input
           type="search"
           className="min-w-[200px] flex-1"
-          aria-label="Filter documents by path"
-          placeholder="Filter by path"
+          aria-label="Filter by title or path"
+          placeholder="Filter by title or path"
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
         />
+        {corpora.length > 1 && (
+          <Select
+            className="w-full sm:w-fit"
+            aria-label="From corpus"
+            value={query.input || ANY}
+            onValueChange={(v) => narrow({ input: unset(v) })}
+          >
+            <SelectItem value={ANY}>From any corpus</SelectItem>
+            {corpora.map((name) => <SelectItem key={name} value={name}>From {name}</SelectItem>)}
+          </Select>
+        )}
         <Select
-          aria-label="Verdict"
-          value={query.verdict || ANY}
-          onValueChange={(v) => narrow({ verdict: unset(v) })}
-        >
-          <SelectItem value={ANY}>Any verdict</SelectItem>
-          {VERDICT_FILTERS.map((v) => <SelectItem key={v.key} value={v.key}>{v.label}</SelectItem>)}
-        </Select>
-        <Select
-          aria-label="From corpus"
-          value={query.input || ANY}
-          onValueChange={(v) => narrow({ input: unset(v) })}
-        >
-          <SelectItem value={ANY}>From any corpus</SelectItem>
-          {inputs.map((name) => <SelectItem key={name} value={name}>From {name}</SelectItem>)}
-        </Select>
-        <Select
+          className="w-full sm:w-fit"
           aria-label="Decided by"
           value={query.method || ANY}
           onValueChange={(v) => narrow({ method: unset(v) })}
