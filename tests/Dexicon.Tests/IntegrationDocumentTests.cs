@@ -170,6 +170,7 @@ public sealed class IntegrationDocumentTests
     [InlineData("SelectionRequest", "inputs")]
     [InlineData("SelectionExcerptRequest", "paths")]
     [InlineData("SelectionDecisionRequest", "paths")]
+    [InlineData("ExportedSource", "rootPath")]
     public void AMemberThatARequestIsRefusedWithoutIsPublishedAsRequired(string schemaName, string member)
     {
         var schema = Document("Dexicon.json").GetProperty("components").GetProperty("schemas").GetProperty(schemaName);

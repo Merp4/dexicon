@@ -3773,6 +3773,7 @@
       "ExportedSource": {
         "required": [
           "kind",
+          "rootPath",
           "filters"
         ],
         "type": "object",
@@ -3781,10 +3782,7 @@
             "type": "string"
           },
           "rootPath": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": "string"
           },
           "filters": {
             "$ref": "#/components/schemas/ExportedFilters"

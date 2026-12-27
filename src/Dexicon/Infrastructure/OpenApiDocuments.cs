@@ -123,11 +123,14 @@ public static class OpenApiDocuments
     }
 
     /// <summary>
-    /// Request members that are nullable in C#, so that the handler can say what is missing, and that it refuses a
-    /// request without. They are published as required and not null.
+    /// Members that are nullable in C#, so that a handler can say what is missing, and that it refuses a request
+    /// without. They are published as required and not null. Export always writes a path for a source.
     /// </summary>
     private static readonly string[] RefusedWhenMissing =
-        ["SelectionRequest.inputs", "SelectionExcerptRequest.paths", "SelectionDecisionRequest.paths"];
+    [
+        "SelectionRequest.inputs", "SelectionExcerptRequest.paths", "SelectionDecisionRequest.paths",
+        "ExportedSource.rootPath",
+    ];
 
     private static void LeaveOptionalWhatCanBeNull(string schemaName, IOpenApiSchema schema)
     {
