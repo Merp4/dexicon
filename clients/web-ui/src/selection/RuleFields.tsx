@@ -52,7 +52,7 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
       control: <Textarea rows={rowsFor(rule.paths)} className="mono" value={rule.paths} onChange={(e) => set({ paths: e.target.value })} />,
     },
     titleContains: {
-      hint: 'One word or phrase on each line. The title must contain at least one of them. Plurals are found too. Put * at the end of a line to find every ending of its last word, such as restor*.',
+      hint: 'One word or phrase on each line. The title must contain at least one of them. Plurals are found too. Add * to the end of a line to find longer forms of its last word: restor* finds restore, restored and restoring.',
       control: <Textarea rows={rowsFor(rule.titleContains)} value={rule.titleContains} onChange={(e) => set({ titleContains: e.target.value })} />,
     },
     titleDoesNotContain: {
@@ -60,7 +60,7 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
       control: <Textarea rows={rowsFor(rule.titleDoesNotContain)} value={rule.titleDoesNotContain} onChange={(e) => set({ titleDoesNotContain: e.target.value })} />,
     },
     textContains: {
-      hint: 'One word or phrase on each line. The text must contain at least one of them. Plurals are found too. Put * at the end of a line to find every ending of its last word, such as restor*.',
+      hint: 'One word or phrase on each line. The text must contain at least one of them. Plurals are found too. Add * to the end of a line to find longer forms of its last word: restor* finds restore, restored and restoring.',
       control: <Textarea rows={rowsFor(rule.textContains)} value={rule.textContains} onChange={(e) => set({ textContains: e.target.value })} />,
       extra: (
         <Field
@@ -77,7 +77,7 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
       ),
     },
     textDoesNotContain: {
-      hint: 'One word or phrase on each line. If the text mentions any of them, even once, this rule does not match. Plurals and * work here too. To leave out documents that are mainly about something, add a Leave out rule above this one instead and fill in its How often field.',
+      hint: 'One word or phrase on each line. If the text mentions any of them, even once, this rule does not match. Plurals and * work here too. To leave out documents that are mainly about something, add a Leave out rule above this one instead, with the condition Words in the text, and fill in How often.',
       control: <Textarea rows={rowsFor(rule.textDoesNotContain)} value={rule.textDoesNotContain} onChange={(e) => set({ textDoesNotContain: e.target.value })} />,
     },
     textPattern: {

@@ -186,7 +186,7 @@ describe('the saved rules on a curated corpus', () => {
     expect(rows[1]).toHaveTextContent('No rule matched');
     expect(rows[2]).toHaveTextContent('Decided by Sam');
     expect(rows[2]).not.toHaveTextContent('Decided by rule');
-    expect(rows[3]).toHaveTextContent('Decided by earlier rules');
+    expect(rows[3]).toHaveTextContent('Decided before the rules or corpora changed');
 
     await user.click(screen.getByRole('button', { name: 'History of a.md' }));
     expect(await within(rows[0]).findByText(/Decided by rule 2/)).toBeInTheDocument();

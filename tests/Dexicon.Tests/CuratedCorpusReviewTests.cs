@@ -16,7 +16,7 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
     private IndexingHarness _harness = null!;
     private readonly WordCountingEmbedder _embedder = new();
 
-    public ValueTask DisposeAsync() => _harness.DisposeAsync();
+    public ValueTask DisposeAsync() => _harness?.DisposeAsync() ?? default;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -27,7 +27,9 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
 
         public List<string> Documents { get; } = [];
         public List<string> Descriptions { get; } = [];
+        public List<string> Models { get; } = [];
         public bool Down { get; set; }
+        public bool ProviderRemoved { get; set; }
         public int? LongestInput { get; set; }
 
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
@@ -37,6 +39,8 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
                 return _rest.EmbedAsync(target, purpose, inputs, source, title, ct);
 
             if (Down) throw new EmbeddingUnavailableException("The model is away.");
+            if (ProviderRemoved) throw new UnknownEmbeddingProviderException("gone", []);
+            Models.Add(target.Model);
             if (inputs.Any(i => i.Length > LongestInput)) throw new EmbeddingInputTooLongException("Too long.");
             (purpose == EmbedPurpose.Query ? Descriptions : Documents).AddRange(inputs);
             return Task.FromResult<IReadOnlyList<float[]>>(
@@ -53,10 +57,12 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
     {
         _harness = await IndexingHarness.StartAsync("shelf");
         _harness.Embedder = _embedder;
-        await _harness.SeedCorpusAsync(SourceKind.Selection);
+        await _harness.SeedCorpusAsync(SourceKind.Selection, sets: 2);
 
         await using (var db = _harness.NewContext())
         {
+            // A set that search does not use, which the documents are not compared for.
+            await db.ChunkSets.Where(s => !s.IsDefault).ExecuteUpdateAsync(u => u.SetProperty(s => s.EmbeddingModel, "other-model"), Ct);
             db.Corpora.Add(new Corpus
             {
                 Id = "one-id",
@@ -136,6 +142,7 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
     {
         await StartAsync("Database", [new(Verdict.Review)], Shelf);
         Assert.Equal((3, 1), (_embedder.Documents.Count, _embedder.Descriptions.Count));
+        Assert.All(_embedder.Models, m => Assert.Equal(IndexingHarness.Model, m));
 
         await RefreshAsync();
         Assert.Equal((3, 1), (_embedder.Documents.Count, _embedder.Descriptions.Count));
@@ -157,6 +164,123 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
         await using var after = _harness.NewContext();
         Assert.Equal(["shelf/a.txt", "shelf/c.txt", "shelf/d.txt"],
             await after.SelectionCloseness.Select(c => c.Path).OrderBy(p => p).ToArrayAsync(Ct));
+    }
+
+    [Fact]
+    public async Task ADocumentIsEmbeddedAgainWhenItsContentOrTheTemplateChanges()
+    {
+        await StartAsync("Database", [new(Verdict.Review)], Shelf);
+        await using (var db = _harness.NewContext())
+        {
+            db.ChunkSets.Add(new ChunkSet
+            {
+                Id = "one-set",
+                CorpusId = "one-id",
+                Name = "default",
+                EmbeddingModel = IndexingHarness.Model,
+                EmbeddingDimensions = 768,
+                CollectionName = "other",
+                ChunkSize = 256,
+                BoundaryMode = "blank-line",
+                IsDefault = true,
+                CreatedUtc = DateTime.UtcNow,
+            });
+            db.FileChunkStates.Add(new FileChunkState
+            {
+                FileId = "a.txt",
+                ChunkSetId = "one-set",
+                Status = FileStatus.Indexed,
+                IndexedUtc = DateTime.UtcNow,
+                SourceSha256 = "new",
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await RefreshAsync();
+        Assert.Equal(["shelf/a.txt\nGardens"], _embedder.Documents[3..]);
+
+        _harness.Profiles.Templates = ModelTemplates.Raw with { Document = "text: {text}" };
+        await RefreshAsync();
+        Assert.Equal(7, _embedder.Documents.Count);
+        Assert.All(_embedder.Documents[4..], d => Assert.StartsWith("text: ", d));
+
+        // A score of the earlier template cannot be compared with the others, so one that cannot be read has none.
+        File.Delete(Path.Combine(_harness.SourceDirectories[0], "c.txt"));
+        _harness.Profiles.Templates = ModelTemplates.Raw;
+        await DescribeAsync("Gardens");
+        await RefreshAsync();
+        await using var after = _harness.NewContext();
+        Assert.Equal(["shelf/a.txt", "shelf/b.txt"], await after.SelectionCloseness.Select(c => c.Path).OrderBy(p => p).ToArrayAsync(Ct));
+    }
+
+    [Fact]
+    public async Task DocumentsThatWereNotComparedAreLastInEitherOrder()
+    {
+        await StartAsync("Database", [new(Verdict.Review)], [.. Shelf[1..]]);
+        await using (var db = _harness.NewContext())
+        {
+            await AddAsync(db, "a.txt", "A database");
+            await db.SaveChangesAsync(Ct);
+        }
+
+        _embedder.Down = true;
+        await RefreshAsync();
+        Assert.True((await ViewAsync()).Compared);
+        Assert.Equal("a.txt", (await ListAsync())[^1]);
+        Assert.Equal("a.txt", (await ListAsync(order: SelectionOrder.Furthest))[^1]);
+    }
+
+    [Fact]
+    public async Task AClearedDescriptionLeavesNoOrder()
+    {
+        await StartAsync("Database", [new(Verdict.Review)], Shelf);
+        await using (var db = _harness.NewContext())
+            await db.Selections.ExecuteUpdateAsync(u => u.SetProperty(s => s.Criteria, string.Empty), Ct);
+
+        Assert.False((await ViewAsync()).Compared);
+        Assert.Equal(["a.txt", "b.txt", "c.txt"], await ListAsync());
+    }
+
+    [Theory]
+    [InlineData(10, 5)]
+    [InlineData(400, 20)]
+    [InlineData(401, 21)]
+    [InlineData(2398, 100)]
+    public void OneInTwentyIsLookedAtForSuggestions(int documents, int expected) =>
+        Assert.Equal(expected, SelectionReview.ClosestLookedAt(documents));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(51)]
+    public async Task ExcerptsAreForOneToFiftyDocuments(int paths)
+    {
+        await StartAsync("", [new(Verdict.Review)], Shelf);
+        await using var db = _harness.NewContext();
+        var picks = await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+
+        var answer = await _harness.NewReview(db).ExcerptsAsync(picks, new([.. Enumerable.Range(0, paths).Select(i => $"{i}.txt")]), Ct);
+        Assert.Equal(400, answer.Refusal!.Status);
+    }
+
+    [Fact]
+    public async Task APreviewListsTheFirstHundred()
+    {
+        await StartAsync("", [new(Verdict.Review)], [.. Enumerable.Range(0, 101).Select(i => ($"{i:000}.txt", "Gardens"))]);
+        await using var db = _harness.NewContext();
+        var picks = await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+
+        var none = (await _harness.NewPreviewer(db).PreviewAsync(picks, new(["one"], null, []), Ct)).Value!.NoRule;
+        Assert.Equal((101, 100, "shelf/099.txt"), (none.Count, none.Documents.Count, none.Documents[^1].Path));
+    }
+
+    [Fact]
+    public async Task AProviderThatWasRemovedLeavesTheRefreshSucceeded()
+    {
+        _embedder.ProviderRemoved = true;
+        await StartAsync("Database", [new(Verdict.Review)], Shelf);
+
+        await using var db = _harness.NewContext();
+        Assert.Equal(JobState.Succeeded, (await db.Jobs.SingleAsync(Ct)).State);
     }
 
     [Fact]
@@ -207,9 +331,11 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
     public async Task ATextTheModelRefusesAsTooLongIsShortened()
     {
         _embedder.LongestInput = 60;
-        await StartAsync("Database" + new string(' ', 200) + "x", [new(Verdict.Review)], ("long.txt", new string('x', 200)), ("b.txt", "A database"));
+        await StartAsync("Database" + new string(' ', 200) + "x", [new(Verdict.Review)], ("a.txt", new string('x', 200)), ("b.txt", "A database"));
 
-        Assert.Equal(["b.txt", "long.txt"], await ListAsync());
+        Assert.Equal(["b.txt", "a.txt"], await ListAsync());
+        Assert.Equal(2, _embedder.Documents.Count);
+        Assert.Contains(_embedder.Documents, d => d.EndsWith("xxxxx", StringComparison.Ordinal));
         Assert.InRange(Assert.Single(_embedder.Descriptions).Length, 1, 60);
         Assert.All(_embedder.Documents, d => Assert.InRange(d.Length, 1, 60));
     }
@@ -221,7 +347,7 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
         await StartAsync("Database", [new(Verdict.Review)], ("long.txt", new string('x', 1799) + "yz"));
 
         await using var db = _harness.NewContext();
-        Assert.InRange((await db.ChunkSets.SingleAsync(Ct)).ChunkSize, 1, 1000);
+        Assert.InRange((await db.ChunkSets.SingleAsync(s => s.IsDefault, Ct)).ChunkSize, 1, 1000);
         Assert.Equal("shelf/long.txt\n" + new string('x', 1799) + "y", Assert.Single(_embedder.Documents));
     }
 

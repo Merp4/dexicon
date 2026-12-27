@@ -183,7 +183,7 @@ export function SelectionDocuments({
 
       {!query.verdict && (
         <p className="dim mt-0 mb-2 text-xs">
-          Documents marked for review come first, then those not decided yet, included and left out.
+          Listed in this order: marked for review, not decided yet, included, left out.
           {compared && ' The order you choose applies within each group.'}
         </p>
       )}

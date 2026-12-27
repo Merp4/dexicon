@@ -1138,12 +1138,12 @@ extracted from PDFs and other document formats and reads plain text from the fil
 `unread` is the number of documents whose text it could not read.
 
 **The description** (`criteria`) says what belongs in the corpus. The rules do not use it. A refresh compares the title and the start of each
-document with it, using the curated corpus's embedding model, and stores how close they are. The document list then puts the
-closest first, and the panel suggests documents that are among the closest, that no rule matches and that nobody has decided
+document with it, using the curated corpus's embedding model, and stores how close they are. Within each decision, such as
+marked for review, the document list then starts with the closest, and the panel suggests documents that are among the closest, that no rule matches and that nobody has decided
 on. A person decides what to do with a suggestion: closeness never includes or leaves out a document. The number of closest documents
 considered is 5% of those compared, with a minimum of 5 and a maximum of 100. Later refreshes compare only new and changed documents.
 A new description needs one call to the model, and a change of embedding model or template compares every document again. After you
-change the description, the list is in path order until a refresh has compared the documents with it. If the model cannot be reached, the refresh carries on without the comparison and the next one tries again.
+change the description, each decision's documents are in path order until a refresh has compared the documents with it. If the model cannot be reached, the refresh carries on without the comparison and the next one tries again.
 
 **An excerpt** (`POST /api/corpora/{name}/selection/excerpts`) shows a reviewer the part of a document with the most of the
 words that the include and review rules look for, and how often the five most frequent of them appear.
@@ -1180,7 +1180,7 @@ This example collects what a team knows about backups and recovery from three co
    third marks for review any other document whose text has `snapshot` or a word that starts with `restor`. **Preview** lists the documents that each
    rule matches.
 
-   <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restore or recovery, and mark for review text with restore or snapshot. The preview gives the number of documents for each rule, with the list for the third rule open.">
+   <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restor* or recovery, and mark for review text with restor* or snapshot. The preview gives the number of documents for each rule, with the list for the third rule open.">
 
 3. The refresh that follows includes 5 documents and marks 5 for review. Each has an excerpt with the rules' words marked, and
    **Read** opens the whole document. Include the ones that belong, with a reason.

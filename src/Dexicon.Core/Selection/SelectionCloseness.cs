@@ -69,9 +69,13 @@ public sealed class SelectionCloseness(
 
             foreach (var batch in stale.Chunk(BatchSize))
             {
-                // One that cannot be read, as when its folder is away, is tried again by the next refresh.
                 var openings = new List<DocumentText>();
                 await foreach (var opening in texts.ReadAsync(batch, OpeningLength, ct)) openings.Add(opening);
+
+                // One that cannot be read, as when its folder is away, is tried again by the next refresh. A score it has
+                // is of earlier content, or of another model.
+                var unread = batch.Select(d => d.Path).Except(openings.Select(o => o.Document.Path)).ToList();
+                await rows.Where(c => unread.Contains(c.Path)).ExecuteDeleteAsync(ct);
                 if (openings.Count > 0) await EmbedAsync(openings, await WantedAsync());
             }
 
@@ -100,7 +104,11 @@ public sealed class SelectionCloseness(
 
         async Task ScoreAgainAsync(float[] wanted)
         {
-            var older = await rows.Where(c => c.CriteriaVersion != settings.CriteriaVersion).ToListAsync(ct);
+            // Not the ones to embed again, whose vectors can be of another model.
+            var again = stale.Select(d => d.Path).ToHashSet(StringComparer.Ordinal);
+            var older = (await rows.AsNoTracking().Where(c => c.CriteriaVersion != settings.CriteriaVersion).ToListAsync(ct))
+                .Where(c => !again.Contains(c.Path)).ToList();
+            db.SelectionCloseness.AttachRange(older);
             foreach (var row in older)
             {
                 row.Score = ModelCanary.Similarity(wanted, ModelCanary.Unpack(row.Vector));

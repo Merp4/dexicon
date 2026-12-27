@@ -22,7 +22,7 @@ public sealed class SelectionReview(
     /// library of 2,398 books and papers, judged by their titles, 90 of the closest 100 belonged to it and 117 of the
     /// closest 200.
     /// </summary>
-    private static int ClosestLookedAt(int documents) => Math.Clamp((int)Math.Ceiling(documents / 20.0), 5, 100);
+    internal static int ClosestLookedAt(int documents) => Math.Clamp((int)Math.Ceiling(documents / 20.0), 5, 100);
 
     public async Task<ConfigOutcome<SelectionView>> ViewAsync(Corpus corpus, CancellationToken ct)
     {

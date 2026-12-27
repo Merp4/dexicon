@@ -24,7 +24,7 @@ export interface RuleDraft {
   titleContains: string;
   titleDoesNotContain: string;
   textContains: string;
-  /** How often the words in the text must appear in every 1,000 words, as typed. Part of the textContains test. */
+  /** How often the words in the text must appear per 1,000 words, on average over the document, as typed. Part of the textContains test. */
   textMinPerThousand: string;
   textDoesNotContain: string;
   textPattern: string;

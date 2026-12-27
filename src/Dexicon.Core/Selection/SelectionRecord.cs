@@ -61,9 +61,9 @@ public sealed class SelectionRecord(CatalogDbContext db)
         if (decisions.Count == 0) return;
 
         db.SelectionDecisions.AddRange(decisions);
-        await db.SaveChangesAsync(ct);
-
-        // A pass over a large library adds thousands, and nothing changes one once it is written.
-        foreach (var decision in decisions) db.Entry(decision).State = EntityState.Detached;
+        // A pass over a large library adds thousands, and nothing changes one once it is written. Detached after a failed
+        // save too, which the caller would otherwise repeat with its next one.
+        try { await db.SaveChangesAsync(ct); }
+        finally { foreach (var decision in decisions) db.Entry(decision).State = EntityState.Detached; }
     }
 }

@@ -31,8 +31,8 @@ public enum Verdict
 /// <param name="TitleDoesNotContain">Words or phrases of which none may be in the title.</param>
 /// <param name="TextContains">Words or phrases to find in the document.</param>
 /// <param name="TextMinPerThousand">
-/// How many times the entries of <paramref name="TextContains"/> must be found, counted together, in every 1,000 words
-/// of the document. Null asks for one mention, which most long documents have of most words.
+/// How many times the entries of <paramref name="TextContains"/> must be found, counted together, per 1,000 words, on
+/// average over the document. Null asks for one mention, which most long documents have of most words.
 /// </param>
 /// <param name="TextDoesNotContain">Words or phrases of which none may be in the document.</param>
 /// <param name="TextPattern">A regular expression to find in the document, ignoring case.</param>

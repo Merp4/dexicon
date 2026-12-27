@@ -79,10 +79,15 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         var picks = await CorpusAsync(db, "picks");
         await service.SaveAsync(picks, new(["one", "two"], "Databases", OnlyOne), Ct);
         var before = await db.Selections.AsNoTracking().SingleAsync(Ct);
+        await db.Jobs.ExecuteDeleteAsync(Ct);
 
         await service.SaveAsync(picks, new(["two", "one"], "Databases", OnlyOne), Ct);
         var same = await db.Selections.AsNoTracking().SingleAsync(Ct);
+        Assert.Empty(await db.Jobs.AsNoTracking().ToListAsync(Ct));
+
+        // The refresh compares the documents with the new description.
         await service.SaveAsync(picks, new(["one", "two"], "Storage engines", OnlyOne), Ct);
+        Assert.Single(await db.Jobs.AsNoTracking().ToListAsync(Ct));
         var reworded = await db.Selections.AsNoTracking().SingleAsync(Ct);
         await service.SaveAsync(picks, new(["one"], "Storage engines", OnlyOne), Ct);
         var narrowed = await db.Selections.AsNoTracking().Include(s => s.Inputs).SingleAsync(Ct);

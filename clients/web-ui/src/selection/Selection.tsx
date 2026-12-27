@@ -12,7 +12,7 @@ import { VERDICT_FILTERS } from './verdicts';
 export function SelectionPanel({ corpus, corpora, run, onRefresh, onSaved, onError }: {
   corpus: Corpus;
   corpora: Corpus[];
-  /** Changes when a job on this corpus starts or ends, which is when verdicts and counts move. */
+  /** From `refreshStage`: changes when a job may have changed the verdicts, the counts or the order. */
   run: string;
   onRefresh: () => void;
   onSaved: () => void;

@@ -138,7 +138,7 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
           <p className="mt-0 mb-2 text-xs">
             Rules are tried in order, and the first one that matches a document decides what happens to it. A rule
             matches when all its conditions are met. Documents that no rule matches are left out.
-            Documents marked for review cannot be searched until someone includes them.
+            Documents marked for review cannot be searched in this corpus until they are included.
           </p>
           {rules.map((rule, i) => (
             <RuleFields

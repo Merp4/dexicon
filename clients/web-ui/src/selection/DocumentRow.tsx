@@ -34,7 +34,7 @@ export function DocumentRow({ corpusId, document, selected, onSelect, excerpt, h
 }) {
   const [open, setOpen] = useState(false);
   const verdict = verdictOf(document.verdict);
-  // The rules were edited and have not run on it since.
+  // The rules, or the corpora they choose from, were edited and have not run on it since.
   const rulesChanged = document.method === 'rule' && document.rule == null && !document.matchesNoRule;
 
   return (
@@ -55,7 +55,7 @@ export function DocumentRow({ corpusId, document, selected, onSelect, excerpt, h
         {document.title !== document.path && <div className="mono dim text-xs break-all">{document.path}</div>}
         <div className="dim text-xs [overflow-wrap:anywhere]">
           From {document.inputs.join(', ')}
-          {document.method && ` · ${rulesChanged ? 'Decided by earlier rules' : decidedBy(document.method, document.actorName, document.rule)}`}
+          {document.method && ` · ${rulesChanged ? 'Decided before the rules or corpora changed' : decidedBy(document.method, document.actorName, document.rule)}`}
           {document.reason && `: ${document.reason}`}
         </div>
         {excerpt !== undefined && (
@@ -109,6 +109,8 @@ function History({ corpusId, path, onError }: { corpusId: string; path: string; 
   if (entries.length === 0) return <p className="dim m-0 text-xs">Nothing has been decided yet.</p>;
 
   return (
+    <>
+    {entries.some((e) => e.rule != null) && <p className="dim m-0 mt-1 text-xs">Rule numbers are from the time of each decision.</p>}
     <ul className="dim m-0 mt-1 list-none border-l-2 border-border py-0 pl-2.5 text-xs">
       {entries.map((entry, i) => (
         <li key={i} className="[overflow-wrap:anywhere]">
@@ -118,5 +120,6 @@ function History({ corpusId, path, onError }: { corpusId: string; path: string; 
         </li>
       ))}
     </ul>
+    </>
   );
 }
