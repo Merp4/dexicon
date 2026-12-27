@@ -100,6 +100,8 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  // Where the password is found. Closed until asked for, or until a password is refused.
+  const [help, setHelp] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -114,6 +116,7 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
     } catch (err) {
       setToken(null);
       setError(err);
+      if (err instanceof ApiError && err.status === 401) setHelp(true);
     } finally {
       setBusy(false);
     }
@@ -132,12 +135,14 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
           // Set as code, so the command reads as one thing to copy rather than as a
           // sentence that happens to contain a pipe.
           hint={
-            <>
-              On a fresh install it is printed once in the container log, in quotes on the third line:{' '}
-              <code className="mono">docker compose logs dexicon | grep -A 2 'admin password'</code>. Enter it without
-              the quotes. Set <code className="mono">DEXICON_ADMIN_PASSWORD</code> in{' '}
-              <code className="mono">.env</code> to pin your own.
-            </>
+            help && (
+              <>
+                On a fresh install it is printed once in the container log, in quotes on the third line:{' '}
+                <code className="mono">docker compose logs dexicon | grep -A 2 'admin password'</code>. Enter it without
+                the quotes. Set <code className="mono">DEXICON_ADMIN_PASSWORD</code> in{' '}
+                <code className="mono">.env</code> to pin your own.
+              </>
+            )
           }
         >
           <Input
@@ -148,6 +153,15 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
             onChange={(e) => setValue(e.target.value)}
           />
         </Field>
+
+        <button
+          type="button"
+          className="dim -mt-2 mb-3.5 min-h-[24px] text-xs underline underline-offset-2"
+          aria-expanded={help}
+          onClick={() => setHelp((shown) => !shown)}
+        >
+          Where do I find the password?
+        </button>
 
         {error != null && <div className="mb-3.5"><ErrorBanner error={error} /></div>}
 
@@ -384,6 +398,10 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
               key={n.id}
               active={n.views.includes(view)}
               flat
+              // Underlined like the tabs inside a section, in place of the fill that a chosen Chip has.
+              className={n.views.includes(view)
+                ? 'rounded-b-none border-b-2 border-transparent border-b-[var(--accent)] bg-transparent dark:border-transparent dark:border-b-[var(--accent)] dark:bg-transparent'
+                : undefined}
               // `false`, not undefined, on the others: it is a valid aria-current value that
               // screen readers treat as absent, and it keeps every item in the bar
               // declaring the same kind of thing. Leaving it off made Chip fall back to

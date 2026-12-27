@@ -19,11 +19,13 @@ const getCorpus = vi.fn();
 /** Sends one event as the progress stream would. */
 let progress: (p: unknown) => void = () => {};
 
+const signIn = vi.fn();
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   api: {
     health: (...a: unknown[]) => health(...a),
     signOut: (...a: unknown[]) => signOut(...a),
+    signIn: (...a: unknown[]) => signIn(...a),
     listCorpora: vi.fn().mockResolvedValue([]),
     listJobs: vi.fn().mockResolvedValue([]),
     // A corpus page that never finishes loading, unless a test says otherwise.
@@ -121,6 +123,36 @@ describe('signing out', () => {
     expect(signOut).toHaveBeenCalledWith('dxs_a');
     expect(await screen.findByLabelText('Admin password')).toBeInTheDocument();
     expect(getToken()).toBeNull();
+  });
+});
+
+describe('the sign-in page', () => {
+  const help = () => screen.getByRole('button', { name: 'Where do I find the password?' });
+
+  it('keeps the password help closed until it is asked for', async () => {
+    setToken(null);
+    render(<App />);
+
+    expect(screen.queryByText(/printed once in the container log/)).not.toBeInTheDocument();
+    await userEvent.click(help());
+
+    expect(screen.getByText(/printed once in the container log/)).toBeInTheDocument();
+    expect(help()).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it.each([
+    [401, 'Incorrect password', 'true'],
+    [429, 'Too many attempts', 'false'],
+  ])('after a %i answer leaves the help open: %s', async (status, title, expanded) => {
+    setToken(null);
+    signIn.mockRejectedValue(new ApiError(status, title));
+    render(<App />);
+
+    await userEvent.type(screen.getByLabelText('Admin password'), 'not it');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(help()).toHaveAttribute('aria-expanded', expanded);
   });
 });
 
