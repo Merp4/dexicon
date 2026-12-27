@@ -15,21 +15,15 @@ public sealed class SelectionService(
     CatalogDbContext db, SelectionRequestReader requests, SelectionInventory inventory, SelectionRecord record,
     SelectionReview review, IndexJobQueue queue)
 {
-    public const int MaxCriteriaLength = 2000;
     public const int MaxReasonLength = 300;
     public const int MaxPathsPerDecision = 1000;
 
     /// <summary>
-    /// Sets the inputs, criteria and rules of a corpus, making it a curated one when it has no sources, and queues a
+    /// Sets the inputs, topic and rules of a corpus, making it a curated one when it has no sources, and queues a
     /// refresh when something changed.
     /// </summary>
     public async Task<ConfigOutcome<SelectionView>> SaveAsync(Corpus corpus, SelectionRequest body, CancellationToken ct)
     {
-        var criteria = body.Criteria?.Trim();
-        if (criteria?.Length > MaxCriteriaLength)
-            return new ConfigRefusal("Description too long",
-                $"The description of what belongs can be at most {MaxCriteriaLength:N0} characters. This one has {criteria.Length:N0}.", 400);
-
         bool queueRefresh;
 
         // Both held from the checks to the save, in the order a corpus's removal takes them. Attachments, because an upload
@@ -50,7 +44,7 @@ public sealed class SelectionService(
 
                 var read = await requests.ReadAsync(corpus, body, ct);
                 if (read.Refusal is { } refused) return refused;
-                var (inputs, rules) = read.Value!;
+                var (inputs, rules, topic) = read.Value!;
 
                 SelectionSettings settings;
                 if (sources.FirstOrDefault() is { } existing)
@@ -76,7 +70,7 @@ public sealed class SelectionService(
 
                 var decidesDifferently = settings.Rules != stored
                     || !settings.Inputs.Select(i => i.CorpusId).ToHashSet(StringComparer.Ordinal).SetEquals(inputs);
-                var describesDifferently = criteria is not null && settings.Criteria != criteria;
+                var describesDifferently = topic is not null && settings.Criteria != topic;
 
                 if (decidesDifferently)
                 {
@@ -89,12 +83,12 @@ public sealed class SelectionService(
 
                 if (describesDifferently)
                 {
-                    settings.Criteria = criteria!;
+                    settings.Criteria = topic!;
                     settings.CriteriaVersion++;
                 }
 
                 await db.SaveChangesAsync(ct);
-                // A new description is compared with the documents by the refresh.
+                // A new topic is compared with the documents by the refresh.
                 queueRefresh = decidesDifferently || describesDifferently;
             }
             finally

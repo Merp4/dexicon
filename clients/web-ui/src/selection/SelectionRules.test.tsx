@@ -197,20 +197,20 @@ describe('suggested documents and the order of the list', () => {
   it('shows the suggested documents, then all of them again', async () => {
     selection.mockResolvedValue(view({ suggested: 2 }));
     const user = await open();
-    expect(screen.getByText('2 documents that no rule matches are close to what you described.')).toBeInTheDocument();
+    expect(screen.getByText('2 documents that no rule matches are close to the topic.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Show them' }));
     await waitFor(() => expect(asked()).toEqual({ suggested: true, offset: 0, limit: 50 }));
-    expect(screen.getByText('Showing documents that no rule matches and that are close to what you described.'))
+    expect(screen.getByText('Showing documents that no rule matches and that are close to the topic.'))
       .toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show all documents' }));
     await waitFor(() => expect(asked()).toEqual({ offset: 0, limit: 50 }));
   });
 
-  it('offers an order only once the documents have been compared with the description', async () => {
+  it('offers an order only once the documents have been compared with the topic', async () => {
     await open();
     expect(screen.queryByRole('combobox', { name: 'Order' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/close to what you described/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/close to the topic/)).not.toBeInTheDocument();
   });
 
   it('goes to the first page on a new order, and keeps the order when a count is pressed', async () => {
@@ -223,11 +223,11 @@ describe('suggested documents and the order of the list', () => {
       await user.click(order);
       await user.click(await screen.findByRole('option', { name }));
     };
-    expect(order).toHaveTextContent('Closest to the description first');
+    expect(order).toHaveTextContent('Closest to the topic first');
 
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await screen.findByRole('checkbox', { name: 'Select 50.md' });
-    await choose('Furthest from the description first');
+    await choose('Furthest from the topic first');
     await waitFor(() => expect(asked()).toEqual({ order: 'Furthest', offset: 0, limit: 50 }));
 
     await user.click(screen.getByRole('button', { name: 'Left out 1' }));

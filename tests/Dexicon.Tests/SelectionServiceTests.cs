@@ -85,7 +85,7 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         var same = await db.Selections.AsNoTracking().SingleAsync(Ct);
         Assert.Empty(await db.Jobs.AsNoTracking().ToListAsync(Ct));
 
-        // The refresh compares the documents with the new description.
+        // The refresh compares the documents with the new topic.
         await service.SaveAsync(picks, new(["one", "two"], "Storage engines", OnlyOne), Ct);
         Assert.Single(await db.Jobs.AsNoTracking().ToListAsync(Ct));
         var reworded = await db.Selections.AsNoTracking().SingleAsync(Ct);
@@ -170,7 +170,7 @@ public sealed class SelectionServiceTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task RulesAndDescriptionLeftOutStayAsTheyAre()
+    public async Task RulesAndTopicLeftOutStayAsTheyAre()
     {
         var (db, service) = await StartAsync();
         await using var _ = db;

@@ -5749,7 +5749,8 @@
           "documents",
           "rules",
           "noRule",
-          "unread"
+          "unread",
+          "topic"
         ],
         "type": "object",
         "properties": {
@@ -5769,6 +5770,16 @@
           "unread": {
             "type": "integer",
             "format": "int32"
+          },
+          "topic": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SelectionTopicPreview"
+              }
+            ]
           }
         }
       },
@@ -5932,6 +5943,71 @@
           }
         },
         "additionalProperties": false
+      },
+      "SelectionTopicMatch": {
+        "required": [
+          "path",
+          "title",
+          "rule",
+          "personVerdict",
+          "suggested"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "rule": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "personVerdict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Verdict"
+              }
+            ]
+          },
+          "suggested": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SelectionTopicPreview": {
+        "required": [
+          "available",
+          "notCompared",
+          "closest",
+          "suggested"
+        ],
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "notCompared": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "closest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectionTopicMatch"
+            }
+          },
+          "suggested": {
+            "$ref": "#/components/schemas/SelectionPreviewGroup"
+          }
+        }
       },
       "SelectionView": {
         "required": [

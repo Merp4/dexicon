@@ -3515,7 +3515,7 @@ Each part does one thing, in `Dexicon.Core/Selection`:
 | `SelectionRecord` | Stores decisions and says which one counts. | Working out verdicts |
 | `SelectionTexts` | Reads the text of documents, from the catalogue or from the file. | Judging the text |
 | `SelectionPass` | Runs the four above in a refresh and returns the included files. | Choosing |
-| `SelectionCloseness` | Scores each document against the description, for the people who review. | Deciding on a document |
+| `SelectionCloseness` | Scores each document against the topic, for the people who review. | Deciding on a document |
 
 `CorpusIndexer.IndexUnitsAsync`, the loop that indexes every other kind of source, then indexes those files.
 
@@ -3529,8 +3529,8 @@ letters found 15 titles for `raft` in a library of 2,398 documents, of which 1 h
 per 1,000 words, because a plain count grows with the length of the document: 5 or more mentions of the main words of a topic still
 matched 20% of that library.
 
-**The description only orders and suggests.** The title and the start of each document are embedded with the curated corpus's model and
-compared with the description. In one evaluation, with one description and documents judged by their titles, 48 of the 50
+**The topic only orders and suggests.** The title and the start of each document are embedded with the curated corpus's model and
+compared with the topic. In one evaluation, with one topic and documents judged by their titles, 48 of the 50
 closest belonged to the topic and 90 of the 100 closest, and the share fell quickly after that. No score separated the documents that belong from those that do not, so the score decides nothing.
 It is worked out in a refresh and stored, so listing documents calls no model.
 

@@ -396,7 +396,7 @@ describe('creating a corpus that chooses documents from others', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Corpora to choose from: None chosen' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'manuals' }));
     await user.keyboard('{Escape}');
-    await user.type(within(dialog).getByRole('textbox', { name: 'What to include (optional)' }), 'Release notes');
+    expect(within(dialog).getByText(/The new corpus starts empty/)).toBeInTheDocument();
     expect(within(dialog).getByText(/even if their key cannot search the corpora they come from/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Create' }));
 
@@ -412,6 +412,6 @@ describe('creating a corpus that chooses documents from others', () => {
     expect(createCorpus).toHaveBeenCalledTimes(1);
     expect((createCorpus.mock.calls[0][0] as { workspacePath?: string }).workspacePath).toBeUndefined();
     expect(saveSelection).toHaveBeenCalledTimes(2);
-    expect(saveSelection).toHaveBeenLastCalledWith('c9', { inputs: ['manuals'], criteria: 'Release notes', rules: [] });
+    expect(saveSelection).toHaveBeenLastCalledWith('c9', { inputs: ['manuals'], rules: [] });
   });
 });

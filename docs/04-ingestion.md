@@ -1137,13 +1137,19 @@ the documents that no rule matches, the number of documents and the first 100. F
 extracted from PDFs and other document formats and reads plain text from the files, which can take some seconds on a large library.
 `unread` is the number of documents whose text it could not read.
 
-**The description** (`criteria`) says what belongs in the corpus. The rules do not use it. A refresh compares the title and the start of each
-document with it, using the curated corpus's embedding model, and stores how close they are. Within each decision, such as
+The same preview tries the topic. It embeds the topic, without saving it, and compares it with the documents that a refresh has
+already compared. `topic` in the answer has the 100 closest documents, each with the rule or person that decides it, and the
+documents it would suggest. `notCompared` counts the documents that no refresh has compared as they are now, and `available` is
+false when the model does not answer.
+
+**The topic** (`criteria`, shown as **Topic** in the UI) says what the documents should be about. The rules do not use it. A refresh embeds the title and the start of each
+document with the curated corpus's embedding model, whether or not there is a topic, so that a topic can be previewed before it
+is saved. When there is a topic, it stores how close each document is to it. Within each decision, such as
 marked for review, the document list then starts with the closest, and the panel suggests documents that are among the closest, that no rule matches and that nobody has decided
 on. A person decides what to do with a suggestion: closeness never includes or leaves out a document. The number of closest documents
 considered is 5% of those compared, with a minimum of 5 and a maximum of 100. Later refreshes compare only new and changed documents.
-A new description needs one call to the model, and a change of embedding model or template compares every document again. After you
-change the description, each decision's documents are in path order until a refresh has compared the documents with it. If the model cannot be reached, the refresh carries on without the comparison and the next one tries again.
+A new topic needs one call to the model, and a change of embedding model or template compares every document again. After you
+change the topic, each decision's documents are in path order until a refresh has compared the documents with it. If the model cannot be reached, the refresh carries on without the comparison and the next one tries again.
 
 **An excerpt** (`POST /api/corpora/{name}/selection/excerpts`) shows a reviewer the part of a document with the most of the
 words that the include and review rules look for, and how often the five most frequent of them appear.
@@ -1174,13 +1180,13 @@ This example collects what a team knows about backups and recovery from three co
 
 1. Create a corpus called `recovery` that chooses from the three corpora.
 
-   <img src="images/curated-create.png" width="420" alt="The New corpus dialog with Choose from other corpora selected, three corpora chosen, and a description of what to include.">
+   <img src="images/curated-create.png" width="420" alt="The New corpus dialog with Choose from other corpora selected, and three corpora chosen.">
 
 2. Choose **Edit corpora and rules** and add the rules. The first leaves out drafts, the second includes documents by title, and the
    third marks for review any other document whose text has `snapshot` or a word that starts with `restor`. **Preview** lists the documents that each
-   rule matches.
+   rule matches. The topic below the rules puts the closest documents first in the review list.
 
-   <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restor* or recovery, and mark for review text with restor* or snapshot. The preview gives the number of documents for each rule, with the list for the third rule open.">
+   <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restor* or recovery, and mark for review text with restor* or snapshot. The preview gives the number of documents for each rule, with the list for the third rule open. The topic is below it.">
 
 3. The refresh that follows includes 5 documents and marks 5 for review. Each has an excerpt with the rules' words marked, and
    **Read** opens the whole document. Include the ones that belong, with a reason.

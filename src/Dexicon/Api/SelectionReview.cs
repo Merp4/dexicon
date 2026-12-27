@@ -24,6 +24,13 @@ public sealed class SelectionReview(
     /// </summary>
     internal static int ClosestLookedAt(int documents) => Math.Clamp((int)Math.Ceiling(documents / 20.0), 5, 100);
 
+    /// <summary>The documents that are close enough to be suggested when no rule matches and no person decided.</summary>
+    internal static HashSet<string> Close(IReadOnlyDictionary<string, double> scores) =>
+        InOrder(scores).Take(ClosestLookedAt(scores.Count)).ToHashSet(StringComparer.Ordinal);
+
+    internal static IEnumerable<string> InOrder(IReadOnlyDictionary<string, double> scores) =>
+        scores.OrderByDescending(s => s.Value).ThenBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Key);
+
     public async Task<ConfigOutcome<SelectionView>> ViewAsync(Corpus corpus, CancellationToken ct)
     {
         if (await SettingsAsync(corpus, ct) is not { } settings) return NotCurated(corpus);
@@ -152,7 +159,7 @@ public sealed class SelectionReview(
             [.. documents.Select(d => new SelectionExcerpt(d.Path, excerpts.GetValueOrDefault(d.Path)))], null);
     }
 
-    /// <param name="Closeness">To the description, higher for closer. Null when it was not compared.</param>
+    /// <param name="Closeness">To the topic, higher for closer. Null when it was not compared.</param>
     private sealed record Row(SelectionDocument Document, double? Closeness)
     {
         public bool Suggested { get; init; }
@@ -164,8 +171,7 @@ public sealed class SelectionReview(
         var decisions = await record.ReadAsync(settings.SourceId, ct);
         var statuses = await StatusesAsync(settings.SourceId, ct);
         var scores = await closeness.ReadAsync(settings, ct);
-        var close = scores.OrderByDescending(s => s.Value).ThenBy(s => s.Key, StringComparer.Ordinal)
-            .Take(ClosestLookedAt(scores.Count)).Select(s => s.Key).ToHashSet(StringComparer.Ordinal);
+        var close = Close(scores);
 
         return [.. documents.Select(d =>
         {

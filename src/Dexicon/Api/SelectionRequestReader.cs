@@ -4,23 +4,31 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Dexicon.Api;
 
-/// <summary>The inputs and rules of a request that can be used, with corpora as ids.</summary>
-public sealed record ParsedSelection(IReadOnlySet<string> Inputs, IReadOnlyList<SelectionRule> Rules);
+/// <summary>The parts of a request that can be used, with corpora as ids.</summary>
+/// <param name="Topic">Null when the request leaves it out.</param>
+public sealed record ParsedSelection(IReadOnlySet<string> Inputs, IReadOnlyList<SelectionRule> Rules, string? Topic);
 
-/// <summary>Checks the inputs and rules of a request to save or preview a selection. Saves nothing.</summary>
+/// <summary>Checks the inputs, rules and topic of a request to save or preview a selection. Saves nothing.</summary>
 public sealed class SelectionRequestReader(CatalogDbContext db)
 {
+    public const int MaxTopicLength = 2000;
+
     /// <summary>
     /// A space around an entry cannot be seen in the form, and a path pattern would match it.
     /// </summary>
     private static List<string>? Trimmed(IReadOnlyList<string>? entries) => entries?.Select(e => e?.Trim()!).ToList();
 
-    /// <summary>The inputs and rules of a request with corpora as ids, or why they cannot be used.</summary>
+    /// <summary>What a request holds, with corpora as ids, or why it cannot be used.</summary>
     public async Task<ConfigOutcome<ParsedSelection>> ReadAsync(Corpus corpus, SelectionRequest body, CancellationToken ct)
     {
         // A JSON array can hold nulls whatever its declared type says.
         if (body.Inputs is not { Count: > 0 } || body.Inputs.Any(string.IsNullOrWhiteSpace))
             return new ConfigRefusal("Choose at least one corpus", "Send the corpora to choose documents from in inputs.", 400);
+
+        var topic = body.Criteria?.Trim();
+        if (topic?.Length > MaxTopicLength)
+            return new ConfigRefusal("Topic too long",
+                $"The topic can be at most {MaxTopicLength:N0} characters. This one has {topic.Length:N0}.", 400);
 
         var corpora = await db.Corpora.AsNoTracking().Select(c => new { c.Id, c.Name }).ToListAsync(ct);
         string? IdOf(string named) => corpora.FirstOrDefault(c =>
@@ -63,7 +71,7 @@ public sealed class SelectionRequestReader(CatalogDbContext db)
         }
 
         return SelectionRules.TryCompile(rules, out _, out var problem)
-            ? new ParsedSelection(inputs, rules)
+            ? new ParsedSelection(inputs, rules, topic)
             : new ConfigRefusal("Rule cannot be used", problem!, 400);
     }
 

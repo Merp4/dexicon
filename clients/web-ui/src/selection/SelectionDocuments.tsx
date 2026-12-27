@@ -22,7 +22,7 @@ export function SelectionDocuments({
 }: {
   corpusId: string;
   inputs: string[];
-  /** The documents have been compared with the description, so they can be put in that order. */
+  /** The documents have been compared with the topic, so they can be put in that order. */
   compared: boolean;
   /** Some rule names words or a pattern to find. */
   hasWords: boolean;
@@ -174,8 +174,8 @@ export function SelectionDocuments({
             value={query.order || 'Closest'}
             onValueChange={(v) => narrow({ order: v === 'Closest' ? '' : v as SelectionOrder })}
           >
-            <SelectItem value="Closest">Closest to the description first</SelectItem>
-            <SelectItem value="Furthest">Furthest from the description first</SelectItem>
+            <SelectItem value="Closest">Closest to the topic first</SelectItem>
+            <SelectItem value="Furthest">Furthest from the topic first</SelectItem>
             <SelectItem value="Path">By path</SelectItem>
           </Select>
         )}
@@ -204,7 +204,7 @@ export function SelectionDocuments({
 
       {query.suggested && (
         <p className="mt-0 mb-2 text-sm">
-          Showing documents that no rule matches and that are close to what you described.{' '}
+          Showing documents that no rule matches and that are close to the topic.{' '}
           <Button size="sm" onClick={() => { narrow({ suggested: false }); focusStatus(); }}>Show all documents</Button>
         </p>
       )}

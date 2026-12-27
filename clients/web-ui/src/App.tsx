@@ -1402,7 +1402,6 @@ function CreateCorpusModal({ corpora, onClose, onCreated }: {
   const [busy, setBusy] = useState(false);
   const [contents, setContents] = useState<'folder' | 'chosen'>('folder');
   const [inputs, setInputs] = useState<string[]>([]);
-  const [criteria, setCriteria] = useState('');
   // A curated corpus takes two requests. This is the corpus the first one made, so that a retry of the second does
   // not make it again.
   const [created, setCreated] = useState<string | null>(null);
@@ -1458,7 +1457,7 @@ function CreateCorpusModal({ corpora, onClose, onCreated }: {
           setCreated(id);
         }
       }
-      if (curated && id) await api.saveSelection(id, { inputs, criteria, rules: [] });
+      if (curated && id) await api.saveSelection(id, { inputs, rules: [] });
       await onCreated();
     } catch (err) {
       setError(err);
@@ -1530,11 +1529,17 @@ function CreateCorpusModal({ corpora, onClose, onCreated }: {
                 { value: 'chosen', label: 'Choose from other corpora' },
               ]}
             />
+            {curated && (
+              <p className="dim m-0 text-xs">
+                The new corpus starts empty. After you create it, choose its documents on the corpus page, with rules or one
+                by one.
+              </p>
+            )}
           </div>
         )}
 
         {curated ? (
-          <InputsFields corpora={corpora} inputs={inputs} onInputs={setInputs} criteria={criteria} onCriteria={setCriteria} />
+          <InputsFields corpora={corpora} inputs={inputs} onInputs={setInputs} />
         ) : (
           <Field
             label="Folder (optional)"

@@ -121,8 +121,8 @@ function Summary({ view, filters, onRefresh }: {
       <p className="m-0 [overflow-wrap:anywhere]">Chosen from: {view.inputs.join(', ')}</p>
       <p className="mt-1 mb-2 [overflow-wrap:anywhere]">
         {view.criteria
-          ? `What to include: ${view.criteria}`
-          : 'There is no description of what to include. Add one to list the closest documents first and to see ones your rules missed.'}
+          ? `Topic: ${view.criteria}`
+          : 'No topic is set. Add one to list the closest documents first and to see ones that your rules miss.'}
       </p>
 
       <div role="group" aria-label="Show documents by decision" className="flex flex-wrap gap-2">
@@ -145,7 +145,8 @@ function Summary({ view, filters, onRefresh }: {
 
       {view.rules.length === 0 ? (
         <p className="mt-2 mb-0">
-          There are no rules yet, so a refresh leaves out every document that a person has not included.
+          There are no rules yet, so this corpus has only the documents that people include. To choose documents by their
+          path, title or text, add rules under Edit corpora and rules.
         </p>
       ) : (
         <RuleSummary view={view} filters={filters} />
@@ -154,8 +155,8 @@ function Summary({ view, filters, onRefresh }: {
       {suggested > 0 && (
         <p className="mt-2 mb-0 flex flex-wrap items-center gap-2">
           <span id={suggestion}>
-            {count(suggested, 'document')} that no rule matches {suggested === 1 ? 'is' : 'are'} close to what you
-            described.
+            {count(suggested, 'document')} that no rule matches {suggested === 1 ? 'is' : 'are'} close to the
+            topic.
           </span>
           <Button size="sm" aria-describedby={suggestion} onClick={() => showOnly({ suggested: true })}>
             Show {suggested === 1 ? 'it' : 'them'}

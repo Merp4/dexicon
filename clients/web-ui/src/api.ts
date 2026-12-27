@@ -189,6 +189,8 @@ export type {
   SelectionPreview,
   SelectionPreviewDocument,
   SelectionPreviewGroup,
+  SelectionTopicMatch,
+  SelectionTopicPreview,
   SelectionReadFrom,
   SelectionRequest,
   SelectionRule,

@@ -210,7 +210,7 @@ CREATE INDEX ix_sources_corpus ON sources(corpus_id);
 -- The settings of a Selection source: a curated corpus, which takes its documents from other corpora (D-61).
 CREATE TABLE selections (
   source_id        TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
-  criteria         TEXT NOT NULL,           -- what belongs, in words
+  criteria         TEXT NOT NULL,           -- the topic, in words
   rules            TEXT NOT NULL,           -- json array, in order
   rules_version    INTEGER NOT NULL,        -- raised when the rules or the inputs change
   criteria_version INTEGER NOT NULL
@@ -242,14 +242,14 @@ CREATE TABLE selection_decisions (
 );
 CREATE INDEX ix_selection_decisions ON selection_decisions(source_id, path, sequence);
 
--- How close each document of the inputs is to the description (criteria). Orders the documents for a reviewer.
+-- How close each document of the inputs is to the topic (criteria). Orders the documents for a reviewer.
 CREATE TABLE selection_closeness (
   source_id        TEXT NOT NULL REFERENCES selections(source_id) ON DELETE CASCADE,
   path             TEXT NOT NULL,
   made_from        TEXT NOT NULL,           -- hash of the content, model and templates the vector was made from
   vector           BLOB NOT NULL,           -- of the title and the start of the text, little-endian float32
   score            REAL NOT NULL,           -- cosine similarity to the description
-  criteria_version INTEGER NOT NULL,        -- the description the score is for
+  criteria_version INTEGER NOT NULL,        -- the topic the score is for
   PRIMARY KEY (source_id, path)
 );
 

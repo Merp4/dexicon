@@ -242,7 +242,7 @@ internal sealed class IndexingHarness : IAsyncDisposable
         new(db, new SelectionInventory(db), new SelectionRecord(db), NewCloseness(db), NewTexts(db));
 
     public SelectionPreviewer NewPreviewer(CatalogDbContext db) =>
-        new(db, new SelectionRequestReader(db), new SelectionInventory(db), NewTexts(db), NewCloseness(db));
+        new(db, new SelectionRequestReader(db), new SelectionInventory(db), NewTexts(db), NewCloseness(db), new SelectionRecord(db));
 
     private WorkspaceFileReader NewReader() => new(_services.GetRequiredService<IServiceScopeFactory>(), Settings);
 

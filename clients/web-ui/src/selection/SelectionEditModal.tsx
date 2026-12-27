@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Corpus, type SelectionPreview, type SelectionRequest, type SelectionView } from '../api';
-import { Button, ErrorBanner, Modal, Notice, Spinner } from '../ui';
+import { Button, ErrorBanner, Field, Modal, Notice, Spinner, Textarea } from '../ui';
 import { InputsFields } from './InputsFields';
 import { PreviewResult } from './PreviewResult';
 import { newRule, rateProblem, toDraft, toRule, type RuleDraft } from './ruleDrafts';
 import { RuleFields } from './RuleFields';
+
+/** The server's limit on the topic. */
+const TOPIC_MAX = 2000;
 
 export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: {
   corpus: Corpus;
@@ -129,8 +132,6 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
           self={corpus.name}
           inputs={inputs}
           onInputs={setInputs}
-          criteria={criteria}
-          onCriteria={setCriteria}
         />
 
         <div ref={list}>
@@ -160,14 +161,29 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
           <Notice key={problem} tone="warn" role="alert" className="mt-3 text-xs">{problem}</Notice>
         ))}
 
+        <div className="mt-6">
+          <Field
+            label="Topic (optional)"
+            hint="Say what the documents should be about, in a sentence or two. Dexicon compares it by meaning with each document's title and opening, lists the closest first and suggests close ones that your rules miss. It never adds or leaves out a document. Use Preview to try it before you save."
+          >
+            <Textarea
+              rows={2}
+              placeholder="For example: designing, running and tuning databases"
+              maxLength={TOPIC_MAX}
+              value={criteria}
+              onChange={(e) => setCriteria(e.target.value)}
+            />
+          </Field>
+        </div>
+
         <div className="mt-3">
           <Button type="button" size="sm" className="aria-disabled:opacity-50" aria-disabled={previewing} disabled={busy || problems.length > 0} onClick={runPreview}>
             {previewing ? <Spinner /> : null} Preview
           </Button>
-          <PreviewResult preview={shown} rules={body.rules ?? []} compared={view.compared} />
+          <PreviewResult preview={shown} rules={body.rules ?? []} />
         </div>
 
-        <p className="dim mt-4 mb-0 text-xs">If you change the corpora, the rules or the description, saving starts a refresh.</p>
+        <p className="dim mt-4 mb-0 text-xs">If you change the corpora, the rules or the topic, saving starts a refresh.</p>
         <div className="mt-2 flex justify-end gap-2">
           <Button type="button" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button variant="primary" type="submit" disabled={busy || problems.length > 0}>

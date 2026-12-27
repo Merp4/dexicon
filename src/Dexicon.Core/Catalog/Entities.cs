@@ -462,7 +462,7 @@ public sealed class SelectionDocumentCloseness
     /// <summary>The title and the start of the document, embedded. Little-endian float32. Kept so a new description embeds only itself.</summary>
     public required byte[] Vector { get; set; }
 
-    /// <summary>The cosine similarity to the description of <see cref="CriteriaVersion"/>.</summary>
+    /// <summary>The cosine similarity to the topic of <see cref="CriteriaVersion"/>.</summary>
     public double Score { get; set; }
     public int CriteriaVersion { get; set; }
 }

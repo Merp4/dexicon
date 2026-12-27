@@ -12,9 +12,9 @@ export interface DocumentQuery {
   changed: boolean;
   /** A rule's number, or `none` for the documents that no rule matches. */
   rule: string;
-  /** Only the documents that no rule matches and that are close to the description. */
+  /** Only the documents that no rule matches and that are close to the topic. */
   suggested: boolean;
-  /** An empty string is the server's order, closest to the description first. It is not a filter. */
+  /** An empty string is the server's order, closest to the topic first. It is not a filter. */
   order: '' | SelectionOrder;
   offset: number;
 }

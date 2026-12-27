@@ -308,7 +308,7 @@ describe('editing the rules of a curated corpus', () => {
       ({ count, documents: titles.map((title) => ({ path: `${title}.pdf`, title })) });
     previewSelection.mockResolvedValue({
       documents: 200, rules: [{ count: 150, documents: [{ path: 'a/sql.pdf', title: 'SQL Performance' }] },
-        found(1, 'Draft')], noRule: { count: 1, documents: [{ path: 'b.md', title: 'b.md' }] }, unread: 2,
+        found(1, 'Draft')], noRule: { count: 1, documents: [{ path: 'b.md', title: 'b.md' }] }, unread: 2, topic: null,
     });
     const { user, dialog } = await edit();
 
@@ -328,7 +328,7 @@ describe('editing the rules of a curated corpus', () => {
     expect(within(none).queryByText(/The first/)).not.toBeInTheDocument();
     expect(within(dialog).getByText(
       'The text of 2 documents could not be read, so the rules could not decide on them.')).toBeInTheDocument();
-    expect(within(dialog).queryByText(/closest to the saved description/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/the topic would do/)).not.toBeInTheDocument();
     expect(previewSelection).toHaveBeenCalledWith('c9', expect.objectContaining({ inputs: ['manuals'] }));
     expect(saveSelection).not.toHaveBeenCalled();
 
@@ -336,8 +336,7 @@ describe('editing the rules of a curated corpus', () => {
     expect(within(dialog).queryByText(/No rule matches/)).not.toBeInTheDocument();
   });
 
-  it('says how the preview lists are ordered, and takes one request at a time', async () => {
-    selection.mockResolvedValue(view({ compared: true }));
+  it('takes one preview at a time', async () => {
     let answer: (p: unknown) => void = () => {};
     previewSelection.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     const { user, dialog } = await edit();
@@ -348,11 +347,62 @@ describe('editing the rules of a curated corpus', () => {
     expect(previewSelection).toHaveBeenCalledOnce();
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveFocus();
-    answer({ documents: 0, rules: [], noRule: { count: 0, documents: [] }, unread: 0 });
+    answer({ documents: 0, rules: [], noRule: { count: 0, documents: [] }, unread: 0, topic: null });
 
-    expect(await within(dialog).findByText('Each list starts with the documents closest to the saved description.'))
-      .toBeInTheDocument();
+    expect(await within(dialog).findByText('What the rules would do with 0 documents:')).toBeInTheDocument();
     expect(button).toHaveAttribute('aria-disabled', 'false');
     expect(within(dialog).queryByText(/could not be read/)).not.toBeInTheDocument();
+  });
+
+  it('shows what an unsaved topic would put first, what would decide each, and what it would suggest', async () => {
+    const match = (title: string, rule: number | null, personVerdict: string | null, suggested: boolean) =>
+      ({ path: `${title}.md`, title, rule, personVerdict, suggested });
+    previewSelection.mockResolvedValue({
+      documents: 6, rules: [{ count: 1, documents: [] }, { count: 0, documents: [] }],
+      noRule: { count: 5, documents: [] }, unread: 0,
+      topic: {
+        available: true, notCompared: 2,
+        closest: [match('Matched', 1, null, false), match('Missed', null, null, true),
+          match('Refused', null, 'Exclude', false), match('Far', null, null, false)],
+        suggested: { count: 1, documents: [{ path: 'Missed.md', title: 'Missed' }] },
+      },
+    });
+    const { user, dialog } = await edit();
+    const topic = within(dialog).getByRole('textbox', { name: 'Topic (optional)' });
+    // The topic is asked for after the rules, and above the button that tries both.
+    const after = (first: HTMLElement, second: HTMLElement) =>
+      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(within(dialog).getByRole('button', { name: 'Add rule' }), topic)).toBe(true);
+    expect(after(topic, within(dialog).getByRole('button', { name: 'Preview' }))).toBe(true);
+    await user.clear(topic);
+    await user.type(topic, 'Databases');
+    await user.click(within(dialog).getByRole('button', { name: 'Preview' }));
+
+    const list = await within(dialog).findByRole('list', { name: 'Documents closest to the topic' });
+    expect(within(list).getAllByRole('listitem').map((i) => i.textContent)).toEqual([
+      'MatchedRule 1: IncludeMatched.md',
+      'MissedNo rule matches, so it would be suggestedMissed.md',
+      'RefusedLeft out by a personRefused.md',
+      'FarNo rule matchesFar.md',
+    ]);
+    expect(within(dialog).getByText('Each list starts with the documents closest to the topic.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Suggested: close documents that no rule matches: 1 document')).toBeInTheDocument();
+    expect(within(dialog).getByText(/2 documents have not been compared yet/)).toBeInTheDocument();
+    expect(previewSelection).toHaveBeenCalledWith('c9', expect.objectContaining({ criteria: 'Databases' }));
+    expect(saveSelection).not.toHaveBeenCalled();
+  });
+
+  it('says that the topic could not be previewed when the model does not answer', async () => {
+    previewSelection.mockResolvedValue({
+      documents: 1, rules: [], noRule: { count: 1, documents: [] }, unread: 0,
+      topic: { available: false, notCompared: 0, closest: [], suggested: { count: 0, documents: [] } },
+    });
+    const { user, dialog } = await edit();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Preview' }));
+
+    expect(await within(dialog).findByText('The embedding model did not answer, so the topic could not be previewed.'))
+      .toBeInTheDocument();
+    expect(within(dialog).queryByText(/closest to the topic/)).not.toBeInTheDocument();
   });
 });

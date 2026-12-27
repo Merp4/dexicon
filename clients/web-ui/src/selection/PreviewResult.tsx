@@ -1,16 +1,14 @@
-import type { SelectionPreview, SelectionPreviewGroup, SelectionRule } from '../api';
+import type { SelectionPreview, SelectionPreviewGroup, SelectionRule, SelectionTopicPreview } from '../api';
 import { count } from '../lib/units';
-import { RULE_ACTIONS } from './verdicts';
+import { RULE_ACTIONS, verdictOf } from './verdicts';
 
 /**
- * What unsaved rules would decide. Mounted before there is a result, so the line that is announced appears in a live
+ * What unsaved rules would decide, and what an unsaved topic would put first and suggest. Mounted before there is a result, so the line that is announced appears in a live
  * region that already exists; the lists of titles are outside it.
  */
-export function PreviewResult({ preview, rules, compared }: {
+export function PreviewResult({ preview, rules }: {
   preview: SelectionPreview | null;
   rules: SelectionRule[];
-  /** The documents have been compared with the saved description, which orders each list. */
-  compared: boolean;
 }) {
   const action = (verdict: string) => RULE_ACTIONS.find((a) => a.value === verdict)?.label;
 
@@ -32,7 +30,7 @@ export function PreviewResult({ preview, rules, compared }: {
 
       {preview && (
         <>
-          {compared && <p className="my-1">Each list starts with the documents closest to the saved description.</p>}
+          {Boolean(preview.topic?.closest.length) && <p className="my-1">Each list starts with the documents closest to the topic.</p>}
           {preview.rules.map((group, i) => (
             <Group
               key={i}
@@ -43,6 +41,7 @@ export function PreviewResult({ preview, rules, compared }: {
           ))}
           <Group label="No rule matches, so left out" name="Documents that no rule matches" group={preview.noRule} />
           <p className="mt-2 mb-0">Decisions that people have made stay as they are.</p>
+          {preview.topic && <TopicResult topic={preview.topic} rules={rules} />}
         </>
       )}
     </div>
@@ -66,5 +65,49 @@ function Group({ label, name, group }: { label: string; name: string; group: Sel
         <p className="my-1 pl-4">The first {group.documents.length.toLocaleString()} of {group.count.toLocaleString()}.</p>
       )}
     </details>
+  );
+}
+
+function TopicResult({ topic, rules }: { topic: SelectionTopicPreview; rules: SelectionRule[] }) {
+  if (!topic.available) {
+    return <p className="mt-3 mb-0">The embedding model did not answer, so the topic could not be previewed.</p>;
+  }
+
+  /** What would put the document in or leave it out if this were saved. */
+  const outcome = (match: SelectionTopicPreview['closest'][number]) => {
+    if (match.personVerdict) return `${verdictOf(match.personVerdict).label} by a person`;
+    if (match.rule === null) return match.suggested ? 'No rule matches, so it would be suggested' : 'No rule matches';
+    const action = RULE_ACTIONS.find((a) => a.value === rules[Number(match.rule) - 1]?.verdict)?.label;
+    return `Rule ${match.rule}${action ? `: ${action}` : ''}`;
+  };
+
+  return (
+    <>
+      <p className="mt-3 mb-1">What the topic would do:</p>
+      {Number(topic.notCompared) > 0 && (
+        <p className="my-1">
+          {count(topic.notCompared, 'document')} {Number(topic.notCompared) === 1 ? 'has' : 'have'} not been compared yet,
+          so {Number(topic.notCompared) === 1 ? 'it is' : 'they are'} missing from this order. The next refresh compares
+          {Number(topic.notCompared) === 1 ? ' it' : ' them'}.
+        </p>
+      )}
+      {topic.closest.length > 0 && (
+        <details className="my-1" open>
+          <summary className="cursor-pointer">
+            The {count(topic.closest.length, 'document')} closest to the topic, closest first
+          </summary>
+          <ol tabIndex={0} aria-label="Documents closest to the topic" className="my-1 max-h-72 overflow-y-auto pl-8">
+            {topic.closest.map((d) => (
+              <li key={d.path} className="py-0.5 [overflow-wrap:anywhere]">
+                {d.title}
+                <div className="dim">{outcome(d)}</div>
+                {d.title !== d.path && <div className="mono dim break-all">{d.path}</div>}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      <Group label="Suggested: close documents that no rule matches" name="Documents the topic would suggest" group={topic.suggested} />
+    </>
   );
 }

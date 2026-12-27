@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Dexicon.Api;
 
 /// <param name="Inputs">Names or ids of the corpora to choose documents from.</param>
-/// <param name="Criteria">What belongs in the corpus, in words. Orders the documents for a reviewer and suggests ones no rule matches. Left out, the saved text stays.</param>
+/// <param name="Criteria">The topic: what the documents should be about, in words. Orders the documents for a reviewer and suggests ones no rule matches. Left out, the saved text stays.</param>
 /// <param name="Rules">
 /// In order: the first that matches a document decides. An input is named as in <paramref name="Inputs"/>. Left out, the
 /// saved rules stay. An empty list removes them.
@@ -26,8 +26,8 @@ public sealed record SelectionCounts(int Include, int Exclude, int Review, int N
 /// <param name="ToRemove">Documents still in the index that are no longer included. The next refresh removes them.</param>
 /// <param name="ByRule">How many documents match each rule, in the order of the rules, whatever a person decided on them since.</param>
 /// <param name="NoRule">How many documents match no rule.</param>
-/// <param name="Suggested">How many documents that match no rule, and that no person decided on, are among the closest in meaning to the description.</param>
-/// <param name="Compared">Whether the documents have been compared with the description, which gives the list its order.</param>
+/// <param name="Suggested">How many documents that match no rule, and that no person decided on, are among the closest in meaning to the topic.</param>
+/// <param name="Compared">Whether the documents have been compared with the topic, which gives the list its order.</param>
 public sealed record SelectionView(
     IReadOnlyList<string> Inputs, string Criteria, IReadOnlyList<SelectionRule> Rules,
     SelectionCounts Counts, int Changed, int ToAdd, int ToRemove,
@@ -73,17 +73,30 @@ public sealed record SelectionDecisionRequest(
 /// <param name="Rules">What each rule decides, in the order of the rules.</param>
 /// <param name="NoRule">The documents that match no rule and are left out.</param>
 /// <param name="Unread">How many could not be decided, because a rule needs their text and it could not be read.</param>
+/// <param name="Topic">What the topic would do. Null when there is none, or when the corpus has never been saved with corpora to choose from.</param>
 public sealed record SelectionPreview(
-    int Documents, IReadOnlyList<SelectionPreviewGroup> Rules, SelectionPreviewGroup NoRule, int Unread);
+    int Documents, IReadOnlyList<SelectionPreviewGroup> Rules, SelectionPreviewGroup NoRule, int Unread,
+    SelectionTopicPreview? Topic);
 
-/// <param name="Documents">The first of them, closest in meaning to the saved description first.</param>
+/// <param name="Available">False when the embedding model did not answer. The rest is empty then.</param>
+/// <param name="NotCompared">How many documents have no place in the order, because no refresh has compared them as they are now.</param>
+/// <param name="Closest">The first 100 documents in order of closeness to the topic, with what would decide each.</param>
+/// <param name="Suggested">Close documents that no rule matches and that no person decided on.</param>
+public sealed record SelectionTopicPreview(
+    bool Available, int NotCompared, IReadOnlyList<SelectionTopicMatch> Closest, SelectionPreviewGroup Suggested);
+
+/// <param name="Rule">The rule that matches it, counted from 1. Null when none does.</param>
+/// <param name="PersonVerdict">What a person decided, which stands whatever the rules say. Null when nobody did.</param>
+public sealed record SelectionTopicMatch(string Path, string Title, int? Rule, Verdict? PersonVerdict, bool Suggested);
+
+/// <param name="Documents">The first of them, closest in meaning to the topic first.</param>
 public sealed record SelectionPreviewGroup(int Count, IReadOnlyList<SelectionPreviewDocument> Documents);
 
 public sealed record SelectionPreviewDocument(string Path, string Title);
 
 /// <summary>What the document list is narrowed to. Everything set has to match.</summary>
 /// <param name="Rule">A rule counted from 1, or "none" for the documents that match no rule.</param>
-/// <param name="Suggested">Only documents that match no rule, that no person decided on, and that are among the closest to the description.</param>
+/// <param name="Suggested">Only documents that match no rule, that no person decided on, and that are among the closest to the topic.</param>
 public sealed record SelectionFilter(
     string? Verdict = null, string? Method = null, string? Input = null, string? Text = null, bool Changed = false,
     string? Rule = null, bool Suggested = false);
@@ -91,7 +104,7 @@ public sealed record SelectionFilter(
 /// <summary>The order of the document list within each verdict.</summary>
 public enum SelectionOrder
 {
-    /// <summary>Closest in meaning to the description first. By path where the documents have not been compared with it.</summary>
+    /// <summary>Closest in meaning to the topic first. By path where the documents have not been compared with it.</summary>
     Closest,
 
     /// <summary>Least close first, which puts a document that was included by mistake near the top.</summary>
