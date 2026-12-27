@@ -204,7 +204,7 @@ export function SelectionDocuments({
 
       {query.suggested && (
         <p className="mt-0 mb-2 text-sm">
-          Showing documents that match the topic but no rule.{' '}
+          Showing documents among the closest to the topic that no rule matches.{' '}
           <Button size="sm" onClick={() => { narrow({ suggested: false }); focusStatus(); }}>Show all documents</Button>
         </p>
       )}

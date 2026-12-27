@@ -122,7 +122,7 @@ function Summary({ view, filters, onRefresh }: {
       <p className="mt-1 mb-2 [overflow-wrap:anywhere]">
         {view.criteria
           ? `Topic: ${view.criteria}`
-          : 'No topic is set. Add one to list the best matches first and to see ones that your rules miss.'}
+          : 'No topic is set. Add one to list the closest documents first within each decision, and to get suggestions that your rules miss.'}
       </p>
 
       <div role="group" aria-label="Show documents by decision" className="flex flex-wrap gap-2">
@@ -155,7 +155,7 @@ function Summary({ view, filters, onRefresh }: {
       {suggested > 0 && (
         <p className="mt-2 mb-0 flex flex-wrap items-center gap-2">
           <span id={suggestion}>
-            {count(suggested, 'document')} {suggested === 1 ? 'matches' : 'match'} the topic but no rule.
+            {count(suggested, 'document')} among the closest to the topic {suggested === 1 ? 'matches' : 'match'} no rule.
           </span>
           <Button size="sm" aria-describedby={suggestion} onClick={() => showOnly({ suggested: true })}>
             Show {suggested === 1 ? 'it' : 'them'}

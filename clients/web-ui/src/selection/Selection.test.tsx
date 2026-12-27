@@ -386,8 +386,8 @@ describe('editing the rules of a curated corpus', () => {
       'RefusedLeft out by handRefused.md',
       'FarNo rule matchesFar.md',
     ]);
-    expect(within(dialog).getByText('Each list is in order of how well the documents match the topic.')).toBeInTheDocument();
-    expect(within(dialog).getByText('Suggested, as they match the topic but no rule: 1 document')).toBeInTheDocument();
+    expect(within(dialog).getByText('Each list is in order of closeness to the topic.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Suggested: close to the topic, with no matching rule: 1 document')).toBeInTheDocument();
     expect(within(dialog).getByText(/2 documents are not ranked against the\s+topic yet, so this order and the suggestions may change/)).toBeInTheDocument();
     expect(previewSelection).toHaveBeenCalledWith('c9', expect.objectContaining({ criteria: 'Databases' }));
     expect(saveSelection).not.toHaveBeenCalled();
@@ -402,7 +402,7 @@ describe('editing the rules of a curated corpus', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Preview' }));
 
-    expect(await within(dialog).findByText('The embedding model did not answer, so the topic could not be previewed.'))
+    expect(await within(dialog).findByText('The embedding model did not answer in time, so the topic could not be previewed. It may be busy indexing.'))
       .toBeInTheDocument();
     expect(within(dialog).queryByRole('list', { name: 'Documents closest to the topic' })).not.toBeInTheDocument();
   });

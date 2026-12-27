@@ -1185,7 +1185,7 @@ This example collects what a team knows about backups and recovery from three co
 2. Choose **Edit corpora and rules** and add the rules. The first leaves out drafts, the second includes documents by title, and the
    third marks for review any other document whose text has `snapshot` or a word that starts with `restor`. **Preview** lists the documents that each
    rule matches. Type a topic below the rules, here `Backing up, restoring and recovering the service.`, and **Preview** also lists
-   the documents closest to it. The review list then starts with them.
+   the documents closest to it. Within each decision, the review list then puts the closest first.
 
    <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restor* or recovery, and mark for review text with restor* or snapshot. The topic is below the rules. The preview gives the number of documents for each rule, then lists the documents closest to the topic with what would decide each.">
 

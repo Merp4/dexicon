@@ -139,7 +139,7 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
           <p className="mt-0 mb-2 text-xs">
             Rules are tried in order, and the first one that matches a document includes it, leaves it out or marks it for
             review. A rule matches when all its conditions are met. Documents that no rule matches are left out. A document
-            marked for review stays out of search results until you include it.
+            marked for review stays out of this corpus's search results until you include it.
           </p>
           {rules.map((rule, i) => (
             <RuleFields
@@ -164,7 +164,7 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
         <div className="mt-6">
           <Field
             label="Topic (optional)"
-            hint="Say what the documents should be about, in a sentence or two. Dexicon lists first the documents whose title and opening come closest to this in meaning, and suggests ones that match the topic but no rule. The topic never includes or leaves out a document. Use Preview to try it before you save."
+            hint="Say what the documents should be about, in a sentence or two. Within each decision, Dexicon lists first the documents whose title and opening come closest to this in meaning. It also suggests some of the closest ones that no rule matches. The topic never includes or leaves out a document. Use Preview to try it before you save."
           >
             <Textarea
               rows={2}

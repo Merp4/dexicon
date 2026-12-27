@@ -30,7 +30,7 @@ export function PreviewResult({ preview, rules }: {
 
       {preview && (
         <>
-          {Boolean(preview.topic?.closest.length) && <p className="my-1">Each list is in order of how well the documents match the topic.</p>}
+          {Boolean(preview.topic?.closest.length) && <p className="my-1">Each list is in order of closeness to the topic.</p>}
           {preview.rules.map((group, i) => (
             <Group
               key={i}
@@ -70,7 +70,7 @@ function Group({ label, name, group }: { label: string; name: string; group: Sel
 
 function TopicResult({ topic, rules }: { topic: SelectionTopicPreview; rules: SelectionRule[] }) {
   if (!topic.available) {
-    return <p className="mt-3 mb-0">The embedding model did not answer, so the topic could not be previewed.</p>;
+    return <p className="mt-3 mb-0">The embedding model did not answer in time, so the topic could not be previewed. It may be busy indexing.</p>;
   }
 
   /** What would put the document in or leave it out if this were saved. */
@@ -95,7 +95,7 @@ function TopicResult({ topic, rules }: { topic: SelectionTopicPreview; rules: Se
       {topic.closest.length > 0 && (
         <details className="my-1" open>
           <summary className="cursor-pointer">
-            Best matches for the topic: {count(topic.closest.length, 'document')}
+            In order of closeness to the topic: {count(topic.closest.length, 'document')}
           </summary>
           <ol tabIndex={0} aria-label="Documents closest to the topic" className="my-1 max-h-72 overflow-y-auto pl-8">
             {topic.closest.map((d) => (
@@ -108,7 +108,7 @@ function TopicResult({ topic, rules }: { topic: SelectionTopicPreview; rules: Se
           </ol>
         </details>
       )}
-      <Group label="Suggested, as they match the topic but no rule" name="Documents the topic would suggest" group={topic.suggested} />
+      <Group label="Suggested: close to the topic, with no matching rule" name="Documents the topic would suggest" group={topic.suggested} />
       {Number(topic.suggested.count) > 0 && <p className="my-1">After you save, you can include them on the corpus page.</p>}
     </>
   );
