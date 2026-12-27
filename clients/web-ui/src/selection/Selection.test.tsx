@@ -328,7 +328,7 @@ describe('editing the rules of a curated corpus', () => {
     expect(within(none).queryByText(/The first/)).not.toBeInTheDocument();
     expect(within(dialog).getByText(
       'The text of 2 documents could not be read, so the rules could not decide on them.')).toBeInTheDocument();
-    expect(within(dialog).queryByText(/the topic would do/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/the topic would order/)).not.toBeInTheDocument();
     expect(previewSelection).toHaveBeenCalledWith('c9', expect.objectContaining({ inputs: ['manuals'] }));
     expect(saveSelection).not.toHaveBeenCalled();
 
@@ -381,13 +381,13 @@ describe('editing the rules of a curated corpus', () => {
     const list = await within(dialog).findByRole('list', { name: 'Documents closest to the topic' });
     expect(within(list).getAllByRole('listitem').map((i) => i.textContent)).toEqual([
       'MatchedRule 1: IncludeMatched.md',
-      'MissedNo rule matches, so it would be suggestedMissed.md',
-      'RefusedLeft out by a personRefused.md',
+      'MissedNo rule matches: suggestedMissed.md',
+      'RefusedLeft out by handRefused.md',
       'FarNo rule matchesFar.md',
     ]);
-    expect(within(dialog).getByText('Each list starts with the documents closest to the topic.')).toBeInTheDocument();
-    expect(within(dialog).getByText('Suggested: close documents that no rule matches: 1 document')).toBeInTheDocument();
-    expect(within(dialog).getByText(/2 documents have not been compared yet/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Each list is in order of how well the documents match the topic.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Suggested, as they match the topic but no rule: 1 document')).toBeInTheDocument();
+    expect(within(dialog).getByText(/2 documents are not ranked against the\s+topic yet/)).toBeInTheDocument();
     expect(previewSelection).toHaveBeenCalledWith('c9', expect.objectContaining({ criteria: 'Databases' }));
     expect(saveSelection).not.toHaveBeenCalled();
   });
@@ -403,6 +403,6 @@ describe('editing the rules of a curated corpus', () => {
 
     expect(await within(dialog).findByText('The embedding model did not answer, so the topic could not be previewed.'))
       .toBeInTheDocument();
-    expect(within(dialog).queryByText(/closest to the topic/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('list', { name: 'Documents closest to the topic' })).not.toBeInTheDocument();
   });
 });

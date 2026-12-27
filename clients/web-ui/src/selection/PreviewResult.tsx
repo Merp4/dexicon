@@ -30,7 +30,7 @@ export function PreviewResult({ preview, rules }: {
 
       {preview && (
         <>
-          {Boolean(preview.topic?.closest.length) && <p className="my-1">Each list starts with the documents closest to the topic.</p>}
+          {Boolean(preview.topic?.closest.length) && <p className="my-1">Each list is in order of how well the documents match the topic.</p>}
           {preview.rules.map((group, i) => (
             <Group
               key={i}
@@ -40,7 +40,7 @@ export function PreviewResult({ preview, rules }: {
             />
           ))}
           <Group label="No rule matches, so left out" name="Documents that no rule matches" group={preview.noRule} />
-          <p className="mt-2 mb-0">Decisions that people have made stay as they are.</p>
+          <p className="mt-2 mb-0">Decisions made by hand on single documents are kept.</p>
           {preview.topic && <TopicResult topic={preview.topic} rules={rules} />}
         </>
       )}
@@ -75,26 +75,25 @@ function TopicResult({ topic, rules }: { topic: SelectionTopicPreview; rules: Se
 
   /** What would put the document in or leave it out if this were saved. */
   const outcome = (match: SelectionTopicPreview['closest'][number]) => {
-    if (match.personVerdict) return `${verdictOf(match.personVerdict).label} by a person`;
-    if (match.rule === null) return match.suggested ? 'No rule matches, so it would be suggested' : 'No rule matches';
+    if (match.personVerdict) return `${verdictOf(match.personVerdict).label} by hand`;
+    if (match.rule === null) return match.suggested ? 'No rule matches: suggested' : 'No rule matches';
     const action = RULE_ACTIONS.find((a) => a.value === rules[Number(match.rule) - 1]?.verdict)?.label;
     return `Rule ${match.rule}${action ? `: ${action}` : ''}`;
   };
 
   return (
     <>
-      <p className="mt-3 mb-1">What the topic would do:</p>
+      <p className="mt-3 mb-1">How the topic would order them:</p>
       {Number(topic.notCompared) > 0 && (
         <p className="my-1">
-          {count(topic.notCompared, 'document')} {Number(topic.notCompared) === 1 ? 'has' : 'have'} not been compared yet,
-          so {Number(topic.notCompared) === 1 ? 'it is' : 'they are'} missing from this order. The next refresh compares
-          {Number(topic.notCompared) === 1 ? ' it' : ' them'}.
+          {count(topic.notCompared, 'document')} {Number(topic.notCompared) === 1 ? 'is' : 'are'} not ranked against the
+          topic yet. The next refresh ranks {Number(topic.notCompared) === 1 ? 'it' : 'them'}.
         </p>
       )}
       {topic.closest.length > 0 && (
         <details className="my-1" open>
           <summary className="cursor-pointer">
-            The {count(topic.closest.length, 'document')} closest to the topic, closest first
+            Best matches for the topic: {count(topic.closest.length, 'document')}
           </summary>
           <ol tabIndex={0} aria-label="Documents closest to the topic" className="my-1 max-h-72 overflow-y-auto pl-8">
             {topic.closest.map((d) => (
@@ -107,7 +106,8 @@ function TopicResult({ topic, rules }: { topic: SelectionTopicPreview; rules: Se
           </ol>
         </details>
       )}
-      <Group label="Suggested: close documents that no rule matches" name="Documents the topic would suggest" group={topic.suggested} />
+      <Group label="Suggested, as they match the topic but no rule" name="Documents the topic would suggest" group={topic.suggested} />
+      {Number(topic.suggested.count) > 0 && <p className="my-1">After you save, you can include them on the corpus page.</p>}
     </>
   );
 }

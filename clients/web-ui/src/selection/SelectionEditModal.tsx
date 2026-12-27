@@ -124,7 +124,7 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
   const shown = preview?.of === written && problems.length === 0 ? preview.counts : null;
 
   return (
-    <Modal title={`Chosen documents in ${corpus.name}`} onClose={() => { if (!busy) onClose(); }} width={680}>
+    <Modal title={`Choose documents for ${corpus.name}`} onClose={() => { if (!busy) onClose(); }} width={680}>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       <form onSubmit={submit}>
         <InputsFields
@@ -137,9 +137,9 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
         <div ref={list}>
           <h3 className="mt-4 mb-1 text-sm font-semibold">Rules</h3>
           <p className="mt-0 mb-2 text-xs">
-            Rules are tried in order, and the first one that matches a document decides what happens to it. A rule
-            matches when all its conditions are met. Documents that no rule matches are left out.
-            Documents marked for review cannot be searched in this corpus until they are included.
+            Rules are tried in order, and the first one that matches a document includes it, leaves it out or marks it for
+            review. A rule matches when all its conditions are met. Documents that no rule matches are left out. A document
+            marked for review stays out of search results until you include it.
           </p>
           {rules.map((rule, i) => (
             <RuleFields
@@ -164,7 +164,7 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
         <div className="mt-6">
           <Field
             label="Topic (optional)"
-            hint="Say what the documents should be about, in a sentence or two. Dexicon compares it by meaning with each document's title and opening, lists the closest first and suggests close ones that your rules miss. It never adds or leaves out a document. Use Preview to try it before you save."
+            hint="Say what the documents should be about, in a sentence or two. Dexicon lists first the documents whose title and opening come closest to this in meaning, and suggests ones that match the topic but no rule. The topic never includes or leaves out a document. Use Preview to try it before you save."
           >
             <Textarea
               rows={2}

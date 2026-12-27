@@ -197,11 +197,11 @@ describe('suggested documents and the order of the list', () => {
   it('shows the suggested documents, then all of them again', async () => {
     selection.mockResolvedValue(view({ suggested: 2 }));
     const user = await open();
-    expect(screen.getByText('2 documents that no rule matches are close to the topic.')).toBeInTheDocument();
+    expect(screen.getByText('2 documents match the topic but no rule.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Show them' }));
     await waitFor(() => expect(asked()).toEqual({ suggested: true, offset: 0, limit: 50 }));
-    expect(screen.getByText('Showing documents that no rule matches and that are close to the topic.'))
+    expect(screen.getByText('Showing documents that match the topic but no rule.'))
       .toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show all documents' }));
     await waitFor(() => expect(asked()).toEqual({ offset: 0, limit: 50 }));
@@ -210,7 +210,7 @@ describe('suggested documents and the order of the list', () => {
   it('offers an order only once the documents have been compared with the topic', async () => {
     await open();
     expect(screen.queryByRole('combobox', { name: 'Order' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/close to the topic/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/match the topic/)).not.toBeInTheDocument();
   });
 
   it('goes to the first page on a new order, and keeps the order when a count is pressed', async () => {
