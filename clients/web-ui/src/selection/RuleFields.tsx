@@ -29,7 +29,7 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
           value={rule.verdict}
           onValueChange={(v) => set({ verdict: v as RuleDraft['verdict'] })}
         >
-          {RULE_ACTIONS.map((a) => <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>)}
+          {RULE_ACTIONS.filter((a) => a.value !== 'NeedsPerson' || rule.verdict === a.value).map((a) => <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>)}
         </Select>
         <span className="flex-1" />
         <Button

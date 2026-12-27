@@ -1099,7 +1099,7 @@ The documents on offer are the files that the inputs' folder sources have catalo
 corpus can be an input to another. Uploaded documents and commits are not offered.
 
 **Rules** are an ordered list, and the first that matches a document decides. A document that no rule matches is left out. Each rule
-has a verdict (include, exclude, review or needs a person) and any of these tests, all of which must pass:
+has a verdict (include, exclude or review) and any of these tests, all of which must pass:
 
 | Test | Passes when |
 |---|---|
@@ -1111,6 +1111,8 @@ has a verdict (include, exclude, review or needs a person) and any of these test
 
 Case is ignored in every test. A rule that tests the text makes the
 refresh read each document that no earlier rule decided.
+
+A document marked for review is not indexed until a person includes it. The API also accepts `needsPerson`, which waits in the same way.
 
 **A person's verdict** replaces the rules' verdict for a document until they withdraw it. Editing the rules does not change it. If the
 file changes afterwards, the verdict stands and the document is marked as changed.

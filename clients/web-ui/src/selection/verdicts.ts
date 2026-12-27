@@ -21,7 +21,10 @@ export const VERDICT_FILTERS = [...VERDICTS, UNDECIDED];
 
 export const verdictOf = (value: string | null | undefined) => VERDICTS.find((v) => v.value === value) ?? UNDECIDED;
 
-/** What a rule does with a document it matches. */
+/**
+ * What a rule does with a document it matches. "Ask a person" is not offered while a person is the only reviewer, because
+ * it would do what "Mark for review" does. The API takes it, so a rule that has it still shows it.
+ */
 export const RULE_ACTIONS: readonly { value: Verdict; label: string }[] = [
   { value: 'Include', label: 'Include' },
   { value: 'Exclude', label: 'Leave out' },

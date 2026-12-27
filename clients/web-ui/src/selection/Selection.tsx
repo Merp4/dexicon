@@ -115,7 +115,7 @@ function Summary({ view, filters, onRefresh }: {
       </p>
 
       <div role="group" aria-label="Show documents by verdict" className="flex flex-wrap gap-2">
-        {VERDICT_FILTERS.map((v) => {
+        {VERDICT_FILTERS.filter((v) => v.key !== 'needsPerson' || view.counts[v.key] > 0).map((v) => {
           const active = query.verdict === v.key;
           return (
             <Chip
