@@ -71,8 +71,8 @@ export function ConfigUpload() {
   const queues = result?.items.filter((i) => i.outcome === 'create' || i.outcome === 'update').length ?? 0;
 
   return (
-    <section className="card p-3.5">
-      <h2 className="mt-0 mx-0 mb-3 text-base">Import configuration</h2>
+    <div className="border-t border-border pt-5">
+      <h3 className="mt-0 mx-0 mb-1.5 text-sm">Import</h3>
       <p className="mt-0 mb-3 text-sm text-muted-foreground">
         Import a configuration file into this instance. Check the file first to see what would change; the check
         itself does not change anything. When you apply it, missing corpora and sources are added, and the
@@ -87,7 +87,7 @@ export function ConfigUpload() {
         accept=".json,application/json"
         aria-label="Configuration file"
         disabled={busy !== null}
-        className="mb-3 block text-sm"
+        className="mb-3 block w-full text-sm text-muted-foreground file:mr-3 file:h-9 file:rounded-md file:border file:border-solid file:border-input file:bg-transparent file:px-3 file:text-sm file:font-medium file:text-foreground"
         onChange={(e) => void choose(e)}
       />
 
@@ -143,7 +143,7 @@ export function ConfigUpload() {
           </div>
         </Modal>
       )}
-    </section>
+    </div>
   );
 }
 

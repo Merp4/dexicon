@@ -50,8 +50,8 @@ export function ConfigDownload() {
   }
 
   return (
-    <section className="card p-3.5">
-      <h2 className="mt-0 mx-0 mb-3 text-base">Configuration</h2>
+    <div>
+      <h3 className="mt-0 mx-0 mb-1.5 text-sm">Export</h3>
       <p className="mt-0 mb-3 text-sm text-muted-foreground">
         Download the corpora, sources, chunk sets, model profiles and keys as one JSON file. For each key, the
         file has its name, its scopes and the corpora it can reach, but not its secret.
@@ -72,6 +72,6 @@ export function ConfigDownload() {
           </ul>
         </Notice>
       )}
-    </section>
+    </div>
   );
 }
