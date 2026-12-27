@@ -235,6 +235,35 @@ describe('the navigation', () => {
     }
   });
 
+  it('keeps the Corpora sort across opening a corpus when the browser blocks storage', async () => {
+    health.mockResolvedValue(healthy);
+    const corpus = (name: string, chunkCount: number) => ({
+      id: name, name, state: 'ready', description: null, lastIndexedUtc: null, fileCount: 0, chunkCount,
+      pendingCount: 0, skippedCount: 0, failedCount: 0, sources: [], chunkSets: [],
+    });
+    vi.mocked(api.listCorpora).mockResolvedValue([corpus('books', 1), corpus('docs', 2)] as never);
+    const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    try {
+      window.location.hash = '#/corpora';
+      const user = userEvent.setup();
+      render(<App />);
+      const names = () => screen.getAllByText(/^(books|docs)$/).map((e) => e.textContent);
+
+      await user.click(await screen.findByRole('combobox', { name: 'Sort by' }));
+      await user.click(await screen.findByRole('option', { name: 'Most chunks' }));
+      expect(names()).toEqual(['docs', 'books']);
+      expect(blocked).toHaveBeenCalledWith('dexicon.corporaSort', 'chunks');
+
+      await user.click(screen.getByText('books'));
+      await user.click(within(nav()).getByRole('button', { name: 'Corpora' }));
+      expect(await screen.findByRole('combobox', { name: 'Sort by' })).toHaveTextContent('Most chunks');
+      expect(names()).toEqual(['docs', 'books']);
+    } finally {
+      blocked.mockRestore();
+      vi.mocked(api.listCorpora).mockResolvedValue([]);
+    }
+  });
+
   it('opens Dependencies from the link in the health panel, and closes the panel', async () => {
     health.mockResolvedValue(healthy);
     const user = userEvent.setup();

@@ -48,7 +48,7 @@ describe('each sort', () => {
   const a = figures('a', [0, 1, 5, 1, 1, 3, 1], 0);
   const b = figures('b', [1, 3, 1, 1, 2, 1, 1], 7);
   const c = figures('c', [3, 2, 3, 2, 3, 1, 0], 9);
-  const d = figures('d', [2, 4, 4, 3, 1, 2, 2], 0);
+  const d = figures('d', [2, 4, 4, 3, 1, 2, 2], 1);
 
   it.each<[CorporaSort, string]>([
     ['name', 'abcd'],
@@ -60,7 +60,7 @@ describe('each sort', () => {
     ['sets', 'cbad'],
     ['failed', 'dbac'],
   ])('%s', (sort, order) => {
-    expect(corporaListed([c, d, b, a], NO_CORPORA_FILTER, sort).map((l) => l.corpus.name).join('')).toBe(order);
+    expect(corporaListed([b, a, d, c], NO_CORPORA_FILTER, sort).map((l) => l.corpus.name).join('')).toBe(order);
   });
 
   it('has a case above', () => expect(Object.keys(CORPORA_SORTS)).toHaveLength(8));
