@@ -1187,7 +1187,7 @@ This example collects what a team knows about backups and recovery from three co
    rule matches. Type a topic below the rules, here `Backing up, restoring and recovering the service.`, and **Preview** also lists
    the documents closest to it. The review list then starts with them.
 
-   <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restor* or recovery, and mark for review text with restor* or snapshot. The topic is below the rules, and the preview below it gives the number of documents for each rule.">
+   <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restor* or recovery, and mark for review text with restor* or snapshot. The topic is below the rules. The preview gives the number of documents for each rule, then lists the documents closest to the topic with what would decide each.">
 
 3. The refresh that follows includes 5 documents and marks 5 for review. Each has an excerpt with the rules' words marked, and
    **Read** opens the whole document. Include the ones that belong, with a reason.
