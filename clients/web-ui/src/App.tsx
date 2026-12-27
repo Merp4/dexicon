@@ -50,6 +50,7 @@ import {
   type LoggedSearch, type SearchDraft,
 } from './searchState';
 import { SearchesView } from './Searches';
+import { Appearance } from './Appearance';
 import { ConfigDownload } from './ConfigDownload';
 import { ConfigUpload } from './ConfigUpload';
 import {
@@ -99,6 +100,8 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  // Where the password is found. Closed until asked for, or until a password is refused.
+  const [help, setHelp] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -113,6 +116,7 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
     } catch (err) {
       setToken(null);
       setError(err);
+      if (err instanceof ApiError && err.status === 401) setHelp(true);
     } finally {
       setBusy(false);
     }
@@ -128,25 +132,34 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
 
         <Field
           label="Admin password"
-          // Set as code, so the command reads as one thing to copy rather than as a
-          // sentence that happens to contain a pipe.
-          hint={
-            <>
-              On a fresh install it is printed once in the container log, in quotes on the third line:{' '}
-              <code className="mono">docker compose logs dexicon | grep -A 2 'admin password'</code>. Enter it without
-              the quotes. Set <code className="mono">DEXICON_ADMIN_PASSWORD</code> in{' '}
-              <code className="mono">.env</code> to pin your own.
-            </>
-          }
         >
           <Input
             type="password"
+            aria-describedby={help ? 'password-help' : undefined}
             autoComplete="current-password"
             autoFocus
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />
         </Field>
+
+        <button
+          type="button"
+          className="dim -mt-2 mb-3.5 min-h-[24px] text-xs underline underline-offset-2"
+          aria-expanded={help}
+          aria-controls="password-help"
+          onClick={() => setHelp((shown) => !shown)}
+        >
+          Where do I find the password?
+        </button>
+        {/* Set as code, so the command reads as one thing to copy rather than as a sentence that happens to
+            contain a pipe. */}
+        <p id="password-help" hidden={!help} className="dim -mt-2 mb-3.5 text-xs">
+          On a fresh install it is printed once in the container log, in quotes on the third line:{' '}
+          <code className="mono">docker compose logs dexicon | grep -A 2 'admin password'</code>. Enter it without the
+          quotes. Set <code className="mono">DEXICON_ADMIN_PASSWORD</code> in <code className="mono">.env</code> to pin
+          your own.
+        </p>
 
         {error != null && <div className="mb-3.5"><ErrorBanner error={error} /></div>}
 
@@ -383,6 +396,10 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
               key={n.id}
               active={n.views.includes(view)}
               flat
+              // Underlined like the tabs inside a section, in place of the fill that a chosen Chip has.
+              className={n.views.includes(view)
+                ? 'rounded-b-none border-b-2 border-transparent border-b-[var(--accent)] bg-transparent dark:border-transparent dark:border-b-[var(--accent)] dark:bg-transparent'
+                : undefined}
               // `false`, not undefined, on the others: it is a valid aria-current value that
               // screen readers treat as absent, and it keeps every item in the bar
               // declaring the same kind of thing. Leaving it off made Chip fall back to
@@ -3580,34 +3597,11 @@ function DependenciesView({ health }: { health: Health | null }) {
 }
 
 export function SettingsView() {
-  const [theme, setTheme] = useState<string>(() => document.documentElement.dataset.theme ?? 'auto');
-
-  useEffect(() => {
-    if (theme === 'auto') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem('dexicon.theme', theme); } catch { /* blocked storage is fine */ }
-  }, [theme]);
-
   return (
     <div className="grid gap-5 max-w-[680px]">
       <h1 className="m-0 text-lg">General</h1>
 
-      <section className="card p-3.5">
-        <h2 className="mt-0 mx-0 mb-3 text-base">Appearance</h2>
-        {/* One-of-N, so the same control as the search mode and the file filter. As three
-            Chips it announced three independent toggles, two of them unpressed, which is
-            not what choosing a theme is. */}
-        <Segmented
-          label="Appearance"
-          value={theme}
-          onChange={setTheme}
-          options={[
-            { value: 'auto', label: 'auto', title: 'Follow the operating system' },
-            { value: 'light', label: 'light' },
-            { value: 'dark', label: 'dark' },
-          ]}
-        />
-      </section>
+      <Appearance />
 
       <section className="card grid gap-5 p-3.5">
         <h2 className="m-0 text-base">Configuration</h2>
