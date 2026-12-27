@@ -15,13 +15,15 @@ const ANY = 'all';
 
 const unset = (value: string) => (value === ANY ? '' : value);
 
-export function SelectionDocuments({ corpusId, inputs, filters, revision, onDecided, onError }: {
+export function SelectionDocuments({ corpusId, inputs, filters, revision, onDecided, onDecideFailed, onError }: {
   corpusId: string;
   inputs: string[];
   filters: DocumentFilters;
   /** Changes when the documents or their verdicts may have changed, to read the page again. */
   revision: string;
   onDecided: (view: SelectionView) => void;
+  /** The request failed, which does not say whether the decision was saved. */
+  onDecideFailed: () => void;
   onError: (e: unknown) => void;
 }) {
   const { query, typed, setTyped, narrow, toPage } = filters;
@@ -34,6 +36,9 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
   const [said, setSaid] = useState('');
   const reasonId = useId();
   const generation = useRef(0);
+  // Takes focus when the button that had it is disabled or removed.
+  const status = useRef<HTMLParagraphElement>(null);
+  const focusStatus = () => status.current?.focus({ preventScroll: true });
 
   useEffect(() => {
     const mine = ++generation.current;
@@ -101,8 +106,10 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
       onDecided(view);
     } catch (e) {
       onError(e);
+      onDecideFailed();
     } finally {
       setBusy(false);
+      focusStatus();
     }
   }
 
@@ -146,11 +153,11 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
       {query.changed && (
         <p className="mt-0 mb-2 text-sm">
           Showing documents that changed after a person decided on them.{' '}
-          <Button size="sm" onClick={() => narrow({ changed: false })}>Show all documents</Button>
+          <Button size="sm" onClick={() => { narrow({ changed: false }); focusStatus(); }}>Show all documents</Button>
         </p>
       )}
 
-      <p role="status" className="dim m-0 text-xs">{said}</p>
+      <p ref={status} role="status" tabIndex={-1} className="dim m-0 text-xs outline-none">{said}</p>
 
       {!page ? (
         loading ? <Spinner /> : <Empty title="The documents could not be listed" />
@@ -218,14 +225,14 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
             <span className="flex-1" />
             <Button
               className="h-7 px-2"
-              disabled={loading || query.offset === 0}
+              disabled={query.offset === 0}
               onClick={() => toPage(Math.max(0, query.offset - PAGE))}
             >
               Previous
             </Button>
             <Button
               className="h-7 px-2"
-              disabled={loading || query.offset + documents.length >= page.total}
+              disabled={query.offset + PAGE >= page.total}
               onClick={() => toPage(query.offset + PAGE)}
             >
               Next

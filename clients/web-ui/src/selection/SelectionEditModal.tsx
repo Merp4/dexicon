@@ -115,7 +115,7 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
   const shown = preview?.of === written ? preview.counts : null;
 
   return (
-    <Modal title={`Chosen documents in ${corpus.name}`} onClose={onClose} width={680}>
+    <Modal title={`Chosen documents in ${corpus.name}`} onClose={() => { if (!busy) onClose(); }} width={680}>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       <form onSubmit={submit}>
         <InputsFields

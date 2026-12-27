@@ -39,13 +39,17 @@ export function SelectionPanel({ corpus, corpora, run, onRefresh, onSaved, onErr
       },
     );
     return () => { generation.current += 1; };
-  }, [corpus.id, run, onError]);
+  }, [corpus.id, run, changes, onError]);
 
-  /** A view that came back from a save or a decision, newer than any read still on its way. */
+  const readAgain = () => setChanges((n) => n + 1);
+
+  /**
+   * Shows the view that came back from a save or a decision, and reads it again: a job that ended while the request ran
+   * can have changed the counts since.
+   */
   const apply = (next: SelectionView) => {
-    generation.current += 1;
     setView(next);
-    setChanges((n) => n + 1);
+    readAgain();
   };
 
   return (
@@ -68,6 +72,7 @@ export function SelectionPanel({ corpus, corpora, run, onRefresh, onSaved, onErr
             filters={filters}
             revision={`${run} ${changes}`}
             onDecided={apply}
+            onDecideFailed={readAgain}
             onError={onError}
           />
         </>

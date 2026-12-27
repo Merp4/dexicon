@@ -121,6 +121,23 @@ describe('deciding on the documents of a curated corpus', () => {
 });
 
 describe('finding documents in a curated corpus', () => {
+  it('keeps focus and reads the counts again after a decision, whether or not it was saved', async () => {
+    const user = await open();
+    const decide = async () => {
+      await user.click(screen.getByRole('checkbox', { name: 'Select notes/a.md' }));
+      const reads = [selection.mock.calls.length, selectionDocuments.mock.calls.length];
+      await user.click(screen.getByRole('button', { name: 'Leave out' }));
+      await waitFor(() => expect(selection.mock.calls.length).toBe(reads[0] + 1));
+      expect(selectionDocuments.mock.calls.length).toBe(reads[1] + 1);
+      await waitFor(() => expect(document.activeElement).toHaveAttribute('role', 'status'));
+    };
+
+    await decide();
+    decideSelection.mockRejectedValueOnce(new Error('lost'));
+    await decide();
+    expect(props.onError).toHaveBeenCalledTimes(1);
+  });
+
   it('asks the server for the page and the filters shown', async () => {
     selectionDocuments.mockImplementation(async (_id: string, q: { offset: number }) =>
       page([doc(`${q.offset}.md`)], 120));
@@ -287,6 +304,19 @@ describe('editing the rules of a curated corpus', () => {
     });
     await waitFor(() => expect(props.onSaved).toHaveBeenCalled());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('stays open while it saves, so that a refusal keeps what was typed', async () => {
+    let refuse!: (e: Error) => void;
+    saveSelection.mockReturnValue(new Promise((_, reject) => { refuse = reject; }));
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: 'Edit corpora and rules' }));
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
+    await user.keyboard('{Escape}');
+    refuse(new Error('Rule 1 cannot be used'));
+
+    expect(await screen.findByText(/Rule 1 cannot be used/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
   it('previews what each rule decides, and drops the counts when a rule changes', async () => {
