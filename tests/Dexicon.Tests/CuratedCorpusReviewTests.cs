@@ -32,6 +32,9 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
         public bool ProviderRemoved { get; set; }
         public int? LongestInput { get; set; }
 
+        /// <summary>How many more batches of documents are answered before the model goes away, or null for all.</summary>
+        public int? BatchesLeft { get; set; }
+
         public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
             IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default)
         {
@@ -42,6 +45,7 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
             if (ProviderRemoved) throw new UnknownEmbeddingProviderException("gone", []);
             Models.Add(target.Model);
             if (inputs.Any(i => i.Length > LongestInput)) throw new EmbeddingInputTooLongException("Too long.");
+            if (purpose != EmbedPurpose.Query && BatchesLeft-- == 0) throw new EmbeddingUnavailableException("The model is away.");
             (purpose == EmbedPurpose.Query ? Descriptions : Documents).AddRange(inputs);
             return Task.FromResult<IReadOnlyList<float[]>>(
                 [.. inputs.Select(i => new[] { WordList.Of(["database"]).Find(i).Count(), 1f })]);
@@ -211,6 +215,48 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
         await RefreshAsync();
         await using var after = _harness.NewContext();
         Assert.Equal(["shelf/a.txt", "shelf/b.txt"], await after.SelectionCloseness.Select(c => c.Path).OrderBy(p => p).ToArrayAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScoresOfAnEarlierTemplateAreNotListedWithNewOnesWhenTheModelGoesAway(bool newDescription)
+    {
+        await StartAsync("Database", [new(Verdict.Review)], [.. Enumerable.Range(0, 70).Select(i => ($"{i:00}.txt", "A database"))]);
+        Assert.Equal(70, await CountAsync());
+
+        _harness.Profiles.Templates = ModelTemplates.Raw with { Document = "text: {text}" };
+        if (newDescription) await DescribeAsync("Databases");
+        _embedder.BatchesLeft = 1;
+        await RefreshAsync();
+        Assert.Equal(64, await CountAsync());
+
+        _embedder.BatchesLeft = null;
+        await RefreshAsync();
+        Assert.Equal(70, await CountAsync());
+
+        async Task<int> CountAsync()
+        {
+            await using var db = _harness.NewContext();
+            var settings = await db.Selections.AsNoTracking().SingleAsync(Ct);
+            return (await _harness.NewCloseness(db).ReadAsync(settings, Ct)).Count;
+        }
+    }
+
+    [Fact]
+    public async Task ADecisionThatCouldNotBeSavedIsNotSavedAgainWithTheNextChange()
+    {
+        await StartAsync("", [new(Verdict.Review)], Shelf);
+        await using var db = _harness.NewContext();
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => new SelectionRecord(db).AppendAsync([new SelectionDecision
+        {
+            SourceId = "no-such-source", Path = "shelf/a.txt", Verdict = Verdict.Include,
+            Method = DecisionMethods.Person, DecidedUtc = DateTime.UtcNow,
+        }], Ct));
+
+        (await db.Corpora.SingleAsync(c => c.Id == "one-id", Ct)).Description = "Changed";
+        Assert.Equal(1, await db.SaveChangesAsync(Ct));
     }
 
     [Fact]

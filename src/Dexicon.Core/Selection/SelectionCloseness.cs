@@ -38,8 +38,8 @@ public sealed class SelectionCloseness(
 
     /// <summary>
     /// Brings the scores up to date with the documents, the description and the model of <paramref name="set"/>. Calls
-    /// the model only when one of those changed. When the model cannot be reached the scores stay as they are, and the
-    /// next refresh tries again.
+    /// the model only when one of those changed. When the model cannot be reached the scores stay as they are. When it
+    /// stops answering part of the way, the documents that were left have no score. The next refresh tries again.
     /// </summary>
     [SuppressMessage("Dexicon.Cancellation", "TokenAfterCommit", Justification =
         "The token is the refresh's stop signal. Each batch of rows is complete by itself, and the next refresh finds the "
@@ -72,14 +72,21 @@ public sealed class SelectionCloseness(
                 var openings = new List<DocumentText>();
                 await foreach (var opening in texts.ReadAsync(batch, OpeningLength, ct)) openings.Add(opening);
 
-                // One that cannot be read, as when its folder is away, is tried again by the next refresh. A score it has
-                // is of earlier content, or of another model.
-                var unread = batch.Select(d => d.Path).Except(openings.Select(o => o.Document.Path)).ToList();
-                await rows.Where(c => unread.Contains(c.Path)).ExecuteDeleteAsync(ct);
+                // One that cannot be read, as when its folder is away, is tried again by the next refresh.
                 if (openings.Count > 0) await EmbedAsync(openings, await WantedAsync());
             }
 
-            async Task<float[]> WantedAsync() => wanted ??= await DescriptionAsync(settings.Criteria);
+            async Task<float[]> WantedAsync()
+            {
+                if (wanted is not null) return wanted;
+                wanted = await DescriptionAsync(settings.Criteria);
+
+                // The model answers, so the rows to make again go first: their scores can be of another model, and must
+                // not be listed beside the new ones if this stops part of the way.
+                foreach (var paths in stale.Select(d => d.Path).Where(held.ContainsKey).Chunk(500))
+                    await rows.Where(c => paths.Contains(c.Path)).ExecuteDeleteAsync(ct);
+                return wanted;
+            }
         }
         catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
         {
@@ -104,11 +111,7 @@ public sealed class SelectionCloseness(
 
         async Task ScoreAgainAsync(float[] wanted)
         {
-            // Not the ones to embed again, whose vectors can be of another model.
-            var again = stale.Select(d => d.Path).ToHashSet(StringComparer.Ordinal);
-            var older = (await rows.AsNoTracking().Where(c => c.CriteriaVersion != settings.CriteriaVersion).ToListAsync(ct))
-                .Where(c => !again.Contains(c.Path)).ToList();
-            db.SelectionCloseness.AttachRange(older);
+            var older = await rows.Where(c => c.CriteriaVersion != settings.CriteriaVersion).ToListAsync(ct);
             foreach (var row in older)
             {
                 row.Score = ModelCanary.Similarity(wanted, ModelCanary.Unpack(row.Vector));
@@ -133,8 +136,7 @@ public sealed class SelectionCloseness(
                 CriteriaVersion = settings.CriteriaVersion,
             }).ToList();
 
-            foreach (var row in added)
-                db.Entry(row).State = held.ContainsKey(row.Path) ? EntityState.Modified : EntityState.Added;
+            db.SelectionCloseness.AddRange(added);
             await SaveAsync(added);
         }
 
