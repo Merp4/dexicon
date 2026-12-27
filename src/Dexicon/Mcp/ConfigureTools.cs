@@ -393,7 +393,7 @@ public sealed class ConfigureTools
 
         // Said here, because a change to a folder would otherwise be answered with "no such source".
         if (await db.IsCuratedAsync(target.Id, ct))
-            throw new McpException(CuratedCorpus.SourceRefusal(DexiconTools.OneLine(target.Name)));
+            throw DexiconTools.Refusal(CuratedCorpus.SourceRefusal(target.Name));
 
         // A source that follows the corpus follows its .gitignore setting, which the UI can have
         // turned off. Turning it off is refused above, and inheriting it off is the same thing
