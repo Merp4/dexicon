@@ -49,8 +49,8 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
     ...(inputs.length === 0 ? ['Choose at least one corpus.'] : []),
     ...rules.flatMap((rule, i) => rule.inputs
       .filter((name) => !inputs.includes(name))
-      .map((name) => `Rule ${i + 1} reads from ${name}, which is not chosen above. `
-        + 'Choose it again, or untick it in the rule.')),
+      .map((name) => `Rule ${i + 1} uses ${name}, which is not chosen above. `
+        + 'Choose it above, or untick it in the rule.')),
   ];
 
   const move = (from: number, by: -1 | 1) => {
@@ -130,8 +130,8 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
         <div ref={list}>
           <h3 className="mt-4 mb-1 text-sm font-semibold">Rules</h3>
           <p className="mt-0 mb-2 text-xs">
-            The first rule that matches a document decides. Documents that no rule matches are left out. A document
-            must pass every test you fill in.
+            Rules are tried in order, and the first one that matches a document decides what happens to it. A rule
+            matches when all its conditions are met. Documents that no rule matches are left out.
           </p>
           {rules.map((rule, i) => (
             <RuleFields
@@ -191,10 +191,10 @@ function PreviewCounts({ counts, rules }: {
         ))}
         <li>No rule matches, so left out: {count(counts.noRule, 'document')}</li>
         {counts.needText > 0 && (
-          <li>Can only be decided by reading them, which a refresh does: {count(counts.needText, 'document')}</li>
+          <li>Not known until a refresh reads the text: {count(counts.needText, 'document')}</li>
         )}
       </ul>
-      <p className="m-0">Decisions that people have made stay as they are.</p>
+      <p className="m-0">Documents that a person has decided on keep that decision.</p>
     </div>
   );
 }

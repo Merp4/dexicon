@@ -9,14 +9,14 @@
 }
 
 :root {
-  --bg: oklch(98.5% 0.002 260);
-  --surface: oklch(100% 0 0);
-  --surface-2: oklch(96.5% 0.004 260);
-  --border: oklch(90% 0.006 260);
+  --bg: color-mix(in oklab, oklch(98.5% 0.002 260), oklch(60% 0.17 var(--tint-h)) calc(7% * var(--tint-on)));
+  --surface: color-mix(in oklab, oklch(100% 0 0), oklch(60% 0.17 var(--tint-h)) calc(3% * var(--tint-on)));
+  --surface-2: color-mix(in oklab, oklch(96.5% 0.004 260), oklch(60% 0.17 var(--tint-h)) calc(8% * var(--tint-on)));
+  --border: color-mix(in oklab, oklch(90% 0.006 260), oklch(60% 0.17 var(--tint-h)) calc(16% * var(--tint-on)));
   --text: oklch(25% 0.012 260);
   --text-dim: oklch(52% 0.012 260);
-  --accent: oklch(52% 0.16 255);
-  --accent-soft: oklch(94% 0.03 255);
+  --accent: oklch(var(--accent-l) calc(0.16 * var(--accent-k)) var(--accent-h));
+  --accent-soft: oklch(94% calc(0.03 * var(--accent-soft-k)) var(--accent-h));
   --ok: oklch(58% 0.14 155);
   --warn: oklch(68% 0.15 75);
   --danger: oklch(58% 0.19 25);
@@ -28,32 +28,293 @@
    * the words sitting on that fill. `--warn` as text measured 2.95:1 on the light surface
    * and `--ok` 3.31:1, against the 4.5:1 that 12px type needs; in dark mode the same
    * tokens came out between 3.63 and 4.24. Every badge in the app and both remaining
-   * coloured sentences failed, in both themes.
+   * coloured sentences failed, in both modes.
    *
    * Splitting them keeps the fills and borders exactly as they were and moves only what
    * is read. Chroma drops slightly as lightness does, which is what keeps these inside
-   * sRGB. Measured after the change by walking every view in both themes and resolving
+   * sRGB. Measured after the change with the default theme and blue accent,
+   * by walking every view in both modes and resolving
    * the oklch to sRGB: no text below the AA threshold for its size. */
   --ok-text: oklch(45% 0.12 155);
   --warn-text: oklch(47% 0.11 75);
   --danger-text: oklch(48% 0.17 25);
-  --accent-text: oklch(48% 0.15 255);
+  --accent-text: oklch(var(--accent-text-l) calc(0.15 * var(--accent-k)) var(--accent-h));
   /* Search-match highlight. Amber rather than the accent, which already means
      "default" and "in use": a hit's matched words are a third thing. */
   --mark-bg: oklch(89% 0.14 95);
   --mark-text: oklch(28% 0.07 95);
 }
 
+/* The accent colours: hue, how strong the colour is next to the blue in light and dark mode, and how light it is in
+   each mode. `data-swatch` gives the choices in Settings the same numbers. No accent is red, amber or green, because
+   those mean error, warning and success. */
+:root,
+[data-swatch='blue'] {
+  --accent-h: 255;
+  --accent-k: 1;
+  --accent-k-dark: 1;
+  --accent-l: 52%;
+  --accent-l-dark: 72%;
+  --accent-soft-k: 1;
+}
+
+:root[data-accent='indigo'],
+[data-swatch='indigo'] {
+  --accent-h: 275;
+  --accent-k: 1.2;
+  --accent-k-dark: 0.9;
+  --accent-l: 42%;
+  --accent-l-dark: 67%;
+  --accent-soft-k: 1;
+}
+
+:root[data-accent='violet'],
+[data-swatch='violet'] {
+  --accent-h: 300;
+  --accent-k: 1.15;
+  --accent-k-dark: 0.95;
+  --accent-l: 53%;
+  --accent-l-dark: 76%;
+  --accent-soft-k: 1;
+}
+
+:root[data-accent='pink'],
+[data-swatch='pink'] {
+  --accent-h: 350;
+  --accent-k: 1.2;
+  --accent-k-dark: 1.1;
+  --accent-l: 54%;
+  --accent-l-dark: 75%;
+  --accent-soft-k: 1;
+}
+
+:root[data-accent='teal'],
+[data-swatch='teal'] {
+  --accent-h: 190;
+  --accent-k: 0.55;
+  --accent-k-dark: 0.88;
+  --accent-l: 51%;
+  --accent-l-dark: 72%;
+  --accent-soft-k: 1;
+}
+
+:root[data-accent='brown'],
+[data-swatch='brown'] {
+  --accent-h: 55;
+  --accent-k: 0.55;
+  --accent-k-dark: 0.6;
+  --accent-l: 43%;
+  --accent-l-dark: 68%;
+  --accent-soft-k: 0.8;
+}
+
+:root[data-accent='slate'],
+[data-swatch='slate'] {
+  --accent-h: 255;
+  --accent-k: 0.2;
+  --accent-k-dark: 0.2;
+  --accent-l: 52%;
+  --accent-l-dark: 72%;
+  --accent-soft-k: 0.2;
+}
+
+:root[data-accent='ink'],
+[data-swatch='ink'] {
+  --accent-h: 255;
+  --accent-k: 0;
+  --accent-k-dark: 0;
+  --accent-l: 27%;
+  --accent-l-dark: 92%;
+  --accent-soft-k: 0;
+}
+
+/* Each swatch shows its accent as the current mode draws it. */
+.swatch {
+  background: oklch(var(--accent-l) calc(0.16 * var(--accent-k)) var(--accent-h));
+  /* Windows contrast themes would otherwise paint every swatch in the background colour. */
+  forced-color-adjust: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .swatch {
+    background: oklch(var(--accent-l-dark) calc(0.14 * var(--accent-k-dark)) var(--accent-h));
+  }
+}
+
+:root[data-theme='dark'] .swatch {
+  background: oklch(var(--accent-l-dark) calc(0.14 * var(--accent-k-dark)) var(--accent-h));
+}
+
+/* The themes in Settings. Blue, teal, green, red and plum tint the page, panel and border colours; slate, midnight,
+   sepia and contrast replace the page and text colours. Buttons keep the accent colour, and the status colours do not change. */
+:root {
+  --tint-h: 260;
+  --tint-on: 0;
+  --accent-text-l: 48%;
+}
+
+/* Most other themes have darker panels in light mode, so their accent text is darker to stay readable on its badge
+   tint. Dark mode sets its own lightness. */
+:root[data-palette] {
+  --accent-text-l: 41%;
+}
+
+:root[data-palette='blue'] {
+  --tint-h: 250;
+  --tint-on: 1;
+}
+
+:root[data-palette='teal'] {
+  --tint-h: 195;
+  --tint-on: 1;
+}
+
+:root[data-palette='green'] {
+  --tint-h: 155;
+  --tint-on: 1;
+}
+
+:root[data-palette='red'] {
+  --tint-h: 20;
+  --tint-on: 1;
+}
+
+:root[data-palette='plum'] {
+  --tint-h: 320;
+  --tint-on: 1;
+}
+
+:root[data-palette='slate'] {
+  --bg: oklch(92% 0.012 250);
+  --surface: oklch(95.5% 0.008 250);
+  --surface-2: oklch(89.8% 0.018 250);
+  --border: oklch(79% 0.025 250);
+  --text: oklch(26% 0.03 255);
+  --text-dim: oklch(43% 0.035 255);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='slate']:not([data-theme='light']) {
+    --bg: oklch(25% 0.022 255);
+    --surface: oklch(29% 0.025 255);
+    --surface-2: oklch(33% 0.028 255);
+    --border: oklch(44% 0.032 255);
+    --text: oklch(94% 0.01 250);
+    --text-dim: oklch(77% 0.025 250);
+  }
+}
+
+:root[data-palette='slate'][data-theme='dark'] {
+  --bg: oklch(25% 0.022 255);
+  --surface: oklch(29% 0.025 255);
+  --surface-2: oklch(33% 0.028 255);
+  --border: oklch(44% 0.032 255);
+  --text: oklch(94% 0.01 250);
+  --text-dim: oklch(77% 0.025 250);
+}
+
+:root[data-palette='midnight'] {
+  --bg: oklch(94% 0.022 268);
+  --surface: oklch(97% 0.012 268);
+  --surface-2: oklch(90.5% 0.033 268);
+  --border: oklch(82% 0.055 268);
+  --text: oklch(24% 0.07 268);
+  --text-dim: oklch(43% 0.07 268);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='midnight']:not([data-theme='light']) {
+    --bg: oklch(14% 0.045 268);
+    --surface: oklch(18% 0.055 268);
+    --surface-2: oklch(22% 0.062 268);
+    --border: oklch(33% 0.08 268);
+    --text: oklch(92% 0.018 255);
+    --text-dim: oklch(70% 0.045 262);
+  }
+}
+
+:root[data-palette='midnight'][data-theme='dark'] {
+  --bg: oklch(14% 0.045 268);
+  --surface: oklch(18% 0.055 268);
+  --surface-2: oklch(22% 0.062 268);
+  --border: oklch(33% 0.08 268);
+  --text: oklch(92% 0.018 255);
+  --text-dim: oklch(70% 0.045 262);
+}
+
+:root[data-palette='sepia'] {
+  --bg: oklch(93% 0.035 80);
+  --surface: oklch(95.5% 0.03 82);
+  --surface-2: oklch(90.5% 0.042 78);
+  --border: oklch(82% 0.055 72);
+  --text: oklch(28% 0.04 55);
+  --text-dim: oklch(45% 0.05 55);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='sepia']:not([data-theme='light']) {
+    --bg: oklch(19% 0.022 60);
+    --surface: oklch(23% 0.026 62);
+    --surface-2: oklch(27% 0.03 62);
+    --border: oklch(36% 0.038 65);
+    --text: oklch(91% 0.035 82);
+    --text-dim: oklch(71% 0.04 75);
+  }
+}
+
+:root[data-palette='sepia'][data-theme='dark'] {
+  --bg: oklch(19% 0.022 60);
+  --surface: oklch(23% 0.026 62);
+  --surface-2: oklch(27% 0.03 62);
+  --border: oklch(36% 0.038 65);
+  --text: oklch(91% 0.035 82);
+  --text-dim: oklch(71% 0.04 75);
+}
+
+:root[data-palette='contrast'] {
+  --bg: oklch(100% 0 0);
+  --surface: oklch(100% 0 0);
+  --surface-2: oklch(95% 0 0);
+  --border: oklch(55% 0 0);
+  --text: oklch(0% 0 0);
+  --text-dim: oklch(35% 0 0);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='contrast']:not([data-theme='light']) {
+    --bg: oklch(0% 0 0);
+    --surface: oklch(12% 0 0);
+    --surface-2: oklch(19% 0 0);
+    --border: oklch(58% 0 0);
+    --text: oklch(100% 0 0);
+    --text-dim: oklch(84% 0 0);
+  }
+}
+
+:root[data-palette='contrast'][data-theme='dark'] {
+  --bg: oklch(0% 0 0);
+  --surface: oklch(12% 0 0);
+  --surface-2: oklch(19% 0 0);
+  --border: oklch(58% 0 0);
+  --text: oklch(100% 0 0);
+  --text-dim: oklch(84% 0 0);
+}
+
+/* Compact density. Tailwind's padding, gaps and control sizes are multiples of --spacing (0.25rem by default). */
+:root[data-density='compact'] {
+  --spacing: 0.22rem;
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: oklch(17% 0.008 260);
-    --surface: oklch(21% 0.01 260);
-    --surface-2: oklch(25% 0.012 260);
-    --border: oklch(31% 0.014 260);
+    --bg: color-mix(in oklab, oklch(17% 0.008 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
+    --surface: color-mix(in oklab, oklch(21% 0.01 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
+    --surface-2: color-mix(in oklab, oklch(25% 0.012 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
+    --border: color-mix(in oklab, oklch(31% 0.014 260), oklch(40% 0.13 var(--tint-h)) calc(35% * var(--tint-on)));
     --text: oklch(93% 0.006 260);
     --text-dim: oklch(68% 0.012 260);
-    --accent: oklch(72% 0.14 255);
-    --accent-soft: oklch(28% 0.05 255);
+    --accent: oklch(var(--accent-l-dark) calc(0.14 * var(--accent-k-dark)) var(--accent-h));
+    --accent-soft: oklch(28% calc(0.05 * var(--accent-soft-k)) var(--accent-h));
     --ok: oklch(72% 0.15 155);
     --warn: oklch(78% 0.15 75);
     --danger: oklch(68% 0.18 25);
@@ -61,21 +322,21 @@
     --ok-text: oklch(80% 0.14 155);
     --warn-text: oklch(84% 0.13 75);
     --danger-text: oklch(76% 0.15 25);
-    --accent-text: oklch(80% 0.12 255);
+    --accent-text: oklch(80% calc(0.12 * var(--accent-k-dark)) var(--accent-h));
     --mark-bg: oklch(47% 0.12 95);
     --mark-text: oklch(96% 0.03 95);
   }
 }
 
 :root[data-theme='dark'] {
-  --bg: oklch(17% 0.008 260);
-  --surface: oklch(21% 0.01 260);
-  --surface-2: oklch(25% 0.012 260);
-  --border: oklch(31% 0.014 260);
+  --bg: color-mix(in oklab, oklch(17% 0.008 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
+  --surface: color-mix(in oklab, oklch(21% 0.01 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
+  --surface-2: color-mix(in oklab, oklch(25% 0.012 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
+  --border: color-mix(in oklab, oklch(31% 0.014 260), oklch(40% 0.13 var(--tint-h)) calc(35% * var(--tint-on)));
   --text: oklch(93% 0.006 260);
   --text-dim: oklch(68% 0.012 260);
-  --accent: oklch(72% 0.14 255);
-  --accent-soft: oklch(28% 0.05 255);
+  --accent: oklch(var(--accent-l-dark) calc(0.14 * var(--accent-k-dark)) var(--accent-h));
+  --accent-soft: oklch(28% calc(0.05 * var(--accent-soft-k)) var(--accent-h));
   --ok: oklch(72% 0.15 155);
   --warn: oklch(78% 0.15 75);
   --danger: oklch(68% 0.18 25);
@@ -83,7 +344,7 @@
   --ok-text: oklch(80% 0.14 155);
   --warn-text: oklch(84% 0.13 75);
   --danger-text: oklch(76% 0.15 25);
-  --accent-text: oklch(80% 0.12 255);
+  --accent-text: oklch(80% calc(0.12 * var(--accent-k-dark)) var(--accent-h));
   --mark-bg: oklch(47% 0.12 95);
   --mark-text: oklch(96% 0.03 95);
 }
@@ -100,8 +361,8 @@
  * time, which is what lets the dark-mode overrides above reach these too.
  *
  * Note shadcn's `accent` means "subtle hover surface", not a brand colour. Dexicon's
- * `--accent` is the brand blue and is `primary` here. That is why the blue is NOT
- * mapped to `--color-accent`: nothing redefines `--accent`, so `var(--accent)` in the
+ * `--accent` is the accent colour and is `primary` here. That is why it is not
+ * mapped to `--color-accent`: nothing here redefines `--accent`, so `var(--accent)` in the
  * app's own styles still means what it always meant.
  */
 @theme inline {
@@ -174,7 +435,7 @@ body {
  * SYSTEM. On an OS set to light, choosing dark in Settings produced a dark app with pale
  * scrollbars down the side of every code block and a white caret well in the token box.
  *
- * Declared per theme rather than once, because the whole point is that the app's own
+ * Declared per mode rather than once, because the whole point is that the app's own
  * choice wins over the OS. `light dark` on the default keeps `auto` meaning auto. */
 :root {
   color-scheme: light dark;

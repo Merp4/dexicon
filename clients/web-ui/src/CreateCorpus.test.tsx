@@ -395,7 +395,7 @@ describe('creating a corpus that chooses documents from others', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Corpora to choose from: None chosen' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'manuals' }));
     await user.keyboard('{Escape}');
-    await user.type(within(dialog).getByRole('textbox', { name: 'What belongs here (optional)' }), 'Release notes');
+    await user.type(within(dialog).getByRole('textbox', { name: 'What to include (optional)' }), 'Release notes');
     expect(within(dialog).getByText(/even if their key cannot search the corpora they come from/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Create' }));
 

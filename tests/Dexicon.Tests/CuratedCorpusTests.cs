@@ -66,7 +66,7 @@ public sealed class CuratedCorpusTests : IAsyncDisposable
     }
 
     /// <summary>Records that the input has read a file with this text.</summary>
-    private static async Task SetReadAsync(IndexingHarness harness, string fileId, string text)
+    private static async Task SetReadAsync(IndexingHarness harness, string fileId, string text, DateTime? readUtc = null)
     {
         await using var db = harness.NewContext();
         var source = await db.Files.Where(f => f.Id == fileId).Select(f => f.Source!.CorpusId).SingleAsync();
@@ -88,7 +88,7 @@ public sealed class CuratedCorpusTests : IAsyncDisposable
             FileId = fileId,
             ChunkSetId = $"{source}-set",
             Status = FileStatus.Indexed,
-            IndexedUtc = DateTime.UtcNow,
+            IndexedUtc = readUtc ?? DateTime.UtcNow,
             SourceSha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))),
         });
         await db.SaveChangesAsync();
@@ -324,6 +324,27 @@ public sealed class CuratedCorpusTests : IAsyncDisposable
         await File.WriteAllTextAsync(file, "Open text", Ct);
         await RefreshAsync(harness);
         Assert.Equal(["shelf/a/a.md"], await IndexedAsync(harness));
+    }
+
+    /// <summary>"one" comes first by id and its reading is older.</summary>
+    [Fact]
+    public async Task TheNewestReadingOfAFileInTwoInputsIsTheOneUsed()
+    {
+        var harness = await StartAsync(IncludeAll);
+        await AddFileAsync(harness, "one", "a.md", "New text");
+        await using (var db = harness.NewContext())
+        {
+            db.Sources.Add(new Source { Id = "two-all", CorpusId = "two", RootPath = "shelf", CreatedUtc = DateTime.UtcNow });
+            db.Files.Add(new IndexedFile { Id = "again", SourceId = "two-all", RelativePath = "a/a.md", SizeBytes = 8 });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await SetReadAsync(harness, "one/a.md", "Old text", DateTime.UtcNow.AddHours(-1));
+        await SetReadAsync(harness, "again", "New text");
+
+        await using var read = harness.NewContext();
+        var document = Assert.Single(await new SelectionInventory(read).ListAsync(IndexingHarness.SourceId, Ct));
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData("New text"u8)), document.Sha256);
     }
 
     [Fact]

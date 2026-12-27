@@ -151,6 +151,19 @@ public sealed class SelectionServiceTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task SpaceAroundAnEntryIsNotPartOfIt()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+
+        var saved = await service.SaveAsync(await CorpusAsync(db, "picks"),
+            new(["one"], null, [new(Verdict.Include, Paths: [" *.pdf"], TitleContains: ["sql "], TextContains: [" join "])]), Ct);
+
+        var rule = Assert.Single(saved.Value!.Rules);
+        Assert.Equal(["*.pdf", "sql", "join"], [.. rule.Paths!, .. rule.TitleContains!, .. rule.TextContains!]);
+    }
+
+    [Fact]
     public async Task RulesAndDescriptionLeftOutStayAsTheyAre()
     {
         var (db, service) = await StartAsync();

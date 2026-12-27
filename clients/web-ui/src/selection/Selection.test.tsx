@@ -213,7 +213,7 @@ describe('editing the rules of a curated corpus', () => {
 
   /** Chooses from a rule's menu, then lets the menu finish closing, which is when it could take the focus back. */
   async function addTest(user: ReturnType<typeof userEvent.setup>, group: HTMLElement, name: string) {
-    await user.click(within(group).getByRole('button', { name: /add a test/ }));
+    await user.click(within(group).getByRole('button', { name: /add a condition/ }));
     await user.click(await screen.findByRole('menuitem', { name }));
     await tick();
   }
@@ -228,7 +228,7 @@ describe('editing the rules of a curated corpus', () => {
     expect(within(rule(dialog, 2)).getByRole('textbox', { name: 'Words in the title' })).toHaveValue('draft');
     expect(within(rule(dialog, 2)).getAllByRole('textbox')).toHaveLength(1);
 
-    const menu = within(first).getByRole('button', { name: 'Rule 1: add a test' });
+    const menu = within(first).getByRole('button', { name: 'Rule 1: add a condition' });
     await user.click(menu);
     expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent))
       .toEqual(['From these corpora', 'Words in the title', 'Words in the text', 'Text pattern']);
@@ -251,18 +251,18 @@ describe('editing the rules of a curated corpus', () => {
     await user.keyboard('{Enter}');
     await tick();
     expect(within(first).getByRole('button', { name: 'Rule 1: from these corpora: Any corpus' })).toHaveFocus();
-    expect(within(first).getByRole('button', { name: 'Remove the corpora test from rule 1' })).toBeInTheDocument();
+    expect(within(first).getByRole('button', { name: 'Remove the corpora from rule 1' })).toBeInTheDocument();
 
     await addTest(user, first, 'Text pattern');
     expect(within(first).getByRole('textbox', { name: 'Text pattern' })).toHaveFocus();
     // The last unused test takes the menu away with it.
     await addTest(user, first, 'Words in the title');
     expect(within(first).getByRole('textbox', { name: 'Words in the title' })).toHaveFocus();
-    expect(within(first).queryByRole('button', { name: 'Rule 1: add a test' })).not.toBeInTheDocument();
+    expect(within(first).queryByRole('button', { name: 'Rule 1: add a condition' })).not.toBeInTheDocument();
 
     await user.click(within(first).getByRole('button', { name: 'Remove path patterns from rule 1' }));
     expect(within(first).queryByRole('textbox', { name: 'Path patterns' })).not.toBeInTheDocument();
-    expect(within(first).getByRole('button', { name: 'Rule 1: add a test' })).toHaveFocus();
+    expect(within(first).getByRole('button', { name: 'Rule 1: add a condition' })).toHaveFocus();
     await addTest(user, first, 'Path patterns');
     expect(within(first).getByRole('textbox', { name: 'Path patterns' })).toHaveValue('');
 
@@ -340,7 +340,7 @@ describe('editing the rules of a curated corpus', () => {
 
     previewSelection.mockResolvedValue({ documents: 10, byRule: [1, 6], noRule: 1, needText: 2 });
     await user.click(within(dialog).getByRole('button', { name: 'Preview' }));
-    expect(await within(dialog).findByText('Can only be decided by reading them, which a refresh does: 2 documents'))
+    expect(await within(dialog).findByText('Not known until a refresh reads the text: 2 documents'))
       .toBeInTheDocument();
   });
 });

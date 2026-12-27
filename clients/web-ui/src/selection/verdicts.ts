@@ -10,7 +10,7 @@ import type { Tone } from '../ui';
 export const VERDICTS: readonly { value: Verdict; key: keyof SelectionCounts; label: string; tone: Tone }[] = [
   { value: 'Include', key: 'include', label: 'Included', tone: 'ok' },
   { value: 'Exclude', key: 'exclude', label: 'Left out', tone: 'neutral' },
-  { value: 'Review', key: 'review', label: 'To review', tone: 'accent' },
+  { value: 'Review', key: 'review', label: 'Marked for review', tone: 'accent' },
   { value: 'NeedsPerson', key: 'needsPerson', label: 'Needs a person', tone: 'warn' },
 ];
 

@@ -1,10 +1,10 @@
+using System.Text.Json.Serialization;
 using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Documents;
 using Dexicon.Core.Indexing;
 using Dexicon.Core.Selection;
 using Microsoft.EntityFrameworkCore;
-using System.Text.Json.Serialization;
 
 namespace Dexicon.Api;
 
@@ -255,7 +255,7 @@ public sealed class SelectionService(
         var documents = (await inventory.ListAsync(settings.SourceId, ct)).ToDictionary(d => d.Path, StringComparer.Ordinal);
         if (paths.FirstOrDefault(p => !documents.ContainsKey(p)) is { } missing)
             return new ConfigRefusal("No such document",
-                $"None of the inputs of '{corpus.Name}' has a document at '{missing}'. No verdicts were saved.", 404);
+                $"None of the corpora that '{corpus.Name}' takes documents from has one at '{missing}'. Nothing was saved.", 404);
 
         var now = DateTime.UtcNow;
         await record.AppendAsync(
@@ -302,6 +302,11 @@ public sealed class SelectionService(
         return new SelectionPreview(total, byRule, noRule, needText);
     }
 
+    /// <summary>
+    /// A space around an entry would be matched without being seen. A rule that needs one is a pattern, as \bAI\b.
+    /// </summary>
+    private static List<string>? Trimmed(IReadOnlyList<string>? entries) => entries?.Select(e => e?.Trim()!).ToList();
+
     private sealed record Parsed(IReadOnlySet<string> Inputs, IReadOnlyList<SelectionRule> Rules);
 
     /// <summary>The inputs and rules of a request with corpora as ids, or why they cannot be used.</summary>
@@ -336,8 +341,14 @@ public sealed class SelectionService(
             var ids = rule.Inputs?.Select(n => (Name: n, Id: IdOf(n))).ToList();
             if (ids?.FirstOrDefault(i => i.Id is null || !inputs.Contains(i.Id)) is { Name: { } stranger })
                 return new ConfigRefusal("Rule names another corpus",
-                    $"Rule {rules.Count + 1} tests for '{stranger}', which is not one of the corpora chosen from.", 400);
-            rules.Add(rule with { Inputs = ids?.Select(i => i.Id!).ToList() });
+                    $"Rule {rules.Count + 1} names '{stranger}', which is not one of the corpora in inputs.", 400);
+            rules.Add(rule with
+            {
+                Inputs = ids?.Select(i => i.Id!).ToList(),
+                Paths = Trimmed(rule.Paths),
+                TitleContains = Trimmed(rule.TitleContains),
+                TextContains = Trimmed(rule.TextContains),
+            });
         }
 
         return SelectionRules.TryCompile(rules, out _, out var problem)

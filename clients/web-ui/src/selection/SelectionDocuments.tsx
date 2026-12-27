@@ -144,7 +144,7 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
           value={query.method || ANY}
           onValueChange={(v) => narrow({ method: unset(v) })}
         >
-          <SelectItem value={ANY}>Decided by anyone</SelectItem>
+          <SelectItem value={ANY}>Decided by rules or people</SelectItem>
           <SelectItem value="rule">Decided by the rules</SelectItem>
           <SelectItem value="person">Decided by a person</SelectItem>
         </Select>
@@ -152,7 +152,7 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
 
       {query.changed && (
         <p className="mt-0 mb-2 text-sm">
-          Showing documents that changed after a person decided on them.{' '}
+          Showing documents whose file changed after a person decided on them.{' '}
           <Button size="sm" onClick={() => { narrow({ changed: false }); focusStatus(); }}>Show all documents</Button>
         </p>
       )}

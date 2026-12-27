@@ -44,15 +44,15 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
       ),
     },
     paths: {
-      hint: 'One pattern on each line, such as *.pdf or docs/**. A path can match any one.',
+      hint: 'One pattern on each line, such as *.pdf or docs/**. The path must match at least one of them.',
       control: <Textarea rows={2} className="mono" value={rule.paths} onChange={(e) => set({ paths: e.target.value })} />,
     },
     titleContains: {
-      hint: 'One word or phrase on each line. A title can contain any one.',
+      hint: 'One word or phrase on each line. The title must contain at least one of them.',
       control: <Textarea rows={2} value={rule.titleContains} onChange={(e) => set({ titleContains: e.target.value })} />,
     },
     textContains: {
-      hint: 'One word or phrase on each line. A document can contain any one.',
+      hint: 'One word or phrase on each line. The text must contain at least one of them.',
       control: <Textarea rows={2} value={rule.textContains} onChange={(e) => set({ textContains: e.target.value })} />,
     },
     textPattern: {
@@ -127,8 +127,8 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
         <div className="mb-3">
           <ActionMenu
             data-add-test
-            text="Add a test"
-            aria-label={`Rule ${number}: add a test`}
+            text="Add a condition"
+            aria-label={`Rule ${number}: add a condition`}
             items={unused}
             onChoose={addTest}
           />

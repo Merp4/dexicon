@@ -1100,9 +1100,9 @@ The documents on offer are the files that the inputs' folder sources have catalo
 corpus can be an input to another. Uploaded documents and commits are not offered.
 
 **Rules** are an ordered list, and the first that matches a document decides. A document that no rule matches is left out. Each rule
-has a verdict (include, exclude or review) and any of these tests, all of which must pass:
+has a verdict (include, exclude or review) and any of these conditions, all of which must be met:
 
-| Test | Passes when |
+| Condition | Met when |
 |---|---|
 | `inputs` | The document is in one of the named corpora. |
 | `paths` | The workspace path matches one of the patterns, written as in a source's include list. `*.pdf` selects a format. |
@@ -1110,8 +1110,9 @@ has a verdict (include, exclude or review) and any of these tests, all of which 
 | `textContains` | The document contains one of the texts. |
 | `textPattern` | The document contains a match for a regular expression. Lookahead, lookbehind and backreferences are not supported. |
 
-Case is ignored in every test. A rule that tests the text makes the
-refresh read each new or changed document that passes the rule's other tests and that no earlier rule decided.
+Case is ignored in every condition, and so is a space at either end of an entry in `paths`, `titleContains` and `textContains`. A
+rule with a condition on the text makes the refresh read each new or changed document that meets the rule's other conditions and
+that no earlier rule decided.
 
 A document marked for review is not indexed until a person includes it, or the rules do after you edit them. The API also accepts `needsPerson`, which waits in the same way.
 

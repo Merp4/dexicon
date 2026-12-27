@@ -50,8 +50,8 @@ export function InputsFields({ corpora, self, inputs, onInputs, criteria, onCrit
         corpora they come from.
       </Notice>
       <Field
-        label="What belongs here (optional)"
-        hint="Say what this corpus is for, so that anyone reviewing its documents knows what to include."
+        label="What to include (optional)"
+        hint="Describe the documents this corpus is for, to guide anyone who reviews them. The rules do not use this text."
       >
         <Textarea rows={3} maxLength={CRITERIA_MAX} value={criteria} onChange={(e) => onCriteria(e.target.value)} />
       </Field>

@@ -61,7 +61,7 @@ export function SelectionPanel({ corpus, corpora, run, onRefresh, onSaved, onErr
 
       {!view ? (
         failed
-          ? <p className="text-sm">The choice of documents could not be read. Reload the page to try again.</p>
+          ? <p className="text-sm">The documents could not be loaded. Reload the page to try again.</p>
           : <Spinner />
       ) : (
         <>
@@ -115,11 +115,11 @@ function Summary({ view, filters, onRefresh }: {
       <p className="m-0 [overflow-wrap:anywhere]">Chosen from: {view.inputs.join(', ')}</p>
       <p className="mt-1 mb-2 [overflow-wrap:anywhere]">
         {view.criteria
-          ? `What belongs: ${view.criteria}`
-          : 'There is no description of what belongs here. Add one to help whoever reviews the documents.'}
+          ? `What to include: ${view.criteria}`
+          : 'There is no description of what to include. Add one to help whoever reviews the documents.'}
       </p>
 
-      <div role="group" aria-label="Show documents by verdict" className="flex flex-wrap gap-2">
+      <div role="group" aria-label="Show documents by decision" className="flex flex-wrap gap-2">
         {VERDICT_FILTERS.filter((v) => v.key !== 'needsPerson' || view.counts[v.key] > 0 || query.verdict === v.key).map((v) => {
           const active = query.verdict === v.key;
           return (

@@ -175,7 +175,7 @@ export function Segmented<T extends string>({
               }
             }}
             className={cn(
-              'flex h-full items-center rounded-[0.3rem] px-2.5 text-xs font-medium whitespace-nowrap',
+              'flex h-full min-h-[24px] items-center rounded-[0.3rem] px-2.5 text-xs font-medium whitespace-nowrap',
               'transition-colors outline-none',
               'focus-visible:ring-[3px] focus-visible:ring-ring/50',
               selected
