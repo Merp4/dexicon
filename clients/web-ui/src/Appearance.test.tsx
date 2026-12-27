@@ -13,14 +13,14 @@ const clear = () => {
   delete root.dataset.palette;
 };
 
-describe('Display preferences', () => {
+describe('the display preferences', () => {
   beforeEach(clear);
   afterEach(clear);
 
   const pick = async (group: string, choice: RegExp) =>
     userEvent.setup().click(within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', { name: choice }));
 
-  it('RestoresTheRememberedChoices', () => {
+  it('are restored from the last visit', () => {
     localStorage.setItem('dexicon.theme', 'dark');
     localStorage.setItem('dexicon.accent', 'teal');
     localStorage.setItem('dexicon.density', 'compact');
@@ -30,7 +30,7 @@ describe('Display preferences', () => {
     expect(root.dataset).toMatchObject({ theme: 'dark', accent: 'teal', density: 'compact' });
   });
 
-  it('IgnoresAStoredValueThatIsNotAChoice', () => {
+  it('ignore a stored value that is not one of the choices', () => {
     localStorage.setItem('dexicon.accent', 'chartreuse');
 
     restore();
@@ -38,7 +38,7 @@ describe('Display preferences', () => {
     expect(root.dataset.accent).toBeUndefined();
   });
 
-  it('AppliesAndRemembersAChoice', async () => {
+  it('apply a choice and remember it', async () => {
     render(<Appearance />);
 
     await pick('Theme', /red/);
@@ -53,7 +53,7 @@ describe('Display preferences', () => {
     expect(localStorage.getItem('dexicon.density')).toBe('compact');
   });
 
-  it('SetsNoAttributeForADefault', async () => {
+  it('set no attribute for a default', async () => {
     root.dataset.accent = 'pink';
     render(<Appearance />);
 

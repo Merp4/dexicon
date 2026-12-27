@@ -4,7 +4,7 @@ import App from './App';
 import './index.css';
 import { restore } from './lib/appearance';
 
-// Restore the theme, accent and density before first paint so there is no flash of the wrong ones.
+// Restore the mode, theme, accent and density before first paint so there is no flash of the wrong ones.
 restore();
 
 createRoot(document.getElementById('root')!).render(
