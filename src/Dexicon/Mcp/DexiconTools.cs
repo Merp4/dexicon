@@ -146,15 +146,13 @@ public sealed class DexiconTools
         // Only when it disambiguates. A corpus with one source would add the same folder
         // name to every line for nothing; a corpus with ten needs it, because two of its
         // books share a filename and the results are otherwise identical down to the path.
-        var spansSources = result.Hits
-            .Select(h => h.SourceRoot).Where(r => r is { Length: > 0 })
-            .Distinct(StringComparer.Ordinal).Count() > 1;
+        var spansSources = SearchHit.SpanSources(result.Hits);
 
         var i = 1;
         foreach (var hit in result.Hits)
         {
             sb.Append($"\n{i++}. {OneLine(hit.Location)}");
-            if (spansSources && hit.SourceRoot is { Length: > 0 } root)
+            if (spansSources && SearchHit.SourceLabel(hit.SourceRoot) is { } root)
                 sb.Append($"  · in {OneLine(root)}");
 
             // A hit in a PDF or an EPUB is cited by its unit, as `book.epub#chapter=7`,

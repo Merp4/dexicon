@@ -64,6 +64,20 @@ public sealed class SearchRenderTests
     }
 
     [Fact]
+    public void AHitFromTheWorkspaceRootNamesItsSourceAsASlash()
+    {
+        var text = DexiconTools.Render(Result(Hit("README.md", sourceRoot: ""), Hit("a.md", sourceRoot: "docs"), Hit("up.pdf")));
+
+        text.ShouldContain("README.md:10-20  · in /\n");
+        text.ShouldContain("a.md:10-20  · in docs\n");
+        text.ShouldContain("up.pdf:10-20\n");
+    }
+
+    [Fact]
+    public void HitsFromTheWorkspaceRootAloneDoNotNameTheirSource() =>
+        DexiconTools.Render(Result(Hit("a.md", sourceRoot: ""), Hit("b.md", sourceRoot: ""))).ShouldNotContain("· in");
+
+    [Fact]
     public void ACodeHitIsCitedByLine()
     {
         var text = DexiconTools.Render(Result(Hit("src/Api/Search.cs", 228, 265)));
