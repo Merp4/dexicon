@@ -45,8 +45,9 @@
 }
 
 /* The accent's hue, how strong its colour is next to the blue in the light and dark themes, and its lightness in the
-   light theme. A weaker colour keeps a hue inside sRGB, and teal and cyan are a little darker so their text reaches 4.5:1. `data-swatch` gives the choices in Settings the same numbers. Green, amber and red are
-   not offered, because they mean success, warning and error. */
+   light theme. A weaker colour keeps a hue inside sRGB, and teal is a little darker so its text reaches 4.5:1.
+   `data-swatch` gives the choices in Settings the same numbers. Red, orange and green are close to the colours that
+   mean error, warning and success, which stay the same whichever accent is chosen. */
 :root,
 [data-swatch='blue'] {
   --accent-h: 255;
@@ -56,47 +57,48 @@
   --accent-soft-k: 1;
 }
 
-:root[data-accent='indigo'],
-[data-swatch='indigo'] {
-  --accent-h: 278;
-  --accent-k: 1;
-  --accent-k-dark: 0.84;
-}
-
 :root[data-accent='violet'],
 [data-swatch='violet'] {
-  --accent-h: 300;
-  --accent-k: 0.95;
+  --accent-h: 298;
+  --accent-k: 1.2;
   --accent-k-dark: 0.95;
-}
-
-:root[data-accent='plum'],
-[data-swatch='plum'] {
-  --accent-h: 325;
-  --accent-k: 1;
-  --accent-k-dark: 1;
 }
 
 :root[data-accent='pink'],
 [data-swatch='pink'] {
-  --accent-h: 345;
+  --accent-h: 350;
+  --accent-k: 1.2;
+  --accent-k-dark: 1.1;
+}
+
+:root[data-accent='red'],
+[data-swatch='red'] {
+  --accent-h: 25;
+  --accent-k: 1.2;
+  --accent-k-dark: 0.95;
+}
+
+:root[data-accent='orange'],
+[data-swatch='orange'] {
+  --accent-h: 50;
+  --accent-k: 0.85;
+  --accent-k-dark: 1.05;
+  --accent-l: 53%;
+}
+
+:root[data-accent='green'],
+[data-swatch='green'] {
+  --accent-h: 145;
   --accent-k: 1;
-  --accent-k-dark: 1;
+  --accent-k-dark: 1.4;
+  --accent-l: 51%;
 }
 
 :root[data-accent='teal'],
 [data-swatch='teal'] {
-  --accent-h: 195;
+  --accent-h: 190;
   --accent-k: 0.55;
-  --accent-k-dark: 0.85;
-  --accent-l: 51%;
-}
-
-:root[data-accent='cyan'],
-[data-swatch='cyan'] {
-  --accent-h: 225;
-  --accent-k: 0.6;
-  --accent-k-dark: 0.9;
+  --accent-k-dark: 0.88;
   --accent-l: 51%;
 }
 

@@ -20,7 +20,7 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Added
 
-- **Settings, General has an accent colour and a density choice.** The accent is one of eight colours (blue, indigo, violet, plum, pink, teal, cyan and slate), and compact density puts less space between and inside controls. Both are remembered in the browser.
+- **Settings, General has an accent colour and a density choice.** The accent is one of eight colours (blue, violet, pink, red, orange, green, teal and slate), and compact density puts less space between and inside controls. Both are remembered in the browser.
 
 ### Changed
 

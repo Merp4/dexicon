@@ -2,7 +2,7 @@
 // first value of each list is the default, which sets no attribute.
 const PREFERENCES = {
   theme: { key: 'dexicon.theme', values: ['auto', 'light', 'dark'] },
-  accent: { key: 'dexicon.accent', values: ['blue', 'indigo', 'violet', 'plum', 'pink', 'teal', 'cyan', 'slate'] },
+  accent: { key: 'dexicon.accent', values: ['blue', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'slate'] },
   density: { key: 'dexicon.density', values: ['comfortable', 'compact'] },
 } as const;
 
