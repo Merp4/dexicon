@@ -201,6 +201,19 @@ public sealed class SelectionServiceTests : IAsyncDisposable
 
         Assert.Equal(1, (await service.ViewAsync(picks, Ct)).Value!.Changed);
         Assert.Equal(1, (await service.ListAsync(picks, new(Changed: true), 0, 50, Ct)).Value!.Total);
+
+        // Left to a rule, the document is not marked: the next refresh judges the new content by itself.
+        await service.DecideAsync(picks, new(["one/book.pdf"], Withdraw: true), Admin, Ct);
+        var settings = await db.Selections.AsNoTracking().SingleAsync(Ct);
+        await new SelectionRecord(db).AppendAsync(
+        [
+            new SelectionDecision
+            {
+                SourceId = settings.SourceId, Path = "one/book.pdf", Sha256 = "before", Verdict = Verdict.Include,
+                Method = DecisionMethods.Rule, DecidedUtc = DateTime.UtcNow,
+            },
+        ], Ct);
+        Assert.Equal((1, 0), ((await service.ViewAsync(picks, Ct)).Value!.Counts.Include, (await service.ViewAsync(picks, Ct)).Value!.Changed));
     }
 
     [Fact]

@@ -279,6 +279,26 @@ public sealed class CuratedCorpusTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ADocumentThatAnotherInputAlsoGainsIsJudgedAgain()
+    {
+        var harness = await StartAsync(new SelectionRule(Verdict.Include, Inputs: ["two"]));
+        await AddFileAsync(harness, "one", "a.md", "Text");
+        await RefreshAsync(harness);
+        Assert.Empty(await IndexedAsync(harness));
+
+        await using (var db = harness.NewContext())
+        {
+            db.Sources.Add(new Source { Id = "two-all", CorpusId = "two", RootPath = "shelf", CreatedUtc = DateTime.UtcNow });
+            db.Files.Add(new IndexedFile { Id = "again", SourceId = "two-all", RelativePath = "a/a.md", SizeBytes = 4 });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await RefreshAsync(harness);
+
+        Assert.Equal(["shelf/a/a.md"], await IndexedAsync(harness));
+    }
+
+    [Fact]
     public async Task RulesThatCannotBeReadRemoveNothing()
     {
         var harness = await StartAsync(IncludeAll);
