@@ -2,11 +2,11 @@ import type { SelectionRule, Verdict } from '../api';
 
 /** The tests a rule can make, in the order its fields are shown. */
 export const TESTS = [
-  { key: 'inputs', label: 'From these corpora' },
-  { key: 'paths', label: 'Path patterns' },
-  { key: 'titleContains', label: 'Words in the title' },
-  { key: 'textContains', label: 'Words in the text' },
-  { key: 'textPattern', label: 'Text pattern' },
+  { key: 'inputs', label: 'From these corpora', remove: 'the corpora test' },
+  { key: 'paths', label: 'Path patterns', remove: 'path patterns' },
+  { key: 'titleContains', label: 'Words in the title', remove: 'words in the title' },
+  { key: 'textContains', label: 'Words in the text', remove: 'words in the text' },
+  { key: 'textPattern', label: 'Text pattern', remove: 'text pattern' },
 ] as const;
 
 export type TestKey = (typeof TESTS)[number]['key'];

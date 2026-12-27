@@ -234,6 +234,7 @@ describe('editing the rules of a curated corpus', () => {
     await user.keyboard('{Enter}');
     await tick();
     expect(within(first).getByRole('button', { name: 'Rule 1: from these corpora: Any corpus' })).toHaveFocus();
+    expect(within(first).getByRole('button', { name: 'Remove the corpora test from rule 1' })).toBeInTheDocument();
 
     await addTest(user, first, 'Text pattern');
     expect(within(first).getByRole('textbox', { name: 'Text pattern' })).toHaveFocus();

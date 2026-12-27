@@ -102,7 +102,7 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
           Remove
         </Button>
       </div>
-      {TESTS.filter((test) => rule.shown.includes(test.key)).map(({ key, label }) => (
+      {TESTS.filter((test) => rule.shown.includes(test.key)).map(({ key, label, remove }) => (
         <div key={key} data-test={key}>
           <Field
             label={label}
@@ -112,7 +112,7 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
                 type="button"
                 variant="ghost"
                 size="xs"
-                aria-label={`Remove ${label.toLowerCase()} from rule ${number}`}
+                aria-label={`Remove ${remove} from rule ${number}`}
                 onClick={() => onChange(withoutTest(rule, key), '[data-add-test]')}
               >
                 Remove
