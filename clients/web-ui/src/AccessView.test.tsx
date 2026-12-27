@@ -65,6 +65,24 @@ describe('the key list', () => {
   });
 });
 
+describe('revoked keys', () => {
+  it('are listed apart from the active ones, under a section that starts closed', async () => {
+    listTokens.mockResolvedValue([
+      token({ id: 'old', name: 'old-agent', revokedUtc: new Date().toISOString() }),
+      token(),
+    ]);
+    render(<AccessView onError={vi.fn()} />);
+
+    const active = await screen.findByRole('list', { name: 'Active keys' });
+    expect(within(active).getByText('laptop-agent')).toBeInTheDocument();
+    expect(within(active).queryByText('old-agent')).not.toBeInTheDocument();
+    expect(screen.getByText('old-agent')).not.toBeVisible();
+
+    await userEvent.click(screen.getByText('Revoked keys (1)'));
+    expect(screen.getByText('old-agent')).toBeVisible();
+  });
+});
+
 describe('revoking a key', () => {
   it('asks first, and revokes nothing on cancel', async () => {
     const user = userEvent.setup();
@@ -109,7 +127,7 @@ describe('revoking a key', () => {
     listTokens.mockResolvedValue([token({ revokedUtc: new Date().toISOString() })]);
     render(<AccessView onError={vi.fn()} />);
 
-    expect(await screen.findByText('revoked')).toBeInTheDocument();
+    expect(await screen.findByText('Revoked keys (1)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Revoke' })).not.toBeInTheDocument();
   });
 });
@@ -150,7 +168,7 @@ describe("a key's scopes", () => {
     listTokens.mockResolvedValue([token({ revokedUtc: new Date().toISOString() })]);
     render(<AccessView onError={vi.fn()} />);
 
-    expect(await screen.findByText('revoked')).toBeInTheDocument();
+    expect(await screen.findByText('Revoked keys (1)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change the scopes of laptop-agent' })).not.toBeInTheDocument();
   });
 
@@ -406,7 +424,7 @@ describe('renaming a key', () => {
     listTokens.mockResolvedValue([token({ revokedUtc: new Date().toISOString() })]);
     render(<AccessView onError={vi.fn()} />);
 
-    await screen.findByText('revoked');
+    await screen.findByText('Revoked keys (1)');
     expect(screen.queryByRole('button', { name: /Rename the key/ })).not.toBeInTheDocument();
   });
 });

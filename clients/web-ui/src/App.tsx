@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   api,
   ApiError,
@@ -3069,6 +3069,9 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
 
   useEffect(() => { void load(); }, [load]);
 
+  const active = tokens.filter((t) => !t.revokedUtc);
+  const revoked = tokens.filter((t) => t.revokedUtc);
+
   return (
     <div className="grid gap-5">
       <h1 className="m-0 text-lg">Access</h1>
@@ -3084,55 +3087,68 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
         ) : tokens.length === 0 ? (
           <Empty title="No keys" hint="A key is how an agent authenticates. Create one per agent, then choose what it can reach." />
         ) : (
-          <div className="card">
-            {tokens.map((t, i) => (
-              <div
-                key={t.id}
-                className={cn('flex flex-wrap items-center gap-2.5 px-3 py-2.5', i && 'border-t border-border')}
-              >
-                <strong className="text-sm">{t.name}</strong>
-                {!t.revokedUtc && (
-                  <Button variant="ghost" className="px-2 py-0.5 text-xs" aria-label={`Rename the key ${t.name}`}
-                    onClick={() => setRenamingKey(t)}>
-                    Rename
-                  </Button>
-                )}
-                {t.revokedUtc && <Badge tone="danger">revoked</Badge>}
-                {t.expiresUtc && new Date(t.expiresUtc) < new Date() && <Badge tone="warn">expired</Badge>}
-                <span className="flex-1" />
-                <span className="dim text-xs" title={localTime(t.lastUsedUtc)}>{t.lastUsedUtc ? `used ${relativeTime(t.lastUsedUtc)}` : 'never used'}</span>
-                {!t.revokedUtc && (
-                  <Button variant="danger" onClick={() => setRevoking(t)}>
-                    Revoke
-                  </Button>
-                )}
+          <>
+            {active.length === 0 ? (
+              <p className="dim m-0 text-sm">No active keys.</p>
+            ) : (
+              <ul className="card m-0 list-none p-0" aria-label="Active keys">
+                {active.map((t, i) => (
+                  <li key={t.id} className={cn('px-3.5 py-3', i && 'border-t border-border')}>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <strong className="text-sm">{t.name}</strong>
+                      <Button variant="ghost" size="xs" className={KEY_ACTION} aria-label={`Rename the key ${t.name}`}
+                        onClick={() => setRenamingKey(t)}>
+                        Rename
+                      </Button>
+                      {t.expiresUtc && new Date(t.expiresUtc) < new Date() && <Badge tone="warn">expired</Badge>}
+                      {/* Kept together, so they stay at the right when the row wraps on a narrow screen. */}
+                      <span className="ml-auto flex items-center gap-2">
+                        <LastUsed token={t} />
+                        {/* Quiet here and solid in the dialog that confirms it. */}
+                        <Button variant="ghost" size="xs" onClick={() => setRevoking(t)}
+                          className="text-[var(--danger-text)] hover:bg-[color-mix(in_oklab,var(--danger)_12%,transparent)] hover:text-[var(--danger-text)]">
+                          Revoke
+                        </Button>
+                      </span>
+                    </div>
+                    <KeyFacts token={t} nameOf={nameOf}
+                      scopes={(
+                        <Button variant="ghost" size="xs" className={KEY_ACTION} aria-label={`Change the scopes of ${t.name}`}
+                          onClick={() => setScoping(t)}>
+                          Change
+                        </Button>
+                      )}
+                      reach={(
+                        <Button variant="ghost" size="xs" className={KEY_ACTION} aria-label={`Change what ${t.name} reaches`}
+                          onClick={() => setMapping(t)}>
+                          Change
+                        </Button>
+                      )}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
 
-                <div className="basis-[100%] flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="dim">Scopes</span>
-                  {scopesOf(t).map((s) => <Badge key={s}>{s}</Badge>)}
-                  {!t.revokedUtc && (
-                    <Button aria-label={`Change the scopes of ${t.name}`} onClick={() => setScoping(t)}>Change</Button>
-                  )}
-                </div>
-
-                {/* Its own row, because it is the thing that changes most often. A key
-                    reaches every corpus, some, or none. None is what a key is left with
-                    when the corpus it was restricted to is removed, so it is shown as a
-                    warning, not as the absence of a restriction. */}
-                <div className="basis-[100%] flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="dim">Reaches</span>
-                  {t.allCorpora
-                    ? <Badge>every corpus</Badge>
-                    : t.corpusIds.length === 0
-                      ? <Badge tone="warn">no corpus</Badge>
-                      : t.corpusIds.map((id) => <Badge key={id}>{nameOf(id)}</Badge>)}
-                  {!t.revokedUtc && (
-                    <Button aria-label={`Change what ${t.name} reaches`} onClick={() => setMapping(t)}>Change</Button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+            {/* Kept for the record, out of the way of the keys that work. */}
+            {revoked.length > 0 && (
+              <details className="mt-3">
+                <summary className="dim min-h-[24px] cursor-pointer text-xs">Revoked keys ({revoked.length})</summary>
+                <ul className="card m-0 mt-2 list-none p-0" aria-label="Revoked keys">
+                  {revoked.map((t, i) => (
+                    <li key={t.id} className={cn('px-3.5 py-3', i && 'border-t border-border')}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="dim text-sm">{t.name}</strong>
+                        <span className="flex-1" />
+                        <LastUsed token={t} />
+                      </div>
+                      <KeyFacts token={t} nameOf={nameOf} />
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
         )}
         <p className="dim text-xs mt-2">
           A key's secret is shown only once, when the key is created. Only a hash of it is stored, so it cannot be
@@ -3205,6 +3221,49 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** A small text button beside a key's name or its tags, the same height as a tag. */
+const KEY_ACTION = 'text-[var(--accent-text)] hover:text-[var(--accent-text)]';
+
+function LastUsed({ token }: { token: TokenSummary }) {
+  return (
+    <span className="dim text-xs" title={localTime(token.lastUsedUtc)}>
+      {token.lastUsedUtc ? `used ${relativeTime(token.lastUsedUtc)}` : 'never used'}
+    </span>
+  );
+}
+
+/**
+ * What a key can do and which corpora it reaches, in two aligned rows. `scopes` and `reach` are the controls that
+ * change them, absent for a revoked key.
+ */
+function KeyFacts({ token, nameOf, scopes, reach }: {
+  token: TokenSummary;
+  nameOf: (id: string) => string;
+  scopes?: ReactNode;
+  reach?: ReactNode;
+}) {
+  return (
+    <dl className="m-0 mt-1.5 grid grid-cols-[4rem_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 text-xs">
+      <dt className="dim">Scopes</dt>
+      <dd className="m-0 flex min-h-[24px] flex-wrap items-center gap-1.5">
+        {scopesOf(token).map((s) => <Badge key={s}>{s}</Badge>)}
+        {scopes}
+      </dd>
+      {/* A key reaches every corpus, some, or none. None is what a key is left with when the corpus it was
+          restricted to is removed, so it is shown as a warning, not as the absence of a restriction. */}
+      <dt className="dim">Reaches</dt>
+      <dd className="m-0 flex min-h-[24px] flex-wrap items-center gap-1.5">
+        {token.allCorpora
+          ? <Badge>every corpus</Badge>
+          : token.corpusIds.length === 0
+            ? <Badge tone="warn">no corpus</Badge>
+            : token.corpusIds.map((id) => <Badge key={id}>{nameOf(id)}</Badge>)}
+        {reach}
+      </dd>
+    </dl>
   );
 }
 
