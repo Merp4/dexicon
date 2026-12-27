@@ -5,7 +5,7 @@ import { ExcerptText } from './ExcerptText';
 import { verdictOf } from './verdicts';
 
 /** `rule` is null for the rules' verdict when none matched. */
-function decidedBy(method: string, actorName: string | null, rule: number | null): string {
+function decidedBy(method: string, actorName: string | null | undefined, rule: number | string | null | undefined): string {
   if (method === 'rule') return rule == null ? 'No rule matched' : `Decided by rule ${rule}`;
   return actorName ? `Decided by ${actorName}` : 'Decided by a person';
 }

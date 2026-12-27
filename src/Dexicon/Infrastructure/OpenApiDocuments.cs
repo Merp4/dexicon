@@ -95,6 +95,15 @@ public static class OpenApiDocuments
             return Task.CompletedTask;
         });
 
+        // The API leaves a null out of its JSON (Program.cs), so a member that can be null may be missing.
+        options.AddDocumentTransformer((doc, _, _) =>
+        {
+            foreach (var schema in doc.Components?.Schemas?.Values ?? [])
+                LeaveOptionalWhatCanBeNull(schema);
+
+            return Task.CompletedTask;
+        });
+
         options.AddOperationTransformer((operation, context, _) =>
         {
             // The document-wide requirement above is right for almost everything, and wrong for
@@ -111,4 +120,17 @@ public static class OpenApiDocuments
             return Task.CompletedTask;
         });
     }
+
+    private static void LeaveOptionalWhatCanBeNull(IOpenApiSchema schema)
+    {
+        if (schema.Required is not { } required || schema.Properties is not { } properties) return;
+
+        foreach (var (name, property) in properties)
+            if (AllowsNull(property))
+                required.Remove(name);
+    }
+
+    private static bool AllowsNull(IOpenApiSchema property) =>
+        property.Type?.HasFlag(JsonSchemaType.Null) == true
+        || property.OneOf?.Any(option => option.Type == JsonSchemaType.Null) == true;
 }

@@ -237,7 +237,7 @@ export function toggleScope(scope: string[], value: string, on: boolean, corpora
 
 /** The part of a search log row that "Search again" reads. */
 export interface LoggedSearch {
-  query: string | null;
+  query?: string | null;
   queryChars: number;
   /** The qualified names of the scope the search resolved to, joined by commas; the log cuts a long list and ends it with ",…". */
   corpora: string;
