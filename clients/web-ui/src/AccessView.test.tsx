@@ -73,7 +73,7 @@ describe('revoked keys', () => {
     ]);
     render(<AccessView onError={vi.fn()} />);
 
-    const active = await screen.findByRole('list', { name: 'Active keys' });
+    const active = await screen.findByRole('list', { name: 'Keys' });
     expect(within(active).getByText('laptop-agent')).toBeInTheDocument();
     expect(within(active).queryByText('old-agent')).not.toBeInTheDocument();
     expect(screen.getByText('old-agent')).not.toBeVisible();
@@ -83,12 +83,22 @@ describe('revoked keys', () => {
   });
 });
 
+describe('an expired key', () => {
+  it('stays in the list with a badge that says so', async () => {
+    listTokens.mockResolvedValue([token({ expiresUtc: new Date(Date.now() - 60_000).toISOString() })]);
+    render(<AccessView onError={vi.fn()} />);
+
+    const keys = await screen.findByRole('list', { name: 'Keys' });
+    expect(within(keys).getByText('expired')).toBeInTheDocument();
+  });
+});
+
 describe('revoking a key', () => {
   it('asks first, and revokes nothing on cancel', async () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Revoke' }));
+    await user.click(await screen.findByRole('button', { name: 'Revoke laptop-agent' }));
     const dialog = await screen.findByRole('dialog', { name: 'Revoke laptop-agent?' });
     expect(dialog).toHaveTextContent(/cannot be restored/);
     expect(revokeToken).not.toHaveBeenCalled();
@@ -101,7 +111,7 @@ describe('revoking a key', () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Revoke' }));
+    await user.click(await screen.findByRole('button', { name: 'Revoke laptop-agent' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Revoke key' }));
 
     expect(revokeToken).toHaveBeenCalledWith('t1');
@@ -115,7 +125,7 @@ describe('revoking a key', () => {
     const user = userEvent.setup();
     render(<AccessView onError={onError} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Revoke' }));
+    await user.click(await screen.findByRole('button', { name: 'Revoke laptop-agent' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Revoke key' }));
 
@@ -128,7 +138,7 @@ describe('revoking a key', () => {
     render(<AccessView onError={vi.fn()} />);
 
     expect(await screen.findByText('Revoked keys (1)')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Revoke' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Revoke / })).not.toBeInTheDocument();
   });
 });
 

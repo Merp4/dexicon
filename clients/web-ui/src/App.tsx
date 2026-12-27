@@ -3099,7 +3099,7 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
               <p className="dim m-0 text-sm">No active keys.</p>
             ) : (
               // One card per key, as Corpora and Activity list their items.
-              <ul className="m-0 grid list-none gap-3 p-0" aria-label="Active keys">
+              <ul className="m-0 grid list-none gap-3 p-0" aria-label="Keys">
                 {active.map((t) => (
                   <li key={t.id} className="card p-3.5">
                     <KeyHeading token={t} />
@@ -3117,7 +3117,7 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
                           Edit corpora
                         </Button>
                         {/* Outlined here and solid in the dialog that confirms it. */}
-                        <Button size="xs" className={REVOKE} onClick={() => setRevoking(t)}>
+                        <Button size="xs" className={REVOKE} aria-label={`Revoke ${t.name}`} onClick={() => setRevoking(t)}>
                           Revoke
                         </Button>
                       </div>
