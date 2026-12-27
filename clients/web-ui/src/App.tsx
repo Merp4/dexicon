@@ -829,7 +829,7 @@ const PHASE_LABEL: Record<string, string> = {
   embed: 'Embedding',
   upsert: 'Saving',
   reconcile: 'Finishing',
-  compare: 'Comparing documents with the description',
+  compare: 'Preparing documents for topic ranking',
 };
 
 /**

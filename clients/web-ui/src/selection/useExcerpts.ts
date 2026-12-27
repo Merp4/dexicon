@@ -29,7 +29,7 @@ export function useExcerpts(corpusId: string, paths: string[], readAgain: string
     api.selectionExcerpts(corpusId, asked).then(
       (answer) => {
         if (generation.current !== mine) return;
-        setHeld({ corpusId, byPath: new Map(answer.map((a) => [a.path, a.excerpt])) });
+        setHeld({ corpusId, byPath: new Map(answer.map((a) => [a.path, a.excerpt ?? null])) });
       },
       (e: unknown) => {
         if (generation.current !== mine) return;

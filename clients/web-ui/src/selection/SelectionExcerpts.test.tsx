@@ -27,8 +27,9 @@ const props = panelProps();
 const excerpt = (text: string, over: Partial<Excerpt> = {}): Excerpt =>
   ({ text, marks: [], fromStart: false, words: [], wordCount: 9800, ...over });
 
+// As the server sends it: a document with no excerpt has no `excerpt` field.
 const answer = (...entries: [string, Excerpt | null][]): SelectionExcerpt[] =>
-  entries.map(([path, found]) => ({ path, excerpt: found }));
+  entries.map(([path, found]) => (found ? { path, excerpt: found } : { path }) as SelectionExcerpt);
 
 const textRules = view({ rules: [{ verdict: 'Include', textContains: ['database'] }], byRule: [1] });
 

@@ -459,10 +459,10 @@ public sealed class SelectionDocumentCloseness
     /// </summary>
     public required string MadeFrom { get; set; }
 
-    /// <summary>The title and the start of the document, embedded. Little-endian float32. Kept so a new description embeds only itself.</summary>
+    /// <summary>The title and the start of the document, embedded. Little-endian float32. Kept so a new topic embeds only itself.</summary>
     public required byte[] Vector { get; set; }
 
-    /// <summary>The cosine similarity to the topic of <see cref="CriteriaVersion"/>.</summary>
+    /// <summary>The cosine similarity to the topic of <see cref="CriteriaVersion"/>. 0, and not read, while there is no topic.</summary>
     public double Score { get; set; }
     public int CriteriaVersion { get; set; }
 }

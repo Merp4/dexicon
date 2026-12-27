@@ -248,7 +248,7 @@ CREATE TABLE selection_closeness (
   path             TEXT NOT NULL,
   made_from        TEXT NOT NULL,           -- hash of the content, model and templates the vector was made from
   vector           BLOB NOT NULL,           -- of the title and the start of the text, little-endian float32
-  score            REAL NOT NULL,           -- cosine similarity to the description
+  score            REAL NOT NULL,           -- cosine similarity to the topic; 0 while there is none
   criteria_version INTEGER NOT NULL,        -- the topic the score is for
   PRIMARY KEY (source_id, path)
 );

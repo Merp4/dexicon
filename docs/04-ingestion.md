@@ -1140,7 +1140,7 @@ extracted from PDFs and other document formats and reads plain text from the fil
 The same preview tries the topic. It embeds the topic, without saving it, and compares it with the documents that a refresh has
 already compared. `topic` in the answer has the 100 closest documents, each with the rule or person that decides it, and the
 documents it would suggest. `notCompared` counts the documents that no refresh has compared as they are now, and `available` is
-false when the model does not answer.
+false when the model does not answer within 30 seconds.
 
 **The topic** (`criteria`, shown as **Topic** in the UI) says what the documents should be about. The rules do not use it. A refresh embeds the title and the start of each
 document with the curated corpus's embedding model, whether or not there is a topic, so that a topic can be previewed before it
@@ -1184,9 +1184,10 @@ This example collects what a team knows about backups and recovery from three co
 
 2. Choose **Edit corpora and rules** and add the rules. The first leaves out drafts, the second includes documents by title, and the
    third marks for review any other document whose text has `snapshot` or a word that starts with `restor`. **Preview** lists the documents that each
-   rule matches. The topic below the rules puts the closest documents first in the review list.
+   rule matches. Type a topic below the rules, here `Backing up, restoring and recovering the service.`, and **Preview** also lists
+   the documents closest to it. The review list then starts with them.
 
-   <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restor* or recovery, and mark for review text with restor* or snapshot. The preview gives the number of documents for each rule, with the list for the third rule open. The topic is below it.">
+   <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restor* or recovery, and mark for review text with restor* or snapshot. The topic is below the rules, and the preview below it gives the number of documents for each rule.">
 
 3. The refresh that follows includes 5 documents and marks 5 for review. Each has an excerpt with the rules' words marked, and
    **Read** opens the whole document. Include the ones that belong, with a reason.

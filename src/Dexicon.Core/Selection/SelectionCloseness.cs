@@ -27,6 +27,12 @@ public sealed class SelectionCloseness(
     private const int BatchSize = 64;
 
     /// <summary>
+    /// How long a preview waits for the model to embed the topic. The rules' counts are in the same answer, so it is not
+    /// held for as long as a refresh would wait.
+    /// </summary>
+    public TimeSpan PreviewWait { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
     /// The score of every document that has one, by path, highest for the closest. Empty when the selection has no
     /// topic or no refresh has compared the documents with it, as when the topic was just changed.
     /// </summary>
@@ -44,8 +50,11 @@ public sealed class SelectionCloseness(
         string sourceId, ChunkSet set, IReadOnlyList<InputDocument> documents, string topic, CancellationToken ct)
     {
         float[] wanted;
-        try { wanted = await TopicAsync(topic, set, ct); }
-        catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(PreviewWait);
+        try { wanted = await TopicAsync(topic, set, deadline.Token); }
+        catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException
+            || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
             log.LogWarning(ex, "Selection {Source}: the topic could not be previewed", sourceId);
             return null;

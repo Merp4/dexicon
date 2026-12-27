@@ -76,7 +76,8 @@ function TopicResult({ topic, rules }: { topic: SelectionTopicPreview; rules: Se
   /** What would put the document in or leave it out if this were saved. */
   const outcome = (match: SelectionTopicPreview['closest'][number]) => {
     if (match.personVerdict) return `${verdictOf(match.personVerdict).label} by hand`;
-    if (match.rule === null) return match.suggested ? 'No rule matches: suggested' : 'No rule matches';
+    // The server leaves a null field out of its answer, so this also has to match undefined.
+    if (match.rule == null) return match.suggested ? 'No rule matches: suggested' : 'No rule matches';
     const action = RULE_ACTIONS.find((a) => a.value === rules[Number(match.rule) - 1]?.verdict)?.label;
     return `Rule ${match.rule}${action ? `: ${action}` : ''}`;
   };
@@ -87,7 +88,8 @@ function TopicResult({ topic, rules }: { topic: SelectionTopicPreview; rules: Se
       {Number(topic.notCompared) > 0 && (
         <p className="my-1">
           {count(topic.notCompared, 'document')} {Number(topic.notCompared) === 1 ? 'is' : 'are'} not ranked against the
-          topic yet. The next refresh ranks {Number(topic.notCompared) === 1 ? 'it' : 'them'}.
+          topic yet, so this order and the suggestions may change. A refresh after you save ranks
+          {Number(topic.notCompared) === 1 ? ' it, if its' : ' them, if their'} text can be read.
         </p>
       )}
       {topic.closest.length > 0 && (

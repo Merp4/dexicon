@@ -355,8 +355,9 @@ describe('editing the rules of a curated corpus', () => {
   });
 
   it('shows what an unsaved topic would put first, what would decide each, and what it would suggest', async () => {
+    // As the server sends it: a field with no value is left out.
     const match = (title: string, rule: number | null, personVerdict: string | null, suggested: boolean) =>
-      ({ path: `${title}.md`, title, rule, personVerdict, suggested });
+      ({ path: `${title}.md`, title, ...(rule === null ? {} : { rule }), ...(personVerdict ? { personVerdict } : {}), suggested });
     previewSelection.mockResolvedValue({
       documents: 6, rules: [{ count: 1, documents: [] }, { count: 0, documents: [] }],
       noRule: { count: 5, documents: [] }, unread: 0,
@@ -387,7 +388,7 @@ describe('editing the rules of a curated corpus', () => {
     ]);
     expect(within(dialog).getByText('Each list is in order of how well the documents match the topic.')).toBeInTheDocument();
     expect(within(dialog).getByText('Suggested, as they match the topic but no rule: 1 document')).toBeInTheDocument();
-    expect(within(dialog).getByText(/2 documents are not ranked against the\s+topic yet/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/2 documents are not ranked against the\s+topic yet, so this order and the suggestions may change/)).toBeInTheDocument();
     expect(previewSelection).toHaveBeenCalledWith('c9', expect.objectContaining({ criteria: 'Databases' }));
     expect(saveSelection).not.toHaveBeenCalled();
   });

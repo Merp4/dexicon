@@ -30,6 +30,7 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
         public List<string> Models { get; } = [];
         public bool Down { get; set; }
         public bool ProviderRemoved { get; set; }
+        public bool Hangs { get; set; }
         public int? LongestInput { get; set; }
 
         /// <summary>How many more batches of documents are answered before the model goes away, or null for all.</summary>
@@ -41,6 +42,7 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
             if (source is not ("selection documents" or "selection topic"))
                 return _rest.EmbedAsync(target, purpose, inputs, source, title, ct);
 
+            if (Hangs) return NeverAsync(ct);
             if (Down) throw new EmbeddingUnavailableException("The model is away.");
             if (ProviderRemoved) throw new UnknownEmbeddingProviderException("gone", []);
             Models.Add(target.Model);
@@ -49,6 +51,12 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
             (purpose == EmbedPurpose.Query ? Topics : Documents).AddRange(inputs);
             return Task.FromResult<IReadOnlyList<float[]>>(
                 [.. inputs.Select(i => new[] { WordList.Of(["database"]).Find(i).Count(), 1f })]);
+        }
+
+        private static async Task<IReadOnlyList<float[]>> NeverAsync(CancellationToken ct)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return [];
         }
 
         public Task<int?> CountTokensAsync(EmbeddingTarget target, string text, CancellationToken ct = default) => _rest.CountTokensAsync(target, text, ct);
@@ -541,6 +549,19 @@ public sealed class CuratedCorpusReviewTests : IAsyncDisposable
         Assert.Equal(3, down.Documents - 1);
 
         Assert.Null((await PreviewAsync(new(["one"], "", null))).Topic);
+    }
+
+    [Fact]
+    public async Task APreviewStillCountsTheRulesWhenTheModelIsTooSlow()
+    {
+        await StartAsync("", [new(Verdict.Review)], Shelf);
+        _embedder.Hangs = true;
+        _harness.PreviewWait = TimeSpan.FromMilliseconds(50);
+
+        var preview = await PreviewAsync(new(["one"], "Database", [new(Verdict.Review)]));
+
+        Assert.False(preview.Topic!.Available);
+        Assert.Equal(3, preview.Rules[0].Count);
     }
 
     private async Task<SelectionPreview> PreviewAsync(SelectionRequest request)
