@@ -62,6 +62,14 @@ internal sealed class ConfigImporter(CatalogDbContext db, CorpusConfiguration co
         foreach (var wanted in corpora)
         {
             var corpus = existing.Find(c => string.Equals(c.Name, wanted.Name, StringComparison.OrdinalIgnoreCase));
+            if (corpus is not null && corpus.Sources.Any(s => s.Kind == SourceKind.Selection))
+            {
+                items.Add(new ImportItem("corpus", corpus.Name, "refused",
+                    "This corpus is curated, and import changes nothing in it. " +
+                    "To import the corpus in the file, give it another name in the file."));
+                continue;
+            }
+
             try
             {
                 if (corpus is null) corpus = await CreateAsync(wanted, apply, items, ct);

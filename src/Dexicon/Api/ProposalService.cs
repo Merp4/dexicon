@@ -235,6 +235,9 @@ public sealed class ProposalService(
                 {
                     var sources = await db.Sources.AsNoTracking()
                         .Where(s => s.CorpusId == corpus.Id && s.Kind != SourceKind.Upload).ToListAsync(ct);
+                    if (sources.Any(s => s.Kind == SourceKind.Selection))
+                        return new ConfigRefusal("Curated corpus", CuratedCorpus.SourceRefusal(Line(corpus.Name)), 409);
+
                     var root = options.Value.Indexing.WorkspaceRoot;
                     string Describe(Source s) =>
                         $"{(s.Kind == SourceKind.GitHistory ? "history" : "files")}:{WorkspaceDiscovery.Canonical(root, s.RootPath)}";

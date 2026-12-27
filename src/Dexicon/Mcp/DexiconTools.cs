@@ -541,6 +541,12 @@ public sealed class DexiconTools
                 continue;
             }
 
+            if (string.Equals(s.Kind, "selection", StringComparison.OrdinalIgnoreCase))
+            {
+                sb.Append($"    selection from other corpora: {s.FileCount:N0} {(s.FileCount == 1 ? "file" : "files")}\n");
+                continue;
+            }
+
             // "found", not "indexed": the source counts every file it holds a row for, failed
             // and empty ones included, where the corpus line above counts only the indexed.
             sb.Append($"    files under {where}: {s.FileCount:N0} {(s.FileCount == 1 ? "file" : "files")} found; ");

@@ -111,9 +111,9 @@ public sealed class CorpusSweeper(
         var swept = 0;
         var added = 0;
 
-        // Uploads are the exception and not an oversight: an attachment has no walk to
-        // do, because the act of attaching it is what records it.
-        foreach (var source in corpus.Sources.Where(s => s.Kind != SourceKind.Upload))
+        // Uploads and selections are not walked. Attaching records an upload, and a selection
+        // has no folder: its root is empty, which would walk the whole workspace.
+        foreach (var source in corpus.Sources.Where(s => s.Kind is not (SourceKind.Upload or SourceKind.Selection)))
         {
             ct.ThrowIfCancellationRequested();
 

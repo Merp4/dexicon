@@ -111,6 +111,16 @@ public static class DocumentEndpoints
 
         var corpus = await scopes.ResolveWritableAsync(rc.RequirePrincipal(), nameOrId, ct);
 
+        // Before the body is read, so that no bytes are stored for a corpus that takes no upload.
+        try
+        {
+            await documents.RefuseCuratedAsync(corpus, ct);
+        }
+        catch (CuratedCorpusException ex)
+        {
+            return Curated(ex);
+        }
+
         // A file sent under a document's name with different content takes that document out of the corpus.
         var mayReplace = rc.RequirePrincipal().Has(Scopes.Destroy);
         var replacementsRefused = 0;
@@ -308,6 +318,9 @@ public static class DocumentEndpoints
             new UploadResponse(corpus.Name, stored, failures, job.ToSummary()));
     }
 
+    private static IResult Curated(CuratedCorpusException ex) =>
+        Results.Problem(title: "Curated corpus", detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+
     /// <summary>
     /// Attach a stored document to another corpus. A method of its own, and the one the route is
     /// mapped to, so a test calls the handler that runs.
@@ -355,6 +368,7 @@ public static class DocumentEndpoints
         Attachment attached;
         try
         {
+            await documents.RefuseCuratedAsync(corpus, ct);
             attached = await documents.AttachWithSetsAsync(
                 corpus, body.Sha256, name, rc.RequirePrincipal().Has(Scopes.Destroy), ct);
         }
@@ -366,6 +380,10 @@ public static class DocumentEndpoints
         catch (NameTakenException ex)
         {
             return Results.Problem(title: "Name already used", detail: ex.Message, statusCode: 409);
+        }
+        catch (CuratedCorpusException ex)
+        {
+            return Curated(ex);
         }
         catch (DocumentGoneException)
         {

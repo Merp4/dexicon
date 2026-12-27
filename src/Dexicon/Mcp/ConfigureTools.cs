@@ -391,6 +391,10 @@ public sealed class ConfigureTools
 
         var target = await WritableAsync(scopes, principal, corpus, "", ct);
 
+        // Said here, because a change to a folder would otherwise be answered with "no such source".
+        if (await db.IsCuratedAsync(target.Id, ct))
+            throw new McpException(CuratedCorpus.SourceRefusal(DexiconTools.OneLine(target.Name)));
+
         // A source that follows the corpus follows its .gitignore setting, which the UI can have
         // turned off. Turning it off is refused above, and inheriting it off is the same thing
         // by another route: the new source would index what .gitignore keeps out. Pinning it on
@@ -649,7 +653,7 @@ public sealed class ConfigureTools
         var ids = names.Keys.ToList();
 
         var sources = await db.Sources.AsNoTracking()
-            .Where(s => ids.Contains(s.CorpusId) && s.Kind != SourceKind.Upload)
+            .Where(s => ids.Contains(s.CorpusId) && s.Kind != SourceKind.Upload && s.Kind != SourceKind.Selection)
             .Select(s => new { s.CorpusId, s.RootPath, s.Kind })
             .ToListAsync(ct);
 

@@ -146,7 +146,10 @@ public static class ConfigEndpoints
             .ToListAsync(ct);
 
         // Each corpus is built with its own notes, so that the notes follow the corpora's order.
-        var built = corpora.Select(Build).OrderBy(b => b.Corpus.Name, StringComparer.OrdinalIgnoreCase)
+        // A curated corpus is left out: the file has no place for its selection, and without it an import would
+        // read the source as the folder at the workspace root.
+        var curated = corpora.Where(c => c.Sources.Any(s => s.Kind == SourceKind.Selection)).ToList();
+        var built = corpora.Except(curated).Select(Build).OrderBy(b => b.Corpus.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(b => Written(b.Corpus), StringComparer.Ordinal).ToList();
 
         return new ConfigExport(
@@ -170,7 +173,9 @@ public static class ConfigEndpoints
                     k.ExpiresUtc))
                 .OrderBy(k => k.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(Written, StringComparer.Ordinal)],
-            [.. built.SelectMany(b => b.Notes.Order(StringComparer.Ordinal))]);
+            [.. built.SelectMany(b => b.Notes.Order(StringComparer.Ordinal)),
+                .. curated.Select(c => c.Name).Order(StringComparer.OrdinalIgnoreCase)
+                    .Select(n => $"Curated corpus '{n}' and its decisions are not in this file.")]);
     }
 
     private static string Written<T>(T value) => JsonSerializer.Serialize(value, FileJson);
