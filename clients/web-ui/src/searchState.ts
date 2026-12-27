@@ -57,7 +57,7 @@ export function languagesOf(value: string): string[] {
 
 /**
  * The folders that the corpora in scope read, once each, with the corpora that read them. A source at the workspace root has
- * an empty path, and `/` is the filter that selects it. Uploads have no folder and are left out.
+ * an empty path, and `/` is the filter that selects it and no folder below it. Uploads have no folder and are left out.
  */
 export function sourceSuggestions(scope: string[], corpora: Corpus[]): { value: string; label?: string; note: string }[] {
   const inScope = scope.map(corpusOf);
@@ -73,7 +73,7 @@ export function sourceSuggestions(scope: string[], corpora: Corpus[]): { value: 
   }
   return [...readBy].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([value, names]) => ({
     value,
-    ...(value === '/' && { label: '/ (workspace root)' }),
+    ...(value === '/' && { label: '/ (workspace root only)' }),
     note: names.join(', '),
   }));
 }

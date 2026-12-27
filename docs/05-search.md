@@ -46,7 +46,8 @@ search(query, scope, mode, limit, filters)
   `source` narrows to one source of a corpus, named by its root path as a search result
   cites it (`manuals/AI`); `index_status` lists the sources of a corpus named in the call.
   To search several sources at once, give
-  the folder that contains them. It is the only
+  the folder that contains them. A source at the workspace root has an empty root path (`"sourceRoot": ""`), and
+  `/` selects it without the sources in folders below it. An empty `source` is no filter. `source` is the only
   way to narrow by *where* content came from, because `pathPrefix` matches `file_path`,
   which is relative to a source root: a corpus with a source at `manuals/AI` stores its
   files as bare names, and no prefix matches the folder they live in. Resolution runs

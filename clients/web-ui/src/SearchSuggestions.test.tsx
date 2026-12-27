@@ -285,7 +285,7 @@ describe('the Source filter', () => {
     await user.type(screen.getByPlaceholderText(/Ask a question/), 'q');
     await user.click(screen.getByRole('button', { name: /^Filters/ }));
     await user.click(sourceBox());
-    expect(options()).toEqual(['/ (workspace root)all', 'repos/appcode, log', 'repos/app/docsdocs']);
+    expect(options()).toEqual(['/ (workspace root only)all', 'repos/appcode, log', 'repos/app/docsdocs']);
     await user.click(screen.getByRole('option', { name: /workspace root/ }));
     expect(sourceBox()).toHaveValue('/');
     expect(await sent(user)).toMatchObject({ source: '/' });
