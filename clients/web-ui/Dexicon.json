@@ -1406,6 +1406,270 @@
         }
       }
     },
+    "/api/corpora/{nameOrId}/selection": {
+      "get": {
+        "tags": [
+          "Selections"
+        ],
+        "parameters": [
+          {
+            "name": "nameOrId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Selections"
+        ],
+        "parameters": [
+          {
+            "name": "nameOrId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/corpora/{nameOrId}/selection/preview": {
+      "post": {
+        "tags": [
+          "Selections"
+        ],
+        "parameters": [
+          {
+            "name": "nameOrId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/corpora/{nameOrId}/selection/documents": {
+      "get": {
+        "tags": [
+          "Selections"
+        ],
+        "parameters": [
+          {
+            "name": "nameOrId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "verdict",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "input",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "text",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "changed",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionDocumentPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/corpora/{nameOrId}/selection/history": {
+      "get": {
+        "tags": [
+          "Selections"
+        ],
+        "parameters": [
+          {
+            "name": "nameOrId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SelectionHistoryEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/corpora/{nameOrId}/selection/decisions": {
+      "post": {
+        "tags": [
+          "Selections"
+        ],
+        "parameters": [
+          {
+            "name": "nameOrId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectionDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/session": {
       "post": {
         "tags": [
@@ -5057,6 +5321,369 @@
           "Context"
         ]
       },
+      "SelectionCounts": {
+        "required": [
+          "include",
+          "exclude",
+          "review",
+          "needsPerson",
+          "undecided"
+        ],
+        "type": "object",
+        "properties": {
+          "include": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "exclude": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "review": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "needsPerson": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SelectionDecisionRequest": {
+        "required": [
+          "paths"
+        ],
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "verdict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Verdict"
+              }
+            ]
+          },
+          "withdraw": {
+            "type": "boolean",
+            "default": false
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SelectionDocument": {
+        "required": [
+          "path",
+          "title",
+          "inputs",
+          "sizeBytes",
+          "verdict",
+          "method",
+          "actorName",
+          "reason",
+          "decidedUtc",
+          "changed",
+          "indexed"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "verdict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Verdict"
+              }
+            ]
+          },
+          "method": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decidedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "indexed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SelectionDocumentPage": {
+        "required": [
+          "total",
+          "documents"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectionDocument"
+            }
+          }
+        }
+      },
+      "SelectionHistoryEntry": {
+        "required": [
+          "verdict",
+          "method",
+          "actorName",
+          "reason",
+          "decidedUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Verdict"
+              }
+            ]
+          },
+          "method": {
+            "type": "string"
+          },
+          "actorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decidedUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SelectionPreview": {
+        "required": [
+          "documents",
+          "byRule",
+          "noRule",
+          "needText"
+        ],
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "byRule": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "noRule": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "needText": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SelectionRequest": {
+        "required": [
+          "inputs"
+        ],
+        "type": "object",
+        "properties": {
+          "inputs": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "criteria": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SelectionRule"
+            }
+          }
+        }
+      },
+      "SelectionRule": {
+        "required": [
+          "verdict"
+        ],
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "inputs": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "paths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "titleContains": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "textContains": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "textPattern": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SelectionView": {
+        "required": [
+          "inputs",
+          "criteria",
+          "rules",
+          "counts",
+          "changed",
+          "toAdd",
+          "toRemove"
+        ],
+        "type": "object",
+        "properties": {
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "criteria": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectionRule"
+            }
+          },
+          "counts": {
+            "$ref": "#/components/schemas/SelectionCounts"
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toAdd": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toRemove": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SignInRequest": {
         "required": [
           "password"
@@ -5571,6 +6198,14 @@
           }
         }
       },
+      "Verdict": {
+        "enum": [
+          "Review",
+          "Include",
+          "Exclude",
+          "NeedsPerson"
+        ]
+      },
       "WorkspaceEntry": {
         "required": [
           "name",
@@ -5664,6 +6299,9 @@
     },
     {
       "name": "Searches"
+    },
+    {
+      "name": "Selections"
     },
     {
       "name": "Session"
