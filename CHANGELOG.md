@@ -18,6 +18,10 @@ with no section here fails its release rather than publishing an undescribed one
 
 ## Unreleased
 
+### Added
+
+- **A corpus can be built from documents in other corpora.** Choose the corpora, write rules on the path, title or text, and overrule the result for single documents. Dexicon records who or what decided on each document and why, and indexes the included ones as an ordinary corpus. See [Ingestion](docs/04-ingestion.md#selection-documents-from-other-corpora). The upgrade adds three tables and changes no existing data.
+
 ### Changed
 
 - **A search refuses a language that it does not know.** `language` in `POST /api/search`, `POST /api/context` and `search_index` returned no results for an unknown name, such as `C#`. It now answers with an error and the list of names (a 400 over REST). The argument also ignores case and takes several names separated by commas, such as `csharp,typescript`.

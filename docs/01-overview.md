@@ -43,6 +43,8 @@ for each agent and some reference material that all of them can read.
 - Indexing git history, with one document for each commit (and one for each stash if
   `includeStashes` is set).
 - Reading Claude Code session transcripts as conversations ([Ingestion](04-ingestion.md)).
+- Building a corpus from documents chosen out of other corpora, by rules and by hand
+  ([Ingestion](04-ingestion.md#selection-documents-from-other-corpora)).
 - Searching by meaning and keyword, limited to what the calling key can reach.
 - An MCP server (streamable HTTP) with tools for searching and for listing what is indexed.
 - A web UI where you manage corpora and API keys, run indexing and try searches.

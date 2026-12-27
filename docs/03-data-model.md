@@ -192,8 +192,8 @@ CREATE INDEX ix_chunk_sets_default ON chunk_sets(corpus_id, is_default);
 CREATE TABLE sources (
   id                TEXT PRIMARY KEY,
   corpus_id         TEXT NOT NULL REFERENCES corpora(id) ON DELETE CASCADE,
-  kind              TEXT NOT NULL,          -- Workspace | Upload | GitHistory
-  root_path         TEXT,                   -- workspace, githistory: path under /workspaces
+  kind              TEXT NOT NULL,          -- Workspace | Upload | GitHistory | Selection
+  root_path         TEXT,                   -- workspace, githistory: path under /workspaces; selection: empty
   -- The four filters are NULL to inherit: 04 lists the three layers they resolve through.
   include_globs     TEXT,                   -- json array
   exclude_globs     TEXT,                   -- json array
@@ -206,6 +206,40 @@ CREATE TABLE sources (
   created_utc       TEXT NOT NULL
 );
 CREATE INDEX ix_sources_corpus ON sources(corpus_id);
+
+-- The settings of a Selection source: a curated corpus, which takes its documents from other corpora (D-61).
+CREATE TABLE selections (
+  source_id        TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+  criteria         TEXT NOT NULL,           -- what belongs, in words
+  rules            TEXT NOT NULL,           -- json array, in order
+  rules_version    INTEGER NOT NULL,        -- raised when the rules or the inputs change
+  criteria_version INTEGER NOT NULL
+);
+
+CREATE TABLE selection_inputs (
+  source_id TEXT NOT NULL REFERENCES selections(source_id) ON DELETE CASCADE,
+  corpus_id TEXT NOT NULL REFERENCES corpora(id) ON DELETE RESTRICT,
+  PRIMARY KEY (source_id, corpus_id)
+);
+
+-- What was decided about each document. Rows are added and never changed. Keyed by path and not by a files row,
+-- because the index removes the row of a document that is left out.
+CREATE TABLE selection_decisions (
+  sequence         INTEGER PRIMARY KEY AUTOINCREMENT,  -- the order decisions were made in
+  source_id        TEXT NOT NULL REFERENCES selections(source_id) ON DELETE CASCADE,
+  path             TEXT NOT NULL,           -- in the workspace
+  sha256           TEXT,                    -- of the file's bytes, NULL if no input has read it
+  verdict          TEXT,                    -- Review | Include | Exclude | NeedsPerson; NULL withdraws the last
+  method           TEXT NOT NULL,           -- rule | person
+  actor_id         TEXT,
+  actor_name       TEXT,
+  rules_version    INTEGER NOT NULL,
+  criteria_version INTEGER NOT NULL,
+  evaluated_for    TEXT,                    -- a rule's verdict: hash of the content, rules version and inputs it was for
+  reason           TEXT,
+  decided_utc      TEXT NOT NULL
+);
+CREATE INDEX ix_selection_decisions ON selection_decisions(source_id, path, sequence);
 
 -- The ATTACHMENT. What the file is, shared by every chunk set that reads it. What each
 -- set MADE of it lives in file_chunk_states below.
@@ -625,7 +659,7 @@ built from uploads may have no file to open.
 | Detach document | Chunks deleted per set, then the `files` row (its state rows cascade). When no other `files` row references the blob, the blob row, its `blob_texts` row and its bytes are deleted too ([D-43](decisions.md#d-43-detaching-a-document-deletes-it-when-no-corpus-holds-it)). |
 | Delete source | Chunks deleted per file, once per chunk set (`chunk_set_id`, `source_id`, `file_path`); the source's files and their state rows cascade. For an upload source, each blob that no other `files` row references is then deleted as for a detach. |
 | Delete chunk set | Chunks deleted by `chunk_set_id` filter; state rows cascade. Refused for the default set, for the only set (a corpus with no sets is a corpus nothing can search) and while a job is working on the set. |
-| Delete corpus | Chunks deleted by `corpus_id` filter, once per distinct collection its sets occupy. Cascades to its sources, files, chunk sets, jobs and the rows mapping keys to it; each blob that no other `files` row references is then deleted as for a detach. A key restricted only to that corpus is left restricted to nothing and reaches no corpus (`can reach no corpora`); map it to another corpus under Access, or revoke it. A key set to every corpus is unchanged. |
+| Delete corpus | Refused while a curated corpus takes documents from it. Otherwise chunks are deleted by `corpus_id` filter, once per distinct collection its sets occupy. Cascades to its sources, files, chunk sets, jobs and the rows mapping keys to it; each blob that no other `files` row references is then deleted as for a detach. A key restricted only to that corpus is left restricted to nothing and reaches no corpus (`can reach no corpora`); map it to another corpus under Access, or revoke it. A key set to every corpus is unchanged. |
 | Change embedding model | Not an edit, and not a corpus-level act at all. Add a chunk set on the new model; it backfills while the live set keeps serving; promote when complete; drop the old set. See [D-21](decisions.md#d-21-chunk-sets-not-corpus-level-chunking). |
 
 ### Job history

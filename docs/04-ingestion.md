@@ -1089,6 +1089,41 @@ corpus after the refresh.
 
 See [D-34](decisions.md#d-34-a-commit-is-a-document).
 
+### `selection`: documents from other corpora
+
+A curated corpus takes its documents from other corpora, called its inputs, and has no folders or uploads of its own. For example,
+it can hold the database books out of several libraries. To make one, choose **Choose documents from other corpora** when you create
+a corpus, or send `PUT /api/corpora/{name}/selection` for a corpus that has no sources. Both need an administrator.
+
+The documents on offer are the files that the inputs' folder sources have catalogued, so an input's own filters apply. A curated
+corpus can be an input to another. Uploaded documents and commits are not offered.
+
+**Rules** are an ordered list, and the first that matches a document decides. A document that no rule matches is left out. Each rule
+has a verdict (include, exclude, review or needs a person) and any of these tests, all of which must pass:
+
+| Test | Passes when |
+|---|---|
+| `inputs` | The document is in one of the named corpora. |
+| `paths` | The workspace path matches one of the patterns, written as in a source's include list. `*.pdf` selects a format. |
+| `titleContains` | The title contains one of the texts. The title is the file name for a PDF, Word, PowerPoint, EPUB or HTML file, and the path for any other file. |
+| `textContains` | The document contains one of the texts. |
+| `textPattern` | The document contains a match for a regular expression. Lookahead, lookbehind and backreferences are not supported. |
+
+Case is ignored in every test. A rule that tests the text makes the
+refresh read each document that no earlier rule decided.
+
+**A person's verdict** replaces the rules' verdict for a document until they withdraw it. Editing the rules does not change it. If the
+file changes afterwards, the verdict stands and the document is marked as changed.
+
+**A refresh** lists the documents, runs the rules on those that are new or changed (or on all of them after the rules or inputs were
+edited), and indexes the included ones. A verdict given by hand therefore reaches search at the next refresh. When a document's
+folder is not available, the refresh reports the corpus as unavailable and removes nothing. The curated corpus reads an input's
+catalogue, so a new file appears in it after the input's own refresh.
+
+Every decision is kept with its author, reason and time ([D-61](decisions.md#d-61-a-curated-corpus-chooses-its-documents-from-other-corpora)).
+
+A key that can search the curated corpus can read its documents, even if it cannot search the inputs.
+
 ## Extraction
 
 | Format | Extensions | Library | Licence | Provenance unit | Notes |

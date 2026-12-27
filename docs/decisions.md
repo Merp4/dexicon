@@ -3496,3 +3496,55 @@ subject line, and the rule for HTML files that are source code, whose title is t
 **Rejected.** Turning titles on for existing sets (the cost above, without the owner's choice of when); a second pair of built-in
 templates for titled sets (two strings to keep equal where one placeholder does it); the title in the embedded text in front of the
 chunk, as heading context does it (not what was measured, and the model has a place for a title).
+
+### D-61 A curated corpus chooses its documents from other corpora
+
+**Status.** Accepted, 2026-12-27.
+
+**Decision.** A corpus can take its documents from other corpora in place of folders and uploads. It has one source, of kind
+`Selection`, that names the corpora it reads (its inputs). An ordered list of rules gives each document a verdict, a person can
+overrule it, and the documents whose verdict is include are indexed as an ordinary corpus. Keys, search, chunk sets, refresh and
+deletion work on it as they do on any other.
+
+Each part does one thing, in `Dexicon.Core/Selection`:
+
+| Part | What it does | What it leaves to the others |
+|---|---|---|
+| `SelectionInventory` | Lists the documents of the inputs from the catalogue. | Judging whether a document belongs |
+| `SelectionRules` | Gives a verdict for one document. | Reading or writing anything |
+| `SelectionRecord` | Stores decisions and says which one counts. | Working out verdicts |
+| `SelectionPass` | Runs the three above in a refresh and returns the included files. | Choosing |
+
+`CorpusIndexer.IndexUnitsAsync`, the loop that indexes every other kind of source, then indexes those files.
+
+**One record for every method.** Each decision is a row in `selection_decisions` with the document, the verdict, the method, who
+decided, the reason and the time. Rows are added and never changed. The latest verdict from a person counts, and the rules' verdict
+counts when there is none or the person withdrew it. The record is also the lineage: it links each document to its original by path
+and shows why it is in or out. A new way of deciding adds a method name and writes the same rows.
+
+**Its own index.** The included documents are chunked and embedded again for the curated corpus. A search is then limited by the
+check on the corpora a key reaches, as for any corpus. The cost is the embedding and the storage, and a change to an original
+reaches the curated corpus at its next refresh.
+
+**Identity.** A document is its path in the workspace, which is the same whichever input reaches it, so a file in two inputs is one
+document. The source's root is the workspace root and files are stored under the whole path. Search treats the original and the
+curated copy as one document when a search covers both.
+
+**Consequences.**
+
+- A key that reaches the curated corpus can read its documents without reaching the corpora they come from. Only an administrator
+  can set up a selection or see its document list.
+- A key that can add folders to an input can add documents that the rules then include.
+- A corpus cannot be deleted while a curated corpus reads it, and two corpora cannot read each other, directly or through others.
+- A document stays when its input is being rebuilt or its folder is unavailable. It leaves when its input no longer lists it.
+- Inputs contribute the files of folder sources and of other curated corpora. Uploads and commits are not offered.
+- The configuration export leaves curated corpora out and says so.
+
+**Rejected.** A filter on the inputs applied at search time: every search, file read and file listing would have to apply it, or a
+key could read outside the subset, and inputs with different embedding models would have to be merged by scores that compare only
+roughly. Entries in the curated corpus that point at an input's chunks: they have the same two problems. A general pipeline of steps:
+the needs known today are met by choosing documents and by using one curated corpus as the input of another. A formula language for
+rules: an ordered list covers alternatives (separate rules) and exceptions (an earlier rule). Relevance scores as verdicts: a study
+of this instance's searches found no score that separated answers from non-answers reliably.
+
+**Revisit when** a subset covers most of a very large corpus, where embedding it again costs more than the filter would.
