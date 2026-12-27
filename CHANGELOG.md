@@ -34,7 +34,7 @@ with no section here fails its release rather than publishing an undescribed one
 - **Hints, warnings and messages across the web UI are rewritten in plain words.** Each hint says what the field does. The **Explain** button of a search is named **Search details**, and **Read on** in the file viewer is named **Show more**.
 - Dialogs no longer scroll sideways on a phone when a model name or an option is long.
 - **The Corpora list has a Sort by menu:** name, recently indexed, recently added, or most files, chunks, sources, chunk sets or failed files. The browser remembers the choice.
-- The text filter on the Corpora list puts matches in the name first, then matches in the description. It also finds a corpus by its source folders, and shows the folder on the card.
+- The text filter on the Corpora list puts matches in the name first, then matches in the description. It also finds a corpus by its source folders, and a corpus found only that way shows the folder on its card.
 - Settings has one **Configuration** panel, with an **Export** part and an **Import** part. They were two panels.
 
 ## 0.13.0 — 2026-12-26

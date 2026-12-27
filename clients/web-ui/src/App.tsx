@@ -53,7 +53,7 @@ import { SearchesView } from './Searches';
 import { ConfigDownload } from './ConfigDownload';
 import { ConfigUpload } from './ConfigUpload';
 import {
-  CORPORA_SORTS, corporaListed, NO_CORPORA_FILTER, saveCorporaSort, savedCorporaSort, type CorporaFilter, type CorporaSort,
+  CORPORA_SORTS, corporaListed, NO_CORPORA_FILTER, useCorporaSort, type CorporaFilter, type CorporaSort,
 } from './corporaList';
 
 // The list and the parsing live in route.ts, so the URL and the switch below cannot
@@ -181,6 +181,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const [selected, setSelected] = useState<string | null>(initial.corpus ?? null);
   // Kept here, not in CorporaView, so the list's filters survive opening a corpus and coming back.
   const [corporaFilter, setCorporaFilter] = useState<CorporaFilter>(NO_CORPORA_FILTER);
+  const [corporaSort, setCorporaSort] = useCorporaSort();
 
   // State to URL. Assigning only when it differs is what stops this and the listener below
   // from handing the same value back and forth; assigning at all is what puts an entry in
@@ -440,6 +441,8 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
             onOpen={setSelected}
             filter={corporaFilter}
             onFilter={setCorporaFilter}
+            sort={corporaSort}
+            onSort={setCorporaSort}
           />
         )}
         {ready && view === 'corpora' && selected && (
@@ -1153,6 +1156,8 @@ export function CorporaView({
   onOpen,
   filter,
   onFilter,
+  sort,
+  onSort,
 }: {
   corpora: Corpus[];
   /** Whether the list has loaded. Until it has, an empty list says nothing about the corpora there are. */
@@ -1162,10 +1167,11 @@ export function CorporaView({
   onOpen: (name: string) => void;
   filter: CorporaFilter;
   onFilter: (next: CorporaFilter) => void;
+  sort: CorporaSort;
+  onSort: (next: CorporaSort) => void;
 }) {
   const [creating, setCreating] = useState(false);
   const filterText = useRef<HTMLInputElement>(null);
-  const [sort, setSort] = useState<CorporaSort>(savedCorporaSort);
   const { text, states } = filter;
   const byText = text.trim() !== '';
   const shown = corporaListed(corpora, filter, sort);
@@ -1208,7 +1214,7 @@ export function CorporaView({
               className="w-fit min-w-36"
               aria-label="Sort by"
               value={sort}
-              onValueChange={(next) => { setSort(next as CorporaSort); saveCorporaSort(next as CorporaSort); }}
+              onValueChange={(next) => onSort(next as CorporaSort)}
             >
               {Object.entries(CORPORA_SORTS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
             </Select>

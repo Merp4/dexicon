@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Corpus } from './api';
 
 /** What the Corpora list is filtered by: the text to look for, and the states to keep (none means any). */
@@ -29,8 +30,13 @@ export function savedCorporaSort(): CorporaSort {
   }
 }
 
-export function saveCorporaSort(sort: CorporaSort): void {
-  try { localStorage.setItem(SORT_KEY, sort); } catch { /* blocked storage is fine */ }
+/** The sort of the Corpora list, and the function that changes it and saves it for the next visit. */
+export function useCorporaSort(): [CorporaSort, (sort: CorporaSort) => void] {
+  const [sort, setSort] = useState(savedCorporaSort);
+  return [sort, (next) => {
+    setSort(next);
+    try { localStorage.setItem(SORT_KEY, next); } catch { /* blocked storage is fine */ }
+  }];
 }
 
 /** A date as a number, with no date before every other. */
@@ -55,9 +61,9 @@ function compare(sort: CorporaSort, a: Corpus, b: Corpus): number {
   return a.name.localeCompare(b.name);
 }
 
-/** The source folders of a corpus that contain the text, ignoring case. */
+/** The source folders of a corpus that contain the text, ignoring case. Files and history sources can read one folder. */
 function foldersWith(c: Corpus, needle: string): string[] {
-  return c.sources.map((s) => s.rootPath).filter((p): p is string => !!p && p.toLowerCase().includes(needle));
+  return [...new Set(c.sources.map((s) => s.rootPath).filter((p): p is string => !!p && p.toLowerCase().includes(needle)))];
 }
 
 /** How well a corpus matches the text: 0 is best, and null is no match. */

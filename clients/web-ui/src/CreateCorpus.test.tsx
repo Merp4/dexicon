@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState, type ComponentProps } from 'react';
 import { CorporaView } from './App';
-import { NO_CORPORA_FILTER, type CorporaFilter } from './corporaList';
+import { NO_CORPORA_FILTER, useCorporaSort, type CorporaFilter } from './corporaList';
 import { ApiError, type Corpus, type EmbeddingModelInfo } from './api';
 
 /**
@@ -43,10 +43,11 @@ function model(name: string, measured: EmbeddingModelInfo['measured'] = null): E
 
 const props = { corpora: [], live: {}, onRefresh: async () => {}, onOpen: vi.fn() };
 
-/** The list with its filter held in state, as App holds it. */
-function Listed(p: Omit<ComponentProps<typeof CorporaView>, 'filter' | 'onFilter'>) {
+/** The list with its filter and sort held in state, as App holds them. */
+function Listed(p: Omit<ComponentProps<typeof CorporaView>, 'filter' | 'onFilter' | 'sort' | 'onSort'>) {
   const [filter, setFilter] = useState<CorporaFilter>(NO_CORPORA_FILTER);
-  return <CorporaView {...p} filter={filter} onFilter={setFilter} />;
+  const [sort, setSort] = useCorporaSort();
+  return <CorporaView {...p} filter={filter} onFilter={setFilter} sort={sort} onSort={setSort} />;
 }
 
 beforeEach(() => {
@@ -293,11 +294,11 @@ describe('finding a corpus in the list', () => {
   it('names the source folder when only that matches the text', async () => {
     const user = userEvent.setup();
     const folder = (rootPath: string) => ({ id: rootPath, kind: 'workspace', rootPath }) as unknown as Corpus['sources'][number];
-    render(<Listed {...props} corpora={[list[0], { ...list[1], sources: [folder('repos/app/one'), folder('repos/app/two')] }]} />);
+    render(<Listed {...props} corpora={[list[0], { ...list[1], sources: [folder('repos/App/docs'), folder('repos/App/docs'), folder('repos/app/two')] }]} />);
 
     await user.type(screen.getByRole('searchbox'), 'repos/APP');
     expect(names()).toEqual(['docs']);
-    expect(screen.getByText('Source folder: repos/app/one and 1 more')).toBeInTheDocument();
+    expect(screen.getByText('Source folder: repos/App/docs and 1 more')).toBeInTheDocument();
 
     await user.clear(screen.getByRole('searchbox'));
     await user.type(screen.getByRole('searchbox'), 'doc');

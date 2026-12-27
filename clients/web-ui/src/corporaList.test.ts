@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Corpus } from './api';
-import { CORPORA_SORTS, corporaListed, NO_CORPORA_FILTER, savedCorporaSort, saveCorporaSort, type CorporaSort } from './corporaList';
+import { CORPORA_SORTS, corporaListed, NO_CORPORA_FILTER, savedCorporaSort, type CorporaSort } from './corporaList';
 
 const corpus = (name: string, over: Partial<Corpus> = {}) => ({
   id: name, name, state: 'ready', description: null, createdUtc: '2026-01-01T00:00:00Z', lastIndexedUtc: null,
@@ -39,21 +39,28 @@ describe('the order of the matches', () => {
 });
 
 describe('each sort', () => {
-  const a = corpus('a', { chunkSets: [{}, {}] as Corpus['chunkSets'], skippedCount: 50 });
-  const b = corpus('b', { fileCount: 5, lastIndexedUtc: '2026-03-01T00:00:00Z', failedCount: 1 });
-  const c = corpus('c', { chunkCount: 5, createdUtc: '2026-02-01T00:00:00Z', failedCount: 1, skippedCount: 2, sources: sources('x') });
+  // Four corpora with a different order for every figure, so that a sort reading the wrong one fails.
+  const figures = (name: string, [indexed, added, files, chunks, sets, count, failed]: number[], skipped: number) => corpus(name, {
+    lastIndexedUtc: indexed ? `2026-03-0${indexed}T00:00:00Z` : null, createdUtc: `2026-02-0${added}T00:00:00Z`,
+    fileCount: files, chunkCount: chunks, chunkSets: Array(sets).fill({}) as Corpus['chunkSets'],
+    sources: sources(...Array<null>(count).fill(null)), failedCount: failed, skippedCount: skipped,
+  });
+  const a = figures('a', [0, 1, 5, 1, 1, 3, 1], 0);
+  const b = figures('b', [1, 3, 1, 1, 2, 1, 1], 7);
+  const c = figures('c', [3, 2, 3, 2, 3, 1, 0], 9);
+  const d = figures('d', [2, 4, 4, 3, 1, 2, 2], 0);
 
-  it.each<[CorporaSort, string[]]>([
-    ['name', ['a', 'b', 'c']],
-    ['indexed', ['b', 'a', 'c']],
-    ['added', ['c', 'a', 'b']],
-    ['files', ['b', 'a', 'c']],
-    ['chunks', ['c', 'a', 'b']],
-    ['sources', ['c', 'a', 'b']],
-    ['sets', ['a', 'b', 'c']],
-    ['failed', ['c', 'b', 'a']],
+  it.each<[CorporaSort, string]>([
+    ['name', 'abcd'],
+    ['indexed', 'cdba'],
+    ['added', 'dbca'],
+    ['files', 'adcb'],
+    ['chunks', 'dcab'],
+    ['sources', 'adbc'],
+    ['sets', 'cbad'],
+    ['failed', 'dbac'],
   ])('%s', (sort, order) => {
-    expect(corporaListed([c, b, a], NO_CORPORA_FILTER, sort).map((l) => l.corpus.name)).toEqual(order);
+    expect(corporaListed([c, d, b, a], NO_CORPORA_FILTER, sort).map((l) => l.corpus.name).join('')).toBe(order);
   });
 
   it('has a case above', () => expect(Object.keys(CORPORA_SORTS)).toHaveLength(8));
@@ -72,7 +79,7 @@ describe('the saved sort', () => {
     expect(savedCorporaSort()).toBe('name');
     localStorage.setItem('dexicon.corporaSort', 'toString');
     expect(savedCorporaSort()).toBe('name');
-    saveCorporaSort('failed');
+    localStorage.setItem('dexicon.corporaSort', 'failed');
     expect(savedCorporaSort()).toBe('failed');
   });
 });
