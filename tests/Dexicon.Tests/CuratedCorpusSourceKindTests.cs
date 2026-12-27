@@ -4,10 +4,13 @@ using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Documents;
 using Dexicon.Core.Indexing;
+using Dexicon.Core.Search;
+using Dexicon.Core.Vectors;
 using Dexicon.Infrastructure;
 using Dexicon.Mcp;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
 
@@ -292,5 +295,56 @@ public sealed class CuratedCorpusSourceKindTests : IAsyncLifetime
         var status = await DexiconTools.IndexStatusAsync(Admin, new ScopeResolver(db), db, _harness.Settings, "notes", Ct);
 
         status.ShouldContain("selection from other corpora: 0 files");
+    }
+
+    [Fact]
+    public async Task ASearchHitFromACuratedCorpusNamesNoSourceFolder()
+    {
+        _harness.Vectors.OnSearch = q => new SearchResponse
+        {
+            Mode = q.Mode,
+            Hits =
+            [
+                new SearchHit
+                {
+                    CorpusId = IndexingHarness.CorpusId, SourceId = IndexingHarness.SourceId,
+                    FilePath = "shelf/b/two.md", StartLine = 1, EndLine = 2, Content = "two", Score = 0.9f,
+                },
+                new SearchHit
+                {
+                    CorpusId = "one", SourceId = "one-files",
+                    FilePath = "one.md", StartLine = 1, EndLine = 2, Content = "one", Score = 0.8f,
+                },
+            ],
+        };
+        await using var db = _harness.NewContext();
+        var search = new SearchService(new ScopeResolver(db), _harness.Vectors, _harness.Embedder, _harness.Profiles,
+            new MemoryCache(new MemoryCacheOptions()), NullLogger<SearchService>.Instance);
+
+        var result = await search.SearchAsync(
+            Admin.Principal!, new SearchRequest { Query = "number", Corpus = ["notes", "one"] }, Ct);
+        var passage = ContextAssembler.Assemble(
+            [.. result.Hits.Select(h => new ContextCandidate(h, [h]))], maxChars: 8_000, lineNumbers: false);
+
+        foreach (var text in new[] { DexiconTools.Render(result), passage.Text })
+        {
+            text.ShouldContain("in shelf/a");
+            text.ShouldNotContain("in /");
+        }
+
+        // The path is still read as one from the workspace root, which is how the same file from "one" is recognised.
+        result.Hits.Single(h => h.SourceId == IndexingHarness.SourceId).SourceRoot.ShouldBe("");
+    }
+
+    [Fact]
+    public async Task ASourceFilterThatMatchesNothingDoesNotListASelectionAsAFolder()
+    {
+        await using var db = _harness.NewContext();
+
+        var error = await Should.ThrowAsync<ScopeResolutionException>(
+            () => new ScopeResolver(db).SourceIdsAsync([IndexingHarness.CorpusId], "shelf/a", Ct));
+
+        error.Message.ShouldContain("only curated or uploaded documents");
+        error.VisibleNames.ShouldBeEmpty();
     }
 }

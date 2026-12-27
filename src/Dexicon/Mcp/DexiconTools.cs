@@ -152,7 +152,7 @@ public sealed class DexiconTools
         foreach (var hit in result.Hits)
         {
             sb.Append($"\n{i++}. {OneLine(hit.Location)}");
-            if (spansSources && SearchHit.SourceLabel(hit.SourceRoot) is { } root)
+            if (spansSources && hit.FolderLabel is { } root)
                 sb.Append($"  · in {OneLine(root)}");
 
             // A hit in a PDF or an EPUB is cited by its unit, as `book.epub#chapter=7`,
