@@ -291,6 +291,11 @@ describe('the Source filter', () => {
     expect(await sent(user)).toMatchObject({ source: '/' });
   });
 
+  it('offers no folder for a curated corpus', () => {
+    const curated = [{ id: 'c4', name: 'topic', sources: [{ id: 's4', kind: 'selection', rootPath: '' }] }] as unknown as Corpus[];
+    expect(sourceSuggestions([], curated)).toEqual([]);
+  });
+
   it('is limited to the scope, by corpus also for a named chunk set', () => {
     expect(sourceSuggestions(['docs:fine'], corpora)).toEqual([{ value: 'repos/app/docs', note: 'docs' }]);
   });
