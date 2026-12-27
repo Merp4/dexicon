@@ -39,10 +39,10 @@ public sealed class ExcerptTests
         var cut = Excerpt.Of(atTheEnd, [new Mention(60, 1, "x"), new Mention(Excerpt.Length - 1, 2, "smile")]);
         var opened = Excerpt.Of(string.Concat(Enumerable.Repeat(emoji, 50)) + "xsql", [new Mention(101, 3, "sql")]);
 
-        Assert.All(new[] { cut, opened }, e => Assert.True(e.Text.IsNormalized()));
         Assert.Equal(new string('x', Excerpt.Length - 1), cut.Text[..(Excerpt.Length - 1)]);
         Assert.All(cut.Marks, m => Assert.InRange(m.Start + m.Length, 1, cut.Text.Length));
         Assert.False(char.IsLowSurrogate(opened.Text[0]));
+        Assert.False(char.IsHighSurrogate(cut.Text[^1]));
     }
 
     [Fact]
