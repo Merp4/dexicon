@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Corpus, type SelectionPreview, type SelectionRequest, type SelectionView } from '../api';
 import { Button, ErrorBanner, Modal, Notice, Spinner } from '../ui';
-import { count } from '../lib/units';
 import { InputsFields } from './InputsFields';
-import { newRule, toDraft, toRule, type RuleDraft } from './ruleDrafts';
+import { PreviewResult } from './PreviewResult';
+import { newRule, rateProblem, toDraft, toRule, type RuleDraft } from './ruleDrafts';
 import { RuleFields } from './RuleFields';
-import { RULE_ACTIONS } from './verdicts';
 
 export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: {
   corpus: Corpus;
@@ -51,6 +50,10 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
       .filter((name) => !inputs.includes(name))
       .map((name) => `Rule ${i + 1} uses ${name}, which is not chosen above. `
         + 'Choose it above, or untick it in the rule.')),
+    ...rules.flatMap((rule, i) => {
+      const problem = rateProblem(rule);
+      return problem ? [`Rule ${i + 1}: ${problem}`] : [];
+    }),
   ];
 
   const move = (from: number, by: -1 | 1) => {
@@ -111,8 +114,9 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
     }
   }
 
-  // Counts for rules that have since been edited would read as counts for these.
-  const shown = preview?.of === written ? preview.counts : null;
+  // Counts for rules that have since been edited would read as counts for these. A number that cannot be used is left
+  // out of what is sent, so an earlier result can match what is written while there is a problem to fix.
+  const shown = preview?.of === written && problems.length === 0 ? preview.counts : null;
 
   return (
     <Modal title={`Chosen documents in ${corpus.name}`} onClose={() => { if (!busy) onClose(); }} width={680}>
@@ -154,15 +158,13 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
         ))}
 
         <div className="mt-3">
-          <Button type="button" size="sm" disabled={busy || problems.length > 0} onClick={runPreview}>
+          <Button type="button" size="sm" disabled={busy || previewing || problems.length > 0} onClick={runPreview}>
             {previewing ? <Spinner /> : null} Preview
           </Button>
-          <div role="status" className="text-xs">
-            {shown && <PreviewCounts counts={shown} rules={body.rules ?? []} />}
-          </div>
+          <PreviewResult preview={shown} rules={body.rules ?? []} compared={view.compared} />
         </div>
 
-        <p className="dim mt-4 mb-0 text-xs">If you change the corpora or the rules, saving starts a refresh.</p>
+        <p className="dim mt-4 mb-0 text-xs">If you change the corpora, the rules or the description, saving starts a refresh.</p>
         <div className="mt-2 flex justify-end gap-2">
           <Button type="button" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button variant="primary" type="submit" disabled={busy || problems.length > 0}>
@@ -171,30 +173,5 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
         </div>
       </form>
     </Modal>
-  );
-}
-
-function PreviewCounts({ counts, rules }: {
-  counts: SelectionPreview;
-  rules: NonNullable<SelectionRequest['rules']>;
-}) {
-  const action = (verdict: string) => RULE_ACTIONS.find((a) => a.value === verdict)?.label;
-
-  return (
-    <div className="mt-2">
-      <p className="m-0">What the rules would do with {count(counts.documents, 'document')}:</p>
-      <ul className="my-1 pl-5">
-        {rules.map((rule, i) => (
-          <li key={i}>
-            Rule {i + 1} ({action(rule.verdict)}): {count(counts.byRule[i] ?? 0, 'document')}
-          </li>
-        ))}
-        <li>No rule matches, so left out: {count(counts.noRule, 'document')}</li>
-        {counts.needText > 0 && (
-          <li>Not known until a refresh reads the text: {count(counts.needText, 'document')}</li>
-        )}
-      </ul>
-      <p className="m-0">Documents that a person has decided on keep that decision.</p>
-    </div>
   );
 }

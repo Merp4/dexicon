@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Dexicon.Core.Catalog.Migrations;
 
 [DbContext(typeof(CatalogDbContext))]
-[Migration("20261227082955_CuratedCorpora")]
-partial class _20261227082955_CuratedCorpora
+[Migration("20261227101734_CuratedCorpora")]
+partial class _20261227101734_CuratedCorpora
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -814,6 +814,9 @@ partial class _20261227082955_CuratedCorpora
                     .HasMaxLength(300)
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("Rule")
+                    .HasColumnType("INTEGER");
+
                 b.Property<int>("RulesVersion")
                     .HasColumnType("INTEGER");
 
@@ -835,6 +838,36 @@ partial class _20261227082955_CuratedCorpora
                 b.HasIndex("SourceId", "Path", "Sequence");
 
                 b.ToTable("selection_decisions");
+            });
+
+        modelBuilder.Entity("Dexicon.Core.Catalog.SelectionDocumentCloseness", b =>
+            {
+                b.Property<string>("SourceId")
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Path")
+                    .HasMaxLength(2000)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("CriteriaVersion")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("MadeFrom")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<double>("Score")
+                    .HasColumnType("REAL");
+
+                b.Property<byte[]>("Vector")
+                    .IsRequired()
+                    .HasColumnType("BLOB");
+
+                b.HasKey("SourceId", "Path");
+
+                b.ToTable("selection_closeness");
             });
 
         modelBuilder.Entity("Dexicon.Core.Catalog.SelectionInput", b =>
@@ -1028,6 +1061,15 @@ partial class _20261227082955_CuratedCorpora
             });
 
         modelBuilder.Entity("Dexicon.Core.Catalog.SelectionDecision", b =>
+            {
+                b.HasOne("Dexicon.Core.Catalog.SelectionSettings", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Dexicon.Core.Catalog.SelectionDocumentCloseness", b =>
             {
                 b.HasOne("Dexicon.Core.Catalog.SelectionSettings", null)
                     .WithMany()

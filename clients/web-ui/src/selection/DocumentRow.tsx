@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { api, type SelectionDocument, type SelectionHistoryEntry } from '../api';
+import { api, type Excerpt, type SelectionDocument, type SelectionHistoryEntry } from '../api';
 import { Badge, Button, Checkbox, Spinner, localTime } from '../ui';
+import { ExcerptText } from './ExcerptText';
 import { verdictOf } from './verdicts';
 
-function decidedBy(method: string, actorName: string | null): string {
-  if (method === 'rule') return 'Decided by the rules';
+/** `rule` is the rule that matches the document, which is also set where a person has decided. */
+function decidedBy(method: string, actorName: string | null, rule: number | null): string {
+  if (method === 'rule') return rule == null ? 'No rule matched' : `Decided by rule ${rule}`;
   return actorName ? `Decided by ${actorName}` : 'Decided by a person';
 }
 
@@ -19,11 +21,15 @@ function IndexBadge({ status }: { status: SelectionDocument['indexStatus'] }) {
   }
 }
 
-export function DocumentRow({ corpusId, document, selected, onSelect, onError }: {
+export function DocumentRow({ corpusId, document, selected, onSelect, excerpt, hasWords, onRead, onError }: {
   corpusId: string;
   document: SelectionDocument;
   selected: boolean;
   onSelect: (selected: boolean) => void;
+  /** Undefined until it has been read, and null when the text could not be. */
+  excerpt: Excerpt | null | undefined;
+  hasWords: boolean;
+  onRead: () => void;
   onError: (e: unknown) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -47,9 +53,19 @@ export function DocumentRow({ corpusId, document, selected, onSelect, onError }:
         {document.title !== document.path && <div className="mono dim text-xs break-all">{document.path}</div>}
         <div className="dim text-xs [overflow-wrap:anywhere]">
           From {document.inputs.join(', ')}
-          {document.method && ` · ${decidedBy(document.method, document.actorName)}`}
+          {document.method && ` · ${decidedBy(document.method, document.actorName, document.rule)}`}
           {document.reason && `: ${document.reason}`}
         </div>
+        {excerpt !== undefined && (
+          <ExcerptText
+            excerpt={excerpt}
+            hasWords={hasWords}
+            badged={document.verdict === 'Include' && document.indexStatus === 'Empty'}
+          />
+        )}
+        <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" aria-label={`Read ${document.path}`} onClick={onRead}>
+          Read
+        </Button>
         <Button
           variant="ghost"
           size="sm"
@@ -95,7 +111,7 @@ function History({ corpusId, path, onError }: { corpusId: string; path: string; 
       {entries.map((entry, i) => (
         <li key={i} className="[overflow-wrap:anywhere]">
           {localTime(entry.decidedUtc)} · {entry.verdict ? verdictOf(entry.verdict).label : 'Decision undone'} ·{' '}
-          {decidedBy(entry.method, entry.actorName)}
+          {decidedBy(entry.method, entry.actorName, entry.rule)}
           {entry.reason && `: ${entry.reason}`}
         </li>
       ))}

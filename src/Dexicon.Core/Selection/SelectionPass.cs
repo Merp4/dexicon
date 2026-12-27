@@ -3,10 +3,8 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using Dexicon.Core.Catalog;
-using Dexicon.Core.Configuration;
 using Dexicon.Core.Indexing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace Dexicon.Core.Selection;
 
@@ -22,11 +20,10 @@ public sealed class SelectionPass(
     CatalogDbContext db,
     SelectionInventory inventory,
     SelectionRecord record,
-    WorkspaceFileReader reader,
-    IOptions<DexiconOptions> options)
+    SelectionFiles files,
+    SelectionTexts texts,
+    WorkspaceFileReader reader)
 {
-    private readonly string _workspaceRoot = options.Value.Indexing.WorkspaceRoot;
-
     /// <param name="Files">The included documents that are on disk.</param>
     /// <param name="Unavailable">A folder that is not there, or null. Set, nothing may be removed from the index.</param>
     public sealed record Members(IReadOnlyList<WorkspaceWalker.Candidate> Files, string? Unavailable)
@@ -64,10 +61,10 @@ public sealed class SelectionPass(
         // Read again, so the members come from what was recorded, including a verdict given while the rules ran.
         decisions = await record.ReadAsync(sourceId, ct);
 
-        var (files, unavailable) = FilesFor(documents.Where(d =>
+        var (members, unavailable) = files.For(documents.Where(d =>
             decisions.TryGetValue(d.Path, out var held) && held.Standing?.Verdict == Verdict.Include));
 
-        return new Members(files, unavailable)
+        return new Members(members, unavailable)
         {
             ChosenFrom = new Basis(settings, rules!, documents.ToDictionary(d => d.Path, StringComparer.Ordinal), decisions),
         };
@@ -79,13 +76,13 @@ public sealed class SelectionPass(
     /// of the result when they no longer include it, and the indexer removes a member it is not given. One that a person
     /// included stays, and the new verdict is there if they withdraw theirs.
     /// </summary>
-    public async IAsyncEnumerable<ReadFile> ReadAsync(Members members, IReadOnlyList<WorkspaceWalker.Candidate> files,
+    public async IAsyncEnumerable<ReadFile> ReadAsync(Members members, IReadOnlyList<WorkspaceWalker.Candidate> wanted,
         [EnumeratorCancellation] CancellationToken ct)
     {
         var (settings, rules, documents, decisions) = members.ChosenFrom
             ?? throw new ArgumentException("These members were not chosen by a pass.", nameof(members));
 
-        await foreach (var read in reader.ReadAsync(files, ct))
+        await foreach (var read in reader.ReadAsync(wanted, ct))
         {
             var document = documents[read.Candidate.RelativePath];
             var held = decisions[document.Path];
@@ -138,16 +135,13 @@ public sealed class SelectionPass(
         entries.Clear();
 
         // What is left needs its text. A file that cannot be read keeps the verdict it has and is tried next time.
-        await foreach (var read in reader.ReadAsync(FilesFor(due.Values).Files, ct))
+        await foreach (var (document, sha256, text) in texts.ReadAsync(due.Values, length: null, ct))
         {
-            if (read.Read is not { } text) continue;
+            var verdict = rules.Evaluate(new SelectableDocument(document.Path, document.Inputs, text))!;
 
-            var document = due[read.Candidate.RelativePath];
-            var verdict = rules.Evaluate(new SelectableDocument(document.Path, document.Inputs, text.Text.Text))!;
-
-            // The input has not read the file as it is now, so the document is due on every pass until it does. One entry
-            // for the same content is enough.
-            var entry = EntryFor(settings, document, text.Sha256, verdict);
+            // Where the input has not read the file as it is now, the document is due on every pass until it does. One
+            // entry for the same content is enough.
+            var entry = EntryFor(settings, document, sha256, verdict);
             if (decisions.GetValueOrDefault(document.Path)?.Rule?.EvaluatedFor == entry.EvaluatedFor) continue;
 
             entries.Add(entry);
@@ -171,7 +165,7 @@ public sealed class SelectionPass(
             RulesVersion = settings.RulesVersion,
             CriteriaVersion = settings.CriteriaVersion,
             EvaluatedFor = KeyOf(settings, document, sha256),
-            Reason = verdict.Rule is { } rule ? $"Rule {rule + 1}" : "No rule matched",
+            Rule = verdict.Rule + 1,
             DecidedUtc = DateTime.UtcNow,
         };
 
@@ -179,55 +173,4 @@ public sealed class SelectionPass(
     private static string KeyOf(SelectionSettings settings, InputDocument document, string? sha256) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"{sha256}|{settings.RulesVersion}|{string.Join(',', document.Inputs)}")));
-
-    /// <summary>
-    /// The files behind some documents. The path is checked against the workspace boundary again here, because a
-    /// folder can have been replaced by a link since the input walked it.
-    /// </summary>
-    private (List<WorkspaceWalker.Candidate> Files, string? Unavailable) FilesFor(IEnumerable<InputDocument> documents)
-    {
-        var files = new List<WorkspaceWalker.Candidate>();
-        var folders = new Dictionary<string, string?>(StringComparer.Ordinal);
-        string? unavailable = null;
-
-        // Null for a folder that is missing or that the boundary refuses.
-        string? Folder(string relative)
-        {
-            if (folders.TryGetValue(relative, out var known)) return known;
-
-            string? full;
-            try
-            {
-                full = WorkspaceDiscovery.Resolve(_workspaceRoot, relative);
-                if (!Directory.Exists(full)) full = null;
-            }
-            catch (UnauthorizedAccessException) { full = null; }
-
-            return folders[relative] = full;
-        }
-
-        foreach (var document in documents)
-        {
-            // Its own folder, and not the root of the source that holds it: that root can be there while the folder is
-            // away, as the workspace root is for a document that comes through another curated corpus. A folder that was
-            // deleted looks the same until the input's next refresh drops its files, so nothing is removed before then.
-            var slash = document.Path.LastIndexOf('/');
-            var parent = slash < 0 ? string.Empty : document.Path[..slash];
-            if (Folder(parent) is not { } folder)
-            {
-                unavailable ??= parent;
-                continue;
-            }
-
-            var info = new FileInfo(Path.Combine(folder, document.Path[(slash + 1)..]));
-            if (!info.Exists || info.LinkTarget is not null) continue;
-
-            files.Add(new WorkspaceWalker.Candidate(info.FullName, document.Path, info.Length, info.LastWriteTimeUtc.Ticks,
-                Extraction.ExtractorRegistry.For(document.Path, info.FullName) is Extraction.IContentGatedExtractor gated
-                    ? gated.GetType().Name
-                    : null));
-        }
-
-        return (files, unavailable);
-    }
 }

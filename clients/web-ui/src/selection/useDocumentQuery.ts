@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { SelectionOrder } from '../api';
 
 const TEXT_DEBOUNCE_MS = 250;
 
@@ -9,10 +10,18 @@ export interface DocumentQuery {
   method: string;
   text: string;
   changed: boolean;
+  /** A rule's number, or `none` for the documents that no rule matches. */
+  rule: string;
+  /** Only the documents that no rule matches and that are close to the description. */
+  suggested: boolean;
+  /** An empty string is the server's order, closest to the description first. It is not a filter. */
+  order: '' | SelectionOrder;
   offset: number;
 }
 
-const EVERY: DocumentQuery = { verdict: '', input: '', method: '', text: '', changed: false, offset: 0 };
+const EVERY: DocumentQuery = {
+  verdict: '', input: '', method: '', text: '', changed: false, rule: '', suggested: false, order: '', offset: 0,
+};
 
 /** The list's filters and page. The panel holds them, so its counts can filter the list too. */
 export function useDocumentQuery() {
@@ -33,10 +42,10 @@ export function useDocumentQuery() {
     [],
   );
 
-  /** These filters and no others, including no typed text. */
+  /** These filters and no others, including no typed text. The chosen order stays. */
   const showOnly = useCallback((change: Partial<DocumentQuery>) => {
     setTyped('');
-    setQuery({ ...EVERY, ...change });
+    setQuery((q) => ({ ...EVERY, order: q.order, ...change }));
   }, []);
 
   const toPage = useCallback((offset: number) => setQuery((q) => ({ ...q, offset })), []);

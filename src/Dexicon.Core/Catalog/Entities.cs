@@ -431,8 +431,40 @@ public sealed class SelectionDecision
     /// </summary>
     public string? EvaluatedFor { get; set; }
 
+    /// <summary>
+    /// For a rule's verdict, the position of the rule from 1 in the rules of <see cref="RulesVersion"/>. Null when no
+    /// rule matched.
+    /// </summary>
+    public int? Rule { get; set; }
+
+    /// <summary>Why, in the words of whoever decided. Null for a rule's verdict.</summary>
     public string? Reason { get; set; }
     public DateTime DecidedUtc { get; set; }
+}
+
+/// <summary>
+/// How close one document of a selection's inputs is in meaning to the selection's description. Worked out and read by
+/// <see cref="Selection.SelectionCloseness"/>. It orders documents for the people who review them and decides nothing.
+/// </summary>
+public sealed class SelectionDocumentCloseness
+{
+    public required string SourceId { get; set; }
+
+    /// <summary>The path in the workspace, with forward slashes.</summary>
+    public required string Path { get; set; }
+
+    /// <summary>
+    /// What <see cref="Vector"/> was made from: the document's content and the model with its template. While that is
+    /// unchanged the document is not embedded again.
+    /// </summary>
+    public required string MadeFrom { get; set; }
+
+    /// <summary>The start of the document, embedded. Little-endian float32. Kept so a new description embeds only itself.</summary>
+    public required byte[] Vector { get; set; }
+
+    /// <summary>The cosine similarity to the description of <see cref="CriteriaVersion"/>.</summary>
+    public double Score { get; set; }
+    public int CriteriaVersion { get; set; }
 }
 
 /// <summary>

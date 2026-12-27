@@ -3513,7 +3513,9 @@ Each part does one thing, in `Dexicon.Core/Selection`:
 | `SelectionInventory` | Lists the documents of the inputs from the catalogue. | Judging whether a document belongs |
 | `SelectionRules` | Gives a verdict for one document. | Reading or writing anything |
 | `SelectionRecord` | Stores decisions and says which one counts. | Working out verdicts |
-| `SelectionPass` | Runs the three above in a refresh and returns the included files. | Choosing |
+| `SelectionTexts` | Reads the text of documents, from the catalogue or from the file. | Judging the text |
+| `SelectionPass` | Runs the four above in a refresh and returns the included files. | Choosing |
+| `SelectionCloseness` | Scores each document against the description, for the people who review. | Deciding on a document |
 
 `CorpusIndexer.IndexUnitsAsync`, the loop that indexes every other kind of source, then indexes those files.
 
@@ -3521,6 +3523,16 @@ Each part does one thing, in `Dexicon.Core/Selection`:
 decided, the reason and the time. Rows are added and never changed. The latest verdict from a person counts, and the rules' verdict
 counts when there is none or the person withdrew it. The record is also the lineage: it links each document to its original by path
 and shows why it is in or out. A new way of deciding adds a method name and writes the same rows.
+
+**Words are matched whole.** A rule's words match whole words, their plurals and, with `*`, any ending. Matching any run of
+letters found 15 titles for `raft` in a library of 2,398 documents, of which 1 had the word. A rule can also ask how often its words appear
+per 1,000 words, because a plain count grows with the length of the document: 5 or more mentions of the main words of a topic still
+matched 20% of that library.
+
+**Closeness orders and suggests.** The title and the start of each document are embedded with the curated corpus's model and
+compared with the description. In one evaluation, with one description, 48 of the 50 closest documents belonged to the topic
+and 90 of the 100 closest, and the share fell quickly after that. No cut-off separated the documents that belong, so the score decides nothing.
+It is worked out in a refresh and stored, so listing documents calls no model.
 
 **Its own index.** The included documents are chunked and embedded again for the curated corpus. A search is then limited by the
 check on the corpora a key reaches, as for any corpus. The cost is the embedding and the storage, and a change to an original
@@ -3546,7 +3558,8 @@ curated copy as one document when a search covers both.
 key could read outside the subset, and inputs with different embedding models would have to be merged by scores that compare only
 roughly. Entries in the curated corpus that point at an input's chunks: they have the same two problems. A general pipeline of steps:
 the needs known today are met by choosing documents and by using one curated corpus as the input of another. A formula language for
-rules: an ordered list covers alternatives (separate rules) and exceptions (an earlier rule). Relevance scores as verdicts: a study
-of this instance's searches found no score that separated answers from non-answers reliably.
+rules: an ordered list covers alternatives (separate rules) and exceptions (an earlier rule or a condition on words that must not
+appear). Relevance scores as verdicts: a study of this instance's searches found no score that separated answers from non-answers
+reliably, and the evaluation above found none for whole documents. Titles stored inside PDF files: many were wrong, such as the name of a font.
 
 **Revisit when** a subset covers most of a very large corpus, where embedding it again costs more than the filter would.

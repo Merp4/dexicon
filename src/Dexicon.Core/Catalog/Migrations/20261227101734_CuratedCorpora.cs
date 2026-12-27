@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Dexicon.Core.Catalog.Migrations;
 
 /// <inheritdoc />
-public partial class _20261227082955_CuratedCorpora : Migration
+public partial class _20261227101734_CuratedCorpora : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -33,6 +33,28 @@ public partial class _20261227082955_CuratedCorpora : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "selection_closeness",
+            columns: table => new
+            {
+                SourceId = table.Column<string>(type: "TEXT", maxLength: 40, nullable: false),
+                Path = table.Column<string>(type: "TEXT", maxLength: 2000, nullable: false),
+                MadeFrom = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                Vector = table.Column<byte[]>(type: "BLOB", nullable: false),
+                Score = table.Column<double>(type: "REAL", nullable: false),
+                CriteriaVersion = table.Column<int>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_selection_closeness", x => new { x.SourceId, x.Path });
+                table.ForeignKey(
+                    name: "FK_selection_closeness_selections_SourceId",
+                    column: x => x.SourceId,
+                    principalTable: "selections",
+                    principalColumn: "SourceId",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
             name: "selection_decisions",
             columns: table => new
             {
@@ -48,6 +70,7 @@ public partial class _20261227082955_CuratedCorpora : Migration
                 RulesVersion = table.Column<int>(type: "INTEGER", nullable: false),
                 CriteriaVersion = table.Column<int>(type: "INTEGER", nullable: false),
                 EvaluatedFor = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
+                Rule = table.Column<int>(type: "INTEGER", nullable: true),
                 Reason = table.Column<string>(type: "TEXT", maxLength: 300, nullable: true),
                 DecidedUtc = table.Column<DateTime>(type: "TEXT", nullable: false)
             },
@@ -100,6 +123,9 @@ public partial class _20261227082955_CuratedCorpora : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.DropTable(
+            name: "selection_closeness");
+
         migrationBuilder.DropTable(
             name: "selection_decisions");
 

@@ -24,6 +24,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     public DbSet<SelectionSettings> Selections => Set<SelectionSettings>();
     public DbSet<SelectionInput> SelectionInputs => Set<SelectionInput>();
     public DbSet<SelectionDecision> SelectionDecisions => Set<SelectionDecision>();
+    public DbSet<SelectionDocumentCloseness> SelectionCloseness => Set<SelectionDocumentCloseness>();
     public DbSet<Blob> Blobs => Set<Blob>();
     public DbSet<BlobText> BlobTexts => Set<BlobText>();
     public DbSet<FileText> FileTexts => Set<FileText>();
@@ -221,6 +222,17 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             e.HasOne<SelectionSettings>().WithMany()
                 .HasForeignKey(x => x.SourceId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.SourceId, x.Path, x.Sequence });
+        });
+
+        modelBuilder.Entity<SelectionDocumentCloseness>(e =>
+        {
+            e.ToTable("selection_closeness");
+            e.HasKey(x => new { x.SourceId, x.Path });
+            e.Property(x => x.SourceId).HasMaxLength(40);
+            e.Property(x => x.Path).HasMaxLength(2000);
+            e.Property(x => x.MadeFrom).HasMaxLength(64);
+            e.HasOne<SelectionSettings>().WithMany()
+                .HasForeignKey(x => x.SourceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<IndexedFile>(e =>

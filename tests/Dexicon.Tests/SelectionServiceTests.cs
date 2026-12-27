@@ -46,7 +46,7 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         await db.SaveChangesAsync();
 
         var queue = new IndexJobQueue(db, new WorkScheduler(_harness.Settings), NullLogger<IndexJobQueue>.Instance);
-        return (db, new SelectionService(db, new SelectionInventory(db), new SelectionRecord(db), queue));
+        return (db, _harness.NewSelectionService(db, queue));
     }
 
     private static Task<Corpus> CorpusAsync(CatalogDbContext db, string name) =>
@@ -222,7 +222,7 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         var decided = await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include, Reason: " Covers it "), Admin, Ct);
         Assert.Equal((1, 1), (decided.Value!.Counts.Include, decided.Value.ToAdd));
 
-        var listed = await service.ListAsync(picks, new(Verdict: "include"), 0, 50, Ct);
+        var listed = await _harness.NewReview(db).ListAsync(picks, new(Verdict: "include"), SelectionOrder.Closest, 0, 50, Ct);
         var document = Assert.Single(listed.Value!.Documents);
         Assert.Equal(("one/book.pdf", "book", "person", "reviewer", "Covers it"),
             (document.Path, document.Title, document.Method, document.ActorName, document.Reason));
@@ -230,7 +230,7 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         var withdrawn = await service.DecideAsync(picks, new(["one/book.pdf"], Withdraw: true), Admin, Ct);
         Assert.Equal((0, 2), (withdrawn.Value!.Counts.Include, withdrawn.Value.Counts.Undecided));
 
-        var history = (await service.HistoryAsync(picks, "one/book.pdf", Ct)).Value!;
+        var history = (await _harness.NewReview(db).HistoryAsync(picks, "one/book.pdf", Ct)).Value!;
         Assert.Equal([null, Verdict.Include], history.Select(h => h.Verdict));
     }
 
@@ -274,13 +274,13 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         await db.SaveChangesAsync(Ct);
         await service.SaveAsync(picks, new(["one"]), Ct);
         await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include), Admin, Ct);
-        Assert.Equal(0, (await service.ViewAsync(picks, Ct)).Value!.Changed);
+        Assert.Equal(0, (await _harness.NewReview(db).ViewAsync(picks, Ct)).Value!.Changed);
 
         state.SourceSha256 = "after";
         await db.SaveChangesAsync(Ct);
 
-        Assert.Equal(1, (await service.ViewAsync(picks, Ct)).Value!.Changed);
-        Assert.Equal(1, (await service.ListAsync(picks, new(Changed: true), 0, 50, Ct)).Value!.Total);
+        Assert.Equal(1, (await _harness.NewReview(db).ViewAsync(picks, Ct)).Value!.Changed);
+        Assert.Equal(1, (await _harness.NewReview(db).ListAsync(picks, new(Changed: true), SelectionOrder.Closest, 0, 50, Ct)).Value!.Total);
 
         // Left to a rule, the document is not marked: the next refresh judges the new content by itself.
         await service.DecideAsync(picks, new(["one/book.pdf"], Withdraw: true), Admin, Ct);
@@ -293,7 +293,7 @@ public sealed class SelectionServiceTests : IAsyncDisposable
                 Method = DecisionMethods.Rule, DecidedUtc = DateTime.UtcNow,
             },
         ], Ct);
-        Assert.Equal((1, 0), ((await service.ViewAsync(picks, Ct)).Value!.Counts.Include, (await service.ViewAsync(picks, Ct)).Value!.Changed));
+        Assert.Equal((1, 0), ((await _harness.NewReview(db).ViewAsync(picks, Ct)).Value!.Counts.Include, (await _harness.NewReview(db).ViewAsync(picks, Ct)).Value!.Changed));
     }
 
     [Theory]
@@ -329,8 +329,8 @@ public sealed class SelectionServiceTests : IAsyncDisposable
             await db.SaveChangesAsync(Ct);
         }
 
-        Assert.Equal(toAdd, (await service.ViewAsync(picks, Ct)).Value!.ToAdd);
-        Assert.Equal(status, Assert.Single((await service.ListAsync(picks, new(), 0, 50, Ct)).Value!.Documents).IndexStatus);
+        Assert.Equal(toAdd, (await _harness.NewReview(db).ViewAsync(picks, Ct)).Value!.ToAdd);
+        Assert.Equal(status, Assert.Single((await _harness.NewReview(db).ListAsync(picks, new(), SelectionOrder.Closest, 0, 50, Ct)).Value!.Documents).IndexStatus);
     }
 
     [Fact]
@@ -340,11 +340,14 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         await using var _ = db;
         var picks = await CorpusAsync(db, "picks");
 
-        var preview = await service.PreviewAsync(picks, new(["one", "two"], null, OnlyOne), Ct);
-        var needsText = await service.PreviewAsync(picks, new(["one", "two"], null, [new(Verdict.Include, TextContains: ["x"])]), Ct);
+        var preview = await _harness.NewPreviewer(db).PreviewAsync(picks, new(["one", "two"], null, OnlyOne), Ct);
+        var needsText = await _harness.NewPreviewer(db).PreviewAsync(picks, new(["one", "two"], null, [new(Verdict.Include, TextContains: ["x"])]), Ct);
 
-        Assert.Equal((2, 1, 1, 0), (preview.Value!.Documents, Assert.Single(preview.Value.ByRule), preview.Value.NoRule, preview.Value.NeedText));
-        Assert.Equal(2, needsText.Value!.NeedText);
+        Assert.Equal((2, 1, 1, 0), (preview.Value!.Documents, Assert.Single(preview.Value.Rules).Count, preview.Value.NoRule.Count, preview.Value.Unread));
+        Assert.Equal(new SelectionPreviewDocument("one/book.pdf", "book"), Assert.Single(preview.Value.Rules[0].Documents));
+        Assert.Equal("two/book.pdf", Assert.Single(preview.Value.NoRule.Documents).Path);
+        // Neither file is on disk.
+        Assert.Equal((2, 0), (needsText.Value!.Unread, needsText.Value.NoRule.Count));
         Assert.False(await db.Selections.AnyAsync(Ct));
     }
 
@@ -356,16 +359,16 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         var picks = await CorpusAsync(db, "picks");
         await service.SaveAsync(picks, new(["one", "two"]), Ct);
 
-        var second = (await service.ListAsync(picks, new(), 1, 1, Ct)).Value!;
+        var second = (await _harness.NewReview(db).ListAsync(picks, new(), SelectionOrder.Closest, 1, 1, Ct)).Value!;
         Assert.Equal((2, "two/book.pdf"), (second.Total, Assert.Single(second.Documents).Path));
-        Assert.Equal(1, (await service.ListAsync(picks, new(Input: "ONE"), 0, 50, Ct)).Value!.Total);
-        Assert.Equal(1, (await service.ListAsync(picks, new(Text: "TWO/"), 0, 50, Ct)).Value!.Total);
-        Assert.Equal(2, (await service.ListAsync(picks, new(Verdict: "undecided"), 0, 50, Ct)).Value!.Total);
-        Assert.Equal(400, (await service.ListAsync(picks, new(Verdict: "1"), 0, 50, Ct)).Refusal!.Status);
+        Assert.Equal(1, (await _harness.NewReview(db).ListAsync(picks, new(Input: "ONE"), SelectionOrder.Closest, 0, 50, Ct)).Value!.Total);
+        Assert.Equal(1, (await _harness.NewReview(db).ListAsync(picks, new(Text: "TWO/"), SelectionOrder.Closest, 0, 50, Ct)).Value!.Total);
+        Assert.Equal(2, (await _harness.NewReview(db).ListAsync(picks, new(Verdict: "undecided"), SelectionOrder.Closest, 0, 50, Ct)).Value!.Total);
+        Assert.Equal(400, (await _harness.NewReview(db).ListAsync(picks, new(Verdict: "1"), SelectionOrder.Closest, 0, 50, Ct)).Refusal!.Status);
 
         await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Exclude), Admin, Ct);
         await service.DecideAsync(picks, new(["two/book.pdf"], Verdict.Review), Admin, Ct);
-        var ordered = (await service.ListAsync(picks, new(), 0, 50, Ct)).Value!.Documents;
+        var ordered = (await _harness.NewReview(db).ListAsync(picks, new(), SelectionOrder.Closest, 0, 50, Ct)).Value!.Documents;
         Assert.Equal(["two/book.pdf", "one/book.pdf"], ordered.Select(d => d.Path));
     }
 }

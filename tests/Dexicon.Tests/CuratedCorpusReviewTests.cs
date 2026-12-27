@@ -1,0 +1,302 @@
+using Dexicon.Api;
+using Dexicon.Core.Catalog;
+using Dexicon.Core.Embedding;
+using Dexicon.Core.Selection;
+using Microsoft.EntityFrameworkCore;
+
+namespace Dexicon.Tests;
+
+/// <summary>
+/// What a reviewer of a curated corpus is shown after a refresh: the order by closeness to the description, the
+/// suggestions, which rule matched, and part of each document. The model is a stand-in that counts a word.
+/// </summary>
+public sealed class CuratedCorpusReviewTests : IAsyncDisposable
+{
+    private IndexingHarness _harness = null!;
+    private readonly WordCountingEmbedder _embedder = new();
+
+    public ValueTask DisposeAsync() => _harness.DisposeAsync();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>A vector that points further along the first axis the more often a text says "database".</summary>
+    private sealed class WordCountingEmbedder : IEmbeddingService
+    {
+        private readonly IndexingHarness.FixedEmbedder _rest = new();
+
+        public List<string> Documents { get; } = [];
+        public List<string> Descriptions { get; } = [];
+        public bool Down { get; set; }
+        public int? LongestInput { get; set; }
+
+        public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default)
+        {
+            if (source is not ("selection documents" or "selection description"))
+                return _rest.EmbedAsync(target, purpose, inputs, source, title, ct);
+
+            if (Down) throw new EmbeddingUnavailableException("The model is away.");
+            if (inputs.Any(i => i.Length > LongestInput)) throw new EmbeddingInputTooLongException("Too long.");
+            (purpose == EmbedPurpose.Query ? Descriptions : Documents).AddRange(inputs);
+            return Task.FromResult<IReadOnlyList<float[]>>(
+                [.. inputs.Select(i => new[] { WordList.Of(["database"]).Find(i).Count(), 1f })]);
+        }
+
+        public Task<int?> CountTokensAsync(EmbeddingTarget target, string text, CancellationToken ct = default) => _rest.CountTokensAsync(target, text, ct);
+        public Task<int> ProbeDimensionsAsync(EmbeddingTarget target, CancellationToken ct = default) => _rest.ProbeDimensionsAsync(target, ct);
+        public int KnownDimensions(EmbeddingTarget target) => _rest.KnownDimensions(target);
+    }
+
+    /// <summary>A curated corpus "Databases" over a folder with these files, refreshed once.</summary>
+    private async Task StartAsync(string criteria, SelectionRule[] rules, params (string Name, string Text)[] files)
+    {
+        _harness = await IndexingHarness.StartAsync("shelf");
+        _harness.Embedder = _embedder;
+        await _harness.SeedCorpusAsync(SourceKind.Selection);
+
+        await using (var db = _harness.NewContext())
+        {
+            db.Corpora.Add(new Corpus
+            {
+                Id = "one-id",
+                Name = "one",
+                CreatedUtc = DateTime.UtcNow,
+                Sources = [new Source { Id = "files", CorpusId = "one-id", RootPath = "shelf", CreatedUtc = DateTime.UtcNow }],
+            });
+            db.Selections.Add(new SelectionSettings
+            {
+                SourceId = IndexingHarness.SourceId,
+                Criteria = criteria,
+                Rules = SelectionRules.Store(rules),
+                Inputs = [new SelectionInput { SourceId = IndexingHarness.SourceId, CorpusId = "one-id" }],
+            });
+            foreach (var (name, text) in files) await AddAsync(db, name, text);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await RefreshAsync();
+    }
+
+    private Task<IndexJob> RefreshAsync() => _harness.RunIndexAsync();
+
+    private async Task AddAsync(CatalogDbContext db, string name, string text)
+    {
+        await File.WriteAllTextAsync(Path.Combine(_harness.SourceDirectories[0], name), text, Ct);
+        db.Files.Add(new IndexedFile { Id = name, SourceId = "files", RelativePath = name, SizeBytes = text.Length });
+    }
+
+    private async Task<T> AskAsync<T>(Func<SelectionReview, Corpus, Task<ConfigOutcome<T>>> ask)
+    {
+        await using var db = _harness.NewContext();
+        var picks = await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+        var answer = await ask(_harness.NewReview(db), picks);
+        Assert.Null(answer.Refusal);
+        return answer.Value!;
+    }
+
+    private async Task<string[]> ListAsync(SelectionFilter? filter = null, SelectionOrder order = SelectionOrder.Closest) =>
+        [.. (await AskAsync((review, picks) => review.ListAsync(picks, filter ?? new(), order, 0, 50, Ct))).Documents.Select(d => d.Path["shelf/".Length..])];
+
+    private Task<SelectionView> ViewAsync() => AskAsync((review, picks) => review.ViewAsync(picks, Ct));
+
+    private async Task DescribeAsync(string criteria)
+    {
+        await using var db = _harness.NewContext();
+        await db.Selections.ExecuteUpdateAsync(u => u.SetProperty(s => s.Criteria, criteria)
+            .SetProperty(s => s.CriteriaVersion, s => s.CriteriaVersion + 1), Ct);
+    }
+
+    private static readonly (string, string)[] Shelf =
+        [("a.txt", "Gardens"), ("b.txt", "A database"), ("c.txt", "A database of databases")];
+
+    [Fact]
+    public async Task DocumentsAreListedByHowCloseTheyAreToTheDescription()
+    {
+        await StartAsync("Database database database", [new(Verdict.Review)], Shelf);
+
+        Assert.Equal(["c.txt", "b.txt", "a.txt"], await ListAsync());
+        Assert.Equal(["a.txt", "b.txt", "c.txt"], await ListAsync(order: SelectionOrder.Furthest));
+        Assert.Equal(["a.txt", "b.txt", "c.txt"], await ListAsync(order: SelectionOrder.Path));
+        Assert.True((await ViewAsync()).Compared);
+    }
+
+    [Fact]
+    public async Task WithoutADescriptionNothingIsComparedAndTheListIsInPathOrder()
+    {
+        await StartAsync("", [new(Verdict.Review)], Shelf);
+
+        Assert.Empty(_embedder.Documents);
+        Assert.Equal(["a.txt", "b.txt", "c.txt"], await ListAsync());
+        Assert.False((await ViewAsync()).Compared);
+    }
+
+    [Fact]
+    public async Task ARefreshEmbedsOnlyWhatChanged()
+    {
+        await StartAsync("Database", [new(Verdict.Review)], Shelf);
+        Assert.Equal((3, 1), (_embedder.Documents.Count, _embedder.Descriptions.Count));
+
+        await RefreshAsync();
+        Assert.Equal((3, 1), (_embedder.Documents.Count, _embedder.Descriptions.Count));
+
+        await DescribeAsync("Gardens");
+        await RefreshAsync();
+        Assert.Equal((3, 2), (_embedder.Documents.Count, _embedder.Descriptions.Count));
+        Assert.Equal(["a.txt", "b.txt", "c.txt"], await ListAsync());
+
+        await using (var db = _harness.NewContext())
+        {
+            await db.Files.Where(f => f.Id == "b.txt").ExecuteDeleteAsync(Ct);
+            await AddAsync(db, "d.txt", "A shed");
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await RefreshAsync();
+        Assert.Equal(4, _embedder.Documents.Count);
+        await using var after = _harness.NewContext();
+        Assert.Equal(["shelf/a.txt", "shelf/c.txt", "shelf/d.txt"],
+            await after.SelectionCloseness.Select(c => c.Path).OrderBy(p => p).ToArrayAsync(Ct));
+    }
+
+    [Fact]
+    public async Task AModelThatIsAwayLeavesTheRefreshSucceededAndIsAskedAgain()
+    {
+        _embedder.Down = true;
+        await StartAsync("Database", [new(Verdict.Review)], Shelf);
+        await using (var db = _harness.NewContext())
+            Assert.Equal(JobState.Succeeded, (await db.Jobs.OrderByDescending(j => j.QueuedUtc).FirstAsync(Ct)).State);
+        Assert.False((await ViewAsync()).Compared);
+
+        _embedder.Down = false;
+        await RefreshAsync();
+        Assert.True((await ViewAsync()).Compared);
+    }
+
+    [Fact]
+    public async Task ATextTheModelRefusesAsTooLongIsShortened()
+    {
+        _embedder.LongestInput = 60;
+        await StartAsync("Database", [new(Verdict.Review)], ("long.txt", new string('x', 200)), ("b.txt", "A database"));
+
+        Assert.Equal(["b.txt", "long.txt"], await ListAsync());
+        Assert.All(_embedder.Documents, d => Assert.InRange(d.Length, 1, 60));
+    }
+
+    /// <summary>However small the corpus's chunks are: their size is in tokens and has no bearing on this.</summary>
+    [Fact]
+    public async Task TheFirst1800CharactersAreCompared()
+    {
+        await StartAsync("Database", [new(Verdict.Review)], ("long.txt", new string('x', 1799) + "yz"));
+
+        await using var db = _harness.NewContext();
+        Assert.InRange((await db.ChunkSets.SingleAsync(Ct)).ChunkSize, 1, 1000);
+        Assert.Equal("shelf/long.txt\n" + new string('x', 1799) + "y", Assert.Single(_embedder.Documents));
+    }
+
+    /// <summary>A model with a place for a title gets it there, and another gets it as the first line of the text.</summary>
+    [Theory]
+    [InlineData("title: {title} | text: {text}", "title: shelf/b.txt | text: A database")]
+    [InlineData("passage: {text}", "passage: shelf/b.txt\nA database")]
+    public async Task ADocumentIsComparedWithItsTitle(string template, string expected)
+    {
+        await StartAsync("", [new(Verdict.Review)], Shelf);
+        _harness.Profiles.Templates = new(template, "{text}", TemplateOrigin.BuiltIn);
+        await DescribeAsync("Database");
+        await RefreshAsync();
+
+        Assert.Contains(expected, _embedder.Documents);
+    }
+
+    [Fact]
+    public async Task SuggestionsAreCloseDocumentsThatNoRuleAndNoPersonDecided()
+    {
+        await StartAsync("Database database",
+            [new(Verdict.Exclude, TitleContains: ["old"]), new(Verdict.Include, TitleContains: ["b.txt"])],
+            [.. Shelf, ("old.txt", "Database database"), .. Enumerable.Range(0, 6).Select(i => ($"z{i}.txt", "Gardens"))]);
+
+        // The five closest are looked at: c, old and b, and two of the rest.
+        var suggested = await ListAsync(new(Suggested: true));
+        Assert.Equal("c.txt", suggested[0]);
+        Assert.Equal(3, suggested.Length);
+        Assert.DoesNotContain("old.txt", suggested);
+        Assert.DoesNotContain("b.txt", suggested);
+        Assert.Equal(3, (await ViewAsync()).Suggested);
+
+        await using (var db = _harness.NewContext())
+            await new SelectionRecord(db).AppendAsync([new SelectionDecision
+            {
+                SourceId = IndexingHarness.SourceId, Path = "shelf/c.txt", Verdict = Verdict.Exclude,
+                Method = DecisionMethods.Person, DecidedUtc = DateTime.UtcNow,
+            }], Ct);
+        Assert.DoesNotContain("c.txt", await ListAsync(new(Suggested: true)));
+    }
+
+    [Fact]
+    public async Task TheListIsNarrowedToWhatARuleMatchesUntilTheRulesChange()
+    {
+        await StartAsync("", [new(Verdict.Include, TextContains: ["database"]), new(Verdict.Review, TitleContains: ["zzz"])], Shelf);
+
+        var view = await ViewAsync();
+        Assert.Equal((2, 0, 1), (view.ByRule[0], view.ByRule[1], view.NoRule));
+        Assert.Equal(["b.txt", "c.txt"], await ListAsync(new(Rule: "1")));
+        Assert.Equal(["a.txt"], await ListAsync(new(Rule: "none")));
+        await using var db = _harness.NewContext();
+        var picks = await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+        Assert.Equal(400, (await _harness.NewReview(db).ListAsync(picks, new(Rule: "first"), SelectionOrder.Path, 0, 50, Ct)).Refusal!.Status);
+        Assert.Equal([1], (await AskAsync((review, c) => review.HistoryAsync(c, "shelf/b.txt", Ct))).Select(h => h.Rule));
+
+        // Until a refresh runs the new rules, the numbers belong to the old ones.
+        await db.Selections.ExecuteUpdateAsync(u => u.SetProperty(s => s.RulesVersion, s => s.RulesVersion + 1), Ct);
+        Assert.Empty(await ListAsync(new(Rule: "1")));
+        Assert.Empty(await ListAsync(new(Rule: "none")));
+    }
+
+    [Fact]
+    public async Task AnExcerptIsAroundTheWordsOfTheRules()
+    {
+        await StartAsync("", [new(Verdict.Include, TextContains: ["database"])], [.. Shelf, ("gone.txt", "A database")]);
+        File.Delete(Path.Combine(_harness.SourceDirectories[0], "gone.txt"));
+
+        var excerpts = (await AskAsync((review, picks) => review.ExcerptsAsync(
+            picks, new(["shelf/a.txt", "shelf/c.txt", "shelf/gone.txt", "elsewhere.txt"]), Ct))).ToDictionary(e => e.Path, e => e.Excerpt);
+
+        Assert.Equal(["shelf/a.txt", "shelf/c.txt", "shelf/gone.txt"], excerpts.Keys.Order());
+        Assert.Equal(("Gardens", true), (excerpts["shelf/a.txt"]!.Text, excerpts["shelf/a.txt"]!.FromStart));
+        Assert.Equal(new ExcerptWord("database", 2), Assert.Single(excerpts["shelf/c.txt"]!.Words));
+        Assert.Null(excerpts["shelf/gone.txt"]);
+    }
+
+    [Fact]
+    public async Task APreviewReadsTheTextAndListsTheClosestDocumentsFirst()
+    {
+        await StartAsync("Database database", [new(Verdict.Review)], Shelf);
+
+        await using var db = _harness.NewContext();
+        var picks = await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct);
+        var preview = (await _harness.NewPreviewer(db).PreviewAsync(
+            picks, new(["one"], null, [new(Verdict.Include, TextContains: ["database"])]), Ct)).Value!;
+
+        Assert.Equal((3, 0), (preview.Documents, preview.Unread));
+        Assert.Equal(["shelf/c.txt", "shelf/b.txt"], preview.Rules[0].Documents.Select(d => d.Path));
+        Assert.Equal((1, "shelf/a.txt"), (preview.NoRule.Count, Assert.Single(preview.NoRule.Documents).Path));
+    }
+
+    /// <summary>A PDF's text is the stored one of the bytes its input read, and the file is not opened for it.</summary>
+    [Fact]
+    public async Task ExtractedTextComesFromTheCatalogue()
+    {
+        await StartAsync("", [new(Verdict.Review)], ("a.pdf", "not a PDF"));
+        await using var db = _harness.NewContext();
+        db.FileTexts.Add(new FileText { Sha256 = "abc", Extractor = "PdfTextExtractor", Text = "A stored database", ExtractedUtc = DateTime.UtcNow });
+        await db.SaveChangesAsync(Ct);
+        InputDocument document = new("shelf/a.pdf", ["one-id"], "abc", 9, new InputFile("one-id", "a.pdf"));
+
+        var whole = await _harness.NewTexts(db).ReadAsync([document], null, Ct).ToListAsync(Ct);
+        var start = await _harness.NewTexts(db).ReadAsync([document], 8, Ct).ToListAsync(Ct);
+        var other = await _harness.NewTexts(db).ReadAsync([document with { Sha256 = "def" }], null, Ct).ToListAsync(Ct);
+
+        Assert.Equal("A stored database", Assert.Single(whole).Text);
+        Assert.Equal("A stored", Assert.Single(start).Text);
+        Assert.Empty(other);
+    }
+}

@@ -1561,6 +1561,27 @@
             }
           },
           {
+            "name": "rule",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "suggested",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SelectionOrder"
+            }
+          },
+          {
             "name": "offset",
             "in": "query",
             "schema": {
@@ -1584,6 +1605,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SelectionDocumentPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/corpora/{nameOrId}/selection/excerpts": {
+      "post": {
+        "tags": [
+          "Selections"
+        ],
+        "parameters": [
+          {
+            "name": "nameOrId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectionExcerptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SelectionExcerpt"
+                  }
                 }
               }
             }
@@ -3453,6 +3516,73 @@
             "items": {
               "$ref": "#/components/schemas/EmbeddingProviderInfo"
             }
+          }
+        }
+      },
+      "Excerpt": {
+        "required": [
+          "text",
+          "marks",
+          "fromStart",
+          "words",
+          "wordCount"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExcerptMark"
+            }
+          },
+          "fromStart": {
+            "type": "boolean"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExcerptWord"
+            }
+          },
+          "wordCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ExcerptMark": {
+        "required": [
+          "start",
+          "length"
+        ],
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ExcerptWord": {
+        "required": [
+          "word",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "word": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -5412,8 +5542,10 @@
           "actorName",
           "reason",
           "decidedUtc",
+          "rule",
           "changed",
-          "indexStatus"
+          "indexStatus",
+          "readFrom"
         ],
         "type": "object",
         "properties": {
@@ -5468,6 +5600,13 @@
             ],
             "format": "date-time"
           },
+          "rule": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
           "changed": {
             "type": "boolean"
           },
@@ -5480,6 +5619,9 @@
                 "$ref": "#/components/schemas/FileStatus"
               }
             ]
+          },
+          "readFrom": {
+            "$ref": "#/components/schemas/SelectionReadFrom"
           }
         }
       },
@@ -5502,10 +5644,51 @@
           }
         }
       },
+      "SelectionExcerpt": {
+        "required": [
+          "path",
+          "excerpt"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "excerpt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Excerpt"
+              }
+            ]
+          }
+        }
+      },
+      "SelectionExcerptRequest": {
+        "required": [
+          "paths"
+        ],
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "SelectionHistoryEntry": {
         "required": [
           "verdict",
           "method",
+          "rule",
           "actorName",
           "reason",
           "decidedUtc"
@@ -5525,6 +5708,13 @@
           "method": {
             "type": "string"
           },
+          "rule": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
           "actorName": {
             "type": [
               "null",
@@ -5543,12 +5733,19 @@
           }
         }
       },
+      "SelectionOrder": {
+        "enum": [
+          "Closest",
+          "Furthest",
+          "Path"
+        ]
+      },
       "SelectionPreview": {
         "required": [
           "documents",
-          "byRule",
+          "rules",
           "noRule",
-          "needText"
+          "unread"
         ],
         "type": "object",
         "properties": {
@@ -5556,20 +5753,67 @@
             "type": "integer",
             "format": "int32"
           },
-          "byRule": {
+          "rules": {
             "type": "array",
             "items": {
-              "type": "integer",
-              "format": "int32"
+              "$ref": "#/components/schemas/SelectionPreviewGroup"
             }
           },
           "noRule": {
+            "$ref": "#/components/schemas/SelectionPreviewGroup"
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SelectionPreviewDocument": {
+        "required": [
+          "path",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SelectionPreviewGroup": {
+        "required": [
+          "count",
+          "documents"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
             "type": "integer",
             "format": "int32"
           },
-          "needText": {
-            "type": "integer",
-            "format": "int32"
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectionPreviewDocument"
+            }
+          }
+        }
+      },
+      "SelectionReadFrom": {
+        "required": [
+          "corpus",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "corpus": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
           }
         }
       },
@@ -5642,7 +5886,32 @@
               "type": "string"
             }
           },
+          "titleDoesNotContain": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "textContains": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "textMinPerThousand": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "textDoesNotContain": {
             "type": [
               "null",
               "array"
@@ -5668,7 +5937,11 @@
           "counts",
           "changed",
           "toAdd",
-          "toRemove"
+          "toRemove",
+          "byRule",
+          "noRule",
+          "suggested",
+          "compared"
         ],
         "type": "object",
         "properties": {
@@ -5701,6 +5974,24 @@
           "toRemove": {
             "type": "integer",
             "format": "int32"
+          },
+          "byRule": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "noRule": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "suggested": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "compared": {
+            "type": "boolean"
           }
         }
       },

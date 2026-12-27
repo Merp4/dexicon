@@ -19,15 +19,22 @@ public enum Verdict
 
 /// <summary>
 /// One test-and-verdict of a selection. Every test that is set has to pass, and a rule with none matches every
-/// document. A list passes when any of its entries does.
+/// document. A list passes when any of its entries does, except the two that name words a document must not have. Words
+/// are found as <see cref="WordList"/> describes.
 /// </summary>
 /// <param name="Inputs">Ids of input corpora. Passes when the document is in one of them.</param>
 /// <param name="Paths">
 /// Globs over the workspace path, in the syntax of a source's include list. Also how a rule selects a format, as
 /// <c>*.pdf</c>: <see cref="LanguageMap.Detect"/> calls a PDF and a text file both "text".
 /// </param>
-/// <param name="TitleContains">Text to find in the title, ignoring case.</param>
-/// <param name="TextContains">Text to find in the document, ignoring case.</param>
+/// <param name="TitleContains">Words or phrases to find in the title.</param>
+/// <param name="TitleDoesNotContain">Words or phrases of which none may be in the title.</param>
+/// <param name="TextContains">Words or phrases to find in the document.</param>
+/// <param name="TextMinPerThousand">
+/// How many times the entries of <paramref name="TextContains"/> must be found, counted together, in every 1,000 words
+/// of the document. Null asks for one mention, which most long documents have of most words.
+/// </param>
+/// <param name="TextDoesNotContain">Words or phrases of which none may be in the document.</param>
 /// <param name="TextPattern">A regular expression to find in the document, ignoring case.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SelectionRule(
@@ -35,7 +42,10 @@ public sealed record SelectionRule(
     IReadOnlyList<string>? Inputs = null,
     IReadOnlyList<string>? Paths = null,
     IReadOnlyList<string>? TitleContains = null,
+    IReadOnlyList<string>? TitleDoesNotContain = null,
     IReadOnlyList<string>? TextContains = null,
+    double? TextMinPerThousand = null,
+    IReadOnlyList<string>? TextDoesNotContain = null,
     string? TextPattern = null);
 
 /// <summary>One document as the rules see it.</summary>
@@ -56,6 +66,13 @@ public sealed class SelectionRules
     public const int MaxRules = 100;
     public const int MaxEntriesPerList = 200;
     public const int MaxEntryLength = 500;
+    public const double MaxPerThousand = 1000;
+
+    /// <summary>
+    /// How many characters count as one word when the length of a text is given in words. An estimate from the length
+    /// is the same for a language written without spaces, and does not need the text to be read again.
+    /// </summary>
+    public const double CharactersPerWord = 6;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -117,6 +134,26 @@ public sealed class SelectionRules
         return new RuleVerdict(Verdict.Exclude, null);
     }
 
+    /// <summary>
+    /// Where a text has the words and patterns that make a document match, in order. Leaves out those of a rule that
+    /// leaves documents out, and the words that a document must not have.
+    /// </summary>
+    public IEnumerable<Mention> FindMentions(string text)
+    {
+        var rules = _rules.Where(r => r.Verdict != Verdict.Exclude).ToList();
+        var words = rules.SelectMany(r => r.Words).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        var found = words.Count > 0 ? WordList.Of(words).Find(text) : [];
+        foreach (var pattern in rules.Select(r => r.Pattern).OfType<Regex>()) found = found.Concat(Matches(pattern));
+        return found.OrderBy(m => m.Start);
+
+        IEnumerable<Mention> Matches(Regex pattern)
+        {
+            for (var match = pattern.Match(text); match.Success; match = match.NextMatch())
+                if (match.Length > 0) yield return new Mention(match.Index, match.Length, pattern.ToString());
+        }
+    }
+
     public static string Store(IReadOnlyList<SelectionRule> rules) => JsonSerializer.Serialize(rules, Json);
 
     /// <exception cref="JsonException">The stored rules cannot be read. Not an empty list, which would leave everything out.</exception>
@@ -128,14 +165,30 @@ public sealed class SelectionRules
     {
         private readonly SelectionRule _rule;
         private readonly GlobMatcher[]? _paths;
-        private readonly Regex? _pattern;
+        private readonly WordList? _title;
+        private readonly WordList? _notTitle;
+        private readonly WordList? _text;
+        private readonly WordList? _notText;
 
-        private Compiled(SelectionRule rule, GlobMatcher[]? paths, Regex? pattern) =>
-            (_rule, _paths, _pattern) = (rule, paths, pattern);
+        private Compiled(SelectionRule rule, GlobMatcher[]? paths, Regex? pattern)
+        {
+            (_rule, _paths, Pattern) = (rule, paths, pattern);
+            _title = Words(rule.TitleContains);
+            _notTitle = Words(rule.TitleDoesNotContain);
+            _text = Words(rule.TextContains);
+            _notText = Words(rule.TextDoesNotContain);
+
+            static WordList? Words(IReadOnlyList<string>? entries) => entries is null ? null : WordList.Of(entries);
+        }
 
         public Verdict Verdict => _rule.Verdict;
 
-        public bool ReadsText => _rule.TextContains is not null || _pattern is not null;
+        public Regex? Pattern { get; }
+
+        /// <summary>The words that a document has to have in its title or text.</summary>
+        public IEnumerable<string> Words => (_rule.TitleContains ?? []).Concat(_rule.TextContains ?? []);
+
+        private bool ReadsText => _text is not null || _notText is not null || Pattern is not null;
 
         public static bool TryFrom(SelectionRule rule, out Compiled? compiled, out string? problem)
         {
@@ -149,8 +202,11 @@ public sealed class SelectionRules
 
             problem = ListProblem("inputs", rule.Inputs)
                       ?? ListProblem("paths", rule.Paths)
-                      ?? ListProblem("titleContains", rule.TitleContains)
-                      ?? ListProblem("textContains", rule.TextContains);
+                      ?? WordsProblem("titleContains", rule.TitleContains)
+                      ?? WordsProblem("titleDoesNotContain", rule.TitleDoesNotContain)
+                      ?? WordsProblem("textContains", rule.TextContains)
+                      ?? WordsProblem("textDoesNotContain", rule.TextDoesNotContain)
+                      ?? RateProblem(rule);
             if (problem is not null) return false;
 
             GlobMatcher[]? paths = null;
@@ -209,18 +265,26 @@ public sealed class SelectionRules
             if (_rule.Inputs is { } inputs && !inputs.Any(document.Inputs.Contains)) return false;
             if (_paths is not null && !_paths.Any(p => p.IsMatch(document.Path))) return false;
 
-            if (_rule.TitleContains is { } words)
+            if (_title is not null || _notTitle is not null)
             {
                 var title = DocumentTitle.For(document.Path);
-                if (!words.Any(w => title.Contains(w, StringComparison.OrdinalIgnoreCase))) return false;
+                if (_title?.IsIn(title) is false || _notTitle?.IsIn(title) is true) return false;
             }
 
             if (!ReadsText) return true;
             if (document.Text is not { } text) return null;
 
-            return (_rule.TextContains is not { } phrases
-                    || phrases.Any(p => text.Contains(p, StringComparison.OrdinalIgnoreCase)))
-                   && (_pattern is null || _pattern.IsMatch(text));
+            return (_text is null || IsMentionedEnough(_text, text))
+                   && _notText?.IsIn(text) is not true
+                   && Pattern?.IsMatch(text) is not false;
+        }
+
+        private bool IsMentionedEnough(WordList words, string text)
+        {
+            if (_rule.TextMinPerThousand is not { } rate) return words.IsIn(text);
+
+            var needed = Math.Max(1, (int)Math.Ceiling(rate * text.Length / CharactersPerWord / 1000));
+            return words.Find(text).Take(needed).Count() == needed;
         }
 
         /// <summary>An empty list is refused, because it reads as "no test" and would match nothing.</summary>
@@ -234,6 +298,19 @@ public sealed class SelectionRules
                 _ when entries.Any(e => e.Length > MaxEntryLength) =>
                     $"an entry of {name} is longer than {MaxEntryLength} characters.",
                 _ => null,
+            };
+
+        private static string? WordsProblem(string name, IReadOnlyList<string>? entries) =>
+            ListProblem(name, entries)
+            ?? (entries?.All(WordList.IsUsable) is false ? $"an entry of {name} has no word before the asterisk." : null);
+
+        private static string? RateProblem(SelectionRule rule) =>
+            rule.TextMinPerThousand switch
+            {
+                null => null,
+                _ when rule.TextContains is null => "textMinPerThousand needs words to count in textContains.",
+                > 0 and <= MaxPerThousand => null,
+                _ => $"textMinPerThousand must be more than 0 and at most {MaxPerThousand:N0}.",
             };
     }
 }

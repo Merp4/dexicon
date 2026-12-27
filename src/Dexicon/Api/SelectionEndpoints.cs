@@ -13,12 +13,12 @@ public static class SelectionEndpoints
     {
         var g = app.MapGroup("/api/corpora/{nameOrId}/selection").WithTags("Selections");
 
-        g.MapGet("/", async (string nameOrId, RequestContext rc, ScopeResolver scopes, SelectionService selections,
+        g.MapGet("/", async (string nameOrId, RequestContext rc, ScopeResolver scopes, SelectionReview review,
             CancellationToken ct) =>
         {
             if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
             var corpus = await scopes.ResolveWritableAsync(rc.RequirePrincipal(), nameOrId, ct);
-            return Answer(await selections.ViewAsync(corpus, ct));
+            return Answer(await review.ViewAsync(corpus, ct));
         }).Produces<SelectionView>();
 
         g.MapPut("/", async (string nameOrId, SelectionRequest body, RequestContext rc, ScopeResolver scopes,
@@ -30,29 +30,39 @@ public static class SelectionEndpoints
         }).Produces<SelectionView>();
 
         g.MapPost("/preview", async (string nameOrId, SelectionRequest body, RequestContext rc, ScopeResolver scopes,
-            SelectionService selections, CancellationToken ct) =>
+            SelectionPreviewer previewer, CancellationToken ct) =>
         {
             if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
             var corpus = await scopes.ResolveWritableAsync(rc.RequirePrincipal(), nameOrId, ct);
-            return Answer(await selections.PreviewAsync(corpus, body, ct));
+            return Answer(await previewer.PreviewAsync(corpus, body, ct));
         }).Produces<SelectionPreview>();
 
         g.MapGet("/documents", async (string nameOrId, string? verdict, string? method, string? input, string? text,
-            bool? changed, int? offset, int? limit, RequestContext rc, ScopeResolver scopes,
-            SelectionService selections, CancellationToken ct) =>
+            bool? changed, string? rule, bool? suggested, SelectionOrder? order, int? offset, int? limit, RequestContext rc,
+            ScopeResolver scopes, SelectionReview review, CancellationToken ct) =>
         {
             if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
             var corpus = await scopes.ResolveWritableAsync(rc.RequirePrincipal(), nameOrId, ct);
-            return Answer(await selections.ListAsync(corpus,
-                new SelectionFilter(verdict, method, input, text, changed ?? false), offset ?? 0, limit ?? 50, ct));
+            return Answer(await review.ListAsync(corpus,
+                new SelectionFilter(verdict, method, input, text, changed ?? false, rule, suggested ?? false),
+                order ?? SelectionOrder.Closest, offset ?? 0, limit ?? 50, ct));
         }).Produces<SelectionDocumentPage>();
 
-        g.MapGet("/history", async (string nameOrId, string path, RequestContext rc, ScopeResolver scopes,
-            SelectionService selections, CancellationToken ct) =>
+        // A POST for its body: fifty paths do not fit in a request line.
+        g.MapPost("/excerpts", async (string nameOrId, SelectionExcerptRequest body, RequestContext rc, ScopeResolver scopes,
+            SelectionReview review, CancellationToken ct) =>
         {
             if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
             var corpus = await scopes.ResolveWritableAsync(rc.RequirePrincipal(), nameOrId, ct);
-            return Answer(await selections.HistoryAsync(corpus, path, ct));
+            return Answer(await review.ExcerptsAsync(corpus, body, ct));
+        }).Produces<IReadOnlyList<SelectionExcerpt>>();
+
+        g.MapGet("/history", async (string nameOrId, string path, RequestContext rc, ScopeResolver scopes,
+            SelectionReview review, CancellationToken ct) =>
+        {
+            if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
+            var corpus = await scopes.ResolveWritableAsync(rc.RequirePrincipal(), nameOrId, ct);
+            return Answer(await review.HistoryAsync(corpus, path, ct));
         }).Produces<IReadOnlyList<SelectionHistoryEntry>>();
 
         g.MapPost("/decisions", async (string nameOrId, SelectionDecisionRequest body, RequestContext rc,

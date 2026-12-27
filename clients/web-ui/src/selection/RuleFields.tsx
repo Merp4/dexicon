@@ -28,7 +28,8 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
     `[data-test="${key}"] ${key === 'inputs' ? '[aria-haspopup="menu"]' : key === 'textPattern' ? 'input' : 'textarea'}`,
   );
 
-  const fields: Record<TestKey, { hint?: string; control: ReactNode }> = {
+  /** `extra` is a second field that belongs to the same test, and goes with it. */
+  const fields: Record<TestKey, { hint?: string; control: ReactNode; extra?: ReactNode }> = {
     inputs: {
       control: (
         <MultiSelect
@@ -51,12 +52,33 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
       control: <Textarea rows={rowsFor(rule.paths)} className="mono" value={rule.paths} onChange={(e) => set({ paths: e.target.value })} />,
     },
     titleContains: {
-      hint: 'One word or phrase on each line. The title must contain at least one of them.',
+      hint: 'One word or phrase on each line. The title must contain at least one of them. Plurals are found too. End a word with * to find every ending, such as index*.',
       control: <Textarea rows={rowsFor(rule.titleContains)} value={rule.titleContains} onChange={(e) => set({ titleContains: e.target.value })} />,
     },
+    titleDoesNotContain: {
+      hint: 'One word or phrase on each line. The title must contain none of them.',
+      control: <Textarea rows={rowsFor(rule.titleDoesNotContain)} value={rule.titleDoesNotContain} onChange={(e) => set({ titleDoesNotContain: e.target.value })} />,
+    },
     textContains: {
-      hint: 'One word or phrase on each line. The text must contain at least one of them.',
+      hint: 'One word or phrase on each line. The text must contain at least one of them. Plurals are found too. End a word with * to find every ending, such as index*.',
       control: <Textarea rows={rowsFor(rule.textContains)} value={rule.textContains} onChange={(e) => set({ textContains: e.target.value })} />,
+      extra: (
+        <Field
+          label="How often (optional)"
+          hint="The fewest times these words must appear in every 1,000 words. Leave this empty to accept a single mention. For the main words of a topic, start with 3."
+        >
+          <Input
+            className="w-24"
+            inputMode="decimal"
+            value={rule.textMinPerThousand}
+            onChange={(e) => set({ textMinPerThousand: e.target.value })}
+          />
+        </Field>
+      ),
+    },
+    textDoesNotContain: {
+      hint: 'One word or phrase on each line. One mention is enough to rule a document out. To rule out documents that are mainly about something, add a Leave out rule above this one instead.',
+      control: <Textarea rows={rowsFor(rule.textDoesNotContain)} value={rule.textDoesNotContain} onChange={(e) => set({ textDoesNotContain: e.target.value })} />,
     },
     textPattern: {
       hint: 'A regular expression to find in the text. Lookahead, lookbehind and backreferences cannot be used.',
@@ -124,6 +146,7 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
           >
             {fields[key].control}
           </Field>
+          {fields[key].extra}
         </div>
       ))}
       {unused.length > 0 && (

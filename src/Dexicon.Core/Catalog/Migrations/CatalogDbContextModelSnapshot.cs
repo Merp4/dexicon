@@ -15,7 +15,7 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227082955_CuratedCorpora";
+    public override string LastMigrationId => "20261227101734_CuratedCorpora";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -816,6 +816,9 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(300)
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("Rule")
+                    .HasColumnType("INTEGER");
+
                 b.Property<int>("RulesVersion")
                     .HasColumnType("INTEGER");
 
@@ -837,6 +840,36 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("SourceId", "Path", "Sequence");
 
                 b.ToTable("selection_decisions");
+            });
+
+        modelBuilder.Entity("Dexicon.Core.Catalog.SelectionDocumentCloseness", b =>
+            {
+                b.Property<string>("SourceId")
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Path")
+                    .HasMaxLength(2000)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("CriteriaVersion")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("MadeFrom")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<double>("Score")
+                    .HasColumnType("REAL");
+
+                b.Property<byte[]>("Vector")
+                    .IsRequired()
+                    .HasColumnType("BLOB");
+
+                b.HasKey("SourceId", "Path");
+
+                b.ToTable("selection_closeness");
             });
 
         modelBuilder.Entity("Dexicon.Core.Catalog.SelectionInput", b =>
@@ -1030,6 +1063,15 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Dexicon.Core.Catalog.SelectionDecision", b =>
+            {
+                b.HasOne("Dexicon.Core.Catalog.SelectionSettings", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Dexicon.Core.Catalog.SelectionDocumentCloseness", b =>
             {
                 b.HasOne("Dexicon.Core.Catalog.SelectionSettings", null)
                     .WithMany()

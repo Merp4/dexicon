@@ -42,6 +42,7 @@ import {
   getApiCorporaByNameOrIdSelectionDocuments,
   getApiCorporaByNameOrIdSelectionHistory,
   postApiCorporaByNameOrIdSelectionDecisions,
+  postApiCorporaByNameOrIdSelectionExcerpts,
   postApiCorporaByNameOrIdSelectionPreview,
   putApiCorporaByNameOrIdSelection,
   getApiDocuments,
@@ -156,6 +157,9 @@ export type {
   JobSummary as Job,
   ProposalView as Proposal,
   ConfigRequestView as ConfigRequest,
+  Excerpt,
+  ExcerptMark,
+  ExcerptWord,
   LibraryAttachment,
   LibraryDocument,
   ModelCapabilities,
@@ -179,8 +183,13 @@ export type {
   SelectionDecisionRequest,
   SelectionDocument,
   SelectionDocumentPage,
+  SelectionExcerpt,
   SelectionHistoryEntry,
+  SelectionOrder,
   SelectionPreview,
+  SelectionPreviewDocument,
+  SelectionPreviewGroup,
+  SelectionReadFrom,
   SelectionRequest,
   SelectionRule,
   SelectionView,
@@ -348,7 +357,7 @@ export const api = {
   /** The inputs, description, rules and counts of a curated corpus. Admin only, as are the calls below. */
   selection: (nameOrId: string) => call(() => getApiCorporaByNameOrIdSelection({ path: { nameOrId } })),
 
-  /** Creates or replaces the choice. A change to the inputs or rules starts a refresh. */
+  /** Creates or replaces the choice. A change to the inputs, rules or description starts a refresh. */
   saveSelection: (nameOrId: string, body: SelectionRequest) =>
     call(() => putApiCorporaByNameOrIdSelection({ path: { nameOrId }, body })),
 
@@ -359,6 +368,10 @@ export const api = {
   /** One page of the documents on offer to a curated corpus, each with its verdict. */
   selectionDocuments: (nameOrId: string, query: NonNullable<GetApiCorporaByNameOrIdSelectionDocumentsData['query']>) =>
     call(() => getApiCorporaByNameOrIdSelectionDocuments({ path: { nameOrId }, query })),
+
+  /** A passage of each document, with the words of the rules marked in it. 1 to 50 paths. */
+  selectionExcerpts: (nameOrId: string, paths: string[]) =>
+    call(() => postApiCorporaByNameOrIdSelectionExcerpts({ path: { nameOrId }, body: { paths } })),
 
   /** The decisions made on one document. */
   selectionHistory: (nameOrId: string, path: string) =>

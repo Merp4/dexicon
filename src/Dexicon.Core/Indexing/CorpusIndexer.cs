@@ -49,6 +49,7 @@ public sealed class CorpusIndexer(
     CatalogDbContext db,
     WorkspaceFileReader reader,
     SelectionPass selection,
+    SelectionCloseness closeness,
     IVectorStore vectors,
     IEmbeddingService embedder,
     IModelProfiles profiles,
@@ -1285,6 +1286,16 @@ public sealed class CorpusIndexer(
         IProgress<IndexProgress>? progress, bool full, Action onEmbeddingFailure, CancellationToken ct)
     {
         var members = await selection.RunAsync(source.Id, ct);
+
+        // Before the indexing, which can take much longer, because people review the documents while it runs. Once for
+        // the corpus, with the set that search uses.
+        if (set.IsDefault)
+        {
+            job.Phase = "compare";
+            await db.SaveChangesAsync(ct);
+            Report(progress, job, null);
+            await closeness.UpdateAsync(source.Id, set, ct);
+        }
 
         if (members.Unavailable is { } folder)
         {

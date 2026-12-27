@@ -20,12 +20,12 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### ⚠️ Upgrading
 
-- **One migration.** `CuratedCorpora` adds three tables and changes no existing data.
+- **One migration.** `CuratedCorpora` adds four tables and changes no existing data.
 - **Delete every curated corpus before you go back to 0.13.0**, or restore the backup taken before the upgrade. 0.13.0 cannot read a curated corpus: while one exists, its corpus list and configuration export fail. If you have already gone back, `DELETE /api/corpora/{name}` removes the curated corpus and both work again.
 
 ### Added
 
-- **A corpus can be built from documents in other corpora.** Choose the corpora, write rules on the path, title or text, and overrule the result for single documents. Dexicon records who or what decided on each document and why, and indexes the included ones as an ordinary corpus. See [Ingestion](docs/04-ingestion.md#selection-documents-from-other-corpora).
+- **A corpus can be built from documents in other corpora.** Choose the corpora, write rules on the path, title or text, and overrule the result for single documents. A preview lists the documents each rule matches before you save. For review, each document has an excerpt with the rules' words marked, documents closest to your description come first, and Dexicon suggests close ones that the rules missed. It records who or what decided on each document and why, and indexes the included ones as an ordinary corpus. See [Ingestion](docs/04-ingestion.md#selection-documents-from-other-corpora).
 - **Settings, General has a theme, an accent colour and a density choice.** The themes are default, slate, midnight, blue, teal, green, red, plum, sepia and contrast, each with a light and a dark form. The eight accent colours (blue, indigo, violet, pink, teal, brown, slate and ink) colour buttons and selections. Compact density puts less space between and inside controls. The light or dark choice is now labelled Mode, and all four are remembered in the browser.
 
 ### Changed

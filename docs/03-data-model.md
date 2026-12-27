@@ -236,10 +236,22 @@ CREATE TABLE selection_decisions (
   rules_version    INTEGER NOT NULL,
   criteria_version INTEGER NOT NULL,
   evaluated_for    TEXT,                    -- a rule's verdict: hash of the content, rules version and inputs it was for
+  rule             INTEGER,                 -- a rule's verdict: which rule matched, counted from 1; NULL if none did
   reason           TEXT,
   decided_utc      TEXT NOT NULL
 );
 CREATE INDEX ix_selection_decisions ON selection_decisions(source_id, path, sequence);
+
+-- How close each document of the inputs is to the description (criteria). Orders the documents for a reviewer.
+CREATE TABLE selection_closeness (
+  source_id        TEXT NOT NULL REFERENCES selections(source_id) ON DELETE CASCADE,
+  path             TEXT NOT NULL,
+  made_from        TEXT NOT NULL,           -- hash of the content, model and templates the vector was made from
+  vector           BLOB NOT NULL,           -- of the title and the start of the text, little-endian float32
+  score            REAL NOT NULL,           -- cosine similarity to the description
+  criteria_version INTEGER NOT NULL,        -- the description the score is for
+  PRIMARY KEY (source_id, path)
+);
 
 -- The ATTACHMENT. What the file is, shared by every chunk set that reads it. What each
 -- set MADE of it lives in file_chunk_states below.
@@ -391,7 +403,7 @@ CREATE TABLE jobs (
   chunk_set_id   TEXT REFERENCES chunk_sets(id) ON DELETE SET NULL,
   kind           TEXT NOT NULL,             -- Full | Refresh | Rebuild
   state          TEXT NOT NULL,             -- Queued | Running | Succeeded | Failed | Degraded | Cancelled
-  phase          TEXT,                      -- discover | extract | embed | upsert | reconcile
+  phase          TEXT,                      -- discover | compare | extract | embed | upsert | reconcile
   files_total    INTEGER NOT NULL,
   files_done     INTEGER NOT NULL,
   files_skipped  INTEGER NOT NULL,

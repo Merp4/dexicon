@@ -1106,13 +1106,44 @@ has a verdict (include, exclude or review) and any of these conditions, all of w
 |---|---|
 | `inputs` | The document is in one of the named corpora. |
 | `paths` | The workspace path matches one of the patterns, written as in a source's include list. `*.pdf` selects a format. |
-| `titleContains` | The title contains one of the texts. The title is the file name without its extension for a PDF, Word, PowerPoint, EPUB or HTML file, and the path for any other file. |
-| `textContains` | The document contains one of the texts. |
+| `titleContains` | The title contains one of the words or phrases. The title is the file name without its extension for a PDF, Word, PowerPoint, EPUB or HTML file, and the path for any other file. |
+| `titleDoesNotContain` | The title contains none of the words or phrases. |
+| `textContains` | The document contains one of the words or phrases. |
+| `textMinPerThousand` | The words and phrases of `textContains`, counted together, appear at least this many times in every 1,000 words. It needs `textContains`. |
+| `textDoesNotContain` | The document contains none of the words or phrases. |
 | `textPattern` | The document contains a match for a regular expression. Lookahead, lookbehind and backreferences are not supported. |
 
-Case is ignored in every condition, and so is a space at either end of an entry in `paths`, `titleContains` and `textContains`. A
-rule with a condition on the text makes the refresh read each new or changed document that meets the rule's other conditions and
-that no earlier rule decided.
+Case is ignored in every condition, and so is a space at either end of an entry in a list. A rule with a condition on the text
+makes the refresh read each new or changed document that meets the rule's other conditions and that no earlier rule decided.
+
+**Words and phrases** match whole words, so `raft` does not match `draft`. These also match:
+
+- The plural with `s` or `es`: `index` matches `indexes`.
+- Any ending, when the entry ends with `*`: `index*` matches `indexing`.
+- A word inside a name written with capitals: `sql` matches `MySQLNotes` and `PostgreSQL`.
+- Any white space for a space in a phrase: `lock free` matches the two words on separate lines.
+
+An entry in a script that is written without spaces, such as Chinese, matches anywhere.
+
+**Choosing by the text.** Most long documents mention most common words, so one mention says little about the subject. On a
+library of 2,398 technical documents, `database` or `sql` appeared in 37% of them, and in 5.5% at least 3 times per 1,000 words.
+For the main words of a topic, start with a `textMinPerThousand` of 3. The number of words is estimated as the number of
+characters divided by 6. `textDoesNotContain` rejects a document for a single mention. To leave out documents that are mainly about
+a subject, put an exclude rule with a `textMinPerThousand` above the include rule.
+
+**Preview** (`POST /api/corpora/{name}/selection/preview`) runs unsaved rules over every document and returns, for each rule and for
+the documents that no rule matches, the number of documents and the first 100. It reads the text that the inputs have already
+extracted, so a rule on the text can take some seconds on a large library.
+
+**The description** (`criteria`) says what belongs in the corpus. The rules do not use it. A refresh compares the title and the start of each
+document with it, using the curated corpus's embedding model, and stores how close they are. The document list then puts the
+closest first, and the panel suggests documents that are among the closest and that no rule matches. A suggestion is only a
+prompt for a person: closeness never includes or leaves out a document. The number of closest documents considered is 5% of all
+the documents, with a minimum of 5 and a maximum of 100. Later refreshes compare only new and changed documents, and a new description needs one
+call to the model. If the model cannot be reached, the refresh carries on without the comparison and the next one tries again.
+
+**An excerpt** (`POST /api/corpora/{name}/selection/excerpts`) shows a reviewer the part of a document with the most of the
+rules' words, and how often each word appears.
 
 A document marked for review is not indexed until a person includes it, or the rules do after an edit or a change to the file. The API also accepts `needsPerson`, which waits in the same way.
 
@@ -1143,12 +1174,13 @@ This example collects what a team knows about backups and recovery from three co
    <img src="images/curated-create.png" width="420" alt="The New corpus dialog with Choose from other corpora selected, three corpora chosen, and a description of what to include.">
 
 2. Choose **Edit corpora and rules** and add the rules. The first leaves out drafts, the second includes documents by title, and the
-   third marks for review any other document whose text mentions a restore or a snapshot. **Preview** counts what the rules can
-   decide without reading the text.
+   third marks for review any other document whose text mentions a restore or a snapshot. **Preview** lists the documents that each
+   rule matches.
 
-   <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restore or recovery, and mark for review text with restore or snapshot. The preview counts 2, 5 and 0 documents, and 13 that need their text read.">
+   <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restore or recovery, and mark for review text with restore or snapshot. The preview gives the number of documents for each rule, with the list for the third rule open.">
 
-3. The refresh that follows includes 5 documents and marks 5 for review. Include the ones that belong, with a reason.
+3. The refresh that follows includes 5 documents and marks 5 for review. Each has an excerpt with the rules' words marked, and
+   **Read** opens the whole document. Include the ones that belong, with a reason.
 
    <img src="images/curated-review.png" width="800" alt="The Chosen documents panel showing the five documents marked for review, one of them selected, with a reason entered.">
 

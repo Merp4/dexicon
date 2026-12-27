@@ -1,3 +1,4 @@
+using Dexicon.Api;
 using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Configuration;
@@ -225,8 +226,25 @@ internal sealed class IndexingHarness : IAsyncDisposable
 
     /// <summary>A curated corpus's part of a refresh, over one catalogue context, as the app builds it.</summary>
     public SelectionPass NewSelectionPass(CatalogDbContext db) =>
-        new(db, new SelectionInventory(db), new SelectionRecord(db),
-            new WorkspaceFileReader(_services.GetRequiredService<IServiceScopeFactory>(), Settings), Settings);
+        new(db, new SelectionInventory(db), new SelectionRecord(db), new SelectionFiles(Settings), NewTexts(db), NewReader());
+
+    /// <summary>Compares a curated corpus's documents with its description, over one catalogue context.</summary>
+    public SelectionCloseness NewCloseness(CatalogDbContext db) =>
+        new(db, new SelectionInventory(db), NewTexts(db), Embedder, Profiles, NullLogger<SelectionCloseness>.Instance);
+
+    public SelectionTexts NewTexts(CatalogDbContext db) => new(db, new SelectionFiles(Settings), NewReader());
+
+    /// <summary>The API's selection services, over one catalogue context.</summary>
+    public SelectionService NewSelectionService(CatalogDbContext db, IndexJobQueue queue) =>
+        new(db, new SelectionRequestReader(db), new SelectionInventory(db), new SelectionRecord(db), NewReview(db), queue);
+
+    public SelectionReview NewReview(CatalogDbContext db) =>
+        new(db, new SelectionInventory(db), new SelectionRecord(db), NewCloseness(db), NewTexts(db));
+
+    public SelectionPreviewer NewPreviewer(CatalogDbContext db) =>
+        new(db, new SelectionRequestReader(db), new SelectionInventory(db), NewTexts(db), NewCloseness(db));
+
+    private WorkspaceFileReader NewReader() => new(_services.GetRequiredService<IServiceScopeFactory>(), Settings);
 
     /// <summary>
     /// Leases over the harness's catalogue. The state is the corpus row, so a hold taken
@@ -395,6 +413,7 @@ internal sealed class IndexingHarness : IAsyncDisposable
             runDb,
             new WorkspaceFileReader(scopes, options),
             NewSelectionPass(runDb),
+            NewCloseness(runDb),
             Vectors,
             Embedder,
             Profiles,
@@ -424,6 +443,7 @@ internal sealed class IndexingHarness : IAsyncDisposable
             runDb,
             new WorkspaceFileReader(scopes, options),
             NewSelectionPass(runDb),
+            NewCloseness(runDb),
             Vectors,
             Embedder,
             Profiles,

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api, type Corpus, type SelectionView } from '../api';
 import { Button, Chip, Spinner } from '../ui';
 import { count } from '../lib/units';
+import { RuleSummary } from './RuleSummary';
 import { SelectionDocuments } from './SelectionDocuments';
 import { SelectionEditModal } from './SelectionEditModal';
 import { useDocumentQuery, type DocumentFilters } from './useDocumentQuery';
@@ -69,8 +70,12 @@ export function SelectionPanel({ corpus, corpora, run, onRefresh, onSaved, onErr
           <SelectionDocuments
             corpusId={corpus.id}
             inputs={view.inputs}
+            compared={view.compared}
+            hasWords={view.rules.some((r) => r.verdict !== 'Exclude'
+              && Boolean(r.titleContains?.length || r.textContains?.length || r.textPattern))}
             filters={filters}
             revision={`${run} ${changes}`}
+            excerptRevision={`${run} ${JSON.stringify(view.rules)}`}
             onDecided={apply}
             onDecideFailed={readAgain}
             onError={onError}
@@ -103,7 +108,8 @@ function Summary({ view, filters, onRefresh }: {
   onRefresh: () => void;
 }) {
   const { query, narrow, showOnly } = filters;
-  const { toAdd, toRemove, changed } = view;
+  const { toAdd, toRemove, changed, suggested } = view;
+  const suggestion = useId();
 
   const pending = [
     toAdd > 0 && `adds ${count(toAdd, 'document')}`,
@@ -116,7 +122,7 @@ function Summary({ view, filters, onRefresh }: {
       <p className="mt-1 mb-2 [overflow-wrap:anywhere]">
         {view.criteria
           ? `What to include: ${view.criteria}`
-          : 'There is no description of what to include. Add one to help whoever reviews the documents.'}
+          : 'There is no description of what to include. Add one to list the closest documents first and to see ones your rules missed.'}
       </p>
 
       <div role="group" aria-label="Show documents by decision" className="flex flex-wrap gap-2">
@@ -137,9 +143,23 @@ function Summary({ view, filters, onRefresh }: {
         })}
       </div>
 
-      {view.rules.length === 0 && (
+      {view.rules.length === 0 ? (
         <p className="mt-2 mb-0">
           There are no rules yet, so a refresh leaves out every document that a person has not included.
+        </p>
+      ) : (
+        <RuleSummary view={view} filters={filters} />
+      )}
+
+      {suggested > 0 && (
+        <p className="mt-2 mb-0 flex flex-wrap items-center gap-2">
+          <span id={suggestion}>
+            {count(suggested, 'document')} that no rule matches {suggested === 1 ? 'is' : 'are'} close to what you
+            described.
+          </span>
+          <Button size="sm" aria-describedby={suggestion} onClick={() => showOnly({ suggested: true })}>
+            Show {suggested === 1 ? 'it' : 'them'}
+          </Button>
         </p>
       )}
 

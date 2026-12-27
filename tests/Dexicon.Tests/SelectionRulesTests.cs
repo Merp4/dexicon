@@ -82,6 +82,46 @@ public sealed class SelectionRulesTests
     }
 
     [Fact]
+    public void OneForbiddenWordIsEnoughNotToMatch()
+    {
+        var rules = Compile(new SelectionRule(Verdict.Include,
+            TitleContains: ["exploit*"], TitleDoesNotContain: ["parallelism", "SIMD"], TextDoesNotContain: ["GPU"]));
+
+        Verdict On(string path, string text) => rules.Evaluate(Document(path, text))!.Verdict;
+
+        Assert.Equal(Verdict.Include, On("Kernel exploitation.pdf", "A pool overflow"));
+        Assert.Equal(Verdict.Exclude, On("Exploiting SIMD.pdf", "A pool overflow"));
+        Assert.Equal(Verdict.Exclude, On("Kernel exploitation.pdf", "A pool overflow on a GPU"));
+    }
+
+    /// <summary>6,000 characters count as 1,000 words, so a rate of 3 asks for three mentions in them.</summary>
+    [Theory]
+    [InlineData(2, 6000, Verdict.Exclude)]
+    [InlineData(3, 6000, Verdict.Include)]
+    [InlineData(3, 6100, Verdict.Exclude)]
+    [InlineData(1, 60, Verdict.Include)]
+    [InlineData(0, 60, Verdict.Exclude)]
+    public void ARateCountsMentionsAgainstTheLengthOfTheText(int mentions, int length, Verdict expected)
+    {
+        var rules = Compile(new SelectionRule(Verdict.Include, TextContains: ["sql", "database"], TextMinPerThousand: 3));
+        var words = string.Concat(Enumerable.Range(0, mentions).Select(i => i % 2 == 0 ? "sql " : "databases "));
+
+        Assert.Equal(expected, rules.Evaluate(Document("a.pdf", words.PadRight(length, '.')))!.Verdict);
+    }
+
+    [Fact]
+    public void MentionsAreTheWordsThatMakeADocumentMatch()
+    {
+        var rules = Compile(
+            new SelectionRule(Verdict.Exclude, TextContains: ["cooking"]),
+            new SelectionRule(Verdict.Include, TextContains: ["index"], TextDoesNotContain: ["recipe"]),
+            new SelectionRule(Verdict.Review, TitleContains: ["join"], TextPattern: @"b\w+e\b"));
+
+        Assert.Equal(["join", @"b\w+e\b", "index"],
+            rules.FindMentions("join a btree cooking recipe index").Select(m => m.Entry));
+    }
+
+    [Fact]
     public void TextThatWasNotReadGivesNoVerdict()
     {
         var rules = Compile(
@@ -110,6 +150,10 @@ public sealed class SelectionRulesTests
         Assert.Contains("lookahead", Problem(new SelectionRule(Verdict.Include, TextPattern: "a(?=b)")));
         Assert.Contains("paths is empty", Problem(new SelectionRule(Verdict.Include, Paths: [])));
         Assert.Contains("blank entry", Problem(new SelectionRule(Verdict.Include, TitleContains: [" "])));
+        Assert.Contains("asterisk", Problem(new SelectionRule(Verdict.Include, TextDoesNotContain: ["*"])));
+        Assert.Contains("textContains", Problem(new SelectionRule(Verdict.Include, TextMinPerThousand: 3)));
+        foreach (var rate in new[] { 0, -1, 1001, double.NaN })
+            Assert.Contains("more than 0", Problem(new SelectionRule(Verdict.Include, TextContains: ["a"], TextMinPerThousand: rate)));
         Assert.Contains("verdict", Problem(new SelectionRule((Verdict)9)));
         Assert.Contains("at most", Problem([.. Enumerable.Repeat(good, SelectionRules.MaxRules + 1)]));
     }
@@ -120,7 +164,8 @@ public sealed class SelectionRulesTests
         SelectionRule[] rules =
         [
             new(Verdict.NeedsPerson, Inputs: ["one"], TextPattern: "a|b"),
-            new(Verdict.Include, Paths: ["x/**"], TitleContains: ["t"], TextContains: ["c"]),
+            new(Verdict.Include, Paths: ["x/**"], TitleContains: ["t"], TextContains: ["c"],
+                TitleDoesNotContain: ["u"], TextMinPerThousand: 2.5, TextDoesNotContain: ["d"]),
         ];
 
         var stored = SelectionRules.Store(rules);

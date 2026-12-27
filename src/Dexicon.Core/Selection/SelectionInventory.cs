@@ -7,8 +7,11 @@ namespace Dexicon.Core.Selection;
 /// <param name="Path">The path in the workspace, with forward slashes.</param>
 /// <param name="Inputs">Ids of the input corpora that hold it, in order.</param>
 /// <param name="Sha256">Of the bytes the inputs read most recently, or null when none has read them.</param>
+/// <param name="ReadBy">The input that read it most recently, and the path the document has there.</param>
 public sealed record InputDocument(
-    string Path, IReadOnlyList<string> Inputs, string? Sha256, long SizeBytes);
+    string Path, IReadOnlyList<string> Inputs, string? Sha256, long SizeBytes, InputFile ReadBy);
+
+public sealed record InputFile(string CorpusId, string RelativePath);
 
 /// <summary>
 /// The documents of a selection's inputs, from their catalogue. Walks nothing, so a document is one that an input's own
@@ -46,12 +49,16 @@ public sealed class SelectionInventory(CatalogDbContext db)
         return [.. rows
             .Where(r => r.State?.Status != FileStatus.Skipped)
             .GroupBy(r => Join(r.RootPath, r.RelativePath), StringComparer.Ordinal)
-            .Select(g => new InputDocument(
-                g.Key,
-                [.. g.Select(r => r.CorpusId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
-                g.OrderByDescending(r => r.State?.IndexedUtc).ThenBy(r => r.CorpusId, StringComparer.Ordinal)
-                    .Select(r => r.State?.SourceSha256).FirstOrDefault(s => s is not null),
-                g.Max(r => r.SizeBytes)))
+            .Select(g =>
+            {
+                var latest = g.OrderByDescending(r => r.State?.IndexedUtc).ThenBy(r => r.CorpusId, StringComparer.Ordinal).ToList();
+                return new InputDocument(
+                    g.Key,
+                    [.. g.Select(r => r.CorpusId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
+                    latest.Select(r => r.State?.SourceSha256).FirstOrDefault(s => s is not null),
+                    g.Max(r => r.SizeBytes),
+                    new InputFile(latest[0].CorpusId, latest[0].RelativePath));
+            })
             .OrderBy(d => d.Path, StringComparer.Ordinal)];
     }
 

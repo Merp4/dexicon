@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { api, type SelectionDocumentPage, type SelectionView, type Verdict } from '../api';
+import { api, type SelectionDocumentPage, type SelectionOrder, type SelectionReadFrom, type SelectionView, type Verdict } from '../api';
 import { Button, Checkbox, Empty, Input, Select, SelectItem, Spinner } from '../ui';
 import { count } from '../lib/units';
+import { FileViewer } from '../FileViewer';
 import { DocumentRow } from './DocumentRow';
 import type { DocumentFilters } from './useDocumentQuery';
+import { useExcerpts } from './useExcerpts';
 
 const PAGE = 50;
 
@@ -15,12 +17,20 @@ const ANY = 'all';
 
 const unset = (value: string) => (value === ANY ? '' : value);
 
-export function SelectionDocuments({ corpusId, inputs, filters, revision, onDecided, onDecideFailed, onError }: {
+export function SelectionDocuments({
+  corpusId, inputs, compared, hasWords, filters, revision, excerptRevision, onDecided, onDecideFailed, onError,
+}: {
   corpusId: string;
   inputs: string[];
+  /** The documents have been compared with the description, so they can be put in that order. */
+  compared: boolean;
+  /** Some rule names words or a pattern to find. */
+  hasWords: boolean;
   filters: DocumentFilters;
   /** Changes when the documents or their verdicts may have changed, to read the page again. */
   revision: string;
+  /** Changes when the same documents can have other excerpts. */
+  excerptRevision: string;
   onDecided: (view: SelectionView) => void;
   /** The request failed, which does not say whether the decision was saved. */
   onDecideFailed: () => void;
@@ -35,6 +45,8 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
   const reasonId = useId();
+  // Held here rather than in the row, so that the viewer stays open if the list is read again and the row moves.
+  const [reading, setReading] = useState<SelectionReadFrom | null>(null);
   const generation = useRef(0);
   // Takes focus when the button that had it is disabled or removed.
   const status = useRef<HTMLParagraphElement>(null);
@@ -51,6 +63,9 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
       method: query.method || undefined,
       text: query.text || undefined,
       changed: query.changed || undefined,
+      rule: query.rule || undefined,
+      suggested: query.suggested || undefined,
+      order: query.order || undefined,
       offset: query.offset,
       limit: PAGE,
     }).then(
@@ -76,10 +91,12 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
   }, [corpusId, query, revision, toPage, onError]);
 
   const documents = page?.documents ?? [];
+  const excerpts = useExcerpts(corpusId, documents.map((d) => d.path), excerptRevision, onError);
   const paths = picked?.query === query ? picked.paths : new Set<string>();
   const selected = documents.filter((d) => paths.has(d.path));
   const byPerson = selected.filter((d) => d.method === 'person');
-  const filtered = Boolean(query.verdict || query.input || query.method || query.text || query.changed);
+  const filtered = Boolean(query.verdict || query.input || query.method || query.text || query.changed
+    || query.rule || query.suggested);
   // A corpus being filtered by stays on offer when it is no longer chosen, so the filter can be changed.
   const corpora = query.input && !inputs.includes(query.input) ? [...inputs, query.input] : inputs;
 
@@ -150,12 +167,42 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
           <SelectItem value="rule">Decided by the rules</SelectItem>
           <SelectItem value="person">Decided by a person</SelectItem>
         </Select>
+        {compared && (
+          <Select
+            className="w-full sm:w-fit"
+            aria-label="Order"
+            value={query.order || 'Closest'}
+            onValueChange={(v) => narrow({ order: v === 'Closest' ? '' : v as SelectionOrder })}
+          >
+            <SelectItem value="Closest">Closest to the description first</SelectItem>
+            <SelectItem value="Furthest">Furthest from the description first</SelectItem>
+            <SelectItem value="Path">In path order</SelectItem>
+          </Select>
+        )}
       </div>
+
+      {!query.verdict && (
+        <p className="dim mt-0 mb-2 text-xs">Documents marked for review are listed first, then the rest by decision.</p>
+      )}
 
       {query.changed && (
         <p className="mt-0 mb-2 text-sm">
           Showing documents whose file changed after a person decided on them.{' '}
           <Button size="sm" onClick={() => { narrow({ changed: false }); focusStatus(); }}>Show all documents</Button>
+        </p>
+      )}
+
+      {query.rule && (
+        <p className="mt-0 mb-2 text-sm">
+          {query.rule === 'none' ? 'Showing documents that no rule matches.' : `Showing documents that match rule ${query.rule}.`}{' '}
+          <Button size="sm" onClick={() => { narrow({ rule: '' }); focusStatus(); }}>Show all documents</Button>
+        </p>
+      )}
+
+      {query.suggested && (
+        <p className="mt-0 mb-2 text-sm">
+          Showing documents that no rule matches and that are close to what you described.{' '}
+          <Button size="sm" onClick={() => { narrow({ suggested: false }); focusStatus(); }}>Show all documents</Button>
         </p>
       )}
 
@@ -214,6 +261,9 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
                 document={d}
                 selected={paths.has(d.path)}
                 onSelect={(on) => select(d.path, on)}
+                excerpt={excerpts.get(d.path)}
+                hasWords={hasWords}
+                onRead={() => setReading(d.readFrom)}
                 onError={onError}
               />
             ))}
@@ -243,6 +293,8 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
           </div>
         </>
       )}
+
+      {reading && <FileViewer corpus={reading.corpus} path={reading.path} onClose={() => setReading(null)} />}
     </div>
   );
 }

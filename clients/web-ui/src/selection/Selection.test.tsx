@@ -2,7 +2,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SelectionPanel } from './Selection';
-import type { Corpus, SelectionDocument, SelectionDocumentPage, SelectionView } from '../api';
+import type { SelectionDocumentPage, SelectionView } from '../api';
+import { doc, page, panelProps, view } from './fixtures';
 
 const selection = vi.fn();
 const selectionDocuments = vi.fn();
@@ -10,6 +11,7 @@ const selectionHistory = vi.fn();
 const decideSelection = vi.fn();
 const previewSelection = vi.fn();
 const saveSelection = vi.fn();
+const selectionExcerpts = vi.fn();
 
 vi.mock('../api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api')>()),
@@ -20,55 +22,11 @@ vi.mock('../api', async (importOriginal) => ({
     decideSelection: (...a: unknown[]) => decideSelection(...a),
     previewSelection: (...a: unknown[]) => previewSelection(...a),
     saveSelection: (...a: unknown[]) => saveSelection(...a),
+    selectionExcerpts: (...a: unknown[]) => selectionExcerpts(...a),
   },
 }));
 
-const corpus = { id: 'c9', name: 'topic', sources: [] } as unknown as Corpus;
-const manuals = { id: 'c1', name: 'manuals', sources: [{ kind: 'workspace' }] } as unknown as Corpus;
-
-function view(over: Partial<SelectionView> = {}): SelectionView {
-  return {
-    inputs: ['manuals'],
-    criteria: 'Release notes',
-    rules: [
-      { verdict: 'Include', paths: ['notes/**'] },
-      { verdict: 'Exclude', titleContains: ['draft'] },
-    ],
-    counts: { include: 2, exclude: 1, review: 0, needsPerson: 0, undecided: 0 },
-    changed: 0,
-    toAdd: 0,
-    toRemove: 0,
-    ...over,
-  };
-}
-
-function doc(path: string, over: Partial<SelectionDocument> = {}): SelectionDocument {
-  return {
-    path,
-    title: path,
-    inputs: ['manuals'],
-    sizeBytes: 10,
-    verdict: 'Include',
-    method: 'rule',
-    actorName: null,
-    reason: 'Rule 1',
-    decidedUtc: '2026-01-01T00:00:00Z',
-    changed: false,
-    indexStatus: 'Indexed',
-    ...over,
-  };
-}
-
-const page = (documents: SelectionDocument[], total = documents.length): SelectionDocumentPage => ({ total, documents });
-
-const props = {
-  corpus,
-  corpora: [manuals, corpus],
-  run: '',
-  onRefresh: vi.fn(),
-  onSaved: vi.fn(),
-  onError: vi.fn(),
-};
+const props = panelProps();
 
 /** One turn of the timers, for focus that a closing menu moves later. */
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -82,6 +40,7 @@ beforeEach(() => {
   selectionDocuments.mockResolvedValue(page([doc('notes/a.md')]));
   decideSelection.mockResolvedValue(view());
   saveSelection.mockResolvedValue(view());
+  selectionExcerpts.mockResolvedValue([]);
 });
 
 async function open() {
@@ -247,7 +206,10 @@ describe('editing the rules of a curated corpus', () => {
     const menu = within(first).getByRole('button', { name: 'Rule 1: add a condition' });
     await user.click(menu);
     expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent))
-      .toEqual(['From these corpora', 'Words in the title', 'Words in the text', 'Text pattern']);
+      .toEqual([
+        'From these corpora', 'Words in the title', 'Words not in the title', 'Words in the text', 'Words not in the text',
+        'Text pattern',
+      ]);
     await user.keyboard('{Escape}');
     await tick();
     expect(menu).toHaveFocus();
@@ -278,6 +240,8 @@ describe('editing the rules of a curated corpus', () => {
     // The last unused test takes the menu away with it.
     await addTest(user, first, 'Words in the title');
     expect(within(first).getByRole('textbox', { name: 'Words in the title' })).toHaveFocus();
+    await addTest(user, first, 'Words not in the title');
+    await addTest(user, first, 'Words not in the text');
     expect(within(first).queryByRole('button', { name: 'Rule 1: add a condition' })).not.toBeInTheDocument();
 
     await user.click(within(first).getByRole('button', { name: 'Remove path patterns from rule 1' }));
@@ -339,28 +303,53 @@ describe('editing the rules of a curated corpus', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
-  it('previews what each rule decides, and drops the counts when a rule changes', async () => {
-    previewSelection.mockResolvedValue({ documents: 10, byRule: [6, 1], noRule: 3, needText: 0 });
+  it('previews the documents of each rule, and drops the lists when a rule changes', async () => {
+    const found = (count: number, ...titles: string[]) =>
+      ({ count, documents: titles.map((title) => ({ path: `${title}.pdf`, title })) });
+    previewSelection.mockResolvedValue({
+      documents: 200, rules: [{ count: 150, documents: [{ path: 'a/sql.pdf', title: 'SQL Performance' }] },
+        found(1, 'Draft')], noRule: { count: 1, documents: [{ path: 'b.md', title: 'b.md' }] }, unread: 2,
+    });
     const { user, dialog } = await edit();
 
     await user.click(within(dialog).getByRole('button', { name: 'Preview' }));
 
-    expect(await within(dialog).findByText('Rule 1 (Include): 6 documents')).toBeInTheDocument();
+    const first = (await within(dialog).findByText('Rule 1 (Include): 150 documents')).closest('details')!;
+    expect(first.open).toBe(false);
+    await user.click(within(first).getByText('Rule 1 (Include): 150 documents'));
+    expect(first.open).toBe(true);
+    expect(within(first).getByRole('list', { name: 'Documents for rule 1' })).toHaveTextContent('SQL Performance');
+    expect(within(first).getByText('a/sql.pdf')).toBeInTheDocument();
+    expect(within(first).getByText('The first 1 of 150.')).toBeInTheDocument();
     expect(within(dialog).getByText('Rule 2 (Leave out): 1 document')).toBeInTheDocument();
-    expect(within(dialog).getByText('No rule matches, so left out: 3 documents')).toBeInTheDocument();
+    // A path that is also the title is written once, and a whole list is not called the first of it.
+    const none = within(dialog).getByText('No rule matches, so left out: 1 document').closest('details')!;
+    expect(within(none).getAllByText('b.md')).toHaveLength(1);
+    expect(within(none).queryByText(/The first/)).not.toBeInTheDocument();
+    expect(within(dialog).getByText(
+      'The text of 2 documents could not be read, so the rules could not decide on them.')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/closest to the saved description/)).not.toBeInTheDocument();
     expect(previewSelection).toHaveBeenCalledWith('c9', expect.objectContaining({ inputs: ['manuals'] }));
     expect(saveSelection).not.toHaveBeenCalled();
 
-    // Nothing waits to be read, so there is no line about it.
-    expect(within(dialog).queryByText(/Can only be decided/)).not.toBeInTheDocument();
-
     await user.click(within(dialog).getByRole('button', { name: 'Move rule 1 down' }));
-
     expect(within(dialog).queryByText(/No rule matches/)).not.toBeInTheDocument();
+  });
 
-    previewSelection.mockResolvedValue({ documents: 10, byRule: [1, 6], noRule: 1, needText: 2 });
-    await user.click(within(dialog).getByRole('button', { name: 'Preview' }));
-    expect(await within(dialog).findByText('Not known until a refresh reads the text: 2 documents'))
+  it('says how the preview lists are ordered, and takes one request at a time', async () => {
+    selection.mockResolvedValue(view({ compared: true }));
+    let answer: (p: unknown) => void = () => {};
+    previewSelection.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const { user, dialog } = await edit();
+    const button = within(dialog).getByRole('button', { name: 'Preview' });
+
+    await user.click(button);
+    expect(button).toBeDisabled();
+    answer({ documents: 0, rules: [], noRule: { count: 0, documents: [] }, unread: 0 });
+
+    expect(await within(dialog).findByText('Each list starts with the documents closest to the saved description.'))
       .toBeInTheDocument();
+    expect(button).toBeEnabled();
+    expect(within(dialog).queryByText(/could not be read/)).not.toBeInTheDocument();
   });
 });

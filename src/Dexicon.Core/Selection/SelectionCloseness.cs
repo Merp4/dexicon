@@ -1,0 +1,146 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
+using System.Text;
+using Dexicon.Core.Catalog;
+using Dexicon.Core.Embedding;
+using Dexicon.Core.Indexing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace Dexicon.Core.Selection;
+
+/// <summary>
+/// How close each document of a selection's inputs is in meaning to the selection's description. Embeds the title and
+/// opening text of a document once, with the model of the curated corpus, so inputs that use different models can be
+/// compared. The result orders documents for a reviewer. No document is included or left out because of it.
+/// </summary>
+public sealed class SelectionCloseness(
+    CatalogDbContext db,
+    SelectionInventory inventory,
+    SelectionTexts texts,
+    IEmbeddingService embedder,
+    IModelProfiles profiles,
+    ILogger<SelectionCloseness> log)
+{
+    /// <summary>How many characters of a document are embedded, or fewer when the model refuses that many.</summary>
+    private const int OpeningLength = 1800;
+    private const int BatchSize = 64;
+
+    /// <summary>
+    /// The score of every document that has one, by path, highest for the closest. Empty when the selection has no
+    /// description or no refresh has worked them out.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, double>> ReadAsync(SelectionSettings settings, CancellationToken ct) =>
+        settings.Criteria.Length == 0
+            ? new Dictionary<string, double>()
+            : await db.SelectionCloseness.AsNoTracking().Where(c => c.SourceId == settings.SourceId)
+                .ToDictionaryAsync(c => c.Path, c => c.Score, StringComparer.Ordinal, ct);
+
+    /// <summary>
+    /// Brings the scores up to date with the documents, the description and the model of <paramref name="set"/>. Calls
+    /// the model only when one of those changed. When the model cannot be reached the scores stay as they are, and the
+    /// next refresh tries again.
+    /// </summary>
+    [SuppressMessage("Dexicon.Cancellation", "TokenAfterCommit", Justification =
+        "The token is the refresh's stop signal. Each batch of rows is complete by itself, and the next refresh finds the "
+        + "rows that are missing or out of date by comparing MadeFrom and CriteriaVersion.")]
+    public async Task UpdateAsync(string sourceId, ChunkSet set, CancellationToken ct)
+    {
+        var settings = await db.Selections.AsNoTracking().FirstOrDefaultAsync(s => s.SourceId == sourceId, ct);
+        if (settings is not { Criteria.Length: > 0 }) return;
+
+        var documents = (await inventory.ListAsync(sourceId, ct)).ToDictionary(d => d.Path, StringComparer.Ordinal);
+        var templates = await profiles.ForAsync(set.Target(), ct);
+        var rows = db.SelectionCloseness.Where(c => c.SourceId == sourceId);
+        var held = await rows.AsNoTracking().Select(c => new { c.Path, c.MadeFrom, c.CriteriaVersion })
+            .ToDictionaryAsync(c => c.Path, StringComparer.Ordinal, ct);
+
+        foreach (var gone in held.Keys.Where(p => !documents.ContainsKey(p)).Chunk(500))
+            await rows.Where(c => gone.Contains(c.Path)).ExecuteDeleteAsync(ct);
+
+        var stale = documents.Values.Where(d => held.GetValueOrDefault(d.Path)?.MadeFrom != KeyOf(d)).ToList();
+        var renew = held.Values.Any(h => h.CriteriaVersion != settings.CriteriaVersion);
+        if (stale.Count == 0 && !renew) return;
+
+        try
+        {
+            var wanted = (await embedder.EmbedAsync(
+                set.Target(), EmbedPurpose.Query, [settings.Criteria], source: "selection description", ct: ct))[0];
+
+            if (renew) await ScoreAgainAsync(wanted);
+            foreach (var batch in stale.Chunk(BatchSize)) await EmbedAsync(batch, wanted);
+        }
+        catch (Exception ex) when (ex is EmbeddingUnavailableException or UnknownEmbeddingProviderException)
+        {
+            log.LogWarning(ex, "Selection {Source}: documents could not be compared with the description", sourceId);
+        }
+
+        string KeyOf(InputDocument document) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"{document.Sha256}|{set.EmbeddingProvider}|{set.Target().CanonicalModel}|{templates.Document}|{templates.Query}|{OpeningLength}")));
+
+        async Task ScoreAgainAsync(float[] wanted)
+        {
+            var older = await rows.Where(c => c.CriteriaVersion != settings.CriteriaVersion).ToListAsync(ct);
+            foreach (var row in older)
+            {
+                row.Score = ModelCanary.Similarity(wanted, ModelCanary.Unpack(row.Vector));
+                row.CriteriaVersion = settings.CriteriaVersion;
+            }
+
+            await SaveAsync(older);
+        }
+
+        async Task EmbedAsync(InputDocument[] batch, float[] wanted)
+        {
+            var openings = new Dictionary<string, string>(StringComparer.Ordinal);
+            await foreach (var (document, _, text) in texts.ReadAsync(batch, OpeningLength, ct)) openings[document.Path] = text;
+
+            // A document with no text is compared by its title.
+            var vectors = await VectorsAsync([.. batch.Select(d =>
+                (DocumentTitle.For(d.Path), openings.GetValueOrDefault(d.Path) ?? string.Empty))]);
+
+            var added = batch.Zip(vectors, (document, vector) => new SelectionDocumentCloseness
+            {
+                SourceId = sourceId,
+                Path = document.Path,
+                MadeFrom = KeyOf(document),
+                Vector = ModelCanary.Pack(vector),
+                Score = ModelCanary.Similarity(wanted, vector),
+                CriteriaVersion = settings.CriteriaVersion,
+            }).ToList();
+
+            foreach (var row in added)
+                db.Entry(row).State = held.ContainsKey(row.Path) ? EntityState.Modified : EntityState.Added;
+            await SaveAsync(added);
+        }
+
+        string Framed(string title, string opening) => templates.TakesTitle
+            ? templates.Apply(EmbedPurpose.Document, opening, title)
+            : templates.Apply(EmbedPurpose.Document, $"{title}\n{opening}".Trim());
+
+        async Task<IReadOnlyList<float[]>> VectorsAsync(IReadOnlyList<(string Title, string Opening)> inputs)
+        {
+            try
+            {
+                // Raw, because the template is already applied: the embedder takes one title for a whole call.
+                return await embedder.EmbedAsync(set.Target(), EmbedPurpose.Raw,
+                    [.. inputs.Select(i => Framed(i.Title, i.Opening))], source: "selection documents", ct: ct);
+            }
+            catch (EmbeddingInputTooLongException) when (inputs.Any(i => i.Opening.Length > 0))
+            {
+                // One dense text is refused with the rest of its batch. It is halved until the model takes it.
+                if (inputs is [var (title, opening)]) return await VectorsAsync([(title, opening[..(opening.Length / 2)])]);
+
+                var each = new List<float[]>();
+                foreach (var input in inputs) each.AddRange(await VectorsAsync([input]));
+                return each;
+            }
+        }
+
+        async Task SaveAsync(List<SelectionDocumentCloseness> changed)
+        {
+            await db.SaveChangesAsync(ct);
+            foreach (var row in changed) db.Entry(row).State = EntityState.Detached;
+        }
+    }
+}
