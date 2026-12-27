@@ -16,7 +16,7 @@
   --text: oklch(25% 0.012 260);
   --text-dim: oklch(52% 0.012 260);
   --accent: oklch(var(--accent-l) calc(0.16 * var(--accent-k)) var(--accent-h));
-  --accent-soft: oklch(94% 0.03 var(--accent-h));
+  --accent-soft: oklch(94% calc(0.03 * var(--accent-soft-k)) var(--accent-h));
   --ok: oklch(58% 0.14 155);
   --warn: oklch(68% 0.15 75);
   --danger: oklch(58% 0.19 25);
@@ -53,6 +53,7 @@
   --accent-k: 1;
   --accent-k-dark: 1;
   --accent-l: 52%;
+  --accent-soft-k: 1;
 }
 
 :root[data-accent='indigo'],
@@ -105,6 +106,7 @@
   --accent-h: 255;
   --accent-k: 0.2;
   --accent-k-dark: 0.2;
+  --accent-soft-k: 0.2;
 }
 
 .swatch {
@@ -125,7 +127,7 @@
     --text: oklch(93% 0.006 260);
     --text-dim: oklch(68% 0.012 260);
     --accent: oklch(72% calc(0.14 * var(--accent-k-dark)) var(--accent-h));
-    --accent-soft: oklch(28% 0.05 var(--accent-h));
+    --accent-soft: oklch(28% calc(0.05 * var(--accent-soft-k)) var(--accent-h));
     --ok: oklch(72% 0.15 155);
     --warn: oklch(78% 0.15 75);
     --danger: oklch(68% 0.18 25);
@@ -147,7 +149,7 @@
   --text: oklch(93% 0.006 260);
   --text-dim: oklch(68% 0.012 260);
   --accent: oklch(72% calc(0.14 * var(--accent-k-dark)) var(--accent-h));
-  --accent-soft: oklch(28% 0.05 var(--accent-h));
+  --accent-soft: oklch(28% calc(0.05 * var(--accent-soft-k)) var(--accent-h));
   --ok: oklch(72% 0.15 155);
   --warn: oklch(78% 0.15 75);
   --danger: oklch(68% 0.18 25);
