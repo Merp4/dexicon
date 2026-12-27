@@ -65,12 +65,40 @@ describe('the key list', () => {
   });
 });
 
+describe('revoked keys', () => {
+  it('are listed apart from the active ones, under a section that starts closed', async () => {
+    listTokens.mockResolvedValue([
+      token({ id: 'old', name: 'old-agent', revokedUtc: new Date().toISOString() }),
+      token(),
+    ]);
+    render(<AccessView onError={vi.fn()} />);
+
+    const active = await screen.findByRole('list', { name: 'Keys' });
+    expect(within(active).getByText('laptop-agent')).toBeInTheDocument();
+    expect(within(active).queryByText('old-agent')).not.toBeInTheDocument();
+    expect(screen.getByText('old-agent')).not.toBeVisible();
+
+    await userEvent.click(screen.getByText('Revoked keys (1)'));
+    expect(screen.getByText('old-agent')).toBeVisible();
+  });
+});
+
+describe('an expired key', () => {
+  it('stays in the list with a badge that says so', async () => {
+    listTokens.mockResolvedValue([token({ expiresUtc: new Date(Date.now() - 60_000).toISOString() })]);
+    render(<AccessView onError={vi.fn()} />);
+
+    const keys = await screen.findByRole('list', { name: 'Keys' });
+    expect(within(keys).getByText('expired')).toBeInTheDocument();
+  });
+});
+
 describe('revoking a key', () => {
   it('asks first, and revokes nothing on cancel', async () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Revoke' }));
+    await user.click(await screen.findByRole('button', { name: 'Revoke laptop-agent' }));
     const dialog = await screen.findByRole('dialog', { name: 'Revoke laptop-agent?' });
     expect(dialog).toHaveTextContent(/cannot be restored/);
     expect(revokeToken).not.toHaveBeenCalled();
@@ -83,7 +111,7 @@ describe('revoking a key', () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Revoke' }));
+    await user.click(await screen.findByRole('button', { name: 'Revoke laptop-agent' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Revoke key' }));
 
     expect(revokeToken).toHaveBeenCalledWith('t1');
@@ -97,7 +125,7 @@ describe('revoking a key', () => {
     const user = userEvent.setup();
     render(<AccessView onError={onError} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Revoke' }));
+    await user.click(await screen.findByRole('button', { name: 'Revoke laptop-agent' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Revoke key' }));
 
@@ -109,8 +137,8 @@ describe('revoking a key', () => {
     listTokens.mockResolvedValue([token({ revokedUtc: new Date().toISOString() })]);
     render(<AccessView onError={vi.fn()} />);
 
-    expect(await screen.findByText('revoked')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Revoke' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Revoked keys (1)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Revoke / })).not.toBeInTheDocument();
   });
 });
 
@@ -124,7 +152,7 @@ describe("a key's scopes", () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change the scopes of laptop-agent' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit scopes of laptop-agent' }));
     const dialog = await screen.findByRole('dialog', { name: 'What laptop-agent can do' });
     await user.click(within(dialog).getByRole('button', { name: 'configure' }));
     expect(within(dialog).getByText(/does not limit which folders it can add/)).toBeInTheDocument();
@@ -138,7 +166,7 @@ describe("a key's scopes", () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change the scopes of laptop-agent' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit scopes of laptop-agent' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'search' }));
 
@@ -150,8 +178,8 @@ describe("a key's scopes", () => {
     listTokens.mockResolvedValue([token({ revokedUtc: new Date().toISOString() })]);
     render(<AccessView onError={vi.fn()} />);
 
-    expect(await screen.findByText('revoked')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Change the scopes of laptop-agent' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Revoked keys (1)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit scopes of laptop-agent' })).not.toBeInTheDocument();
   });
 
   it('include configure when a key is created', async () => {
@@ -243,7 +271,7 @@ describe("a key's scopes", () => {
     listTokens.mockResolvedValue([token({ scopes: 'search,ingest' })]);
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change the scopes of laptop-agent' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit scopes of laptop-agent' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'destroy' }));
     await user.click(within(dialog).getByRole('button', { name: /Save/ }));
@@ -283,7 +311,7 @@ describe('what a key reaches', () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change what laptop-agent reaches' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit corpora of laptop-agent' }));
     const dialog = await screen.findByRole('dialog', { name: 'What laptop-agent can reach' });
 
     expect(within(dialog).getByRole('radio', { name: 'Only these' })).toBeChecked();
@@ -295,7 +323,7 @@ describe('what a key reaches', () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change what laptop-agent reaches' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit corpora of laptop-agent' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('radio', { name: 'Every corpus' })).toBeChecked();
     await user.click(within(dialog).getByRole('radio', { name: 'Only these' }));
@@ -309,7 +337,7 @@ describe('what a key reaches', () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change what laptop-agent reaches' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit corpora of laptop-agent' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: 'Only these' }));
     await user.click(within(dialog).getByRole('button', { name: 'docs' }));
@@ -323,12 +351,12 @@ describe('what a key reaches', () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change what laptop-agent reaches' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit corpora of laptop-agent' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: /Save/ }));
     expect(setTokenCorpora).toHaveBeenLastCalledWith('t1', { all: false, corpusIds: [] });
 
-    await user.click(await screen.findByRole('button', { name: 'Change what laptop-agent reaches' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit corpora of laptop-agent' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('radio', { name: 'Every corpus' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Save/ }));
     expect(setTokenCorpora).toHaveBeenLastCalledWith('t1', { all: true });
@@ -406,7 +434,7 @@ describe('renaming a key', () => {
     listTokens.mockResolvedValue([token({ revokedUtc: new Date().toISOString() })]);
     render(<AccessView onError={vi.fn()} />);
 
-    await screen.findByText('revoked');
+    await screen.findByText('Revoked keys (1)');
     expect(screen.queryByRole('button', { name: /Rename the key/ })).not.toBeInTheDocument();
   });
 });

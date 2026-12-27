@@ -26,6 +26,8 @@ with no section here fails its release rather than publishing an undescribed one
 
 - The sign-in page shows where to find the password behind **Where do I find the password?**, and after a wrong password.
 - The current section in the top bar is underlined instead of filled with the accent colour.
+- Times such as **finished 3h ago** on jobs, sources and the revoke dialog show the date and time when you hover over them.
+- **Access shows each key as a card and puts revoked keys under Revoked keys**, closed until you open it. **Rename**, **Edit scopes**, **Edit corpora** and **Revoke** are in the same place on every card.
 - **A search refuses a language that it does not know.** `language` in `POST /api/search`, `POST /api/context` and `search_index` returned no results for an unknown name, such as `C#`. It now answers with an error and the list of names (a 400 over REST). The argument also ignores case and takes several names separated by commas, such as `csharp,typescript`.
 - **The Language filter on the Search screen is named File type and lists the programming languages and file formats in the scope**, with the number of files in each, and takes several. PDF, Word, PowerPoint and EPUB files and commits are listed as `text`. The API parameter is still `language`. The **Source** filter suggests the folders of the corpora in scope, and **Path prefix** and **Symbol** say what to type.
 - `GET /api/languages` is new. It lists the languages of the files in the corpora the caller can search.
