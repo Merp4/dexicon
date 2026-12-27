@@ -25,6 +25,8 @@ const renameCorpus = vi.fn();
 const deleteCorpus = vi.fn();
 const reindex = vi.fn();
 const repositoryRefs = vi.fn();
+const selection = vi.fn();
+const selectionDocuments = vi.fn();
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
@@ -41,6 +43,8 @@ vi.mock('./api', async (importOriginal) => ({
     reindex: (...a: unknown[]) => reindex(...a),
     repositoryRefs: (...a: unknown[]) => repositoryRefs(...a),
     deleteCorpus: (...a: unknown[]) => deleteCorpus(...a),
+    selection: (...a: unknown[]) => selection(...a),
+    selectionDocuments: (...a: unknown[]) => selectionDocuments(...a),
   },
 }));
 
@@ -2970,5 +2974,39 @@ describe('renaming a corpus', () => {
 
     expect(await within(dialog).findByText(/already exists/)).toBeInTheDocument();
     expect(props.onRenamed).not.toHaveBeenCalled();
+  });
+});
+
+describe('the page of a curated corpus', () => {
+  beforeEach(() => {
+    coverage.mockResolvedValue({ gaps: [{ directory: 'books/manuals', files: ['An Invented Handbook.pdf'] }] });
+    selection.mockResolvedValue({
+      inputs: ['manuals'], criteria: '', rules: [], changed: 0, toAdd: 0, toRemove: 0,
+      counts: { include: 0, exclude: 0, review: 0, needsPerson: 0, undecided: 0 },
+    });
+    selectionDocuments.mockResolvedValue({ total: 0, documents: [] });
+  });
+
+  it('shows the chosen documents in place of the sources', async () => {
+    getCorpus.mockResolvedValue(corpus({ sources: [source({ kind: 'selection', rootPath: '' })] }));
+
+    render(<CorpusDetail {...props} />);
+
+    const panel = await screen.findByRole('region', { name: 'Chosen documents' });
+    expect(await within(panel).findByText('Chosen from: manuals')).toBeInTheDocument();
+    expect(screen.queryByText('Sources')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add source/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /default filters/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/not in any source/)).not.toBeInTheDocument();
+  });
+
+  it('leaves the page of an ordinary corpus as it was', async () => {
+    render(<CorpusDetail {...props} />);
+
+    expect(await screen.findByText(/not in any source/)).toBeInTheDocument();
+    expect(screen.getByText('Sources')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /default filters/i })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Chosen documents' })).not.toBeInTheDocument();
+    expect(selection).not.toHaveBeenCalled();
   });
 });

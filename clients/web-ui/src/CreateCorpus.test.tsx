@@ -18,6 +18,7 @@ import { ApiError, type Corpus, type EmbeddingModelInfo } from './api';
 const createCorpus = vi.fn();
 const listEmbeddingModels = vi.fn();
 const browse = vi.fn();
+const saveSelection = vi.fn();
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
@@ -25,6 +26,7 @@ vi.mock('./api', async (importOriginal) => ({
     createCorpus: (...a: unknown[]) => createCorpus(...a),
     listEmbeddingModels: (...a: unknown[]) => listEmbeddingModels(...a),
     browse: (...a: unknown[]) => browse(...a),
+    saveSelection: (...a: unknown[]) => saveSelection(...a),
   },
 }));
 
@@ -368,3 +370,44 @@ describe('finding a corpus in the list', () => {
   });
 });
 
+
+describe('creating a corpus that chooses documents from others', () => {
+  const folders: Corpus = {
+    id: 'c1', name: 'manuals', description: null, state: 'ready', createdUtc: new Date().toISOString(),
+    lastIndexedUtc: null, sourceCount: 1, fileCount: 3, chunkCount: 9, skippedCount: 0, pendingCount: 0,
+    failedCount: 0, chunkSets: [],
+    sources: [{ id: 's1', kind: 'workspace', rootPath: 'manuals' } as Corpus['sources'][number]],
+  };
+
+  it('keeps the corpus it made when the choice is not saved, and retries only the choice', async () => {
+    createCorpus.mockResolvedValue({ id: 'c9' });
+    saveSelection
+      .mockRejectedValueOnce(new ApiError(400, 'Bad request', 'Choose a corpus.'))
+      .mockResolvedValueOnce({});
+    const onRefresh = vi.fn(async () => {});
+    const user = userEvent.setup();
+    render(<Listed {...props} corpora={[folders]} onRefresh={onRefresh} />);
+    await user.click(screen.getByRole('button', { name: /new corpus/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'topic');
+    await user.click(within(dialog).getByRole('radio', { name: 'Choose from other corpora' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Corpora to choose from: None chosen' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'manuals' }));
+    await user.keyboard('{Escape}');
+    await user.type(within(dialog).getByRole('textbox', { name: 'What belongs here (optional)' }), 'Release notes');
+    expect(within(dialog).getByText(/even if their key cannot search the corpora they come from/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+    expect(await within(dialog).findByText(/The corpus was created, but/)).toBeInTheDocument();
+    expect(onRefresh).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+    expect(createCorpus).toHaveBeenCalledTimes(1);
+    expect((createCorpus.mock.calls[0][0] as { workspacePath?: string }).workspacePath).toBeUndefined();
+    expect(saveSelection).toHaveBeenCalledTimes(2);
+    expect(saveSelection).toHaveBeenLastCalledWith('c9', { inputs: ['manuals'], criteria: 'Release notes' });
+  });
+});
