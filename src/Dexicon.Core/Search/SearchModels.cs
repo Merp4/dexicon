@@ -71,6 +71,14 @@ public sealed record SearchHit
     /// </summary>
     public static string? SourceLabel(string? root) => root is { Length: 0 } ? "/" : root;
 
+    /// <summary>Set for a hit from a curated corpus, whose source is a selection from other corpora.</summary>
+    [JsonIgnore]
+    public bool FromSelection { get; set; }
+
+    /// <summary>The source folder to name beside this hit's path, or null when it has none.</summary>
+    [JsonIgnore]
+    public string? FolderLabel => FromSelection ? null : SourceLabel(SourceRoot);
+
     /// <summary>Whether the hits come from more than one source folder, so that each has to name its own.</summary>
     public static bool SpanSources(IEnumerable<SearchHit> hits) =>
         hits.Select(h => h.SourceRoot).Where(r => r is not null).Distinct(StringComparer.Ordinal).Count() > 1;

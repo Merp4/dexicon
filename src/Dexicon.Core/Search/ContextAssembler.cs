@@ -338,7 +338,7 @@ public static class ContextAssembler
         if (hit.Page is not null) sb.Append($" · lines {startLine}-{endLine}");
 
         sb.Append($" (corpus: {hit.CorpusName ?? hit.CorpusId}");
-        if (spansSources && SearchHit.SourceLabel(hit.SourceRoot) is { } root) sb.Append($" · in {root}");
+        if (spansSources && hit.FolderLabel is { } root) sb.Append($" · in {root}");
         sb.Append(')');
 
         if (hit.Section is { Length: > 0 } section) sb.Append($" · {section}");

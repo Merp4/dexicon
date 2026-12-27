@@ -222,8 +222,8 @@ public sealed class SearchService(
             foreach (var hit in response.Hits)
             {
                 hit.CorpusName = names.TryGetValue(hit.ChunkSetId, out var name) ? name : hit.CorpusId;
-                if (hit.SourceId is { } sid && sourceRoots.TryGetValue(sid, out var root))
-                    hit.SourceRoot = root;
+                if (hit.SourceId is { } sid && sourceRoots.TryGetValue(sid, out var source))
+                    (hit.SourceRoot, hit.FromSelection) = source;
                 hits.Add(hit);
             }
         }

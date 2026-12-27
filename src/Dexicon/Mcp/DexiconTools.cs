@@ -152,7 +152,7 @@ public sealed class DexiconTools
         foreach (var hit in result.Hits)
         {
             sb.Append($"\n{i++}. {OneLine(hit.Location)}");
-            if (spansSources && SearchHit.SourceLabel(hit.SourceRoot) is { } root)
+            if (spansSources && hit.FolderLabel is { } root)
                 sb.Append($"  · in {OneLine(root)}");
 
             // A hit in a PDF or an EPUB is cited by its unit, as `book.epub#chapter=7`,
@@ -538,6 +538,12 @@ public sealed class DexiconTools
             if (string.Equals(s.Kind, "upload", StringComparison.OrdinalIgnoreCase))
             {
                 sb.Append($"    uploaded documents: {s.FileCount:N0}, attached in the UI\n");
+                continue;
+            }
+
+            if (string.Equals(s.Kind, "selection", StringComparison.OrdinalIgnoreCase))
+            {
+                sb.Append($"    selection from other corpora: {s.FileCount:N0} {(s.FileCount == 1 ? "file" : "files")}\n");
                 continue;
             }
 

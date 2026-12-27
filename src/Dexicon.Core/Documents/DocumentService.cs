@@ -526,6 +526,12 @@ public sealed class DocumentService(
         finally { Attaching.Release(); }
     }
 
+    /// <summary>Throws for a curated corpus, whose documents are chosen in its selection and not attached.</summary>
+    public async Task RefuseCuratedAsync(Corpus corpus, CancellationToken ct = default)
+    {
+        if (await db.IsCuratedAsync(corpus.Id, ct)) throw new CuratedCorpusException(corpus.Name);
+    }
+
     private async Task<Attachment> AttachHeldAsync(Corpus corpus, string sha256, string fileName,
         bool mayReplace, CancellationToken ct)
     {
@@ -535,6 +541,9 @@ public sealed class DocumentService(
         if (!await db.Corpora.AsNoTracking().AnyAsync(c => c.Id == corpus.Id, ct))
             throw new ScopeResolutionException(
                 $"Corpus '{corpus.Name}' was removed while this request waited.", []);
+
+        // Before the upload source is looked up, because that creates one where the corpus has none.
+        await RefuseCuratedAsync(corpus, ct);
 
         var blob = await db.Blobs.FirstOrDefaultAsync(b => b.Sha256 == sha256, ct)
             ?? throw new DocumentGoneException(

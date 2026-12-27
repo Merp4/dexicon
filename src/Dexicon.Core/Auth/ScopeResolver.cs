@@ -155,16 +155,17 @@ public sealed class ScopeResolver(CatalogDbContext db, TimeProvider? clock = nul
         return unfinished;
     }
 
-    /// <summary>Root path per source id, for every source of the corpora in scope.</summary>
-    public async Task<IReadOnlyDictionary<string, string>> SourceRootsAsync(
+    /// <summary>Root path per source id, for every source of the corpora in scope, and whether it is a selection.</summary>
+    public async Task<IReadOnlyDictionary<string, (string Path, bool Selection)>> SourceRootsAsync(
         IReadOnlyList<string> corpusIds, CancellationToken ct = default)
     {
         var rows = await db.Sources
             .Where(s => corpusIds.Contains(s.CorpusId) && s.RootPath != null)
-            .Select(s => new { s.Id, s.RootPath })
+            .Select(s => new { s.Id, s.RootPath, s.Kind })
             .ToListAsync(ct);
 
-        return rows.ToDictionary(s => s.Id, s => s.RootPath!, StringComparer.Ordinal);
+        return rows.ToDictionary(
+            s => s.Id, s => (s.RootPath!, s.Kind == SourceKind.Selection), StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -182,7 +183,7 @@ public sealed class ScopeResolver(CatalogDbContext db, TimeProvider? clock = nul
 
         var candidates = await db.Sources
             .Where(s => corpusIds.Contains(s.CorpusId))
-            .Select(s => new { s.Id, s.RootPath })
+            .Select(s => new { s.Id, s.RootPath, s.Kind })
             .ToListAsync(ct);
 
         // An upload source has no root path at all; it can never match a folder.
@@ -201,12 +202,16 @@ public sealed class ScopeResolver(CatalogDbContext db, TimeProvider? clock = nul
             // always done; this one carried the same list and printed none of it, so the
             // only way forward was another guess.
             // A source at the workspace root has an empty path, and "/" is the filter that selects it.
-            var roots = rooted.Select(s => SearchHit.SourceLabel(s.RootPath)!).Distinct().Order(StringComparer.Ordinal).ToList();
+            var roots = rooted.Where(s => s.Kind != SourceKind.Selection)
+                .Select(s => SearchHit.SourceLabel(s.RootPath)!).Distinct().Order(StringComparer.Ordinal).ToList();
+            var none = candidates.Any(s => s.Kind == SourceKind.Selection)
+                ? "They contain only curated or uploaded documents, which have no source folder. Search without a source filter."
+                : "They contain only uploaded documents, which have no source folder.";
 
             throw new ScopeResolutionException(
                 $"No source at '{Shown(rootPath)}' in the corpora searched. " +
                 (roots.Count == 0
-                    ? "They contain only uploaded documents, which have no source folder."
+                    ? none
                     : $"Sources: {Listed(roots)}. To search several sources at once, give the folder that contains them."),
                 roots);
         }

@@ -454,6 +454,12 @@ public sealed class CorpusConfiguration(
                 is { } badGlob)
             return badGlob;
 
+        // Only a change is refused, so that a client sending the filters back as they are can still set a description.
+        if (body.Defaults is { } asked && ChangesFilters(corpus, asked) && await db.IsCuratedAsync(corpus.Id, ct))
+            return Curated(
+                $"Corpus '{corpus.Name}' is curated: its documents are chosen in its selection, " +
+                "so it has no default file filters to change.");
+
         if (checkOnly) return new ConfigOutcome<bool>(false, null);
 
         // Chunk settings are NOT here any more. They belong to a chunk set, because a
@@ -469,11 +475,7 @@ public sealed class CorpusConfiguration(
         var filtersChanged = false;
         if (body.Defaults is { } d)
         {
-            filtersChanged =
-                corpus.DefaultUseGitignore != d.UseGitignore ||
-                corpus.DefaultMaxFileBytes != d.MaxFileBytes ||
-                corpus.DefaultIncludeGlobs != SourceFilters.Store(d.IncludeGlobs) ||
-                corpus.DefaultExcludeGlobs != SourceFilters.Store(d.ExcludeGlobs);
+            filtersChanged = ChangesFilters(corpus, d);
 
             corpus.DefaultUseGitignore = d.UseGitignore;
             corpus.DefaultMaxFileBytes = d.MaxFileBytes;
@@ -504,6 +506,8 @@ public sealed class CorpusConfiguration(
         Corpus corpus, AddSourceRequest body, CancellationToken ct, Action<Source>? committed = null,
         bool checkOnly = false)
     {
+        if (await db.IsCuratedAsync(corpus.Id, ct)) return Curated(CuratedCorpus.SourceRefusal(corpus.Name));
+
         // A path left out is refused, not read as the root: the root is the empty string, and a
         // request that misspells the field would index everything mounted.
         if (body.WorkspacePath is null)
@@ -620,6 +624,8 @@ public sealed class CorpusConfiguration(
         if (source is null)
             return new ConfigRefusal("No such source", $"Corpus '{corpus.Name}' has no source '{sourceId}'.", 404);
 
+        if (source.Kind == SourceKind.Selection) return Curated(CuratedCorpus.SourceRefusal(corpus.Name));
+
         if (source.Kind == SourceKind.Upload)
             return new ConfigRefusal("Not a walked source",
                 "Uploaded documents have no filters. Filters apply only to a folder source.", 400);
@@ -681,6 +687,8 @@ public sealed class CorpusConfiguration(
 
         if (source is null)
             return new ConfigRefusal("No such source", $"Corpus '{corpus.Name}' has no source '{sourceId}'.", 404);
+
+        if (source.Kind == SourceKind.Selection) return Curated(CuratedCorpus.SourceRefusal(corpus.Name));
 
         var paths = await db.Files.Where(f => f.SourceId == source.Id)
             .Select(f => f.RelativePath).ToListAsync(ct);
@@ -823,6 +831,9 @@ public sealed class CorpusConfiguration(
     /// </summary>
     public async Task<ConfigOutcome<bool>> RemoveCorpusAsync(Corpus corpus, CancellationToken ct)
     {
+        // Before the vectors go: the catalogue will not delete a corpus that a selection takes documents from.
+        if (await UsedByAsync(corpus, ct) is { } used) return used;
+
         // Per collection, because a corpus mid-migration has sets in two of them and
         // a single delete would leave one half behind with nothing left to name it.
         var collections = await db.ChunkSets.Where(s => s.CorpusId == corpus.Id)
@@ -843,6 +854,14 @@ public sealed class CorpusConfiguration(
                 if (!await db.Corpora.AsNoTracking().AnyAsync(c => c.Id == corpus.Id, ct))
                     return new ConfigRefusal("No such corpus", $"Corpus '{corpus.Name}' was removed while this request waited.", 404);
 
+                // A selection can have taken this corpus as an input since the first check, and by now its
+                // vectors are gone, so a full job is queued to put them back.
+                if (await UsedByAsync(corpus, ct) is { } taken)
+                {
+                    await queue.EnqueueAsync(corpus.Id, JobKind.Full, ct: CancellationToken.None);
+                    return taken with { Detail = taken.Detail + " A full reindex was queued to restore its indexed content." };
+                }
+
                 // The documents it holds, which go with it when no other corpus holds them. Read here, so that a
                 // file attached while the request waited is included.
                 var documents = await db.Files.Where(f => f.Source!.CorpusId == corpus.Id && f.BlobSha256 != null)
@@ -861,5 +880,33 @@ public sealed class CorpusConfiguration(
         }
 
         return true;
+    }
+
+    private static ConfigRefusal Curated(string detail) => new("Curated corpus", detail, 409);
+
+    private static bool ChangesFilters(Corpus corpus, CorpusDefaults d) =>
+        corpus.DefaultUseGitignore != d.UseGitignore ||
+        corpus.DefaultMaxFileBytes != d.MaxFileBytes ||
+        corpus.DefaultIncludeGlobs != SourceFilters.Store(d.IncludeGlobs) ||
+        corpus.DefaultExcludeGlobs != SourceFilters.Store(d.ExcludeGlobs);
+
+    /// <summary>The refusal to remove a corpus that another corpus's selection takes documents from, or null.</summary>
+    private async Task<ConfigRefusal?> UsedByAsync(Corpus corpus, CancellationToken ct)
+    {
+        var names = await (
+            from input in db.SelectionInputs
+            join source in db.Sources on input.SourceId equals source.Id
+            join curated in db.Corpora on source.CorpusId equals curated.Id
+            where input.CorpusId == corpus.Id && curated.Id != corpus.Id
+            orderby curated.Name
+            select curated.Name).ToListAsync(ct);
+
+        if (names.Count == 0) return null;
+
+        var list = string.Join(", ", names.Select(n => $"'{n}'"));
+        return new ConfigRefusal("Corpus is in use",
+            $"Curated {(names.Count == 1 ? "corpus" : "corpora")} {list} {(names.Count == 1 ? "takes" : "take")} documents " +
+            $"from corpus '{corpus.Name}'. Remove it from each selection, or delete the curated " +
+            $"{(names.Count == 1 ? "corpus" : "corpora")}, then try again.", 409);
     }
 }
