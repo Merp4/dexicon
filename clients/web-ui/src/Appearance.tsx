@@ -24,15 +24,16 @@ function Row({ name, children }: { name: string; children: React.ReactNode }) {
 
 export function Appearance() {
   const [theme, setTheme] = usePreference('theme');
+  const [palette, setPalette] = usePreference('palette');
   const [accent, setAccent] = usePreference('accent');
   const [density, setDensity] = usePreference('density');
 
   return (
     <section className="card grid gap-3 p-3.5">
       <h2 className="m-0 text-base">Appearance</h2>
-      <Row name="Theme">
+      <Row name="Mode">
         <Segmented
-          label="Theme"
+          label="Mode"
           value={theme}
           onChange={setTheme}
           options={choices('theme').map((value) => ({
@@ -42,12 +43,21 @@ export function Appearance() {
           }))}
         />
       </Row>
+      <Row name="Theme">
+        <Segmented
+          label="Theme"
+          className="h-auto flex-wrap"
+          value={palette}
+          onChange={setPalette}
+          options={choices('palette').map((value) => ({ value, label: value }))}
+        />
+      </Row>
       <Row name="Accent colour">
         <Segmented
           label="Accent colour"
           value={accent}
           onChange={setAccent}
-          // Swatches alone, because eight names do not fit on one line. Each still has its name for a screen reader
+          // Swatches alone, to keep the row short. Each still has its name for a screen reader
           // and as a tooltip, and the chosen one is written beside the control.
           options={choices('accent').map((value) => ({
             value,

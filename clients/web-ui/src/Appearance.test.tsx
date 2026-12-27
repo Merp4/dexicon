@@ -10,6 +10,7 @@ const clear = () => {
   delete root.dataset.theme;
   delete root.dataset.accent;
   delete root.dataset.density;
+  delete root.dataset.palette;
 };
 
 describe('Display preferences', () => {
@@ -40,9 +41,12 @@ describe('Display preferences', () => {
   it('AppliesAndRemembersAChoice', async () => {
     render(<Appearance />);
 
+    await pick('Theme', /red/);
     await pick('Accent colour', /violet/);
     await pick('Density', /compact/);
 
+    expect(root.dataset.palette).toBe('red');
+    expect(localStorage.getItem('dexicon.palette')).toBe('red');
     expect(root.dataset.accent).toBe('violet');
     expect(root.dataset.density).toBe('compact');
     expect(localStorage.getItem('dexicon.accent')).toBe('violet');
