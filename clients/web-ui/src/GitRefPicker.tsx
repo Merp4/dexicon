@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type GitRef, type GitRefsResponse, type GitUpstream } from './api';
 import {
-  Button, Field, Input, Notice, Segmented, Select, SelectGroup, SelectItem, SelectLabel, relativeTime,
+  Button, Field, Input, Notice, Segmented, Select, SelectGroup, SelectItem, SelectLabel, localTime, relativeTime,
 } from './ui';
 import { distance, isStale, listedRef, refLabel } from './lib/refs';
 
@@ -139,7 +139,11 @@ export function GitRefPicker({
               <>
                 Indexes <span className="mono">{refLabel(listing.head.branch)}</span>, the branch that is
                 currently checked out{headRef?.upstream && distance(headRef.upstream) ? `, ${distance(headRef.upstream)}` : ''}
-                {headRef?.upstream && ` as of the last fetch${listing.lastFetchUtc ? ` ${relativeTime(listing.lastFetchUtc)}` : ''}`}.
+                {headRef?.upstream && (
+                  <span title={listing.lastFetchUtc ? localTime(listing.lastFetchUtc) : undefined}>
+                    {` as of the last fetch${listing.lastFetchUtc ? ` ${relativeTime(listing.lastFetchUtc)}` : ''}`}
+                  </span>
+                )}.
               </>
             ) : listing.head.sha ? (
               <>
@@ -223,7 +227,9 @@ export function GitRefPicker({
           {picked?.kind === 'remote' && (
             <p className="dim m-0 text-xs">
               Updated when git fetch runs on the host. Dexicon does not run it.
-              {listing.lastFetchUtc ? ` The last fetch was ${relativeTime(listing.lastFetchUtc)}.` : ' This repository has never been fetched.'}
+              {listing.lastFetchUtc
+                ? <span title={localTime(listing.lastFetchUtc)}>{` The last fetch was ${relativeTime(listing.lastFetchUtc)}.`}</span>
+                : ' This repository has never been fetched.'}
             </p>
           )}
           {picked?.kind === 'prefetched' && (

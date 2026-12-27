@@ -142,7 +142,7 @@ describe("a key's scopes", () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change the scopes of laptop-agent' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit scopes of laptop-agent' }));
     const dialog = await screen.findByRole('dialog', { name: 'What laptop-agent can do' });
     await user.click(within(dialog).getByRole('button', { name: 'configure' }));
     expect(within(dialog).getByText(/does not limit which folders it can add/)).toBeInTheDocument();
@@ -156,7 +156,7 @@ describe("a key's scopes", () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change the scopes of laptop-agent' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit scopes of laptop-agent' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'search' }));
 
@@ -169,7 +169,7 @@ describe("a key's scopes", () => {
     render(<AccessView onError={vi.fn()} />);
 
     expect(await screen.findByText('Revoked keys (1)')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Change the scopes of laptop-agent' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit scopes of laptop-agent' })).not.toBeInTheDocument();
   });
 
   it('include configure when a key is created', async () => {
@@ -261,7 +261,7 @@ describe("a key's scopes", () => {
     listTokens.mockResolvedValue([token({ scopes: 'search,ingest' })]);
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change the scopes of laptop-agent' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit scopes of laptop-agent' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'destroy' }));
     await user.click(within(dialog).getByRole('button', { name: /Save/ }));
@@ -301,7 +301,7 @@ describe('what a key reaches', () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change what laptop-agent reaches' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit corpora of laptop-agent' }));
     const dialog = await screen.findByRole('dialog', { name: 'What laptop-agent can reach' });
 
     expect(within(dialog).getByRole('radio', { name: 'Only these' })).toBeChecked();
@@ -313,7 +313,7 @@ describe('what a key reaches', () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change what laptop-agent reaches' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit corpora of laptop-agent' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('radio', { name: 'Every corpus' })).toBeChecked();
     await user.click(within(dialog).getByRole('radio', { name: 'Only these' }));
@@ -327,7 +327,7 @@ describe('what a key reaches', () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change what laptop-agent reaches' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit corpora of laptop-agent' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: 'Only these' }));
     await user.click(within(dialog).getByRole('button', { name: 'docs' }));
@@ -341,12 +341,12 @@ describe('what a key reaches', () => {
     const user = userEvent.setup();
     render(<AccessView onError={vi.fn()} />);
 
-    await user.click(await screen.findByRole('button', { name: 'Change what laptop-agent reaches' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit corpora of laptop-agent' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: /Save/ }));
     expect(setTokenCorpora).toHaveBeenLastCalledWith('t1', { all: false, corpusIds: [] });
 
-    await user.click(await screen.findByRole('button', { name: 'Change what laptop-agent reaches' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit corpora of laptop-agent' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('radio', { name: 'Every corpus' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Save/ }));
     expect(setTokenCorpora).toHaveBeenLastCalledWith('t1', { all: true });

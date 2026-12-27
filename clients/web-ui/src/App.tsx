@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   api,
   ApiError,
@@ -1824,13 +1824,15 @@ export function CorpusDetail({
                           went unseen for three days, so it is said in the warning colour; a
                           branch that is merely ahead is local work and says nothing. */}
                       {s.tracking?.upstream && isStale(s.tracking.upstream) && (
-                        <span className="text-[var(--warn-text)]">
+                        <span className="text-[var(--warn-text)]"
+                          title={s.tracking.lastFetchUtc ? localTime(s.tracking.lastFetchUtc) : undefined}>
                           {' · '}{distance(s.tracking.upstream)}
                           {s.tracking.lastFetchUtc && ` as of the fetch ${relativeTime(s.tracking.lastFetchUtc)}`}
                         </span>
                       )}
-                      {s.tracking && !s.tracking.branch && s.tracking.lastFetchUtc
-                        && ` · fetched ${relativeTime(s.tracking.lastFetchUtc)}`}
+                      {s.tracking && !s.tracking.branch && s.tracking.lastFetchUtc && (
+                        <span title={localTime(s.tracking.lastFetchUtc)}>{` · fetched ${relativeTime(s.tracking.lastFetchUtc)}`}</span>
+                      )}
                       {' · '}{historyContent(s.git)}
                       {s.git?.includeStashes ? ' · with stashes' : ''}
                       {s.includeGlobs?.length ? ` · only ${s.includeGlobs.join(', ')}` : ''}
@@ -2653,7 +2655,9 @@ function RevokeTokenModal({ token, onClose, onRevoked }: {
     <Modal title={`Revoke ${token.name}?`} onClose={onClose}>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       <p className="mt-0 text-sm">
-        {token.lastUsedUtc ? `It was last used ${relativeTime(token.lastUsedUtc)}. ` : 'It has never been used. '}
+        {token.lastUsedUtc
+          ? <span title={localTime(token.lastUsedUtc)}>{`It was last used ${relativeTime(token.lastUsedUtc)}. `}</span>
+          : 'It has never been used. '}
         Anything using this key is refused on its next call. A revoked key cannot be restored: create a
         new key for the agent.
       </p>
@@ -2968,7 +2972,8 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
               </span>
               <Badge>{corpora.join(', ')}</Badge>
               <span className="flex-1" />
-              <span className="dim text-xs" title={localTime(oldest.queuedUtc)}>
+              <span className="dim text-xs"
+                title={`${localTime(oldest.queuedUtc)} to ${localTime(newest.finishedUtc ?? newest.queuedUtc)}`}>
                 {relativeTime(oldest.queuedUtc)} to {relativeTime(newest.finishedUtc ?? newest.queuedUtc)}
               </span>
             </div>
@@ -2991,7 +2996,9 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
               <Badge>{j.kind}</Badge>
               {setOf(j) && <span className="dim text-xs">chunk set {setOf(j)}</span>}
               <span className="flex-1" />
-              <span className="dim text-xs">
+              {/* The date and time on hover: "3h ago" is counted from when the page last drew, so an old tab
+                  still says it hours later. */}
+              <span className="dim text-xs" title={localTime(j.finishedUtc ?? j.startedUtc ?? j.queuedUtc)}>
                 {j.finishedUtc
                   ? `finished ${relativeTime(j.finishedUtc)}`
                   : j.startedUtc
@@ -3091,40 +3098,30 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
             {active.length === 0 ? (
               <p className="dim m-0 text-sm">No active keys.</p>
             ) : (
-              <ul className="card m-0 list-none p-0" aria-label="Active keys">
-                {active.map((t, i) => (
-                  <li key={t.id} className={cn('px-3.5 py-3', i && 'border-t border-border')}>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <strong className="text-sm">{t.name}</strong>
-                      <Button variant="ghost" size="xs" className={KEY_ACTION} aria-label={`Rename the key ${t.name}`}
-                        onClick={() => setRenamingKey(t)}>
-                        Rename
-                      </Button>
-                      {t.expiresUtc && new Date(t.expiresUtc) < new Date() && <Badge tone="warn">expired</Badge>}
-                      {/* Kept together, so they stay at the right when the row wraps on a narrow screen. */}
-                      <span className="ml-auto flex items-center gap-2">
-                        <LastUsed token={t} />
-                        {/* Quiet here and solid in the dialog that confirms it. */}
-                        <Button variant="ghost" size="xs" onClick={() => setRevoking(t)}
-                          className="text-[var(--danger-text)] hover:bg-[color-mix(in_oklab,var(--danger)_12%,transparent)] hover:text-[var(--danger-text)]">
+              // One card per key, as Corpora and Activity list their items.
+              <ul className="m-0 grid list-none gap-3 p-0" aria-label="Active keys">
+                {active.map((t) => (
+                  <li key={t.id} className="card p-3.5">
+                    <KeyHeading token={t} />
+                    <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+                      <div className="min-w-0 flex-1 basis-72"><KeyFacts token={t} nameOf={nameOf} /></div>
+                      {/* The same four in the same order on every card, at the same place: bottom right. */}
+                      <div className="ml-auto flex flex-wrap justify-end gap-2">
+                        <Button size="xs" aria-label={`Rename the key ${t.name}`} onClick={() => setRenamingKey(t)}>
+                          Rename
+                        </Button>
+                        <Button size="xs" aria-label={`Edit scopes of ${t.name}`} onClick={() => setScoping(t)}>
+                          Edit scopes
+                        </Button>
+                        <Button size="xs" aria-label={`Edit corpora of ${t.name}`} onClick={() => setMapping(t)}>
+                          Edit corpora
+                        </Button>
+                        {/* Outlined here and solid in the dialog that confirms it. */}
+                        <Button size="xs" className={REVOKE} onClick={() => setRevoking(t)}>
                           Revoke
                         </Button>
-                      </span>
+                      </div>
                     </div>
-                    <KeyFacts token={t} nameOf={nameOf}
-                      scopes={(
-                        <Button variant="ghost" size="xs" className={KEY_ACTION} aria-label={`Change the scopes of ${t.name}`}
-                          onClick={() => setScoping(t)}>
-                          Change
-                        </Button>
-                      )}
-                      reach={(
-                        <Button variant="ghost" size="xs" className={KEY_ACTION} aria-label={`Change what ${t.name} reaches`}
-                          onClick={() => setMapping(t)}>
-                          Change
-                        </Button>
-                      )}
-                    />
                   </li>
                 ))}
               </ul>
@@ -3134,14 +3131,10 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
             {revoked.length > 0 && (
               <details className="mt-3">
                 <summary className="dim min-h-[24px] cursor-pointer text-xs">Revoked keys ({revoked.length})</summary>
-                <ul className="card m-0 mt-2 list-none p-0" aria-label="Revoked keys">
-                  {revoked.map((t, i) => (
-                    <li key={t.id} className={cn('px-3.5 py-3', i && 'border-t border-border')}>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <strong className="dim text-sm">{t.name}</strong>
-                        <span className="flex-1" />
-                        <LastUsed token={t} />
-                      </div>
+                <ul className="m-0 mt-2 grid list-none gap-3 p-0" aria-label="Revoked keys">
+                  {revoked.map((t) => (
+                    <li key={t.id} className="card p-3.5">
+                      <KeyHeading token={t} />
                       <KeyFacts token={t} nameOf={nameOf} />
                     </li>
                   ))}
@@ -3224,33 +3217,32 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
   );
 }
 
-/** A small text button beside a key's name or its tags, the same height as a tag. */
-const KEY_ACTION = 'text-[var(--accent-text)] hover:text-[var(--accent-text)]';
+/** A red outline, with `dark:` twins because the outline variant sets its own dark border and fill. */
+const REVOKE = 'border-[color-mix(in_oklab,var(--danger)_45%,transparent)] text-[var(--danger-text)] '
+  + 'hover:bg-[color-mix(in_oklab,var(--danger)_12%,transparent)] hover:text-[var(--danger-text)] '
+  + 'dark:border-[color-mix(in_oklab,var(--danger)_45%,transparent)] dark:hover:bg-[color-mix(in_oklab,var(--danger)_18%,transparent)]';
 
-function LastUsed({ token }: { token: TokenSummary }) {
+/** A key's name, with when it was last used at the right. */
+function KeyHeading({ token }: { token: TokenSummary }) {
   return (
-    <span className="dim text-xs" title={localTime(token.lastUsedUtc)}>
-      {token.lastUsedUtc ? `used ${relativeTime(token.lastUsedUtc)}` : 'never used'}
-    </span>
+    <div className="flex flex-wrap items-center gap-2">
+      <strong className={cn(token.revokedUtc && 'dim')}>{token.name}</strong>
+      {!token.revokedUtc && token.expiresUtc && new Date(token.expiresUtc) < new Date() && <Badge tone="warn">expired</Badge>}
+      <span className="flex-1" />
+      <span className="dim text-xs" title={localTime(token.lastUsedUtc)}>
+        {token.lastUsedUtc ? `used ${relativeTime(token.lastUsedUtc)}` : 'never used'}
+      </span>
+    </div>
   );
 }
 
-/**
- * What a key can do and which corpora it reaches, in two aligned rows. `scopes` and `reach` are the controls that
- * change them, absent for a revoked key.
- */
-function KeyFacts({ token, nameOf, scopes, reach }: {
-  token: TokenSummary;
-  nameOf: (id: string) => string;
-  scopes?: ReactNode;
-  reach?: ReactNode;
-}) {
+/** What a key can do and which corpora it reaches, in two aligned rows. */
+function KeyFacts({ token, nameOf }: { token: TokenSummary; nameOf: (id: string) => string }) {
   return (
     <dl className="m-0 mt-1.5 grid grid-cols-[4rem_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 text-xs">
       <dt className="dim">Scopes</dt>
       <dd className="m-0 flex min-h-[24px] flex-wrap items-center gap-1.5">
         {scopesOf(token).map((s) => <Badge key={s}>{s}</Badge>)}
-        {scopes}
       </dd>
       {/* A key reaches every corpus, some, or none. None is what a key is left with when the corpus it was
           restricted to is removed, so it is shown as a warning, not as the absence of a restriction. */}
@@ -3261,7 +3253,6 @@ function KeyFacts({ token, nameOf, scopes, reach }: {
           : token.corpusIds.length === 0
             ? <Badge tone="warn">no corpus</Badge>
             : token.corpusIds.map((id) => <Badge key={id}>{nameOf(id)}</Badge>)}
-        {reach}
       </dd>
     </dl>
   );
