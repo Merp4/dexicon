@@ -1,3 +1,4 @@
+using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Indexing;
 using Dexicon.Core.Selection;
@@ -87,10 +88,14 @@ public sealed class SelectionService(
             if (read.Refusal is { } refused) return refused;
             var (inputs, rules) = read.Value!;
 
-            var source = sources.FirstOrDefault();
-            if (source is null)
+            SelectionSettings settings;
+            if (sources.FirstOrDefault() is { } existing)
             {
-                source = new Source
+                settings = await db.Selections.Include(s => s.Inputs).SingleAsync(s => s.SourceId == existing.Id, ct);
+            }
+            else
+            {
+                var source = new Source
                 {
                     Id = Ulid.NewUlid().ToString(),
                     CorpusId = corpus.Id,
@@ -98,12 +103,11 @@ public sealed class SelectionService(
                     RootPath = string.Empty,
                     CreatedUtc = DateTime.UtcNow,
                 };
+                settings = new SelectionSettings { SourceId = source.Id };
                 db.Sources.Add(source);
-                db.Selections.Add(new SelectionSettings { SourceId = source.Id });
-                await db.SaveChangesAsync(ct);
+                db.Selections.Add(settings);
             }
 
-            var settings = await db.Selections.Include(s => s.Inputs).SingleAsync(s => s.SourceId == source.Id, ct);
             var stored = SelectionRules.Store(rules);
 
             var decidesDifferently = settings.Rules != stored
@@ -116,7 +120,7 @@ public sealed class SelectionService(
                 settings.RulesVersion++;
                 settings.Inputs.RemoveAll(i => !inputs.Contains(i.CorpusId));
                 settings.Inputs.AddRange(inputs.Except(settings.Inputs.Select(i => i.CorpusId))
-                    .Select(id => new SelectionInput { SourceId = source.Id, CorpusId = id }));
+                    .Select(id => new SelectionInput { SourceId = settings.SourceId, CorpusId = id }));
             }
 
             if (describesDifferently)
@@ -199,9 +203,12 @@ public sealed class SelectionService(
                 .Select(d => new SelectionHistoryEntry(d.Verdict, d.Method, d.ActorName, d.Reason, d.DecidedUtc))], null);
     }
 
-    /// <summary>Records a person's verdict on some documents. The index follows at the next refresh.</summary>
+    /// <summary>
+    /// Records a verdict given by <paramref name="actor"/>, the administrator or an admin key, on some documents. The
+    /// index follows at the next refresh.
+    /// </summary>
     public async Task<ConfigOutcome<SelectionView>> DecideAsync(
-        Corpus corpus, SelectionDecisionRequest body, CancellationToken ct)
+        Corpus corpus, SelectionDecisionRequest body, Principal actor, CancellationToken ct)
     {
         if (await SettingsAsync(corpus, ct) is not { } settings) return NotCurated(corpus);
 
@@ -233,6 +240,8 @@ public sealed class SelectionService(
                 Sha256 = documents[p].Sha256,
                 Verdict = body.Verdict,
                 Method = DecisionMethods.Person,
+                ActorId = actor.TokenId,
+                ActorName = actor.Name,
                 RulesVersion = settings.RulesVersion,
                 CriteriaVersion = settings.CriteriaVersion,
                 Reason = reason,

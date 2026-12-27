@@ -60,7 +60,7 @@ public static class SelectionEndpoints
         {
             if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
             var corpus = await scopes.ResolveWritableAsync(rc.RequirePrincipal(), nameOrId, ct);
-            return Answer(await selections.DecideAsync(corpus, body, ct));
+            return Answer(await selections.DecideAsync(corpus, body, rc.RequirePrincipal(), ct));
         }).Produces<SelectionView>();
     }
 

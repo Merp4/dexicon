@@ -1,4 +1,5 @@
 using Dexicon.Api;
+using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Indexing;
 using Dexicon.Core.Selection;
@@ -11,6 +12,8 @@ namespace Dexicon.Tests;
 public sealed class SelectionServiceTests : IAsyncDisposable
 {
     private IndexingHarness _harness = null!;
+
+    private static readonly Principal Admin = new("key-1", "reviewer", new HashSet<string> { Scopes.Admin });
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -137,15 +140,15 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         var picks = await CorpusAsync(db, "picks");
         await service.SaveAsync(picks, new(["one", "two"]), Ct);
 
-        var decided = await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include, Reason: " Covers it "), Ct);
+        var decided = await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include, Reason: " Covers it "), Admin, Ct);
         Assert.Equal((1, 1), (decided.Value!.Counts.Include, decided.Value.ToAdd));
 
         var listed = await service.ListAsync(picks, new(Verdict: "include"), 0, 50, Ct);
         var document = Assert.Single(listed.Value!.Documents);
-        Assert.Equal(("one/book.pdf", "book", "person", "Covers it"),
-            (document.Path, document.Title, document.Method, document.Reason));
+        Assert.Equal(("one/book.pdf", "book", "person", "reviewer", "Covers it"),
+            (document.Path, document.Title, document.Method, document.ActorName, document.Reason));
 
-        var withdrawn = await service.DecideAsync(picks, new(["one/book.pdf"], Withdraw: true), Ct);
+        var withdrawn = await service.DecideAsync(picks, new(["one/book.pdf"], Withdraw: true), Admin, Ct);
         Assert.Equal((0, 2), (withdrawn.Value!.Counts.Include, withdrawn.Value.Counts.Undecided));
 
         var history = (await service.HistoryAsync(picks, "one/book.pdf", Ct)).Value!;
@@ -160,11 +163,11 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         var picks = await CorpusAsync(db, "picks");
         await service.SaveAsync(picks, new(["one"]), Ct);
 
-        Assert.Equal(400, (await service.DecideAsync(picks, new(["one/book.pdf"]), Ct)).Refusal!.Status);
-        Assert.Equal(400, (await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include, Withdraw: true), Ct)).Refusal!.Status);
-        Assert.Equal(400, (await service.DecideAsync(picks, new([], Verdict.Include), Ct)).Refusal!.Status);
-        Assert.Equal(404, (await service.DecideAsync(picks, new(["one/book.pdf", "two/book.pdf"], Verdict.Include), Ct)).Refusal!.Status);
-        Assert.Equal(404, (await service.DecideAsync(await CorpusAsync(db, "one"), new(["one/book.pdf"], Verdict.Include), Ct)).Refusal!.Status);
+        Assert.Equal(400, (await service.DecideAsync(picks, new(["one/book.pdf"]), Admin, Ct)).Refusal!.Status);
+        Assert.Equal(400, (await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include, Withdraw: true), Admin, Ct)).Refusal!.Status);
+        Assert.Equal(400, (await service.DecideAsync(picks, new([], Verdict.Include), Admin, Ct)).Refusal!.Status);
+        Assert.Equal(404, (await service.DecideAsync(picks, new(["one/book.pdf", "two/book.pdf"], Verdict.Include), Admin, Ct)).Refusal!.Status);
+        Assert.Equal(404, (await service.DecideAsync(await CorpusAsync(db, "one"), new(["one/book.pdf"], Verdict.Include), Admin, Ct)).Refusal!.Status);
         Assert.False(await db.SelectionDecisions.AnyAsync(Ct));
     }
 
@@ -190,7 +193,7 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         db.FileChunkStates.Add(state);
         await db.SaveChangesAsync(Ct);
         await service.SaveAsync(picks, new(["one"]), Ct);
-        await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include), Ct);
+        await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include), Admin, Ct);
         Assert.Equal(0, (await service.ViewAsync(picks, Ct)).Value!.Changed);
 
         state.SourceSha256 = "after";
