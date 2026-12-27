@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Selection;
 using Microsoft.EntityFrameworkCore;
@@ -59,6 +61,35 @@ public sealed class CuratedCorpusTests : IAsyncDisposable
             SourceId = $"{source}-files",
             RelativePath = name,
             SizeBytes = text.Length,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Records that the input has read a file with this text.</summary>
+    private static async Task SetReadAsync(IndexingHarness harness, string fileId, string text)
+    {
+        await using var db = harness.NewContext();
+        var source = await db.Files.Where(f => f.Id == fileId).Select(f => f.Source!.CorpusId).SingleAsync();
+        db.ChunkSets.Add(new ChunkSet
+        {
+            Id = $"{source}-set",
+            CorpusId = source,
+            Name = "default",
+            EmbeddingModel = IndexingHarness.Model,
+            EmbeddingDimensions = 768,
+            CollectionName = "other",
+            ChunkSize = 256,
+            BoundaryMode = "blank-line",
+            IsDefault = true,
+            CreatedUtc = DateTime.UtcNow,
+        });
+        db.FileChunkStates.Add(new FileChunkState
+        {
+            FileId = fileId,
+            ChunkSetId = $"{source}-set",
+            Status = FileStatus.Indexed,
+            IndexedUtc = DateTime.UtcNow,
+            SourceSha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))),
         });
         await db.SaveChangesAsync();
     }
@@ -243,6 +274,71 @@ public sealed class CuratedCorpusTests : IAsyncDisposable
         Assert.Contains("shelf/a", job.Error);
         Assert.Equal(["shelf/a/a.md", "shelf/b/b.md"], await IndexedAsync(harness));
         Assert.True(harness.Vectors.CountFor("shelf/a/a.md") > 0);
+    }
+
+    /// <summary>The input's own source is the workspace root, which is there when the folder is not.</summary>
+    [Fact]
+    public async Task AMissingFolderBehindAnotherCuratedCorpusRemovesNothing()
+    {
+        var harness = await StartAsync(IncludeAll);
+        await AddFileAsync(harness, "one", "a.md", "Text");
+        await using (var db = harness.NewContext())
+        {
+            await db.Sources.Where(s => s.Id == "one-files").ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.Kind, SourceKind.Selection).SetProperty(x => x.RootPath, ""), Ct);
+            await db.Files.Where(f => f.Id == "one/a.md").ExecuteUpdateAsync(
+                f => f.SetProperty(x => x.RelativePath, "shelf/a/a.md"), Ct);
+        }
+
+        await RefreshAsync(harness);
+        Assert.Equal(["shelf/a/a.md"], await IndexedAsync(harness));
+
+        Directory.Move(harness.SourceDirectories[0], harness.SourceDirectories[0] + "-away");
+        var job = await RefreshAsync(harness);
+
+        Assert.Contains("shelf/a", job.Error);
+        Assert.Equal(["shelf/a/a.md"], await IndexedAsync(harness));
+    }
+
+    [Fact]
+    public async Task AFileThatChangedBeforeItsInputReadItIsJudgedAsItIsNow()
+    {
+        var harness = await StartAsync(new SelectionRule(Verdict.Exclude, TextContains: ["private"]), IncludeAll);
+        await AddFileAsync(harness, "one", "a.md", "Open text");
+        await SetReadAsync(harness, "one/a.md", "Open text");
+        await RefreshAsync(harness);
+        Assert.Equal(["shelf/a/a.md"], await IndexedAsync(harness));
+
+        var file = Path.Combine(harness.SourceDirectories[0], "a.md");
+        await File.WriteAllTextAsync(file, "Now private text", Ct);
+        await RefreshAsync(harness);
+        Assert.Empty(await IndexedAsync(harness));
+        Assert.Equal(0, harness.Vectors.CountFor("shelf/a/a.md"));
+        Assert.Equal(2, await EntriesAsync(harness));
+
+        // Until the input reads the file, each refresh judges it and records nothing new.
+        await RefreshAsync(harness);
+        Assert.Empty(await IndexedAsync(harness));
+        Assert.Equal(2, await EntriesAsync(harness));
+
+        await File.WriteAllTextAsync(file, "Open text", Ct);
+        await RefreshAsync(harness);
+        Assert.Equal(["shelf/a/a.md"], await IndexedAsync(harness));
+    }
+
+    [Fact]
+    public async Task APersonsVerdictHoldsWhenTheFileChangesBeforeItsInputReadsIt()
+    {
+        var harness = await StartAsync(new SelectionRule(Verdict.Exclude, TextContains: ["private"]), IncludeAll);
+        await AddFileAsync(harness, "one", "a.md", "Open text");
+        await SetReadAsync(harness, "one/a.md", "Open text");
+        await DecideAsync(harness, "shelf/a/a.md", Verdict.Include);
+        await RefreshAsync(harness);
+
+        await File.WriteAllTextAsync(Path.Combine(harness.SourceDirectories[0], "a.md"), "Now private text", Ct);
+        await RefreshAsync(harness);
+
+        Assert.Equal(["shelf/a/a.md"], await IndexedAsync(harness));
     }
 
     [Fact]

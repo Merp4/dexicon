@@ -594,8 +594,21 @@ public sealed class CorpusConfiguration(
             CreatedUtc = DateTime.UtcNow,
         };
 
-        db.Sources.Add(source);
-        await db.SaveChangesAsync(ct);
+        // The first check again, under the lock a selection is saved under: the corpus can have become a curated one since,
+        // and a folder beside a selection would be indexed without being chosen.
+        await Naming.WaitAsync(ct);
+        try
+        {
+            if (await db.IsCuratedAsync(corpus.Id, ct)) return Curated(CuratedCorpus.SourceRefusal(corpus.Name));
+
+            db.Sources.Add(source);
+            await db.SaveChangesAsync(ct);
+        }
+        finally
+        {
+            Naming.Release();
+        }
+
         committed?.Invoke(source);
 
         // Same reason as creation: adding a folder is asking for it to be read. A

@@ -1,18 +1,24 @@
 using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
+using Dexicon.Core.Documents;
 using Dexicon.Core.Indexing;
 using Dexicon.Core.Selection;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json.Serialization;
 
 namespace Dexicon.Api;
 
 /// <param name="Inputs">Names or ids of the corpora to choose documents from.</param>
-/// <param name="Criteria">What belongs in the corpus, in words, for the people and agents who review documents.</param>
-/// <param name="Rules">In order: the first that matches a document decides. An input is named as in <paramref name="Inputs"/>.</param>
+/// <param name="Criteria">What belongs in the corpus, in words, for whoever reviews its documents. Left out, the saved text stays.</param>
+/// <param name="Rules">
+/// In order: the first that matches a document decides. An input is named as in <paramref name="Inputs"/>. Left out, the
+/// saved rules stay. An empty list removes them.
+/// </param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SelectionRequest(
     IReadOnlyList<string>? Inputs, string? Criteria = null, IReadOnlyList<SelectionRule>? Rules = null);
 
-/// <summary>How many documents stand at each verdict. <c>Undecided</c> ones have not been through a refresh yet.</summary>
+/// <summary>How many documents stand at each verdict. <c>Undecided</c> ones have no verdict: no refresh has reached them, or their text could not be read.</summary>
 public sealed record SelectionCounts(int Include, int Exclude, int Review, int NeedsPerson, int Undecided);
 
 /// <param name="Changed">Documents whose file is different from the one a person decided on.</param>
@@ -39,6 +45,7 @@ public sealed record SelectionHistoryEntry(
 
 /// <param name="Paths">Documents by workspace path, as the document list returns them.</param>
 /// <param name="Withdraw">Takes back the verdict given before, so the rules decide again. Sent in place of a verdict.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SelectionDecisionRequest(
     IReadOnlyList<string>? Paths, Verdict? Verdict = null, bool Withdraw = false, string? Reason = null);
 
@@ -69,77 +76,81 @@ public sealed class SelectionService(
     /// </summary>
     public async Task<ConfigOutcome<SelectionView>> SaveAsync(Corpus corpus, SelectionRequest body, CancellationToken ct)
     {
-        var criteria = body.Criteria?.Trim() ?? string.Empty;
-        if (criteria.Length > MaxCriteriaLength)
+        var criteria = body.Criteria?.Trim();
+        if (criteria?.Length > MaxCriteriaLength)
             return new ConfigRefusal("Description too long",
                 $"The description of what belongs can be at most {MaxCriteriaLength:N0} characters. This one has {criteria.Length:N0}.", 400);
 
         bool queueRefresh;
 
-        // Held from the checks to the save: two edits at once could each pass the loop check and make a loop together,
-        // and a corpus being removed could be chosen as an input after its removal found no reader.
-        await CorpusConfiguration.Naming.WaitAsync(ct);
-        try
+        // Both held from the checks to the save, in the order a corpus's removal takes them. Attachments, because an upload
+        // to an empty corpus creates its source. Naming, because two edits at once could each pass the loop check and make
+        // a loop together, a folder could be added to the corpus, and a corpus being removed could be chosen as an input.
+        using (await DocumentService.HoldAttachmentsAsync(ct))
         {
-            if (!await db.Corpora.AsNoTracking().AnyAsync(c => c.Id == corpus.Id, ct))
-                return new ConfigRefusal("No such corpus", $"Corpus '{corpus.Name}' was removed while this request waited.", 404);
-
-            var sources = await db.Sources.Where(s => s.CorpusId == corpus.Id).ToListAsync(ct);
-            if (sources.Any(s => s.Kind != SourceKind.Selection))
-                return new ConfigRefusal("Not a curated corpus",
-                    $"Corpus '{corpus.Name}' already has its own folders or documents. Create a new corpus to choose documents from others.", 409);
-
-            var read = await ReadRequestAsync(corpus, body, ct);
-            if (read.Refusal is { } refused) return refused;
-            var (inputs, rules) = read.Value!;
-
-            SelectionSettings settings;
-            if (sources.FirstOrDefault() is { } existing)
+            await CorpusConfiguration.Naming.WaitAsync(ct);
+            try
             {
-                settings = await db.Selections.Include(s => s.Inputs).SingleAsync(s => s.SourceId == existing.Id, ct);
-            }
-            else
-            {
-                var source = new Source
+                if (!await db.Corpora.AsNoTracking().AnyAsync(c => c.Id == corpus.Id, ct))
+                    return new ConfigRefusal("No such corpus", $"Corpus '{corpus.Name}' was removed while this request waited.", 404);
+
+                var sources = await db.Sources.Where(s => s.CorpusId == corpus.Id).ToListAsync(ct);
+                if (sources.Any(s => s.Kind != SourceKind.Selection))
+                    return new ConfigRefusal("Not a curated corpus",
+                        $"Corpus '{corpus.Name}' already has its own folders or documents. Create a new corpus to choose documents from others.", 409);
+
+                var read = await ReadRequestAsync(corpus, body, ct);
+                if (read.Refusal is { } refused) return refused;
+                var (inputs, rules) = read.Value!;
+
+                SelectionSettings settings;
+                if (sources.FirstOrDefault() is { } existing)
                 {
-                    Id = Ulid.NewUlid().ToString(),
-                    CorpusId = corpus.Id,
-                    Kind = SourceKind.Selection,
-                    RootPath = string.Empty,
-                    CreatedUtc = DateTime.UtcNow,
-                };
-                settings = new SelectionSettings { SourceId = source.Id };
-                db.Sources.Add(source);
-                db.Selections.Add(settings);
+                    settings = await db.Selections.Include(s => s.Inputs).SingleAsync(s => s.SourceId == existing.Id, ct);
+                }
+                else
+                {
+                    var source = new Source
+                    {
+                        Id = Ulid.NewUlid().ToString(),
+                        CorpusId = corpus.Id,
+                        Kind = SourceKind.Selection,
+                        RootPath = string.Empty,
+                        CreatedUtc = DateTime.UtcNow,
+                    };
+                    settings = new SelectionSettings { SourceId = source.Id };
+                    db.Sources.Add(source);
+                    db.Selections.Add(settings);
+                }
+
+                var stored = SelectionRules.Store(rules);
+
+                var decidesDifferently = settings.Rules != stored
+                    || !settings.Inputs.Select(i => i.CorpusId).ToHashSet(StringComparer.Ordinal).SetEquals(inputs);
+                var describesDifferently = criteria is not null && settings.Criteria != criteria;
+
+                if (decidesDifferently)
+                {
+                    settings.Rules = stored;
+                    settings.RulesVersion++;
+                    settings.Inputs.RemoveAll(i => !inputs.Contains(i.CorpusId));
+                    settings.Inputs.AddRange(inputs.Except(settings.Inputs.Select(i => i.CorpusId))
+                        .Select(id => new SelectionInput { SourceId = settings.SourceId, CorpusId = id }));
+                }
+
+                if (describesDifferently)
+                {
+                    settings.Criteria = criteria!;
+                    settings.CriteriaVersion++;
+                }
+
+                await db.SaveChangesAsync(ct);
+                queueRefresh = decidesDifferently;
             }
-
-            var stored = SelectionRules.Store(rules);
-
-            var decidesDifferently = settings.Rules != stored
-                || !settings.Inputs.Select(i => i.CorpusId).ToHashSet(StringComparer.Ordinal).SetEquals(inputs);
-            var describesDifferently = settings.Criteria != criteria;
-
-            if (decidesDifferently)
+            finally
             {
-                settings.Rules = stored;
-                settings.RulesVersion++;
-                settings.Inputs.RemoveAll(i => !inputs.Contains(i.CorpusId));
-                settings.Inputs.AddRange(inputs.Except(settings.Inputs.Select(i => i.CorpusId))
-                    .Select(id => new SelectionInput { SourceId = settings.SourceId, CorpusId = id }));
+                CorpusConfiguration.Naming.Release();
             }
-
-            if (describesDifferently)
-            {
-                settings.Criteria = criteria;
-                settings.CriteriaVersion++;
-            }
-
-            await db.SaveChangesAsync(ct);
-            queueRefresh = decidesDifferently;
-        }
-        finally
-        {
-            CorpusConfiguration.Naming.Release();
         }
 
         // Not cancellable: the change is saved, the job is what applies it, and the answer says that it was saved.
@@ -317,7 +328,7 @@ public sealed class SelectionService(
                 $"One of these corpora is '{corpus.Name}' or takes its documents from it, directly or through another curated corpus.", 409);
 
         var rules = new List<SelectionRule>();
-        foreach (var rule in body.Rules ?? [])
+        foreach (var rule in body.Rules ?? await SavedRulesAsync(corpus, ct))
         {
             if (rule is null)
                 return new ConfigRefusal("Rule cannot be used", $"Rule {rules.Count + 1} is empty.", 400);
@@ -355,6 +366,9 @@ public sealed class SelectionService(
 
     private Task<SelectionSettings?> SettingsAsync(Corpus corpus, CancellationToken ct) =>
         db.Selections.AsNoTracking().Include(s => s.Inputs).FirstOrDefaultAsync(s => s.Source!.CorpusId == corpus.Id, ct);
+
+    private async Task<IReadOnlyList<SelectionRule>> SavedRulesAsync(Corpus corpus, CancellationToken ct) =>
+        await SettingsAsync(corpus, ct) is { } settings ? SelectionRules.Read(settings.Rules) : [];
 
     private static ConfigRefusal NotCurated(Corpus corpus) =>
         new("Not a curated corpus", $"Corpus '{corpus.Name}' does not choose its documents from other corpora.", 404);

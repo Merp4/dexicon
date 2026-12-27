@@ -1296,8 +1296,10 @@ public sealed class CorpusIndexer(
         }
 
         await IndexUnitsAsync(corpus, set, templates, chunking, source, job, progress, full,
-            members.Files, skipped: [], reader.ReadAsync, alwaysProse: false,
+            members.Files, skipped: [], (files, token) => selection.ReadAsync(members, files, token), alwaysProse: false,
             fingerprintOf: null, onEmbeddingFailure, ct);
+
+        await selection.RecordAsync(members, ct);
     }
 
     /// <summary>

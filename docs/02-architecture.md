@@ -41,8 +41,8 @@ add a control API, a token, a network hop and another way to fail
 
 ## Process layout inside the container
 
-A corpus is a named collection of sources (folders, uploads or git history) that are indexed and
-searched together. Its text is cut into short passages called chunks. A
+A corpus is a named collection of sources (folders, uploads, git history, or documents chosen from
+other corpora) that are indexed and searched together. Its text is cut into short passages called chunks. A
 [chunk set](04-ingestion.md#chunk-sets-a-corpus-can-be-cut-several-ways-at-once) is one way of
 cutting and embedding a corpus, and a corpus can carry several.
 

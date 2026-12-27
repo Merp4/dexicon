@@ -18,9 +18,14 @@ with no section here fails its release rather than publishing an undescribed one
 
 ## Unreleased
 
+### ⚠️ Upgrading
+
+- **One migration.** `CuratedCorpora` adds three tables and changes no existing data.
+- **Delete every curated corpus before you go back to 0.13.0**, or restore the backup taken before the upgrade. 0.13.0 cannot read a curated corpus: while one exists, its corpus list and configuration export fail. If you have already gone back, `DELETE /api/corpora/{name}` removes the curated corpus and both work again.
+
 ### Added
 
-- **A corpus can be built from documents in other corpora.** Choose the corpora, write rules on the path, title or text, and overrule the result for single documents. Dexicon records who or what decided on each document and why, and indexes the included ones as an ordinary corpus. See [Ingestion](docs/04-ingestion.md#selection-documents-from-other-corpora). The upgrade adds three tables and changes no existing data.
+- **A corpus can be built from documents in other corpora.** Choose the corpora, write rules on the path, title or text, and overrule the result for single documents. Dexicon records who or what decided on each document and why, and indexes the included ones as an ordinary corpus. See [Ingestion](docs/04-ingestion.md#selection-documents-from-other-corpora).
 
 ### Changed
 

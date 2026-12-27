@@ -418,7 +418,7 @@ public sealed class SelectionDecision
     /// <summary>One of <see cref="Selection.DecisionMethods"/>.</summary>
     public required string Method { get; set; }
 
-    /// <summary>The key that decided, or null for a rule and for a person signed in to the UI.</summary>
+    /// <summary>The id of the key that decided, "admin-session" for a person signed in to the UI, or null for a rule.</summary>
     public string? ActorId { get; set; }
     public string? ActorName { get; set; }
 

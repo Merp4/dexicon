@@ -13,7 +13,7 @@ public enum Verdict
     Include = 1,
     Exclude = 2,
 
-    /// <summary>Waiting for a person. Other reviewers are not offered the document.</summary>
+    /// <summary>Waiting for a person, whatever other kinds of reviewer there are.</summary>
     NeedsPerson = 3,
 }
 
@@ -29,8 +29,9 @@ public enum Verdict
 /// <param name="TitleContains">Text to find in the title, ignoring case.</param>
 /// <param name="TextContains">Text to find in the document, ignoring case.</param>
 /// <param name="TextPattern">A regular expression to find in the document, ignoring case.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SelectionRule(
-    Verdict Verdict,
+    [property: JsonRequired] Verdict Verdict,
     IReadOnlyList<string>? Inputs = null,
     IReadOnlyList<string>? Paths = null,
     IReadOnlyList<string>? TitleContains = null,
@@ -65,9 +66,6 @@ public sealed class SelectionRules
     private readonly Compiled[] _rules;
 
     private SelectionRules(Compiled[] rules) => _rules = rules;
-
-    /// <summary>Whether any rule tests the text, so a caller can leave it unread when none does.</summary>
-    public bool ReadsText => _rules.Any(r => r.ReadsText);
 
     /// <summary>
     /// The rules ready to run, or in <paramref name="problem"/> why one of them cannot be used, naming it by its
@@ -180,7 +178,8 @@ public sealed class SelectionRules
                     return false;
                 }
 
-                // Runs in time linear in the text, so a pattern cannot hold up a refresh and needs no timeout.
+                // Runs in time linear in the text, whatever the text is. A large counted repeat multiplies it: a.{0,3000}c
+                // took 5.5 s on 200,000 characters without a line break. Only an administrator can write one.
                 try
                 {
                     pattern = new Regex(rule.TextPattern,

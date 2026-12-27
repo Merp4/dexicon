@@ -1,6 +1,7 @@
 using Dexicon.Api;
 using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
+using Dexicon.Core.Documents;
 using Dexicon.Core.Indexing;
 using Dexicon.Core.Selection;
 using Microsoft.EntityFrameworkCore;
@@ -127,6 +128,43 @@ public sealed class SelectionServiceTests : IAsyncDisposable
 
         Assert.Equal(404, (await gone).Refusal!.Status);
         Assert.Equal(404, (await service.SaveAsync(more, new(["two"]), Ct)).Refusal!.Status);
+    }
+
+    [Fact]
+    public async Task ACorpusThatGainsAnUploadWhileTheRequestWaitsIsRefused()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+        var picks = await CorpusAsync(db, "picks");
+
+        Task<ConfigOutcome<SelectionView>> saving;
+        using (await DocumentService.HoldAttachmentsAsync(Ct))
+        {
+            saving = service.SaveAsync(picks, new(["one"]), Ct);
+            await using var other = _harness.NewContext();
+            other.Sources.Add(new Source { Id = "upload", CorpusId = picks.Id, Kind = SourceKind.Upload, CreatedUtc = DateTime.UtcNow });
+            await other.SaveChangesAsync(Ct);
+        }
+
+        Assert.Equal(409, (await saving).Refusal!.Status);
+        Assert.Equal(1, await db.Sources.CountAsync(s => s.CorpusId == picks.Id, Ct));
+    }
+
+    [Fact]
+    public async Task RulesAndDescriptionLeftOutStayAsTheyAre()
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+        var picks = await CorpusAsync(db, "picks");
+        await service.SaveAsync(picks, new(["one"], "Databases", OnlyOne), Ct);
+
+        var inputs = (await service.SaveAsync(picks, new(["one", "two"]), Ct)).Value!;
+        Assert.Equal("Databases", inputs.Criteria);
+        Assert.Single(inputs.Rules);
+
+        var cleared = (await service.SaveAsync(picks, new(["one", "two"], "", []), Ct)).Value!;
+        Assert.Equal("", cleared.Criteria);
+        Assert.Empty(cleared.Rules);
     }
 
     [Fact]

@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
 using System.Text.Json;
+using Dexicon.Api;
 using Dexicon.Core.Selection;
 
 namespace Dexicon.Tests;
@@ -86,7 +88,6 @@ public sealed class SelectionRulesTests
             new SelectionRule(Verdict.Exclude, TextContains: ["obsolete"]),
             new SelectionRule(Verdict.Include));
 
-        Assert.True(rules.ReadsText);
         Assert.Null(rules.Evaluate(Document("a.pdf", text: null)));
     }
 
@@ -128,5 +129,17 @@ public sealed class SelectionRulesTests
         Assert.Contains("needsPerson", stored);
         Assert.Throws<JsonException>(() => SelectionRules.Read("null"));
         Assert.Throws<JsonException>(() => SelectionRules.Read("{"));
+    }
+
+    /// <summary>A misspelt test would otherwise leave a rule that matches every document.</summary>
+    [Theory]
+    [InlineData("""{"inputs":["one"],"rules":[{"verdict":"Include","textContain":["sql"]}]}""")]
+    [InlineData("""{"inputs":["one"],"rules":[{"textContains":["sql"]}]}""")]
+    [InlineData("""{"inputs":["one"],"rule":[]}""")]
+    public void AnUnknownOrMissingFieldIsRefused(string json)
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SelectionRequest>(json, options));
     }
 }

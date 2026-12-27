@@ -162,6 +162,32 @@ public sealed class CuratedCorpusSourceKindTests : IAsyncLifetime
         (await db.Sources.CountAsync(s => s.CorpusId == IndexingHarness.CorpusId, Ct)).ShouldBe(1);
     }
 
+    [Fact]
+    public async Task AFolderIsRefusedWhenTheCorpusBecomesCuratedWhileTheRequestWaits()
+    {
+        await using var db = _harness.NewContext();
+        db.Corpora.Add(new Corpus { Id = "empty", Name = "empty", CreatedUtc = DateTime.UtcNow });
+        await db.SaveChangesAsync(Ct);
+        var corpus = await CorpusAsync(db, "empty");
+
+        await CorpusConfiguration.Naming.WaitAsync(Ct);
+        Task<ConfigOutcome<SourceAdded>> adding;
+        try
+        {
+            adding = _harness.NewConfiguration(db).AddSourceAsync(corpus, new AddSourceRequest("shelf/b"), Ct);
+            await using var other = _harness.NewContext();
+            other.Sources.Add(new Source { Id = "picks", CorpusId = "empty", Kind = SourceKind.Selection, RootPath = "", CreatedUtc = DateTime.UtcNow });
+            await other.SaveChangesAsync(Ct);
+        }
+        finally
+        {
+            CorpusConfiguration.Naming.Release();
+        }
+
+        (await adding).Refusal.ShouldNotBeNull().Status.ShouldBe(409);
+        (await db.Sources.CountAsync(s => s.CorpusId == "empty", Ct)).ShouldBe(1);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

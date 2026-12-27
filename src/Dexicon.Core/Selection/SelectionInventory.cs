@@ -6,10 +6,9 @@ namespace Dexicon.Core.Selection;
 /// <summary>One document a selection can choose.</summary>
 /// <param name="Path">The path in the workspace, with forward slashes.</param>
 /// <param name="Inputs">Ids of the input corpora that hold it, in order.</param>
-/// <param name="Sha256">Of the bytes an input last read, or null when none has read them.</param>
-/// <param name="Roots">The folders of the sources that hold it, for telling a missing file from a missing mount.</param>
+/// <param name="Sha256">Of the bytes the inputs read most recently, or null when none has read them.</param>
 public sealed record InputDocument(
-    string Path, IReadOnlyList<string> Inputs, string? Sha256, long SizeBytes, IReadOnlyList<string> Roots);
+    string Path, IReadOnlyList<string> Inputs, string? Sha256, long SizeBytes);
 
 /// <summary>
 /// The documents of a selection's inputs, from their catalogue. Walks nothing, so a document is one that an input's own
@@ -40,7 +39,7 @@ public sealed class SelectionInventory(CatalogDbContext db)
                 f.Source.RootPath,
                 // The set that serves search is the one whose reading of the file is current.
                 State = f.ChunkStates.OrderByDescending(s => s.ChunkSet!.IsDefault).ThenBy(s => s.ChunkSetId)
-                    .Select(s => new { s.Status, s.SourceSha256 }).FirstOrDefault(),
+                    .Select(s => new { s.Status, s.SourceSha256, s.IndexedUtc }).FirstOrDefault(),
             })
             .ToListAsync(ct);
 
@@ -50,9 +49,9 @@ public sealed class SelectionInventory(CatalogDbContext db)
             .Select(g => new InputDocument(
                 g.Key,
                 [.. g.Select(r => r.CorpusId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
-                g.OrderBy(r => r.CorpusId, StringComparer.Ordinal).Select(r => r.State?.SourceSha256).FirstOrDefault(s => s is not null),
-                g.Max(r => r.SizeBytes),
-                [.. g.Select(r => r.RootPath ?? string.Empty).Distinct(StringComparer.Ordinal)]))
+                g.OrderByDescending(r => r.State?.IndexedUtc).ThenBy(r => r.CorpusId, StringComparer.Ordinal)
+                    .Select(r => r.State?.SourceSha256).FirstOrDefault(s => s is not null),
+                g.Max(r => r.SizeBytes)))
             .OrderBy(d => d.Path, StringComparer.Ordinal)];
     }
 

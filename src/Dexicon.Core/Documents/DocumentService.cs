@@ -73,7 +73,8 @@ public sealed class DocumentService(
     /// a chunk state that names each set, and a removal checks its target again under the lock; the removal of a
     /// source or a corpus also reads its documents and releases them there;</item>
     /// <item>the promotion of a chunk set to the default, which reads the sets and writes the flag, so that a
-    /// removal cannot delete a set that has just become the default.</item>
+    /// removal cannot delete a set that has just become the default;</item>
+    /// <item>the save of a selection, which an upload source must not join in the same corpus.</item>
     /// </list>
     /// Adding a source or a chunk set does not take it: their rows name a corpus, and the removal of that
     /// corpus at the same moment fails their save with a foreign-key error.

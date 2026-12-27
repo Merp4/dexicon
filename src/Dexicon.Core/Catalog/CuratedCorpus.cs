@@ -11,5 +11,5 @@ public static class CuratedCorpus
 
     /// <summary>Why a request to add, change or remove a source of a curated corpus is refused.</summary>
     public static string SourceRefusal(string corpusName) =>
-        $"Corpus '{corpusName}' is curated: its documents are chosen in its selection. To remove it, delete the corpus.";
+        $"Corpus '{corpusName}' is curated, so it has no folders to add, change or remove. Add the folder to a corpus that it takes documents from, or delete the curated corpus.";
 }

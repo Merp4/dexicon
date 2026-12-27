@@ -5398,7 +5398,8 @@
               "string"
             ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "SelectionDocument": {
         "required": [
@@ -5602,7 +5603,8 @@
               "$ref": "#/components/schemas/SelectionRule"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "SelectionRule": {
         "required": [
@@ -5655,7 +5657,8 @@
               "string"
             ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "SelectionView": {
         "required": [
