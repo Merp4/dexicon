@@ -109,7 +109,9 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
       onDecideFailed();
     } finally {
       setBusy(false);
-      focusStatus();
+      // Saving disabled the button that was pressed. Focus that has moved to another control since stays there.
+      const at = document.activeElement;
+      if (!at || at === document.body || at.matches(':disabled')) focusStatus();
     }
   }
 
@@ -189,6 +191,7 @@ export function SelectionDocuments({ corpusId, inputs, filters, revision, onDeci
               id={reasonId}
               className="min-w-[180px] flex-1"
               maxLength={REASON_MAX}
+              disabled={busy}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />

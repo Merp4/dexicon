@@ -108,8 +108,9 @@ public sealed class SelectionPass(
 
     /// <summary>
     /// Saves the verdicts that <see cref="ReadAsync"/> made. Called when the files are indexed and not between them,
-    /// because the save would write the indexer's half-finished rows too. If it is not reached, the next pass finds the
-    /// document unindexed, reads it and judges it again.
+    /// because the save would write the indexer's half-finished rows too. If it is not reached, a document that was left
+    /// out is judged again by the next pass. One that a person included keeps the rules' earlier verdict until the input
+    /// reads the changed file.
     /// </summary>
     public Task RecordAsync(Members members, CancellationToken ct) => record.AppendAsync(members.Rejudged, ct);
 

@@ -1544,7 +1544,7 @@ function CreateCorpusModal({ corpora, onClose, onCreated }: {
           </Field>
         )}
         <div className="flex gap-2 justify-end mt-4">
-          <Button type="button" onClick={close}>{created ? 'Close' : 'Cancel'}</Button>
+          <Button type="button" onClick={close} disabled={busy}>{created ? 'Close' : 'Cancel'}</Button>
           <Button variant="primary" type="submit" disabled={!name.trim() || busy || (curated && inputs.length === 0)}>
             {busy ? <Spinner /> : null} {created ? 'Try again' : 'Create'}
           </Button>

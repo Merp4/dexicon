@@ -138,6 +138,22 @@ describe('finding documents in a curated corpus', () => {
     expect(props.onError).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves focus in a field the person moved to while a decision was being saved', async () => {
+    const user = await open();
+    let save = (_: SelectionView) => {};
+    decideSelection.mockReturnValueOnce(new Promise<SelectionView>((resolve) => { save = resolve; }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select notes/a.md' }));
+    await user.click(screen.getByRole('button', { name: 'Leave out' }));
+    expect(screen.getByRole('textbox', { name: 'Reason (optional)' })).toBeDisabled();
+
+    const filter = screen.getByRole('searchbox', { name: 'Filter by title or path' });
+    await user.click(filter);
+    save(view());
+    await screen.findByText('Saved for 1 document.');
+    await tick();
+    expect(filter).toHaveFocus();
+  });
+
   it('asks the server for the page and the filters shown', async () => {
     selectionDocuments.mockImplementation(async (_id: string, q: { offset: number }) =>
       page([doc(`${q.offset}.md`)], 120));

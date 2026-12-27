@@ -381,9 +381,10 @@ describe('creating a corpus that chooses documents from others', () => {
 
   it('keeps the corpus it made when the choice is not saved, and retries only the choice', async () => {
     createCorpus.mockResolvedValue({ id: 'c9' });
+    let save = (_: unknown) => {};
     saveSelection
       .mockRejectedValueOnce(new ApiError(400, 'Bad request', 'Choose a corpus.'))
-      .mockResolvedValueOnce({});
+      .mockReturnValueOnce(new Promise((resolve) => { save = resolve; }));
     const onRefresh = vi.fn(async () => {});
     const user = userEvent.setup();
     render(<Listed {...props} corpora={[folders]} onRefresh={onRefresh} />);
@@ -403,6 +404,9 @@ describe('creating a corpus that chooses documents from others', () => {
     expect(onRefresh).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    // Closing now would hide a second refusal.
+    expect(within(dialog).getByText('Close', { selector: 'form button' })).toBeDisabled();
+    save({});
 
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
     expect(createCorpus).toHaveBeenCalledTimes(1);
