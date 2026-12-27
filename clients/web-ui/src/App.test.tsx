@@ -223,11 +223,11 @@ describe('the navigation', () => {
       const user = userEvent.setup();
       render(<App />);
 
-      await user.type(await screen.findByRole('searchbox', { name: 'Name or description contains' }), 'boo');
+      await user.type(await screen.findByRole('searchbox', { name: 'Name, description or source folder contains' }), 'boo');
       await user.click(screen.getByText('books'));
       await user.click(within(nav()).getByRole('button', { name: 'Corpora' }));
 
-      expect(await screen.findByRole('searchbox', { name: 'Name or description contains' })).toHaveValue('boo');
+      expect(await screen.findByRole('searchbox', { name: 'Name, description or source folder contains' })).toHaveValue('boo');
       expect(screen.queryByText('docs')).not.toBeInTheDocument();
       expect(screen.getByText('1 of 2 corpora')).toBeInTheDocument();
     } finally {

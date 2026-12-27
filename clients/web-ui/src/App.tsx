@@ -52,6 +52,9 @@ import {
 import { SearchesView } from './Searches';
 import { ConfigDownload } from './ConfigDownload';
 import { ConfigUpload } from './ConfigUpload';
+import {
+  CORPORA_SORTS, corporaListed, NO_CORPORA_FILTER, saveCorporaSort, savedCorporaSort, type CorporaFilter, type CorporaSort,
+} from './corporaList';
 
 // The list and the parsing live in route.ts, so the URL and the switch below cannot
 // drift apart.
@@ -1142,22 +1145,6 @@ export function SearchView({
 /** The corpus states, in the order the State filter lists them, as the API sends them. */
 const CORPUS_STATES = ['ready', 'indexing', 'degraded', 'unavailable'];
 
-/** What the Corpora list is filtered by: text in a name or description, and the states to keep (none means any). */
-export interface CorporaFilter { text: string; states: string[] }
-export const NO_CORPORA_FILTER: CorporaFilter = { text: '', states: [] };
-
-/**
- * The corpora whose name or description contains `text` (ignoring case and padding) and whose state is one of
- * `states`; an empty `states` matches every state. `GET /api/corpora` returns every corpus the caller can read,
- * unpaged, so filtering here misses none of them.
- */
-export function corporaMatching(corpora: Corpus[], text: string, states: string[]): Corpus[] {
-  const needle = text.trim().toLowerCase();
-  return corpora.filter((c) =>
-    (states.length === 0 || states.includes(String(c.state).toLowerCase()))
-    && (needle === '' || c.name.toLowerCase().includes(needle) || (c.description ?? '').toLowerCase().includes(needle)));
-}
-
 export function CorporaView({
   corpora,
   listed = true,
@@ -1178,12 +1165,13 @@ export function CorporaView({
 }) {
   const [creating, setCreating] = useState(false);
   const filterText = useRef<HTMLInputElement>(null);
+  const [sort, setSort] = useState<CorporaSort>(savedCorporaSort);
   const { text, states } = filter;
   const byText = text.trim() !== '';
-  const shown = corporaMatching(corpora, text, states);
+  const shown = corporaListed(corpora, filter, sort);
   const noMatch = byText && states.length > 0
-    ? 'No corpus in the states you chose has that text in its name or description.'
-    : byText ? 'No corpus has that text in its name or description.' : 'No corpus is in the states you chose.';
+    ? 'No corpus in the states you chose has that text in its name, description or source folders.'
+    : byText ? 'No corpus has that text in its name, description or source folders.' : 'No corpus is in the states you chose.';
 
   return (
     <div className="grid gap-4">
@@ -1198,8 +1186,8 @@ export function CorporaView({
             ref={filterText}
             className="w-64"
             type="search"
-            aria-label="Name or description contains"
-            placeholder="Name or description"
+            aria-label="Name, description or source folder contains"
+            placeholder="Name, description or source"
             value={text}
             onChange={(e) => onFilter({ ...filter, text: e.target.value })}
           />
@@ -1214,6 +1202,17 @@ export function CorporaView({
             onToggle={(s, on) => onFilter({ ...filter, states: CORPUS_STATES.filter((x) => (x === s ? on : states.includes(x))) })}
             onClear={() => onFilter({ ...filter, states: [] })}
           />
+          <span className="flex items-center gap-2">
+            <span aria-hidden className="dim text-xs whitespace-nowrap">Sort by</span>
+            <Select
+              className="w-fit min-w-36"
+              aria-label="Sort by"
+              value={sort}
+              onValueChange={(next) => { setSort(next as CorporaSort); saveCorporaSort(next as CorporaSort); }}
+            >
+              {Object.entries(CORPORA_SORTS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+            </Select>
+          </span>
           {/* Always mounted: a live region inserted with its first content is often not announced. */}
           <span className="dim text-xs" aria-live="polite">
             {byText || states.length > 0 ? `${shown.length} of ${count(corpora.length, 'corpus', 'corpora')}` : ''}
@@ -1238,7 +1237,7 @@ export function CorporaView({
         />
       ) : (
         <div className="grid gap-3">
-          {shown.map((c) => {
+          {shown.map(({ corpus: c, folders }) => {
             const job = live[c.id];
             const running = isRunning(job);
             return (
@@ -1251,6 +1250,12 @@ export function CorporaView({
                 </div>
 
                 {c.description && <p className="dim mt-1.5 mx-0 mb-0 text-sm">{c.description}</p>}
+                {/* Nothing else on the card holds the text that was typed. */}
+                {folders.length > 0 && (
+                  <p className="mt-1.5 mx-0 mb-0 text-xs wrap-anywhere">
+                    Source folder: {folders[0]}{folders.length > 1 && ` and ${folders.length - 1} more`}
+                  </p>
+                )}
 
                 <div className="dim mt-2 text-xs flex gap-3.5 flex-wrap">
                   <span>{c.fileCount.toLocaleString()} {unitFor(c.sources, c.fileCount)}</span>
@@ -3568,7 +3573,7 @@ function DependenciesView({ health }: { health: Health | null }) {
   );
 }
 
-function SettingsView() {
+export function SettingsView() {
   const [theme, setTheme] = useState<string>(() => document.documentElement.dataset.theme ?? 'auto');
 
   useEffect(() => {
@@ -3598,9 +3603,11 @@ function SettingsView() {
         />
       </section>
 
-      <ConfigDownload />
-
-      <ConfigUpload />
+      <section className="card grid gap-5 p-3.5">
+        <h2 className="m-0 text-base">Configuration</h2>
+        <ConfigDownload />
+        <ConfigUpload />
+      </section>
     </div>
   );
 }

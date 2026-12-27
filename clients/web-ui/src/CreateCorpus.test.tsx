@@ -2,7 +2,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState, type ComponentProps } from 'react';
-import { CorporaView, NO_CORPORA_FILTER, type CorporaFilter } from './App';
+import { CorporaView } from './App';
+import { NO_CORPORA_FILTER, type CorporaFilter } from './corporaList';
 import { ApiError, type Corpus, type EmbeddingModelInfo } from './api';
 
 /**
@@ -50,6 +51,7 @@ function Listed(p: Omit<ComponentProps<typeof CorporaView>, 'filter' | 'onFilter
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.removeItem('dexicon.corporaSort');
   createCorpus.mockResolvedValue({});
   browse.mockResolvedValue({ entries: [{ name: 'src', relativePath: 'src', isDirectory: true }] });
   listEmbeddingModels.mockResolvedValue({
@@ -263,13 +265,43 @@ describe('finding a corpus in the list', () => {
     const user = userEvent.setup();
     render(<Listed {...props} corpora={list} />);
 
-    await user.type(screen.getByRole('searchbox', { name: 'Name or description contains' }), '  PDF ');
+    await user.type(screen.getByRole('searchbox', { name: 'Name, description or source folder contains' }), '  PDF ');
     expect(names()).toEqual(['books']);
     expect(screen.getByText('1 of 3 corpora')).toBeInTheDocument();
 
-    await user.clear(screen.getByRole('searchbox', { name: 'Name or description contains' }));
-    await user.type(screen.getByRole('searchbox', { name: 'Name or description contains' }), 'his');
+    await user.clear(screen.getByRole('searchbox', { name: 'Name, description or source folder contains' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Name, description or source folder contains' }), 'his');
     expect(names()).toEqual(['history']);
+  });
+
+  it('sorts by the choice in the menu, and keeps it for the next visit', async () => {
+    const user = userEvent.setup();
+    const sized = [{ ...list[0], chunkCount: 5 }, { ...list[1], chunkCount: 90 }, { ...list[2], chunkCount: 40 }];
+    const first = render(<Listed {...props} corpora={sized} />);
+    expect(names()).toEqual(['books', 'docs', 'history']);
+
+    await user.click(screen.getByRole('combobox', { name: 'Sort by' }));
+    await user.click(await screen.findByRole('option', { name: 'Most chunks' }));
+    expect(names()).toEqual(['docs', 'history', 'books']);
+
+    first.unmount();
+    render(<Listed {...props} corpora={sized} />);
+    expect(names()).toEqual(['docs', 'history', 'books']);
+    expect(screen.getByRole('combobox', { name: 'Sort by' })).toHaveTextContent('Most chunks');
+  });
+
+  it('names the source folder when only that matches the text', async () => {
+    const user = userEvent.setup();
+    const folder = (rootPath: string) => ({ id: rootPath, kind: 'workspace', rootPath }) as unknown as Corpus['sources'][number];
+    render(<Listed {...props} corpora={[list[0], { ...list[1], sources: [folder('repos/app/one'), folder('repos/app/two')] }]} />);
+
+    await user.type(screen.getByRole('searchbox'), 'repos/APP');
+    expect(names()).toEqual(['docs']);
+    expect(screen.getByText('Source folder: repos/app/one and 1 more')).toBeInTheDocument();
+
+    await user.clear(screen.getByRole('searchbox'));
+    await user.type(screen.getByRole('searchbox'), 'doc');
+    expect(screen.queryByText(/^Source folder:/)).not.toBeInTheDocument();
   });
 
   it('keeps the corpora in any of the states ticked', async () => {
@@ -288,21 +320,21 @@ describe('finding a corpus in the list', () => {
     const user = userEvent.setup();
     render(<Listed {...props} corpora={list} />);
 
-    await user.type(screen.getByRole('searchbox', { name: 'Name or description contains' }), 'nothing like this');
+    await user.type(screen.getByRole('searchbox', { name: 'Name, description or source folder contains' }), 'nothing like this');
     expect(screen.getByText('No corpus matches')).toBeInTheDocument();
 
-    expect(screen.getByText('No corpus has that text in its name or description.')).toBeInTheDocument();
+    expect(screen.getByText('No corpus has that text in its name, description or source folders.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Clear the filters' }));
     expect(names()).toEqual(['books', 'docs', 'history']);
     expect(screen.queryByText(/of 3 corpora/)).not.toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: 'Name or description contains' })).toHaveFocus();
+    expect(screen.getByRole('searchbox', { name: 'Name, description or source folder contains' })).toHaveFocus();
   });
 
   it('clears the filters when a corpus is created, so they cannot hide it', async () => {
     const user = userEvent.setup();
     render(<Listed {...props} corpora={list} />);
-    await user.type(screen.getByRole('searchbox', { name: 'Name or description contains' }), 'books');
+    await user.type(screen.getByRole('searchbox', { name: 'Name, description or source folder contains' }), 'books');
     await user.click(screen.getByRole('button', { name: 'New corpus' }));
     const dialog = await screen.findByRole('dialog');
 
@@ -315,12 +347,12 @@ describe('finding a corpus in the list', () => {
 
   it.each([
     [false, 'No corpus is in the states you chose.'],
-    [true, 'No corpus in the states you chose has that text in its name or description.'],
+    [true, 'No corpus in the states you chose has that text in its name, description or source folders.'],
   ])('names only the filters that are set when nothing matches (text set: %s)', async (withText, hint) => {
     const user = userEvent.setup();
     render(<Listed {...props} corpora={list} />);
 
-    if (withText) await user.type(screen.getByRole('searchbox', { name: 'Name or description contains' }), 'books');
+    if (withText) await user.type(screen.getByRole('searchbox', { name: 'Name, description or source folder contains' }), 'books');
     await user.click(screen.getByRole('button', { name: 'State: Any state' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Unavailable' }));
 
