@@ -142,8 +142,8 @@
   background: oklch(var(--accent-l-dark) calc(0.14 * var(--accent-k-dark)) var(--accent-h));
 }
 
-/* The themes in Settings. Blue, green, red and plum tint the page, panel and border colours; sepia and contrast
-   replace the page and text colours. Buttons keep the accent colour, and the status colours do not change. */
+/* The themes in Settings. Blue, teal, green, red and plum tint the page, panel and border colours; slate, midnight,
+   sepia and contrast replace the page and text colours. Buttons keep the accent colour, and the status colours do not change. */
 :root {
   --tint-h: 260;
   --tint-on: 0;
@@ -151,6 +151,11 @@
 
 :root[data-palette='blue'] {
   --tint-h: 250;
+  --tint-on: 1;
+}
+
+:root[data-palette='teal'] {
+  --tint-h: 195;
   --tint-on: 1;
 }
 
@@ -167,6 +172,64 @@
 :root[data-palette='plum'] {
   --tint-h: 320;
   --tint-on: 1;
+}
+
+:root[data-palette='slate'] {
+  --bg: oklch(92% 0.012 250);
+  --surface: oklch(95.5% 0.008 250);
+  --surface-2: oklch(89.2% 0.018 250);
+  --border: oklch(79% 0.025 250);
+  --text: oklch(26% 0.03 255);
+  --text-dim: oklch(43% 0.035 255);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='slate']:not([data-theme='light']) {
+    --bg: oklch(25% 0.022 255);
+    --surface: oklch(29% 0.025 255);
+    --surface-2: oklch(33% 0.028 255);
+    --border: oklch(44% 0.032 255);
+    --text: oklch(94% 0.01 250);
+    --text-dim: oklch(77% 0.025 250);
+  }
+}
+
+:root[data-palette='slate'][data-theme='dark'] {
+  --bg: oklch(25% 0.022 255);
+  --surface: oklch(29% 0.025 255);
+  --surface-2: oklch(33% 0.028 255);
+  --border: oklch(44% 0.032 255);
+  --text: oklch(94% 0.01 250);
+  --text-dim: oklch(77% 0.025 250);
+}
+
+:root[data-palette='midnight'] {
+  --bg: oklch(94% 0.022 268);
+  --surface: oklch(97% 0.012 268);
+  --surface-2: oklch(90.5% 0.033 268);
+  --border: oklch(82% 0.055 268);
+  --text: oklch(24% 0.07 268);
+  --text-dim: oklch(43% 0.07 268);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='midnight']:not([data-theme='light']) {
+    --bg: oklch(14% 0.045 268);
+    --surface: oklch(18% 0.055 268);
+    --surface-2: oklch(22% 0.062 268);
+    --border: oklch(33% 0.08 268);
+    --text: oklch(92% 0.018 255);
+    --text-dim: oklch(70% 0.045 262);
+  }
+}
+
+:root[data-palette='midnight'][data-theme='dark'] {
+  --bg: oklch(14% 0.045 268);
+  --surface: oklch(18% 0.055 268);
+  --surface-2: oklch(22% 0.062 268);
+  --border: oklch(33% 0.08 268);
+  --text: oklch(92% 0.018 255);
+  --text-dim: oklch(70% 0.045 262);
 }
 
 :root[data-palette='sepia'] {

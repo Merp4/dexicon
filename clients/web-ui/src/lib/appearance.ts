@@ -3,7 +3,7 @@
 // Mode, and `palette` is what Settings calls Theme.
 const PREFERENCES = {
   theme: { key: 'dexicon.theme', values: ['auto', 'light', 'dark'] },
-  palette: { key: 'dexicon.palette', values: ['default', 'blue', 'green', 'red', 'plum', 'sepia', 'contrast'] },
+  palette: { key: 'dexicon.palette', values: ['default', 'slate', 'midnight', 'blue', 'teal', 'green', 'red', 'plum', 'sepia', 'contrast'] },
   accent: { key: 'dexicon.accent', values: ['blue', 'indigo', 'violet', 'pink', 'teal', 'brown', 'slate', 'ink'] },
   density: { key: 'dexicon.density', values: ['comfortable', 'compact'] },
 } as const;
