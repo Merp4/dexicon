@@ -18,6 +18,10 @@ with no section here fails its release rather than publishing an undescribed one
 
 ## Unreleased
 
+### Added
+
+- **Settings, General has an accent colour and a density choice.** The accent is one of eight colours (blue, indigo, violet, plum, pink, teal, cyan and slate), and compact density puts less space between and inside controls. Both are remembered in the browser.
+
 ### Changed
 
 - **A search refuses a language that it does not know.** `language` in `POST /api/search`, `POST /api/context` and `search_index` returned no results for an unknown name, such as `C#`. It now answers with an error and the list of names (a 400 over REST). The argument also ignores case and takes several names separated by commas, such as `csharp,typescript`.

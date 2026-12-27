@@ -50,6 +50,7 @@ import {
   type LoggedSearch, type SearchDraft,
 } from './searchState';
 import { SearchesView } from './Searches';
+import { Appearance } from './Appearance';
 import { ConfigDownload } from './ConfigDownload';
 import { ConfigUpload } from './ConfigUpload';
 import {
@@ -3580,34 +3581,11 @@ function DependenciesView({ health }: { health: Health | null }) {
 }
 
 export function SettingsView() {
-  const [theme, setTheme] = useState<string>(() => document.documentElement.dataset.theme ?? 'auto');
-
-  useEffect(() => {
-    if (theme === 'auto') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem('dexicon.theme', theme); } catch { /* blocked storage is fine */ }
-  }, [theme]);
-
   return (
     <div className="grid gap-5 max-w-[680px]">
       <h1 className="m-0 text-lg">General</h1>
 
-      <section className="card p-3.5">
-        <h2 className="mt-0 mx-0 mb-3 text-base">Appearance</h2>
-        {/* One-of-N, so the same control as the search mode and the file filter. As three
-            Chips it announced three independent toggles, two of them unpressed, which is
-            not what choosing a theme is. */}
-        <Segmented
-          label="Appearance"
-          value={theme}
-          onChange={setTheme}
-          options={[
-            { value: 'auto', label: 'auto', title: 'Follow the operating system' },
-            { value: 'light', label: 'light' },
-            { value: 'dark', label: 'dark' },
-          ]}
-        />
-      </section>
+      <Appearance />
 
       <section className="card grid gap-5 p-3.5">
         <h2 className="m-0 text-base">Configuration</h2>

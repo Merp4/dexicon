@@ -1,0 +1,61 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Appearance } from './Appearance';
+import { restore } from './lib/appearance';
+
+const root = document.documentElement;
+const clear = () => {
+  localStorage.clear();
+  delete root.dataset.theme;
+  delete root.dataset.accent;
+  delete root.dataset.density;
+};
+
+describe('Display preferences', () => {
+  beforeEach(clear);
+  afterEach(clear);
+
+  const pick = async (group: string, choice: RegExp) =>
+    userEvent.setup().click(within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', { name: choice }));
+
+  it('RestoresTheRememberedChoices', () => {
+    localStorage.setItem('dexicon.theme', 'dark');
+    localStorage.setItem('dexicon.accent', 'teal');
+    localStorage.setItem('dexicon.density', 'compact');
+
+    restore();
+
+    expect(root.dataset).toMatchObject({ theme: 'dark', accent: 'teal', density: 'compact' });
+  });
+
+  it('IgnoresAStoredValueThatIsNotAChoice', () => {
+    localStorage.setItem('dexicon.accent', 'chartreuse');
+
+    restore();
+
+    expect(root.dataset.accent).toBeUndefined();
+  });
+
+  it('AppliesAndRemembersAChoice', async () => {
+    render(<Appearance />);
+
+    await pick('Accent colour', /violet/);
+    await pick('Density', /compact/);
+
+    expect(root.dataset.accent).toBe('violet');
+    expect(root.dataset.density).toBe('compact');
+    expect(localStorage.getItem('dexicon.accent')).toBe('violet');
+    expect(localStorage.getItem('dexicon.density')).toBe('compact');
+  });
+
+  it('SetsNoAttributeForADefault', async () => {
+    root.dataset.accent = 'pink';
+    render(<Appearance />);
+
+    await pick('Accent colour', /blue/);
+
+    expect(root.dataset.accent).toBeUndefined();
+    expect(localStorage.getItem('dexicon.accent')).toBe('blue');
+  });
+});
