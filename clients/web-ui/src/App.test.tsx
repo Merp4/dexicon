@@ -153,6 +153,8 @@ describe('the sign-in page', () => {
 
     expect(await screen.findByText(title)).toBeInTheDocument();
     expect(help()).toHaveAttribute('aria-expanded', expanded);
+    const description = screen.getByLabelText('Admin password').getAttribute('aria-describedby');
+    expect(description).toBe(expanded === 'true' ? 'password-help' : null);
   });
 });
 

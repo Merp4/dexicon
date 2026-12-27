@@ -69,7 +69,7 @@ export function Appearance() {
                 <span
                   aria-hidden="true"
                   data-swatch={value}
-                  className={cn('swatch size-3.5 rounded-full', value === accent && 'outline-2 outline-offset-2 outline-[var(--text)]')}
+                  className={cn('swatch size-3.5 rounded-full', value === accent && 'outline-2 outline-offset-2 outline-[var(--text)] forced-colors:outline-[CanvasText]')}
                 />
                 <span className="sr-only">{value}</span>
               </>

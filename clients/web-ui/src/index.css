@@ -153,8 +153,8 @@
   --accent-text-l: 48%;
 }
 
-/* Every other theme has darker panels in light mode, so the accent's text is darker there to stay readable on its
-   badge tint. Dark mode sets its own lightness. */
+/* Most other themes have darker panels in light mode, so their accent text is darker to stay readable on its badge
+   tint. Dark mode sets its own lightness. */
 :root[data-palette] {
   --accent-text-l: 41%;
 }

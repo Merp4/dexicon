@@ -900,7 +900,7 @@ export function ModelsView() {
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(pull.percent ?? 0)}
-                className="h-1.5 bg-muted rounded-sm mt-1 overflow-hidden"
+                className="h-2 border border-[var(--border)] bg-muted rounded-sm mt-1 overflow-hidden"
               >
                 <div
                   className={cn(

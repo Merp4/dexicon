@@ -135,6 +135,7 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
         >
           <Input
             type="password"
+            aria-describedby={help ? 'password-help' : undefined}
             autoComplete="current-password"
             autoFocus
             value={value}

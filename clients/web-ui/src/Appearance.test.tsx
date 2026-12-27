@@ -15,7 +15,10 @@ const clear = () => {
 
 describe('the display preferences', () => {
   beforeEach(clear);
-  afterEach(clear);
+  afterEach(() => {
+    clear();
+    vi.restoreAllMocks();
+  });
 
   const pick = async (group: string, choice: RegExp) =>
     userEvent.setup().click(within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', { name: choice }));
@@ -70,16 +73,25 @@ describe('the display preferences', () => {
     const blocked = () => {
       throw new Error('blocked');
     };
-    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
-    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
     render(<Appearance />);
 
     expect(() => restore()).not.toThrow();
     await pick('Theme', /sepia/);
 
     expect(root.dataset.palette).toBe('sepia');
-    write.mockRestore();
-    read.mockRestore();
+  });
+
+  it('outline the chosen accent swatch and no other', async () => {
+    render(<Appearance />);
+
+    await pick('Accent colour', /violet/);
+
+    const swatches = within(screen.getByRole('radiogroup', { name: 'Accent colour' })).getAllByRole('radio');
+    const outlined = swatches.filter((radio) => radio.querySelector('.swatch')?.classList.contains('outline-2'));
+    expect(outlined).toEqual(swatches.filter((radio) => radio.getAttribute('aria-checked') === 'true'));
+    expect(outlined).toHaveLength(1);
   });
 
   it('set no attribute for a default', async () => {
