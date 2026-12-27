@@ -27,13 +27,14 @@ import {
   Search, Settings, ShieldCheck, SlidersHorizontal, Trash2, TriangleAlert,
 } from 'lucide-react';
 import { cn } from 'cn';
-import { historyContent, sourceName } from './lib/sources';
+import { historyContent, isCurated, sourceName } from './lib/sources';
 import { distance, isStale, refLabel } from './lib/refs';
 import { count, unitFor, unitOf } from './lib/units';
 import { splitOnTerms } from './lib/terms';
 import { sameModelName } from './lib/modelNames';
 import { parseHash, toHash, type View as RouteView } from './route';
 import { WorkspacePicker } from './WorkspacePicker';
+import { InputsFields } from './selection/InputsFields';
 import { AddSourceModal, CorpusDefaultsModal, EditHistorySourceModal, EditSourceModal } from './SourceDialogs';
 
 import { DocumentsView } from './Documents';
@@ -1251,6 +1252,7 @@ export function CorporaView({
                 <div className="flex gap-2 items-center flex-wrap">
                   <strong>{c.name}</strong>
                   <Badge tone={stateTone(c.state)}>{c.state}</Badge>
+                  {isCurated(c) && <Badge>Curated</Badge>}
                   <span className="flex-1" />
                   <span className="dim text-xs" title={localTime(c.lastIndexedUtc)}>{c.lastIndexedUtc ? `indexed ${relativeTime(c.lastIndexedUtc)}` : 'not indexed yet'}</span>
                 </div>
@@ -1293,6 +1295,7 @@ export function CorporaView({
       {/* The filters are cleared, or they could hide the corpus just made. */}
       {creating && (
         <CreateCorpusModal
+          corpora={corpora}
           onClose={() => setCreating(false)}
           onCreated={async () => { setCreating(false); onFilter(NO_CORPORA_FILTER); await onRefresh(); }}
         />
@@ -1364,7 +1367,11 @@ const DESCRIPTION_MAX = 500;
 const DESCRIPTION_HINT =
   'An agent reads this to choose which corpus answers a question. Say what is in it and what it is good for.';
 
-function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => Promise<void> }) {
+function CreateCorpusModal({ corpora, onClose, onCreated }: {
+  corpora: Corpus[];
+  onClose: () => void;
+  onCreated: () => Promise<void>;
+}) {
   const [name, setName] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [description, setDescription] = useState('');
@@ -1372,6 +1379,15 @@ function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCrea
   const [models, setModels] = useState<EmbeddingModelInfo[]>([]);
   const [model, setModel] = useState('');
   const [busy, setBusy] = useState(false);
+  const [contents, setContents] = useState<'folder' | 'chosen'>('folder');
+  const [inputs, setInputs] = useState<string[]>([]);
+  const [criteria, setCriteria] = useState('');
+  // A curated corpus takes two requests. This is the corpus the first one made, so that a retry of the second does
+  // not make it again.
+  const [created, setCreated] = useState<string | null>(null);
+  const curated = contents === 'chosen';
+  // Once the corpus exists the list has to show it, however the dialog is closed.
+  const close = () => { if (created) void onCreated(); else onClose(); };
 
   useEffect(() => {
     // The model belongs here, not only on the chunk set form. A corpus is born with a
@@ -1403,16 +1419,25 @@ function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCrea
     setBusy(true);
     setError(null);
     try {
-      await api.createCorpus({
-        name,
-        description: description || undefined,
-        workspacePath: path || undefined,
-        embeddingModel: model || undefined,
-        // Only when the model has been measured. Sending a guess would pin a size into
-        // the one property of a chunk set nobody can edit afterwards.
-        chunkSize: measured ? usableChunkTokens(measured.recommendedChunkTokens) : undefined,
-        chunkOverlap: measured ? suggestedOverlap(usableChunkTokens(measured.recommendedChunkTokens)) : undefined,
-      });
+      let id = created;
+      if (!id) {
+        const made = await api.createCorpus({
+          name,
+          description: description || undefined,
+          // A curated corpus takes no folder, even one picked before the choice was changed.
+          workspacePath: curated ? undefined : path || undefined,
+          embeddingModel: model || undefined,
+          // Only when the model has been measured. Sending a guess would pin a size into
+          // the one property of a chunk set nobody can edit afterwards.
+          chunkSize: measured ? usableChunkTokens(measured.recommendedChunkTokens) : undefined,
+          chunkOverlap: measured ? suggestedOverlap(usableChunkTokens(measured.recommendedChunkTokens)) : undefined,
+        });
+        if (curated) {
+          id = made.id;
+          setCreated(id);
+        }
+      }
+      if (curated && id) await api.saveSelection(id, { inputs, criteria });
       await onCreated();
     } catch (err) {
       setError(err);
@@ -1421,11 +1446,17 @@ function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCrea
   }
 
   return (
-    <Modal title="New corpus" onClose={onClose}>
+    <Modal title="New corpus" onClose={close}>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      {created && !busy && (
+        <Notice tone="warn" className="mb-3.5">
+          The corpus was created, but the documents to choose from were not saved, so it is empty. Change the choice
+          below and try again. If you close this instead, delete the empty corpus and create it again.
+        </Notice>
+      )}
       <form onSubmit={submit}>
         <Field label="Name" hint="Agents pass this to search_index, so keep it short and memorable. No colons.">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="api-repo" autoFocus />
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="api-repo" disabled={!!created} autoFocus />
         </Field>
         <Field
           label="Description"
@@ -1435,6 +1466,7 @@ function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCrea
             maxLength={DESCRIPTION_MAX}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            disabled={!!created}
             placeholder="Architecture and .NET books: design trade-offs, not API reference"
           />
         </Field>
@@ -1452,7 +1484,7 @@ function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCrea
           }
         >
           {models.length > 0 ? (
-            <Select value={model} onValueChange={setModel}>
+            <Select value={model} onValueChange={setModel} disabled={!!created}>
               {models.map((m) => (
                 <SelectItem key={m.name} value={m.name}>
                   {m.name} ({formatBytes(m.sizeBytes)})
@@ -1461,22 +1493,41 @@ function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCrea
               ))}
             </Select>
           ) : (
-            <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder="embeddinggemma" />
+            <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder="embeddinggemma" disabled={!!created} />
           )}
         </Field>
 
-        <Field
-          label="Folder (optional)"
-          hint="This folder becomes the corpus's first source and uses its default filters. You can add more folders, or a repository's commit history, on the corpus page."
-        >
-          {/* The root here means no source yet, which is what the request sends for it, so
-              the picker is told nothing is chosen rather than that the root is. */}
-          <WorkspacePicker value={path || null} onChange={setPath} emptyText="No folder chosen. You can add sources later, from the corpus page." disabled={busy} />
-        </Field>
+        {!created && (
+          <div className="mb-3.5 grid justify-items-start gap-1.5">
+            <span aria-hidden className="text-xs font-semibold">Documents</span>
+            <Segmented
+              label="Documents"
+              value={contents}
+              onChange={setContents}
+              options={[
+                { value: 'folder', label: 'Index a folder' },
+                { value: 'chosen', label: 'Choose from other corpora' },
+              ]}
+            />
+          </div>
+        )}
+
+        {curated ? (
+          <InputsFields corpora={corpora} inputs={inputs} onInputs={setInputs} criteria={criteria} onCriteria={setCriteria} />
+        ) : (
+          <Field
+            label="Folder (optional)"
+            hint="This folder becomes the corpus's first source and uses its default filters. You can add more folders, or a repository's commit history, on the corpus page."
+          >
+            {/* The root here means no source yet, which is what the request sends for it, so
+                the picker is told nothing is chosen rather than that the root is. */}
+            <WorkspacePicker value={path || null} onChange={setPath} emptyText="No folder chosen. You can add sources later, from the corpus page." disabled={busy} />
+          </Field>
+        )}
         <div className="flex gap-2 justify-end mt-4">
-          <Button type="button" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" disabled={!name.trim() || busy}>
-            {busy ? <Spinner /> : null} Create
+          <Button type="button" onClick={close}>{created ? 'Close' : 'Cancel'}</Button>
+          <Button variant="primary" type="submit" disabled={!name.trim() || busy || (curated && inputs.length === 0)}>
+            {busy ? <Spinner /> : null} {created ? 'Try again' : 'Create'}
           </Button>
         </div>
       </form>
