@@ -408,6 +408,6 @@ describe('creating a corpus that chooses documents from others', () => {
     expect(createCorpus).toHaveBeenCalledTimes(1);
     expect((createCorpus.mock.calls[0][0] as { workspacePath?: string }).workspacePath).toBeUndefined();
     expect(saveSelection).toHaveBeenCalledTimes(2);
-    expect(saveSelection).toHaveBeenLastCalledWith('c9', { inputs: ['manuals'], criteria: 'Release notes' });
+    expect(saveSelection).toHaveBeenLastCalledWith('c9', { inputs: ['manuals'], criteria: 'Release notes', rules: [] });
   });
 });

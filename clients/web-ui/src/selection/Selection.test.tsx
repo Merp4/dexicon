@@ -70,6 +70,9 @@ const props = {
   onError: vi.fn(),
 };
 
+/** One turn of the timers, for focus that a closing menu moves later. */
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 /** The query of the latest page asked for, without the parts left unset. */
 const asked = () => JSON.parse(JSON.stringify(selectionDocuments.mock.lastCall![1])) as unknown;
 
@@ -118,6 +121,23 @@ describe('deciding on the documents of a curated corpus', () => {
 });
 
 describe('finding documents in a curated corpus', () => {
+  it('keeps focus and reads the counts again after a decision, whether or not it was saved', async () => {
+    const user = await open();
+    const decide = async () => {
+      await user.click(screen.getByRole('checkbox', { name: 'Select notes/a.md' }));
+      const reads = [selection.mock.calls.length, selectionDocuments.mock.calls.length];
+      await user.click(screen.getByRole('button', { name: 'Leave out' }));
+      await waitFor(() => expect(selection.mock.calls.length).toBe(reads[0] + 1));
+      expect(selectionDocuments.mock.calls.length).toBe(reads[1] + 1);
+      await waitFor(() => expect(document.activeElement).toHaveAttribute('role', 'status'));
+    };
+
+    await decide();
+    decideSelection.mockRejectedValueOnce(new Error('lost'));
+    await decide();
+    expect(props.onError).toHaveBeenCalledTimes(1);
+  });
+
   it('asks the server for the page and the filters shown', async () => {
     selectionDocuments.mockImplementation(async (_id: string, q: { offset: number }) =>
       page([doc(`${q.offset}.md`)], 120));
@@ -132,13 +152,37 @@ describe('finding documents in a curated corpus', () => {
     await user.click(await screen.findByRole('option', { name: 'Decided by a person' }));
     await waitFor(() => expect(asked()).toEqual({ method: 'person', offset: 0, limit: 50 }));
 
-    await user.type(screen.getByRole('searchbox', { name: 'Filter documents by path' }), 'notes');
+    await user.type(screen.getByRole('searchbox', { name: 'Filter by title or path' }), 'notes');
     await waitFor(() => expect(asked()).toEqual({ method: 'person', text: 'notes', offset: 0, limit: 50 }));
 
     // A count shows that many documents, so it replaces the other filters.
     await user.click(screen.getByRole('button', { name: 'Left out 1' }));
     await waitFor(() => expect(asked()).toEqual({ verdict: 'exclude', offset: 0, limit: 50 }));
-    expect(screen.getByRole('searchbox', { name: 'Filter documents by path' })).toHaveValue('');
+    expect(screen.getByRole('searchbox', { name: 'Filter by title or path' })).toHaveValue('');
+    // The counts are the verdict filter, and one corpus leaves nothing to choose between.
+    expect(screen.queryByRole('combobox', { name: 'Verdict' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'From corpus' })).not.toBeInTheDocument();
+  });
+
+  it('keeps a filter that is in effect on screen, so that it can be cleared', async () => {
+    const { counts } = view();
+    selection.mockResolvedValue(view({ inputs: ['manuals', 'notes'], counts: { ...counts, needsPerson: 1 } }));
+    const user = userEvent.setup();
+    const { rerender } = render(<SelectionPanel {...props} />);
+    await user.click(await screen.findByRole('button', { name: 'Needs a person 1' }));
+    await user.click(screen.getByRole('combobox', { name: 'From corpus' }));
+    await user.click(await screen.findByRole('option', { name: 'From notes' }));
+    await waitFor(() => expect(asked()).toEqual({ verdict: 'needsPerson', input: 'notes', offset: 0, limit: 50 }));
+
+    // A job ends, and the corpus it filters by and the last document needing a person are gone.
+    selection.mockResolvedValue(view());
+    rerender(<SelectionPanel {...props} run="j1" />);
+    const chip = await screen.findByRole('button', { name: 'Needs a person 0' });
+    expect(screen.getByRole('combobox', { name: 'From corpus' })).toHaveTextContent('From notes');
+
+    await user.click(chip);
+    await waitFor(() => expect(asked()).toEqual({ input: 'notes', offset: 0, limit: 50 }));
+    expect(screen.queryByRole('button', { name: 'Needs a person 0' })).not.toBeInTheDocument();
   });
 
   it('ignores an answer for a filter that has since changed', async () => {
@@ -165,11 +209,83 @@ describe('editing the rules of a curated corpus', () => {
     return { user, dialog: await screen.findByRole('dialog') };
   }
 
+  const rule = (dialog: HTMLElement, number: number) => within(dialog).getByRole('group', { name: `Rule ${number}` });
+
+  /** Chooses from a rule's menu, then lets the menu finish closing, which is when it could take the focus back. */
+  async function addTest(user: ReturnType<typeof userEvent.setup>, group: HTMLElement, name: string) {
+    await user.click(within(group).getByRole('button', { name: /add a test/ }));
+    await user.click(await screen.findByRole('menuitem', { name }));
+    await tick();
+  }
+
+  it('shows the tests each rule uses, and adds and removes others', async () => {
+    const { user, dialog } = await edit();
+    const first = rule(dialog, 1);
+
+    // Each saved rule shows the one test it uses.
+    expect(within(first).getByRole('textbox', { name: 'Path patterns' })).toHaveValue('notes/**');
+    expect(within(first).getAllByRole('textbox')).toHaveLength(1);
+    expect(within(rule(dialog, 2)).getByRole('textbox', { name: 'Words in the title' })).toHaveValue('draft');
+    expect(within(rule(dialog, 2)).getAllByRole('textbox')).toHaveLength(1);
+
+    const menu = within(first).getByRole('button', { name: 'Rule 1: add a test' });
+    await user.click(menu);
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent))
+      .toEqual(['From these corpora', 'Words in the title', 'Words in the text', 'Text pattern']);
+    await user.keyboard('{Escape}');
+    await tick();
+    expect(menu).toHaveFocus();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    await addTest(user, first, 'Words in the text');
+    const words = within(first).getByRole('textbox', { name: 'Words in the text' });
+    expect(words).toHaveFocus();
+    // A field emptied by hand stays where it is.
+    await user.type(words, 'x');
+    await user.clear(words);
+    expect(words).toBeInTheDocument();
+
+    menu.focus();
+    await user.keyboard('{Enter}');
+    await screen.findByRole('menuitem', { name: 'From these corpora' });
+    await user.keyboard('{Enter}');
+    await tick();
+    expect(within(first).getByRole('button', { name: 'Rule 1: from these corpora: Any corpus' })).toHaveFocus();
+    expect(within(first).getByRole('button', { name: 'Remove the corpora test from rule 1' })).toBeInTheDocument();
+
+    await addTest(user, first, 'Text pattern');
+    expect(within(first).getByRole('textbox', { name: 'Text pattern' })).toHaveFocus();
+    // The last unused test takes the menu away with it.
+    await addTest(user, first, 'Words in the title');
+    expect(within(first).getByRole('textbox', { name: 'Words in the title' })).toHaveFocus();
+    expect(within(first).queryByRole('button', { name: 'Rule 1: add a test' })).not.toBeInTheDocument();
+
+    await user.click(within(first).getByRole('button', { name: 'Remove path patterns from rule 1' }));
+    expect(within(first).queryByRole('textbox', { name: 'Path patterns' })).not.toBeInTheDocument();
+    expect(within(first).getByRole('button', { name: 'Rule 1: add a test' })).toHaveFocus();
+    await addTest(user, first, 'Path patterns');
+    expect(within(first).getByRole('textbox', { name: 'Path patterns' })).toHaveValue('');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Remove words in the title from rule 2' }));
+    expect(within(rule(dialog, 2)).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(rule(dialog, 2)).getByText('This rule matches every document.')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(saveSelection).toHaveBeenCalledWith('c9', expect.objectContaining({
+      rules: [{ verdict: 'Include' }, { verdict: 'Exclude' }],
+    }));
+  });
+
   it('saves the rules in the order shown, without the tests left empty', async () => {
     const { user, dialog } = await edit();
 
     await user.click(within(dialog).getByRole('button', { name: 'Add rule' }));
-    const added = within(dialog).getByRole('group', { name: 'Rule 3' });
+    const added = rule(dialog, 3);
+    // A new rule starts with the title test, which is left empty here.
+    expect(within(added).getAllByRole('textbox')).toEqual([
+      within(added).getByRole('textbox', { name: 'Words in the title' }),
+    ]);
+    await addTest(user, added, 'Words in the text');
     await user.type(within(added).getByRole('textbox', { name: 'Words in the text' }), 'breaking change\n\nremoved ');
     await user.click(within(added).getByRole('button', { name: 'Move rule 3 up' }));
     // The rule keeps the focus where it went, so it can be moved again from the keyboard.
@@ -190,6 +306,19 @@ describe('editing the rules of a curated corpus', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('stays open while it saves, so that a refusal keeps what was typed', async () => {
+    let refuse!: (e: Error) => void;
+    saveSelection.mockReturnValue(new Promise((_, reject) => { refuse = reject; }));
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: 'Edit corpora and rules' }));
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
+    await user.keyboard('{Escape}');
+    refuse(new Error('Rule 1 cannot be used'));
+
+    expect(await screen.findByText(/Rule 1 cannot be used/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
   it('previews what each rule decides, and drops the counts when a rule changes', async () => {
     previewSelection.mockResolvedValue({ documents: 10, byRule: [6, 1], noRule: 3, needText: 0 });
     const { user, dialog } = await edit();
@@ -202,8 +331,16 @@ describe('editing the rules of a curated corpus', () => {
     expect(previewSelection).toHaveBeenCalledWith('c9', expect.objectContaining({ inputs: ['manuals'] }));
     expect(saveSelection).not.toHaveBeenCalled();
 
+    // Nothing waits to be read, so there is no line about it.
+    expect(within(dialog).queryByText(/Can only be decided/)).not.toBeInTheDocument();
+
     await user.click(within(dialog).getByRole('button', { name: 'Move rule 1 down' }));
 
     expect(within(dialog).queryByText(/No rule matches/)).not.toBeInTheDocument();
+
+    previewSelection.mockResolvedValue({ documents: 10, byRule: [1, 6], noRule: 1, needText: 2 });
+    await user.click(within(dialog).getByRole('button', { name: 'Preview' }));
+    expect(await within(dialog).findByText('Can only be decided by reading them, which a refresh does: 2 documents'))
+      .toBeInTheDocument();
   });
 });

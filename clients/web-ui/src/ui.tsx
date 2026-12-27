@@ -485,6 +485,57 @@ export function MultiSelect({
   );
 }
 
+/**
+ * A button that opens a list of actions.
+ *
+ * Closing without a choice returns focus to the button. A chosen action leaves focus to the caller, which moves it to
+ * whatever the action added.
+ */
+export function ActionMenu<T extends string>({ text, items, onChoose, 'aria-label': ariaLabel, ...rest }: {
+  /** The button's text. */
+  text: string;
+  items: readonly { key: T; label: string }[];
+  onChoose: (key: T) => void;
+  'aria-label': string;
+} & Record<`data-${string}`, boolean | string>) {
+  const chosen = useRef(false);
+
+  return (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger asChild>
+        <Button type="button" aria-label={ariaLabel} {...rest}>
+          {text}
+          <ChevronDown className="opacity-50" aria-hidden />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={4}
+          onCloseAutoFocus={(event) => {
+            if (chosen.current) event.preventDefault();
+            chosen.current = false;
+          }}
+          className="z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+        >
+          {items.map((item) => (
+            <DropdownMenu.Item
+              key={item.key}
+              className="relative flex w-full cursor-default items-center rounded-sm px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground"
+              onSelect={() => {
+                chosen.current = true;
+                onChoose(item.key);
+              }}
+            >
+              {item.label}
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
 // Re-exported rather than imported straight from the library by call sites: this file is
 // the one place the app's vocabulary is defined, and a screen reaching past it is how two
 // import paths for the same control start.

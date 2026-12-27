@@ -1439,7 +1439,7 @@ function CreateCorpusModal({ corpora, onClose, onCreated }: {
           setCreated(id);
         }
       }
-      if (curated && id) await api.saveSelection(id, { inputs, criteria });
+      if (curated && id) await api.saveSelection(id, { inputs, criteria, rules: [] });
       await onCreated();
     } catch (err) {
       setError(err);
@@ -1448,7 +1448,7 @@ function CreateCorpusModal({ corpora, onClose, onCreated }: {
   }
 
   return (
-    <Modal title="New corpus" onClose={close}>
+    <Modal title="New corpus" onClose={() => { if (!busy) close(); }}>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       {created && !busy && (
         <Notice tone="warn" className="mb-3.5">

@@ -79,7 +79,10 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
     setMoved('');
   };
 
-  const change = (rule: RuleDraft) => setRules(rules.map((r) => (r.id === rule.id ? rule : r)));
+  const change = (rule: RuleDraft, within?: string) => {
+    if (within) focus.current = [`[data-rule="${rule.id}"] ${within}`];
+    setRules(rules.map((r) => (r.id === rule.id ? rule : r)));
+  };
 
   async function runPreview() {
     const mine = ++asked.current;
@@ -112,7 +115,7 @@ export function SelectionEditModal({ corpus, corpora, view, onClose, onSaved }: 
   const shown = preview?.of === written ? preview.counts : null;
 
   return (
-    <Modal title={`Chosen documents in ${corpus.name}`} onClose={onClose} width={680}>
+    <Modal title={`Chosen documents in ${corpus.name}`} onClose={() => { if (!busy) onClose(); }} width={680}>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       <form onSubmit={submit}>
         <InputsFields
@@ -187,7 +190,9 @@ function PreviewCounts({ counts, rules }: {
           </li>
         ))}
         <li>No rule matches, so left out: {count(counts.noRule, 'document')}</li>
-        <li>Can only be decided by reading them, which a refresh does: {count(counts.needText, 'document')}</li>
+        {counts.needText > 0 && (
+          <li>Can only be decided by reading them, which a refresh does: {count(counts.needText, 'document')}</li>
+        )}
       </ul>
       <p className="m-0">Decisions that people have made stay as they are.</p>
     </div>
