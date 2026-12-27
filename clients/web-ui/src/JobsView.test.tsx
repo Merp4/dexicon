@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobsView } from './App';
+import { localTime } from './ui';
 import type { Corpus, Job, Progress } from './api';
 
 /**
@@ -67,6 +68,17 @@ const props = { corpora, live: {}, onError: vi.fn() };
 beforeEach(() => {
   seq = 0;
   vi.clearAllMocks();
+});
+
+describe("a run's time", () => {
+  it('shows the date and time on hover, for a page left open', async () => {
+    const finishedUtc = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    listJobs.mockResolvedValue([job({ filesDone: 8, chunksWritten: 51, finishedUtc })]);
+
+    render(<JobsView {...props} />);
+
+    expect(await screen.findByText('finished 3h ago')).toHaveAttribute('title', localTime(finishedUtc));
+  });
 });
 
 describe('runs that found nothing to do', () => {
