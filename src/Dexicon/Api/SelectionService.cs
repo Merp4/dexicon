@@ -193,6 +193,15 @@ public sealed class SelectionService(
                         && (string.IsNullOrWhiteSpace(filter.Text) || d.Path.Contains(filter.Text.Trim(), StringComparison.OrdinalIgnoreCase)
                             || d.Title.Contains(filter.Text.Trim(), StringComparison.OrdinalIgnoreCase))
                         && (!filter.Changed || d.Changed))
+            .OrderBy(d => d.Verdict switch
+            {
+                // What waits for someone first, then what is in, then what is out, which is usually most of the list.
+                Verdict.NeedsPerson or Verdict.Review => 0,
+                null => 1,
+                Verdict.Include => 2,
+                _ => 3,
+            })
+            .ThenBy(d => d.Path, StringComparer.Ordinal)
             .ToList();
 
         return new SelectionDocumentPage(matching.Count,

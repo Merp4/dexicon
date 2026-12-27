@@ -310,5 +310,10 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         Assert.Equal(1, (await service.ListAsync(picks, new(Text: "TWO/"), 0, 50, Ct)).Value!.Total);
         Assert.Equal(2, (await service.ListAsync(picks, new(Verdict: "undecided"), 0, 50, Ct)).Value!.Total);
         Assert.Equal(400, (await service.ListAsync(picks, new(Verdict: "1"), 0, 50, Ct)).Refusal!.Status);
+
+        await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Exclude), Admin, Ct);
+        await service.DecideAsync(picks, new(["two/book.pdf"], Verdict.Review), Admin, Ct);
+        var ordered = (await service.ListAsync(picks, new(), 0, 50, Ct)).Value!.Documents;
+        Assert.Equal(["two/book.pdf", "one/book.pdf"], ordered.Select(d => d.Path));
     }
 }
