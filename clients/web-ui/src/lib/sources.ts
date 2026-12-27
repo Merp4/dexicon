@@ -1,5 +1,10 @@
 import type { Corpus } from '../api';
 
+/** Whether a corpus's documents are chosen from other corpora. Its one source is then of kind `selection`. */
+export function isCurated(corpus: Pick<Corpus, 'sources'>): boolean {
+  return (corpus.sources ?? []).some((s) => s.kind === 'selection');
+}
+
 /**
  * What to call a source on screen: its path, or its kind where it has none.
  *
@@ -8,6 +13,8 @@ import type { Corpus } from '../api';
  * buttons were labelled "Remove source " with nothing after it.
  */
 export function sourceName(s: Corpus['sources'][number]): string {
+  // A curated corpus's one source has no path either.
+  if (s.kind === 'selection') return 'chosen documents';
   if (s.rootPath === '') return 'workspace root';
   // It has no path. The bare kind read "upload", and "Remove source upload".
   if (s.kind === 'upload') return 'uploaded documents';
