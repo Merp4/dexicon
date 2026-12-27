@@ -228,10 +228,10 @@ internal sealed class IndexingHarness : IAsyncDisposable
     public SelectionPass NewSelectionPass(CatalogDbContext db) =>
         new(db, new SelectionInventory(db), new SelectionRecord(db), new SelectionFiles(Settings), NewTexts(db), NewReader());
 
-    /// <summary>Compares a curated corpus's documents with its description, over one catalogue context.</summary>
     /// <summary>How long a preview waits for the model, when a test needs it shorter than the app's.</summary>
     public TimeSpan PreviewWait { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Compares a curated corpus's documents with its topic, over one catalogue context.</summary>
     public SelectionCloseness NewCloseness(CatalogDbContext db) =>
         new(db, new SelectionInventory(db), NewTexts(db), Embedder, Profiles, NullLogger<SelectionCloseness>.Instance)
         { PreviewWait = PreviewWait };

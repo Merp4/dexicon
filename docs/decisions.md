@@ -3533,6 +3533,9 @@ matched 20% of that library.
 compared with the topic. In one evaluation, with one topic and documents judged by their titles, 48 of the 50
 closest belonged to the topic and 90 of the 100 closest, and the share fell quickly after that. No score separated the documents that belong from those that do not, so the score decides nothing.
 It is worked out in a refresh and stored, so listing documents calls no model.
+A topic changes what a person looks at first, so the preview tries an unsaved one before it is saved. To make that quick, a
+refresh embeds the documents whether or not there is a topic, and a preview embeds only the topic. A corpus that never gets a
+topic still pays for one embedding per document.
 
 **Its own index.** The included documents are chunked and embedded again for the curated corpus. A search is then limited by the
 check on the corpora a key reaches, as for any corpus. The cost is the embedding and the storage, and a change to an original
