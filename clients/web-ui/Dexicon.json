@@ -3769,6 +3769,16 @@
           }
         }
       },
+      "FileStatus": {
+        "enum": [
+          "Pending",
+          "Indexed",
+          "Skipped",
+          "Failed",
+          "Empty",
+          null
+        ]
+      },
       "FileSummary": {
         "required": [
           "id",
@@ -5402,7 +5412,7 @@
           "reason",
           "decidedUtc",
           "changed",
-          "indexed"
+          "indexStatus"
         ],
         "type": "object",
         "properties": {
@@ -5460,8 +5470,15 @@
           "changed": {
             "type": "boolean"
           },
-          "indexed": {
-            "type": "boolean"
+          "indexStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FileStatus"
+              }
+            ]
           }
         }
       },

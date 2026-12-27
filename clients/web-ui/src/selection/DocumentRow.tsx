@@ -8,6 +8,17 @@ function decidedBy(method: string, actorName: string | null): string {
   return actorName ? `Decided by ${actorName}` : 'Decided by a person';
 }
 
+/** Why an included document is not in search results. Nothing for one that is. */
+function IndexBadge({ status }: { status: SelectionDocument['indexStatus'] }) {
+  switch (status) {
+    case 'Indexed': return null;
+    case 'Empty': return <Badge tone="warn">No text found in this file</Badge>;
+    case 'Failed': return <Badge tone="warn">Could not be indexed</Badge>;
+    case 'Skipped': return <Badge tone="warn">Skipped by the last refresh</Badge>;
+    default: return <Badge>Not in the index yet</Badge>;
+  }
+}
+
 export function DocumentRow({ corpusId, document, selected, onSelect, onError }: {
   corpusId: string;
   document: SelectionDocument;
@@ -31,7 +42,7 @@ export function DocumentRow({ corpusId, document, selected, onSelect, onError }:
           <span className="text-sm font-medium [overflow-wrap:anywhere]">{document.title}</span>
           <Badge tone={verdict.tone}>{verdict.label}</Badge>
           {document.changed && <Badge tone="warn">Changed since this decision</Badge>}
-          {document.verdict === 'Include' && !document.indexed && <Badge>Not in the index yet</Badge>}
+          {document.verdict === 'Include' && <IndexBadge status={document.indexStatus} />}
         </div>
         {document.title !== document.path && <div className="mono dim text-xs break-all">{document.path}</div>}
         <div className="dim text-xs [overflow-wrap:anywhere]">

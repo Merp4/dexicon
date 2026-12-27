@@ -111,7 +111,7 @@ function Summary({ view, filters, onRefresh }: {
       <p className="mt-1 mb-2 [overflow-wrap:anywhere]">
         {view.criteria
           ? `What belongs: ${view.criteria}`
-          : 'Nothing says yet what belongs here. Add a description to guide the people and agents who review documents.'}
+          : 'There is no description of what belongs here. Add one to help whoever reviews the documents.'}
       </p>
 
       <div role="group" aria-label="Show documents by verdict" className="flex flex-wrap gap-2">

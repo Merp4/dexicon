@@ -16,7 +16,7 @@ public sealed record SelectionRequest(
 public sealed record SelectionCounts(int Include, int Exclude, int Review, int NeedsPerson, int Undecided);
 
 /// <param name="Changed">Documents whose file is different from the one a person decided on.</param>
-/// <param name="ToAdd">Included documents that are not in the index yet. The next refresh adds them.</param>
+/// <param name="ToAdd">Included documents that no refresh has reached yet. One with no text, or that failed, is not counted.</param>
 /// <param name="ToRemove">Documents still in the index that are no longer included. The next refresh removes them.</param>
 public sealed record SelectionView(
     IReadOnlyList<string> Inputs, string Criteria, IReadOnlyList<SelectionRule> Rules,
@@ -25,10 +25,11 @@ public sealed record SelectionView(
 /// <param name="Verdict">Null when nothing has been decided yet.</param>
 /// <param name="Method">Who or what gave the verdict: "rule" or "person".</param>
 /// <param name="Changed">The file is different from the one this verdict was given for.</param>
+/// <param name="IndexStatus">What the last refresh made of the file. Null when it has not been indexed.</param>
 public sealed record SelectionDocument(
     string Path, string Title, IReadOnlyList<string> Inputs, long SizeBytes,
     Verdict? Verdict, string? Method, string? ActorName, string? Reason, DateTime? DecidedUtc,
-    bool Changed, bool Indexed);
+    bool Changed, FileStatus? IndexStatus);
 
 public sealed record SelectionDocumentPage(int Total, IReadOnlyList<SelectionDocument> Documents);
 
@@ -148,8 +149,8 @@ public sealed class SelectionService(
 
         var names = await InputNamesAsync(settings, ct);
         var documents = await DocumentsAsync(settings, names, ct);
-        var included = documents.Where(d => d.Verdict == Verdict.Include).Select(d => d.Path).ToHashSet(StringComparer.Ordinal);
-        var indexed = await IndexedPathsAsync(settings.SourceId, ct);
+        var included = documents.Where(d => d.Verdict == Verdict.Include).ToDictionary(d => d.Path, StringComparer.Ordinal);
+        var statuses = await StatusesAsync(settings.SourceId, ct);
 
         int Count(Verdict? verdict) => documents.Count(d => d.Verdict == verdict);
 
@@ -160,8 +161,8 @@ public sealed class SelectionService(
             new SelectionCounts(Count(Verdict.Include), Count(Verdict.Exclude), Count(Verdict.Review),
                 Count(Verdict.NeedsPerson), Count(null)),
             documents.Count(d => d.Changed),
-            included.Count(p => !indexed.Contains(p)),
-            indexed.Count(p => !included.Contains(p)));
+            included.Values.Count(d => d.IndexStatus is null or FileStatus.Pending),
+            statuses.Count(s => s.Value == FileStatus.Indexed && !included.ContainsKey(s.Key)));
     }
 
     public async Task<ConfigOutcome<SelectionDocumentPage>> ListAsync(
@@ -185,7 +186,8 @@ public sealed class SelectionService(
                         && (verdict is null || d.Verdict == verdict)
                         && (string.IsNullOrEmpty(filter.Method) || string.Equals(d.Method, filter.Method, StringComparison.OrdinalIgnoreCase))
                         && (string.IsNullOrEmpty(filter.Input) || d.Inputs.Contains(filter.Input, StringComparer.OrdinalIgnoreCase))
-                        && (string.IsNullOrWhiteSpace(filter.Text) || d.Path.Contains(filter.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+                        && (string.IsNullOrWhiteSpace(filter.Text) || d.Path.Contains(filter.Text.Trim(), StringComparison.OrdinalIgnoreCase)
+                            || d.Title.Contains(filter.Text.Trim(), StringComparison.OrdinalIgnoreCase))
                         && (!filter.Changed || d.Changed))
             .ToList();
 
@@ -350,17 +352,19 @@ public sealed class SelectionService(
         return await db.Corpora.AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
     }
 
-    private async Task<HashSet<string>> IndexedPathsAsync(string sourceId, CancellationToken ct) =>
-        (await db.FileChunkStates.AsNoTracking()
-            .Where(s => s.File!.SourceId == sourceId && s.ChunkSet!.IsDefault && s.Status == FileStatus.Indexed)
-            .Select(s => s.File!.RelativePath).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+    /// <summary>What the chunk set that search uses holds, by path.</summary>
+    private Task<Dictionary<string, FileStatus>> StatusesAsync(string sourceId, CancellationToken ct) =>
+        db.FileChunkStates.AsNoTracking()
+            .Where(s => s.File!.SourceId == sourceId && s.ChunkSet!.IsDefault)
+            .Select(s => new { s.File!.RelativePath, s.Status })
+            .ToDictionaryAsync(s => s.RelativePath, s => s.Status, StringComparer.Ordinal, ct);
 
     private async Task<List<SelectionDocument>> DocumentsAsync(
         SelectionSettings settings, Dictionary<string, string> names, CancellationToken ct)
     {
         var documents = await inventory.ListAsync(settings.SourceId, ct);
         var decisions = await record.ReadAsync(settings.SourceId, ct);
-        var indexed = await IndexedPathsAsync(settings.SourceId, ct);
+        var statuses = await StatusesAsync(settings.SourceId, ct);
 
         return [.. documents.Select(d =>
         {
@@ -370,7 +374,7 @@ public sealed class SelectionService(
                 standing?.Verdict, standing?.Method, standing?.ActorName, standing?.Reason, standing?.DecidedUtc,
                 // A rule's verdict is worked out again when the file changes, so only a reviewer's can be out of date.
                 standing is { Method: not DecisionMethods.Rule, Sha256: { } decided } && d.Sha256 is { } now && decided != now,
-                indexed.Contains(d.Path));
+                statuses.TryGetValue(d.Path, out var status) ? status : null);
         })];
     }
 }

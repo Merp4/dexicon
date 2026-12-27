@@ -220,6 +220,43 @@ public sealed class SelectionServiceTests : IAsyncDisposable
         Assert.Equal((1, 0), ((await service.ViewAsync(picks, Ct)).Value!.Counts.Include, (await service.ViewAsync(picks, Ct)).Value!.Changed));
     }
 
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData(FileStatus.Pending, 1)]
+    [InlineData(FileStatus.Indexed, 0)]
+    [InlineData(FileStatus.Empty, 0)]
+    [InlineData(FileStatus.Failed, 0)]
+    public async Task OnlyADocumentNoRefreshHasReachedIsWaitingToBeAdded(FileStatus? status, int toAdd)
+    {
+        var (db, service) = await StartAsync();
+        await using var _ = db;
+        var picks = await CorpusAsync(db, "picks");
+        await service.SaveAsync(picks, new(["one"]), Ct);
+        await service.DecideAsync(picks, new(["one/book.pdf"], Verdict.Include), Admin, Ct);
+        if (status is { } reached)
+        {
+            db.ChunkSets.Add(new ChunkSet
+            {
+                Id = "picked",
+                CorpusId = "id-picks",
+                Name = "default",
+                EmbeddingModel = "m",
+                EmbeddingDimensions = 1,
+                CollectionName = "c",
+                BoundaryMode = "blank-line",
+                IsDefault = true,
+                CreatedUtc = DateTime.UtcNow,
+            });
+            var source = await db.Sources.SingleAsync(s => s.CorpusId == "id-picks", Ct);
+            db.Files.Add(new IndexedFile { Id = "copy", SourceId = source.Id, RelativePath = "one/book.pdf", SizeBytes = 5 });
+            db.FileChunkStates.Add(new FileChunkState { FileId = "copy", ChunkSetId = "picked", Status = reached });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        Assert.Equal(toAdd, (await service.ViewAsync(picks, Ct)).Value!.ToAdd);
+        Assert.Equal(status, Assert.Single((await service.ListAsync(picks, new(), 0, 50, Ct)).Value!.Documents).IndexStatus);
+    }
+
     [Fact]
     public async Task APreviewCountsWhatEachRuleDecidesAndSavesNothing()
     {

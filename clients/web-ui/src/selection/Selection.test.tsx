@@ -54,7 +54,7 @@ function doc(path: string, over: Partial<SelectionDocument> = {}): SelectionDocu
     reason: 'Rule 1',
     decidedUtc: '2026-01-01T00:00:00Z',
     changed: false,
-    indexed: true,
+    indexStatus: 'Indexed',
     ...over,
   };
 }
