@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   api, type Corpus, type DocumentText, type LibraryAttachment, type LibraryDocument, type UploadFailure,
 } from './api';
@@ -7,6 +7,7 @@ import {
   fileStatusLabel, formatBytes, localTime, relativeTime, stateTone,
 } from './ui';
 import { cn } from 'cn';
+import { isCurated } from './lib/sources';
 import { count } from './lib/units';
 
 /** How often the list is read again while an attachment is still pending. */
@@ -73,8 +74,9 @@ export function DocumentsView({
   // tick is refused too. The drop zone stays live while an upload runs; only the button is disabled.
   const uploading = useRef(false);
 
-  // Everything the signed-in admin can see is writable; there is no owner to test.
-  const writable = corpora;
+  // Everything the signed-in admin can see is writable; there is no owner to test. A curated corpus is left out:
+  // its documents are chosen from other corpora.
+  const writable = useMemo(() => corpora.filter((c) => !isCurated(c)), [corpora]);
   const targetName = writable.find((c) => c.id === uploadTo)?.name;
   const targetSets = writable.find((c) => c.id === uploadTo)?.chunkSets;
 

@@ -1,0 +1,93 @@
+import { useEffect, useState } from 'react';
+import { api, type SelectionDocument, type SelectionHistoryEntry } from '../api';
+import { Badge, Button, Checkbox, Spinner, localTime } from '../ui';
+import { verdictOf } from './verdicts';
+
+function decidedBy(method: string, actorName: string | null): string {
+  if (method === 'rule') return 'Decided by the rules';
+  return actorName ? `Decided by ${actorName}` : 'Decided by a person';
+}
+
+export function DocumentRow({ corpusId, document, selected, onSelect, onError }: {
+  corpusId: string;
+  document: SelectionDocument;
+  selected: boolean;
+  onSelect: (selected: boolean) => void;
+  onError: (e: unknown) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const verdict = verdictOf(document.verdict);
+
+  return (
+    <li className="flex gap-2.5 border-t border-border px-3 py-2 first:border-t-0">
+      <Checkbox
+        className="mt-0.5"
+        aria-label={`Select ${document.path}`}
+        checked={selected}
+        onCheckedChange={(checked) => onSelect(checked === true)}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <span className="text-sm font-medium [overflow-wrap:anywhere]">{document.title}</span>
+          <Badge tone={verdict.tone}>{verdict.label}</Badge>
+          {document.changed && <Badge tone="warn">Changed since this decision</Badge>}
+          {document.verdict === 'Include' && !document.indexed && <Badge>Not in the index yet</Badge>}
+        </div>
+        {document.title !== document.path && <div className="mono dim text-xs break-all">{document.path}</div>}
+        <div className="dim text-xs [overflow-wrap:anywhere]">
+          From {document.inputs.join(', ')}
+          {document.method && ` · ${decidedBy(document.method, document.actorName)}`}
+          {document.reason && `: ${document.reason}`}
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-6 px-1.5 text-xs"
+          aria-expanded={open}
+          aria-label={`History of ${document.path}`}
+          onClick={() => setOpen(!open)}
+        >
+          History
+        </Button>
+        {/* Keyed on the decision, so an open history is read again after a new one. */}
+        {open && (
+          <History key={document.decidedUtc ?? ''} corpusId={corpusId} path={document.path} onError={onError} />
+        )}
+      </div>
+    </li>
+  );
+}
+
+function History({ corpusId, path, onError }: { corpusId: string; path: string; onError: (e: unknown) => void }) {
+  const [entries, setEntries] = useState<SelectionHistoryEntry[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    api.selectionHistory(corpusId, path).then(
+      (answer) => { if (current) setEntries(answer); },
+      (e: unknown) => {
+        if (!current) return;
+        setFailed(true);
+        onError(e);
+      },
+    );
+    return () => { current = false; };
+  }, [corpusId, path, onError]);
+
+  if (failed) return <p className="dim m-0 text-xs">The history could not be read.</p>;
+  if (!entries) return <Spinner />;
+  if (entries.length === 0) return <p className="dim m-0 text-xs">Nothing has been decided yet.</p>;
+
+  return (
+    <ul className="dim m-0 mt-1 list-none border-l-2 border-border py-0 pl-2.5 text-xs">
+      {entries.map((entry, i) => (
+        <li key={i} className="[overflow-wrap:anywhere]">
+          {localTime(entry.decidedUtc)} · {entry.verdict ? verdictOf(entry.verdict).label : 'Decision undone'} ·{' '}
+          {decidedBy(entry.method, entry.actorName)}
+          {entry.reason && `: ${entry.reason}`}
+        </li>
+      ))}
+    </ul>
+  );
+}

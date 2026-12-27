@@ -38,6 +38,12 @@ import {
   getApiConfigExport,
   postApiConfigImport,
   getApiCorporaByNameOrIdFiles,
+  getApiCorporaByNameOrIdSelection,
+  getApiCorporaByNameOrIdSelectionDocuments,
+  getApiCorporaByNameOrIdSelectionHistory,
+  postApiCorporaByNameOrIdSelectionDecisions,
+  postApiCorporaByNameOrIdSelectionPreview,
+  putApiCorporaByNameOrIdSelection,
   getApiDocuments,
   getApiDocumentsBySha256Text,
   postApiSession,
@@ -82,6 +88,9 @@ import type {
   CreateChunkSetRequest,
   CreateCorpusRequest,
   CreateTokenRequest,
+  SelectionDecisionRequest,
+  SelectionRequest,
+  GetApiCorporaByNameOrIdSelectionDocumentsData,
   SignInRequest,
   UpdateTokenCorporaRequest,
   UpdateTokenScopesRequest,
@@ -166,6 +175,16 @@ export type {
   GitRefsResponse,
   GitTracking,
   GitUpstream,
+  SelectionCounts,
+  SelectionDecisionRequest,
+  SelectionDocument,
+  SelectionDocumentPage,
+  SelectionHistoryEntry,
+  SelectionPreview,
+  SelectionRequest,
+  SelectionRule,
+  SelectionView,
+  Verdict,
 } from './generated';
 
 /**
@@ -325,6 +344,28 @@ export const api = {
 
   reindex: (nameOrId: string, full = false) =>
     call(() => postApiCorporaByNameOrIdReindex({ path: { nameOrId }, query: { full } })),
+
+  /** The inputs, description, rules and counts of a curated corpus. Admin only, as are the calls below. */
+  selection: (nameOrId: string) => call(() => getApiCorporaByNameOrIdSelection({ path: { nameOrId } })),
+
+  /** Creates or replaces the choice. A change to the inputs or rules starts a refresh. */
+  saveSelection: (nameOrId: string, body: SelectionRequest) =>
+    call(() => putApiCorporaByNameOrIdSelection({ path: { nameOrId }, body })),
+
+  /** What rules would decide, without saving them. */
+  previewSelection: (nameOrId: string, body: SelectionRequest) =>
+    call(() => postApiCorporaByNameOrIdSelectionPreview({ path: { nameOrId }, body })),
+
+  /** One page of the documents on offer to a curated corpus, each with its verdict. */
+  selectionDocuments: (nameOrId: string, query: NonNullable<GetApiCorporaByNameOrIdSelectionDocumentsData['query']>) =>
+    call(() => getApiCorporaByNameOrIdSelectionDocuments({ path: { nameOrId }, query })),
+
+  /** The decisions made on one document. */
+  selectionHistory: (nameOrId: string, path: string) =>
+    call(() => getApiCorporaByNameOrIdSelectionHistory({ path: { nameOrId }, query: { path } })),
+
+  decideSelection: (nameOrId: string, body: SelectionDecisionRequest) =>
+    call(() => postApiCorporaByNameOrIdSelectionDecisions({ path: { nameOrId }, body })),
 
   /** Directories that lead to this corpus's sources but which no source covers. Reads
    *  the filesystem, so it is its own call rather than part of the corpus summary. */

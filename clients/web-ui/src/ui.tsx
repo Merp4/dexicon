@@ -338,6 +338,22 @@ export function Input({ id, ...rest }: React.ComponentProps<typeof ShadInput>) {
   return <ShadInput {...useField(id)} {...rest} />;
 }
 
+/** Text of several lines, drawn like `Input`. */
+export function Textarea({ id, className, ...rest }: React.ComponentProps<'textarea'>) {
+  return (
+    <textarea
+      {...useField(id)}
+      className={cn(
+        'w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none',
+        'placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30',
+        className,
+      )}
+      {...rest}
+    />
+  );
+}
+
 /**
  * A select in a popover of our own rather than the operating system's.
  *
@@ -413,12 +429,15 @@ export function MultiSelect({
   const text = value.length === 0 ? noneLabel : value.length === 1 ? labelOf(value[0]) : summary(value.length);
   const item = 'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm wrap-anywhere outline-hidden select-none focus:bg-accent focus:text-accent-foreground';
   const keepOpen = (e: Event) => e.preventDefault();
+  // A Field's hint describes the trigger. Its id is not taken: the menu is labelled by the trigger's own.
+  const described = useField()['aria-describedby'];
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
         // The label and the choice together: a label alone would replace the text as the name, and a screen reader
         // would never say what is chosen.
         aria-label={ariaLabel ? `${ariaLabel}: ${text}` : undefined}
+        aria-describedby={described}
         className={cn(
           'flex h-9 w-fit max-w-64 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50',
           className,
