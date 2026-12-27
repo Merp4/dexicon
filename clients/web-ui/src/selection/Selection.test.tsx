@@ -256,6 +256,10 @@ describe('editing the rules of a curated corpus', () => {
     await addTest(user, first, 'Words in the text');
     const words = within(first).getByRole('textbox', { name: 'Words in the text' });
     expect(words).toHaveFocus();
+    // Every entry stays in view.
+    await user.type(words, 'one{Enter}two{Enter}three');
+    expect(words).toHaveAttribute('rows', '3');
+    await user.clear(words);
     // A field emptied by hand stays where it is.
     await user.type(words, 'x');
     await user.clear(words);

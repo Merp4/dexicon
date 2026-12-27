@@ -3,6 +3,9 @@ import { ActionMenu, Button, Field, Input, MultiSelect, Select, SelectItem, Text
 import { matchesEverything, TESTS, withoutTest, type RuleDraft, type TestKey } from './ruleDrafts';
 import { RULE_ACTIONS } from './verdicts';
 
+/** Enough rows to show every entry, up to a height that still leaves the rest of the rule in view. */
+const rowsFor = (text: string) => Math.min(10, Math.max(2, text.split('\n').length));
+
 export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRemove }: {
   rule: RuleDraft;
   number: number;
@@ -45,15 +48,15 @@ export function RuleFields({ rule, number, last, inputs, onChange, onMove, onRem
     },
     paths: {
       hint: 'One pattern on each line, such as *.pdf or docs/**. The path must match at least one of them.',
-      control: <Textarea rows={2} className="mono" value={rule.paths} onChange={(e) => set({ paths: e.target.value })} />,
+      control: <Textarea rows={rowsFor(rule.paths)} className="mono" value={rule.paths} onChange={(e) => set({ paths: e.target.value })} />,
     },
     titleContains: {
       hint: 'One word or phrase on each line. The title must contain at least one of them.',
-      control: <Textarea rows={2} value={rule.titleContains} onChange={(e) => set({ titleContains: e.target.value })} />,
+      control: <Textarea rows={rowsFor(rule.titleContains)} value={rule.titleContains} onChange={(e) => set({ titleContains: e.target.value })} />,
     },
     textContains: {
       hint: 'One word or phrase on each line. The text must contain at least one of them.',
-      control: <Textarea rows={2} value={rule.textContains} onChange={(e) => set({ textContains: e.target.value })} />,
+      control: <Textarea rows={rowsFor(rule.textContains)} value={rule.textContains} onChange={(e) => set({ textContains: e.target.value })} />,
     },
     textPattern: {
       hint: 'A regular expression to find in the text. Lookahead, lookbehind and backreferences cannot be used.',

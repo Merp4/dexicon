@@ -16,8 +16,8 @@ namespace Dexicon.Core.Selection;
 /// <see cref="SelectionRules"/> and <see cref="SelectionRecord"/>.
 /// </summary>
 [SuppressMessage("Dexicon.Cancellation", "TokenAfterCommit", Justification =
-    "A pass's token is its job's stop signal. Each batch of verdicts is complete by itself, and a document whose verdict "
-    + "was not saved is judged again by the next pass.")]
+    "A pass's token is its job's stop signal. Each batch of verdicts is complete by itself, and the next pass judges a "
+    + "document again if EvaluateAsync did not save its verdict. RecordAsync says what happens when it is not reached.")]
 public sealed class SelectionPass(
     CatalogDbContext db,
     SelectionInventory inventory,
@@ -109,7 +109,7 @@ public sealed class SelectionPass(
     /// <summary>
     /// Saves the verdicts that <see cref="ReadAsync"/> made. Called when the files are indexed and not between them,
     /// because the save would write the indexer's half-finished rows too. If it is not reached, a document that was left
-    /// out is judged again by the next pass. One that a person included keeps the rules' earlier verdict until the input
+    /// out is judged again by the next pass. One that a person included can keep the rules' earlier verdict until the input
     /// reads the changed file.
     /// </summary>
     public Task RecordAsync(Members members, CancellationToken ct) => record.AppendAsync(members.Rejudged, ct);

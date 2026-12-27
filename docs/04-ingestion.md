@@ -1133,6 +1133,33 @@ A key that can search the curated corpus can read its documents, even if it cann
 Search results from a curated corpus name no source folder, because `filePath` is the whole path in the workspace. To search one
 folder of it, use `pathPrefix`; the `source` filter does not match its folders.
 
+#### Example
+
+This example collects what a team knows about backups and recovery from three corpora: a handbook, runbooks and incident notes. The
+20 documents are made up.
+
+1. Create a corpus called `recovery` that chooses from the three corpora.
+
+   <img src="images/curated-create.png" width="420" alt="The New corpus dialog with Choose from other corpora selected, three corpora chosen, and a description of what to include.">
+
+2. Choose **Edit corpora and rules** and add the rules. The first leaves out drafts, the second includes documents by title, and the
+   third marks for review any other document whose text mentions a restore or a snapshot. **Preview** counts what the rules can
+   decide without reading the text.
+
+   <img src="images/curated-rules.png" width="520" alt="Three rules: leave out paths under drafts, include titles with backup, restore or recovery, and mark for review text with restore or snapshot. The preview counts 2, 5 and 0 documents, and 13 that need their text read.">
+
+3. The refresh that follows includes 5 documents and marks 5 for review. Include the ones that belong, with a reason.
+
+   <img src="images/curated-review.png" width="800" alt="The Chosen documents panel showing the five documents marked for review, one of them selected, with a reason entered.">
+
+4. **History** shows who or what decided on a document, and why.
+
+   <img src="images/curated-history.png" width="620" alt="The history of one document: left out because no rule matched, marked for review by rule 3, then included by an administrator with a reason.">
+
+5. After the next refresh, a search in `recovery` returns only the 6 included documents.
+
+   <img src="images/curated-search.png" width="800" alt="A search in the recovery corpus. The first of 6 results is the incident that was included by hand.">
+
 ## Extraction
 
 | Format | Extensions | Library | Licence | Provenance unit | Notes |
