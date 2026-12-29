@@ -20,6 +20,7 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Added
 
+- **The container image carries licence notices.** `/app/LICENSE` and `/app/NOTICE`, the NuGet notices and the GPL, LGPL and MPL texts under `/app/third-party`, and the web UI's notices at `/third-party-licenses.txt`. The images up to 0.13.0 have none of them. The [licence review](docs/10-security-secrets.md#licence-review-of-the-dependency-tree) is redone, and now describes the Alpine packages in the image and the embedding model terms.
 - **Settings, General has a theme, an accent colour and a density choice.** The themes are default, slate, midnight, blue, teal, green, red, plum, sepia and contrast, each with a light and a dark form. The eight accent colours (blue, indigo, violet, pink, teal, brown, slate and ink) colour buttons and selections. Compact density puts less space between and inside controls. The light or dark choice is now labelled Mode, and all four are remembered in the browser.
 
 ### Changed

@@ -286,47 +286,110 @@ Covered operationally in [09](09-deployment.md); the security-relevant points:
 
 ### Licence review of the dependency tree
 
-Reviewed 2026-09-17 over the whole **transitive** graph, from each package's own metadata
-(`.nuspec` for NuGet, `package.json` for npm) rather than from the direct dependency
-list.
+Reviewed 2026-12-29, over the whole transitive graph, from each package's own metadata: the `.nuspec` for NuGet and
+`package.json` for npm. Where a package declares a licence file, the file was read. `scripts/licence-review.py` produces
+the counts and fails when a list is empty or a licence cannot be identified. A package counts once for each version.
 
-| | Packages | Licences |
-|---|---|---|
-| NuGet (all projects, incl. tests) | 122 | MIT 88, Apache-2.0 29, BSD-3-Clause 2, BSD-2-Clause 1, Unlicense 1, xunit.abstractions (Apache-2.0, by URL) 1 |
-| npm (installed) | 307 | MIT 269, ISC 14, Apache-2.0 7, BSD-3-Clause 5, BSD-2-Clause 3, and the nine below |
-| npm (production, transitive) | 85 | MIT, ISC, BSD, Apache-2.0, and `tslib` under 0BSD |
+| NuGet licence | Restored, all projects | Ships in the server |
+|---|---:|---:|
+| MIT | 81 | 25 |
+| Apache-2.0 | 31 | 21 |
+| BSD-3-Clause | 2 | 1 |
+| Public domain (`SQLite`) | 1 | 1 |
+| Unlicense (`VersOne.Epub`) | 1 | 1 |
+| Total | 116 | 49 |
 
-**No GPL, LGPL, AGPL, SSPL or Commons Clause anywhere in either graph.** Everything is
-compatible with distributing this under Apache-2.0.
+"Ships" means named in the published `Dexicon.deps.json`. `OllamaSharp` and `SQLite` declare a licence file in place of
+an SPDX expression: `OllamaSharp`'s is MIT, and `SQLite`'s says it is public domain.
 
-Two that needed reading rather than parsing:
+| npm licence | In `package-lock.json`, all platforms | Installed on Windows x64 | `npm ls --omit=dev` | Bundled into the web UI |
+|---|---:|---:|---:|---:|
+| MIT | 252 | 226 | 78 | 43 |
+| MPL-2.0 | 12 | 2 | 0 | 0 |
+| ISC | 8 | 8 | 1 | 1 |
+| Apache-2.0 | 6 | 6 | 1 | 1 |
+| BSD-2-Clause | 3 | 3 | 0 | 0 |
+| BSD-3-Clause | 2 | 2 | 0 | 0 |
+| 0BSD (`tslib`) | 2 | 2 | 1 | 1 |
+| BlueOak-1.0.0 (`lru-cache`) | 1 | 1 | 0 | 0 |
+| Python-2.0 (`argparse`) | 1 | 1 | 0 | 0 |
+| Total | 287 | 251 | 81 | 46 |
 
-- `OllamaSharp` declares a licence *file* rather than an SPDX expression. The file is MIT.
-- `xunit.abstractions` predates SPDX metadata and carries a `licenseUrl`. It is Apache-2.0,
-  and it is a test dependency that does not ship.
+"Bundled" is Vite's own list of the packages in the JavaScript it wrote. The CSS also holds styles from `tailwindcss` and
+`tw-animate-css` (both MIT), and the components under `clients/web-ui/src/components/ui` were generated from shadcn/ui
+(MIT).
 
-**The nine npm licences that are not plain MIT/ISC/BSD/Apache are build-time only**, bar
-one. This was checked against `npm ls --omit=dev` rather than inferred from position in
-the tree:
+No package in either graph is under GPL, LGPL, AGPL, SSPL or the Commons Clause. The one copyleft licence is MPL-2.0, on
+`lightningcss` and its builds for each platform, which transform CSS at build time and are not shipped. No package that
+was also present at the previous review (2026-09-17, commit `b1cd2679`) has changed its licence.
 
-| Package | Licence | Ships? |
-|---|---|---|
-| `lightningcss`, `lightningcss-win32-x64-msvc` | MPL-2.0 (weak copyleft) | No: CSS transform at build |
-| `caniuse-lite` | CC-BY-4.0 (attribution) | No: browser targets at build |
-| `argparse` | Python-2.0 | No |
-| `mdn-data` | CC0-1.0 | No |
-| `lru-cache` | BlueOak-1.0.0 | No |
-| `@csstools/color-helpers`, `@csstools/css-syntax-patches-for-csstree` | MIT-0 | No |
-| `tslib` | 0BSD | **Yes**, in the browser bundle; 0BSD requires no attribution |
+These statements cover the NuGet and npm graphs. The container image holds more than that.
 
-MPL-2.0 is file-level copyleft: using `lightningcss` as a build tool creates no obligation,
-and modifying its sources would. Nothing here modifies it. CC-BY-4.0 on `caniuse-lite`
-requires attribution when the *data* is redistributed; the build consumes it and ships
-none of it.
+### What the container image contains
 
-Re-run it after any dependency change that adds a package rather than bumps one. The two
-checks are the same two: whether anything new is copyleft, and whether
-anything non-permissive has moved from build-time into the shipped bundle.
+`ghcr.io/merp4/dexicon` is built on Microsoft's ASP.NET runtime image for Alpine, and the Dockerfile adds `git`. The
+published 0.13.0 image for `linux/amd64` holds 30 Alpine packages (the `arm64` image was not read):
+
+| Declared licence | Packages |
+|---|---|
+| GPL-2.0-only | `alpine-baselayout`, `alpine-baselayout-data`, `apk-tools`, `libapk`, `busybox`, `busybox-binsh`, `ssl_client`, `git`, `git-init-template`, `scanelf` |
+| Includes a GPL or LGPL part | `libgcc`, `libstdc++` (GPL-2.0-or-later and LGPL-2.1-or-later), `musl-utils` (MIT, BSD-2-Clause and GPL-2.0-or-later) |
+| A choice that includes GPL | `libidn2`, `libunistring` (GPL-2.0-or-later or LGPL-3.0-or-later), `zstd-libs` (BSD-3-Clause or GPL-2.0-or-later) |
+| MPL-2.0 and MIT | `ca-certificates-bundle` |
+| MIT, Apache-2.0, BSD, curl or Zlib | `alpine-keys`, `alpine-release`, `brotli-libs`, `c-ares`, `libexpat`, `libpsl`, `musl`, `nghttp2-libs`, `libcrypto3`, `libssl3`, `libcurl`, `pcre2`, `zlib` |
+
+These are the licences in Alpine's package database. Dexicon runs `git` as a separate program and links none of these GPL
+packages into its own code, and GPL-2.0 section 2 says that putting separate works on one distribution medium does not
+bring them under the GPL. Dexicon stays Apache-2.0. The GPL's conditions still apply to whoever distributes the image.
+
+The image also holds the .NET runtime (MIT), with its notices in `/usr/share/dotnet`. It holds no embedding model.
+
+Images built from this review onwards also hold:
+
+| Path | Contents |
+|---|---|
+| `/app/LICENSE`, `/app/NOTICE` | Dexicon's licence and copyright notice |
+| `/app/third-party/nuget.txt` | Each shipped NuGet package, its copyright and licence, the notice files of those projects, and the licence texts |
+| `/app/wwwroot/third-party-licenses.txt` | The licence text of each bundled npm package, written by Vite. The server serves it at `/third-party-licenses.txt` |
+| `/app/wwwroot/third-party-licenses-other.txt` | The notices for the CSS packages and the shadcn/ui components |
+| `/app/third-party/alpine-packages.txt` | Each Alpine package in that build, its version, declared licence and the commit of its build recipe |
+| `/app/third-party/licences/` | The GPL-2.0, GPL-3.0, LGPL-2.1, LGPL-3.0 and MPL-2.0 texts |
+
+The images up to and including 0.13.0 hold none of these. They carry the .NET runtime's notices and, at the top of the
+CSS file, a one-line Tailwind banner.
+
+Two things are not done:
+
+- **Source for the GPL and LGPL packages.** GPL-2.0 section 3 asks a distributor of binaries to supply the source with
+  them, or to make a written offer, valid for three years, to supply it. `alpine-packages.txt` points at Alpine's build
+  recipes, which name the upstream source archives. That tells a reader where the source is, and it is neither of the two:
+  the GPL's [FAQ](https://www.gnu.org/licenses/old-licenses/gpl-2.0-faq.html) says a distributor cannot rely on a site
+  that happens to have the source. Whether to publish the source with each release or to make a written offer is undecided.
+- **Copyright notices of the Alpine packages.** Alpine's binary packages do not include them, and the MIT and BSD
+  licences ask for them to accompany copies. The image lists each package and its project, without the notices.
+
+This is a reading of the licence texts, not legal advice.
+
+### Embedding models
+
+Dexicon distributes no model: Ollama downloads the one configured. Its terms apply to whoever runs it. Licences as each
+model's Hugging Face page declared them on 2026-12-29:
+
+| Model | Terms |
+|---|---|
+| `embeddinggemma` (the default) | [Gemma Terms of Use](https://ai.google.dev/gemma/terms), which are not an open-source licence: they restrict some uses and set conditions on passing the model on |
+| `embeddinggemma-2`, `nomic-embed-text`, `nomic-embed-text-v2-moe`, `mxbai-embed-large`, `all-minilm`, `snowflake-arctic-embed`, `qwen3-embedding`, `granite-embedding` | Apache-2.0 |
+| `bge-m3`, `bge-large` | MIT |
+| `text-embedding-3-small` and other hosted models | The provider's service terms |
+
+For a family with several sizes, one of them was read. Check the page of the model you pull.
+
+### Running the review again
+
+After a dependency change that adds a package, run `scripts/licence-review.py`; its first lines give the commands. The
+notices in the image are written during each build from what that build ships, so they need no separate step. A new
+licence among the NuGet packages fails the image build until `scripts/third-party-notices.py` has its text. The Alpine
+table above is a record of one image: `alpine-packages.txt` in an image is the list for that image.
 
 ## What a history corpus holds
 

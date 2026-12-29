@@ -1,178 +1,182 @@
 #!/usr/bin/env python3
-"""Every dependency that ships, and what it is licensed under.
+"""Count every dependency, direct and indirect, by licence.
 
-Run this after any dependency change that ADDS a package rather than bumps one. The two
-things worth re-checking are always the same: whether anything new is copyleft, and whether
-anything non-permissive has moved from build-time into the shipped browser bundle.
-
+    dotnet restore Dexicon.slnx
+    cd clients/web-ui && npm ci && npm run build && cd ../..
     python scripts/licence-review.py
 
-Licences come from each package's own metadata — `.nuspec` for NuGet, `package.json` for
-npm — not from a name lookup or a guess. Two packages predate SPDX expressions and declare
-a licence FILE or URL instead; those are reported rather than silently dropped, because a
-package with no parseable licence is the one you most want to know about.
+NuGet licences are read from each package's `.nuspec`, npm licences from each `package.json`, and
+a licence declared as a file is read from the file. "Ships" means: named in the published
+`Dexicon.deps.json` for NuGet, and bundled by Vite into the web UI for npm.
 
-The written-up result lives in docs/10-security-secrets.md. This script is what produced
-it, so the numbers there can be checked rather than believed.
+It fails when a list comes back empty, when a licence cannot be identified, and when a shipped
+package is under a copyleft licence. The written result is in docs/10-security-secrets.md. It
+covers these two package graphs only: the container image also holds Alpine packages, which the
+same document describes.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import pathlib
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-NUGET_CACHE = pathlib.Path.home() / ".nuget" / "packages"
+UI = REPO / "clients" / "web-ui"
+CACHE = pathlib.Path(os.environ.get("NUGET_PACKAGES") or pathlib.Path.home() / ".nuget" / "packages")
 
-# Licences that need no further thought: permissive, no attribution beyond the notice,
-# no source-sharing obligation.
-PLAINLY_PERMISSIVE = {"MIT", "Apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "ISC",
-                      "Unlicense", "0BSD", "MIT-0"}
-
-# Anything matching these is a release blocker, not a footnote.
-COPYLEFT = ("gpl", "agpl", "lgpl", "sspl", "commons clause", "cc-by-sa", "epl", "cddl")
+PERMISSIVE = {"MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD",
+              "Unlicense", "BlueOak-1.0.0", "Python-2.0", "CC0-1.0", "Public domain"}
+COPYLEFT = re.compile(r"GPL|SSPL|Commons Clause|CC-BY-SA|EPL|CDDL|MPL|EUPL|OSL", re.I)
 
 
-def nuget_packages() -> set[tuple[str, str]]:
-    """The full transitive graph, as restore resolved it."""
+def must(items, what: str):
+    if not items:
+        sys.exit(f"found no {what}: the review read nothing")
+    return items
+
+
+def identify(text: str) -> str | None:
+    """Name the licence of a licence file, for the texts this graph has."""
+    flat = " ".join(text.split())
+    if "Apache License" in flat and "Version 2.0" in flat:
+        return "Apache-2.0"
+    if "Permission is hereby granted, free of charge" in flat:
+        return "MIT"
+    if "SQLite is Public Domain" in flat:
+        return "Public domain"
+    return None
+
+
+def nuget_restored() -> set[tuple[str, str]]:
     found = set()
-    for assets in list(REPO.glob("src/*/obj/project.assets.json")) + \
-            list(REPO.glob("tests/*/obj/project.assets.json")):
+    for assets in [*REPO.glob("src/*/obj/project.assets.json"), *REPO.glob("tests/*/obj/project.assets.json")]:
         data = json.loads(assets.read_text(encoding="utf-8"))
-        for target in data.get("targets", {}).values():
-            for key, meta in target.items():
-                if meta.get("type") == "package":
-                    name, _, version = key.partition("/")
-                    found.add((name, version))
-    return found
+        for key, meta in data.get("libraries", {}).items():
+            if meta.get("type") == "package":
+                found.add(tuple(key.split("/", 1)))
+    return must(found, "restored NuGet packages (run dotnet restore Dexicon.slnx)")
+
+
+def nuget_shipped() -> set[tuple[str, str]]:
+    with tempfile.TemporaryDirectory() as out:
+        subprocess.run(["dotnet", "publish", str(REPO / "src/Dexicon/Dexicon.csproj"), "-c", "Release",
+                        "-o", out, "-p:UseAppHost=false"], check=True, capture_output=True)
+        libraries = json.loads((pathlib.Path(out) / "Dexicon.deps.json").read_text(encoding="utf-8-sig"))["libraries"]
+    return must({tuple(k.split("/", 1)) for k, m in libraries.items() if m["type"] == "package"},
+                "published NuGet packages")
 
 
 def nuget_licence(name: str, version: str) -> str:
-    directory = NUGET_CACHE / name.lower() / version
-    nuspec = next(iter(directory.glob("*.nuspec")), None)
+    directory = CACHE / name.lower() / version.lower()
+    nuspec = next(directory.glob("*.nuspec"), None)
     if nuspec is None:
-        return "(package not in the local cache — run dotnet restore)"
-
-    try:
-        root = ET.fromstring(nuspec.read_text(encoding="utf-8", errors="replace"))
-    except ET.ParseError:
-        return "(unparseable nuspec)"
-
-    ns = {"n": root.tag.split("}")[0].strip("{")} if "}" in root.tag else {}
-
-    def text(tag: str) -> str | None:
-        el = root.find(f".//n:{tag}", ns) if ns else root.find(f".//{tag}")
-        return el.text.strip() if el is not None and el.text else None
-
-    expression = text("license")
-
-    # A licence declared as a FILE. Read it: "LICENSE" is not a licence.
-    if expression and expression.upper().startswith("LICENSE"):
-        licence_file = next(iter(directory.glob("LICENSE*")), None)
-        if licence_file:
-            first = licence_file.read_text(encoding="utf-8", errors="replace").strip().splitlines()
-            if first:
-                return f"{first[0].strip()}  (from the bundled {licence_file.name})"
-        return f"(file: {expression})"
-
-    return expression or text("licenseUrl") or "(none declared)"
+        return f"UNREAD: no .nuspec in {directory}"
+    metadata = {child.tag.split("}")[-1]: child for child in ET.parse(nuspec).getroot()[0]}
+    declared = metadata.get("license")
+    if declared is not None and declared.get("type") == "expression":
+        return declared.text.strip()
+    if declared is not None:
+        file = directory / declared.text.strip()
+        found = identify(file.read_text(encoding="utf-8", errors="replace")) if file.is_file() else None
+        return found or f"UNREAD: licence file {declared.text}"
+    url = metadata.get("licenseUrl")
+    return f"UNREAD: licence URL {url.text if url is not None else '(none)'}"
 
 
-def npm_production() -> set[str]:
-    """Packages that reach the browser bundle, per npm itself."""
-    ui = REPO / "clients" / "web-ui"
-    try:
-        out = subprocess.run(["npm", "ls", "--omit=dev", "--all", "--json"],
-                             cwd=ui, capture_output=True, text=True, shell=True).stdout
-        tree = json.loads(out)
-    except Exception as e:                                  # noqa: BLE001
-        print(f"  ! could not resolve production dependencies: {e}", file=sys.stderr)
-        return set()
-
-    names: set[str] = set()
-
-    def walk(node):
-        for name, meta in (node.get("dependencies") or {}).items():
-            names.add(name)
-            walk(meta)
-
-    walk(tree)
-    return names
-
-
-def npm_installed() -> dict[tuple[str, str], str]:
+def npm_installed() -> dict[str, str]:
+    """name@version to licence, for every package npm put in node_modules."""
+    record = UI / "node_modules" / ".package-lock.json"
+    if not record.is_file():
+        sys.exit("clients/web-ui/node_modules is missing: run npm ci")
     packages = {}
-    for pj in (REPO / "clients" / "web-ui" / "node_modules").rglob("package.json"):
-        try:
-            data = json.loads(pj.read_text(encoding="utf-8", errors="replace"))
-        except Exception:                                   # noqa: BLE001
-            continue
-        name, version = data.get("name"), data.get("version")
-        if not name or not version:
-            continue
+    for path in json.loads(record.read_text(encoding="utf-8"))["packages"]:
+        data = json.loads((UI / path / "package.json").read_text(encoding="utf-8"))
         licence = data.get("license")
         if isinstance(licence, dict):
             licence = licence.get("type")
-        if not licence and isinstance(data.get("licenses"), list):
-            licence = "/".join(x.get("type", "?") for x in data["licenses"])
-        packages.setdefault((name, version), licence or "(none declared)")
-    return packages
+        packages[f"{data['name']}@{data['version']}"] = licence or "UNREAD: no license field"
+    return must(packages, "installed npm packages")
+
+
+def npm_locked() -> dict[str, str]:
+    """Every package in the lockfile, including the builds for other platforms."""
+    lock = json.loads((UI / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    return must({f"{path.rsplit('node_modules/', 1)[1]}@{meta['version']}":
+                 meta.get("license") or "UNREAD: no license in the lockfile"
+                 for path, meta in lock.items() if "node_modules/" in path}, "packages in package-lock.json")
+
+
+def npm_production() -> set[str]:
+    npm = shutil.which("npm") or sys.exit("npm is not on PATH")
+    out = subprocess.run([npm, "ls", "--omit=dev", "--all", "--parseable", "--long"],
+                         cwd=UI, capture_output=True, text=True, check=True).stdout
+    found = set()
+    for line in out.splitlines():
+        match = re.search(r":((?:@[^/:@]+/)?[^/:@]+@[^:]+)", line[3:])
+        if match and not match.group(1).startswith("dexicon-web-ui@"):
+            found.add(match.group(1))
+    return must(found, "production npm packages")
+
+
+def npm_bundled() -> set[str]:
+    listing = UI / "dist" / "third-party-licenses.txt"
+    if not listing.is_file():
+        sys.exit("clients/web-ui/dist/third-party-licenses.txt is missing: run npm run build")
+    found = re.findall(r"^## (\S+) - (\S+) \(", listing.read_text(encoding="utf-8"), re.M)
+    return must({f"{name}@{version}" for name, version in found}, "bundled npm packages")
+
+
+def report(title: str, packages: dict[str, str], shipped: bool, problems: list[str]) -> None:
+    groups: dict[str, list[str]] = defaultdict(list)
+    for package, licence in packages.items():
+        groups[licence].append(package)
+    assert sum(map(len, groups.values())) == len(packages)
+
+    print(f"\n{title}: {len(packages)}")
+    for licence, names in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0])):
+        print(f"   {licence}  ({len(names)})")
+        if licence not in {"MIT", "Apache-2.0", "ISC"}:
+            for name in sorted(names):
+                print(f"       {name}")
+        if licence.startswith("UNREAD"):
+            problems += [f"{title}: {n}: {licence}" for n in names]
+        elif shipped and (COPYLEFT.search(licence) or licence not in PERMISSIVE):
+            problems += [f"{title}: {n} ships under {licence}" for n in names]
 
 
 def main() -> int:
-    blockers: list[str] = []
+    problems: list[str] = []
 
-    print("── NuGet ─────────────────────────────────────────────────────")
-    by_licence: dict[str, list[str]] = defaultdict(list)
-    for name, version in sorted(nuget_packages()):
-        licence = nuget_licence(name, version)
-        by_licence[licence].append(f"{name} {version}")
-        if any(c in licence.lower() for c in COPYLEFT):
-            blockers.append(f"NuGet {name} {version}: {licence}")
+    restored = {f"{n}@{v}": nuget_licence(n, v) for n, v in nuget_restored()}
+    shipped = {f"{n}@{v}" for n, v in nuget_shipped()}
+    missing = shipped - restored.keys()
+    if missing:
+        sys.exit(f"published but not in the restored graph: {sorted(missing)}")
+    report("NuGet, restored (all projects)", restored, False, problems)
+    report("NuGet, ships in the server", {k: restored[k] for k in shipped}, True, problems)
 
-    total = sum(len(v) for v in by_licence.values())
-    print(f"{total} packages in the restored graph\n")
-    for licence, names in sorted(by_licence.items(), key=lambda kv: -len(kv[1])):
-        mark = " " if licence in PLAINLY_PERMISSIVE else "*"
-        print(f" {mark} {licence}  ({len(names)})")
-        if licence not in PLAINLY_PERMISSIVE:
-            for n in names:
-                print(f"       {n}")
-
-    print("\n── npm ───────────────────────────────────────────────────────")
-    ships = npm_production()
     installed = npm_installed()
-    print(f"{len(installed)} installed, {len(ships)} of them reach the browser bundle\n")
+    report("npm, installed on this machine", installed, False, problems)
+    report("npm, in package-lock.json (all platforms)", npm_locked(), False, problems)
+    production = npm_production()
+    report("npm, production (npm ls --omit=dev)", {k: installed[k] for k in production}, True, problems)
+    bundled = npm_bundled()
+    report("npm, bundled into the web UI", {k: installed[k] for k in bundled}, True, problems)
 
-    counts: dict[str, int] = defaultdict(int)
-    for (_, _), licence in installed.items():
-        counts[licence] += 1
-    for licence, n in sorted(counts.items(), key=lambda kv: -kv[1]):
-        if licence in PLAINLY_PERMISSIVE:
-            print(f"   {licence}  ({n})")
-
-    print("\n   Anything not plainly permissive:")
-    for (name, version), licence in sorted(installed.items()):
-        if licence in PLAINLY_PERMISSIVE:
-            continue
-        shipped = name in ships
-        print(f"   * {name} {version}: {licence}  — "
-              f"{'SHIPS in the bundle' if shipped else 'build/dev only'}")
-        if any(c in licence.lower() for c in COPYLEFT) and shipped:
-            blockers.append(f"npm {name} {version}: {licence} SHIPS")
-
-    print()
-    if blockers:
-        print("COPYLEFT IN THE SHIPPED SET — resolve before releasing:")
-        for b in blockers:
-            print(f"   {b}")
+    if problems:
+        print("\nResolve before releasing:")
+        for problem in problems:
+            print(f"   {problem}")
         return 1
-
-    print("No GPL/LGPL/AGPL/SSPL/Commons Clause in the shipped set.")
+    print("\nEvery licence was identified, and nothing that ships is copyleft.")
     return 0
 
 

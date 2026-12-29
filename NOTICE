@@ -3,5 +3,6 @@ Copyright 2026 Martyn Mcvay
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-Third-party dependencies and their licences are listed in
-docs/10-security-secrets.md; scripts/licence-review.py regenerates that list.
+Third-party software keeps its own licences. In the container image their notices are in
+/app/third-party, /app/wwwroot (third-party-licenses*.txt) and /usr/share/dotnet. The review of
+them is in docs/10-security-secrets.md in the source repository.

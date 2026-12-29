@@ -62,6 +62,14 @@ RUN dotnet publish src/Dexicon/Dexicon.csproj \
     /p:Version=${VERSION} \
     /p:MinVerSkip=true
 
+# The notices for the NuGet packages, read from what was just published. MIT, BSD and Apache-2.0
+# require the notices to travel with the binaries. python3 stays in this stage.
+RUN apk add --no-cache python3
+COPY LICENSE ./
+COPY scripts/third-party-notices.py scripts/
+COPY scripts/notices/ scripts/notices/
+RUN python3 scripts/third-party-notices.py /app/publish/Dexicon.deps.json /app/publish/third-party/nuget.txt
+
 # ── Runtime ───────────────────────────────────────────────────────────────────
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine@sha256:2ed709f1f77e0d3fd033bbf28d8b183ad636e0fe7aae11eb6a58c78b5d5ea11c AS runtime
 
@@ -82,6 +90,19 @@ RUN addgroup -g 10001 dexicon \
 WORKDIR /app
 COPY --from=build /app/publish ./
 COPY --from=ui /ui/dist ./wwwroot
+
+# Dexicon's licence and notice, and the texts of the copyleft licences of the Alpine packages.
+# alpine-packages.txt is written from the installed package database, after the upgrades above.
+COPY LICENSE NOTICE ./
+COPY scripts/notices/image-licences/ ./third-party/licences/
+RUN { echo "Alpine packages in this image: name, version, declared licence, source package, build recipe commit, project."; \
+      echo "The recipe for a package is at https://gitlab.alpinelinux.org/alpine/aports/-/commit/<commit>."; \
+      echo "It names the source archive that was built and holds Alpine's patches."; \
+      echo; \
+      awk -F: '/^P:/{p=$2} /^V:/{v=$2} /^L:/{l=$2} /^o:/{o=$2} /^c:/{c=$2} /^U:/{u=substr($0,3)} \
+               /^$/{print p " | " v " | " l " | " o " | " c " | " u}' /lib/apk/db/installed; \
+    } > third-party/alpine-packages.txt \
+ && grep -q '^git | ' third-party/alpine-packages.txt
 
 # /data is the only writable mount: catalogue and uploaded blobs.
 # /workspaces is the read-only bind mount of the source to index.
