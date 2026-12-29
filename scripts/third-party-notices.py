@@ -5,8 +5,8 @@ The Dockerfile runs this after `dotnet publish`, so the list is read from the bu
 
     python3 scripts/third-party-notices.py <publish>/Dexicon.deps.json <output file>
 
-It fails when it finds no packages, when a package declares a licence it has no text for, and when
-a file under scripts/notices/upstream/ belongs to no published package.
+It fails when it finds no packages, when a package declares a licence it has no text for or a licence
+file it does not recognise, and when a file under scripts/notices/upstream/ belongs to no published package.
 """
 
 from __future__ import annotations
@@ -27,6 +27,8 @@ TEXTS = {
     "BSD-3-Clause": NOTICES / "licences" / "BSD-3-Clause.txt",
     "Unlicense": NOTICES / "licences" / "Unlicense.txt",
 }
+# A licence declared as a file is accepted when the file holds this text. A new one is read by a person first.
+FILE_LICENCES = ("Permission is hereby granted, free of charge", "SQLite is Public Domain")
 PACKAGED = re.compile(r"^(licen[cs]e|notice|third[-_ ]?party|copying)[^/]*?(\.(txt|md))?$", re.I)
 RULE = "=" * 100
 
@@ -63,6 +65,10 @@ def section(name: str, version: str, used: set[str]) -> str:
         used.add(licence)
     elif declared is not None and (directory / value("license")).is_file():
         licence = f"see {value('license')} below"
+        text = " ".join(read(directory / value("license")).split())
+        if not any(known in text for known in FILE_LICENCES):
+            sys.exit(f"{name} {version}: unrecognised licence in {value('license')}. Read it, then add it to "
+                     "scripts/third-party-notices.py.")
         if directory / value("license") not in files:
             files.append(directory / value("license"))
     else:

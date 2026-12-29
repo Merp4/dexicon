@@ -321,7 +321,7 @@ an SPDX expression: `OllamaSharp`'s is MIT, and `SQLite`'s says it is public dom
 
 No package in either graph is under GPL, LGPL, AGPL, SSPL or the Commons Clause. The one copyleft licence is MPL-2.0, on
 `lightningcss` and its builds for each platform, which transform CSS at build time and are not shipped. No package that
-was also present at the previous review (2026-09-17, commit `b1cd2679`) has changed its licence.
+was also present at the previous review (2026-09-17, commit `742f69cd`) has changed its licence.
 
 These statements cover the NuGet and npm graphs. The container image holds more than that.
 
@@ -340,7 +340,9 @@ published 0.13.0 image for `linux/amd64` holds 30 Alpine packages (the `arm64` i
 
 These are the licences in Alpine's package database. Dexicon runs `git` as a separate program and links none of these GPL
 packages into its own code, and GPL-2.0 section 2 says that putting separate works on one distribution medium does not
-bring them under the GPL. Dexicon stays Apache-2.0. The GPL's conditions still apply to whoever distributes the image.
+bring them under the GPL. The .NET runtime does load `libgcc` and `libstdc++`, which GCC distributes under the GPL with
+the [Runtime Library Exception](https://www.gnu.org/licenses/gcc-exception-3.1.html); Alpine's licence string does not
+mention it. Dexicon stays Apache-2.0. The GPL's conditions still apply to whoever distributes the image.
 
 The image also holds the .NET runtime (MIT), with its notices in `/usr/share/dotnet`. It holds no embedding model.
 
@@ -349,7 +351,7 @@ Images built from this review onwards also hold:
 | Path | Contents |
 |---|---|
 | `/app/LICENSE`, `/app/NOTICE` | Dexicon's licence and copyright notice |
-| `/app/third-party/nuget.txt` | Each shipped NuGet package, its copyright and licence, the notice files of those projects, and the licence texts |
+| `/app/third-party/nuget.txt` | Each shipped NuGet package, its copyright or authors, its licence, the notice files of those projects, and the licence texts |
 | `/app/wwwroot/third-party-licenses.txt` | The licence text of each bundled npm package, written by Vite. The server serves it at `/third-party-licenses.txt` |
 | `/app/wwwroot/third-party-licenses-other.txt` | The notices for the CSS packages and the shadcn/ui components |
 | `/app/third-party/alpine-packages.txt` | Each Alpine package in that build, its version, declared licence and the commit of its build recipe |
@@ -388,7 +390,8 @@ For a family with several sizes, one of them was read. Check the page of the mod
 
 After a dependency change that adds a package, run `scripts/licence-review.py`; its first lines give the commands. The
 notices in the image are written during each build from what that build ships, so they need no separate step. A new
-licence among the NuGet packages fails the image build until `scripts/third-party-notices.py` has its text. The Alpine
+licence among the NuGet packages, or a licence file it does not recognise, fails the image build until
+`scripts/third-party-notices.py` is updated. The Alpine
 table above is a record of one image: `alpine-packages.txt` in an image is the list for that image.
 
 ## What a history corpus holds
