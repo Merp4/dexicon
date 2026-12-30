@@ -361,6 +361,12 @@ public sealed class CorpusIndexer(
                 {
                     var full = job.Kind is JobKind.Full or JobKind.Rebuild;
 
+                    // A source's files join the total once it has been listed, so until then the counts read as
+                    // complete. The phase tells a reader that there is more to list.
+                    job.Phase = "discover";
+                    await db.SaveChangesAsync(ct);
+                    Report(progress, job, null);
+
                     // Every kind named, and an unknown one throws rather than being
                     // skipped. It used to be an if with an else meaning Upload, which
                     // would have indexed a repository's history as a set of attachments

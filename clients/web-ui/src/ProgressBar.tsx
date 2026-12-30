@@ -22,6 +22,9 @@ export function ProgressBar({ job, sources }: {
   const processed = job.filesDone + job.filesSkipped + job.filesFailed;
   const pct = job.filesTotal > 0 ? Math.min(100, (processed / job.filesTotal) * 100) : 0;
   const unit = unitFor(sources, job.filesTotal);
+  // While a source is being listed its files are not in the total yet, so a percentage would read 100%
+  // between sources.
+  const listing = String(job.phase).toLowerCase() === 'discover';
   // A finished run that re-indexed nothing. "37/37 documents · 0 chunks" read as 37
   // documents done. It says what the counters prove and no more: no file was indexed, not
   // that the index is unchanged, since a file newly excluded is counted as skipped after its
@@ -32,8 +35,10 @@ export function ProgressBar({ job, sources }: {
   const phase = PHASE_LABEL[String(job.phase).toLowerCase()] ?? job.phase;
   const caption = noneIndexed
     ? `${phase} · no ${unit} re-indexed, ${job.filesTotal.toLocaleString()} checked (counted once per chunk set)`
-    : `${phase} · ${processed.toLocaleString()}/${job.filesTotal.toLocaleString()}` +
-      ` ${unit} · ${count(job.chunksWritten, 'chunk')}`;
+    : listing
+      ? processed === 0 ? `${phase}` : `${phase} · ${processed.toLocaleString()} ${unitFor(sources, processed)} done so far`
+      : `${phase} · ${processed.toLocaleString()}/${job.filesTotal.toLocaleString()}` +
+        ` ${unit} · ${count(job.chunksWritten, 'chunk')}`;
 
   return (
     <div className="mt-2.5">
@@ -45,15 +50,15 @@ export function ProgressBar({ job, sources }: {
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={Math.round(pct)}
+        aria-valuenow={listing ? undefined : Math.round(pct)}
         aria-valuetext={caption}
         className="h-[5px] overflow-hidden rounded-full bg-muted"
       >
         <div
-          className="h-full bg-[var(--accent)] transition-[width] duration-300"
+          className={`h-full bg-[var(--accent)] ${listing ? 'w-1/3 animate-pulse' : 'transition-[width] duration-300'}`}
           // Live percentage: the one thing that cannot be a class without generating a
           // class per percent.
-          style={{ width: `${pct}%` }}
+          style={listing ? undefined : { width: `${pct}%` }}
         />
       </div>
       <div className="dim text-xs mt-1">

@@ -72,7 +72,11 @@ search(query, scope, mode, limit, filters)
 
 The keyword side scores a chunk's saturated term weights against the query's raw counts (the
 weights are `tf * (k1 + 1) / (tf + k1)` with `k1 = 1.2`; [04](04-ingestion.md#sparse-encoding)),
-with Qdrant applying the IDF. Each chunk carries `sparse_weighting: saturated`. A chunk stored before
+with Qdrant applying the IDF. Qdrant computes the IDF over the whole collection, and the filters of a search do not
+narrow it. Corpora and chunk sets with the same embedding provider, model and dimensions share a collection, so adding
+or removing files in one corpus can change the keyword ranking, and with it the hybrid ranking, of a search in another
+that shares it.
+Each chunk carries `sparse_weighting: saturated`. A chunk stored before
 that field existed holds raw counts until `SparseWeightingBackfillService` has converted it at
 start, in pages of 256 points, reading only the sparse vector (about 50 minutes for 690,000 chunks;
 [04](04-ingestion.md#sparse-encoding)). Until the service has finished

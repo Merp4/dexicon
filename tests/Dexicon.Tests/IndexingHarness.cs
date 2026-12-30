@@ -359,7 +359,7 @@ internal sealed class IndexingHarness : IAsyncDisposable
         Func<GitRepository, string, DateTime, CancellationToken, Task<GitTracking>>? readTracking = null,
         ILogger<CorpusIndexer>? log = null, TimeSpan? saveRetryDelay = null, Action? beforePass = null,
         CorpusLeases? leases = null, Func<CatalogDbContext, DocumentService>? documentsFor = null,
-        CancellationToken cancel = default)
+        IProgress<IndexProgress>? progress = null, CancellationToken cancel = default)
     {
         string jobId;
         await using (var db = NewContext())
@@ -400,7 +400,7 @@ internal sealed class IndexingHarness : IAsyncDisposable
             SaveRetryDelay = saveRetryDelay ?? TimeSpan.Zero,
         };
 
-        return await indexer.RunAsync(jobId, null, cancel);
+        return await indexer.RunAsync(jobId, progress, cancel);
     }
 
     /// <summary>

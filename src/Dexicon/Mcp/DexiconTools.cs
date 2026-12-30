@@ -44,7 +44,7 @@ public sealed class DexiconTools
         [Description("Only search code that declares a class, function or other symbol with this name, e.g. TokenService. Case matters.")] string? symbol = null,
         [Description("Only search the section with exactly this name. In git history, the sections of a commit are message (its sha, author, date and message), stat (the files it changed) and diff (the changed lines, if the source indexes them). Use message to find out why something changed, and diff to find a code fragment. In a Markdown file, the section is the heading, e.g. Installation.")] string? section = null,
         [Description("Only return results that contain these words next to each other, in this order. Case and punctuation are ignored: \"chunk set id\" finds chunk_set_id, but \"refresh\" does not find RefreshAsync. In hybrid and semantic mode every matching chunk is considered: if you set distinctTitles to false and get fewer results than limit, there are no others. This can be slow on a large corpus, so name the corpus. Keyword mode is faster, but only considers chunks that share a word with the query. To search for the phrase alone, send query as an empty string.")] string? phrase = null,
-        [Description("How many characters of each result to return, centred on the matching passage. If you need more text around a result, raise this or use get_context. 0 returns whole chunks, which can be about 8,000 characters each for books.")]
+        [Description("How many characters of each result to return, centred on the matching passage. If you need more text around a result, raise this or use get_context. 0 returns whole chunks, which can be about 8,000 characters each for books. To list where something is found without reading it, use 1, which keeps the path and line numbers of each result and almost none of its text.")]
         int maxCharsPerHit = SearchRequest.DefaultMaxCharsPerHit,
         [Description("One hit per title: return one result per file. The same document in two formats in one folder, e.g. a book as PDF and EPUB, counts as one file. Set this to false to allow several results from one file.")]
         bool distinctTitles = true,
@@ -448,8 +448,11 @@ public sealed class DexiconTools
                 if (job.Phase is { Length: > 0 }) sb.Append($" ({Echo(job.Phase)})");
                 if (job.State == JobState.Running && job.FilesTotal > 0)
                 {
-                    var pct = 100.0 * (job.FilesDone + job.FilesSkipped + job.FilesFailed) / job.FilesTotal;
-                    sb.Append($" — {pct:F0}% ({job.FilesDone + job.FilesSkipped + job.FilesFailed:N0}"
+                    var processed = job.FilesDone + job.FilesSkipped + job.FilesFailed;
+                    // No percentage while a source is being listed: its files are not in the total yet.
+                    sb.Append(job.Phase == "discover"
+                        ? $" — {processed:N0} {UnitFor(summary.Sources, processed)} done, more being listed"
+                        : $" — {100.0 * processed / job.FilesTotal:F0}% ({processed:N0}"
                             + $" / {job.FilesTotal:N0} {UnitFor(summary.Sources, job.FilesTotal)})");
                 }
                 sb.Append('\n');
