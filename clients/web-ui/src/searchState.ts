@@ -50,6 +50,60 @@ export const emptyDraft: SearchDraft = {
   maxChars: '',
 };
 
+/**
+ * The parameters that name a search in the address. A field at its default is left out, so the address of a plain search
+ * holds the query alone, and a default that the server changes is not pinned by an old link.
+ */
+export function searchToParams(draft: SearchDraft): URLSearchParams {
+  const params = new URLSearchParams();
+  const set = (name: string, value: string) => { if (value.trim() !== '') params.set(name, value); };
+  set('q', draft.query);
+  set('phrase', draft.phrase);
+  if (draft.mode !== emptyDraft.mode) params.set('mode', draft.mode);
+  for (const entry of draft.scope) params.append('corpus', entry);
+  if (draft.limit !== emptyDraft.limit) params.set('limit', String(draft.limit));
+  if (draft.section !== ANY_SECTION) params.set('section', draft.section);
+  set('path', draft.pathPrefix);
+  set('source', draft.source);
+  set('language', draft.language);
+  set('symbol', draft.symbol);
+  if (draft.distinctTitles === false) params.set('copies', 'all');
+  set('chars', draft.maxChars);
+  return params;
+}
+
+/** The form an address stands for, or null when it has neither a query nor a phrase. A value the form cannot hold is left out. */
+export function searchFromParams(params: URLSearchParams): SearchDraft | null {
+  const query = params.get('q') ?? '';
+  const phrase = params.get('phrase') ?? '';
+  if (query.trim() === '' && phrase.trim() === '') return null;
+
+  const mode = params.get('mode');
+  const limit = Number(params.get('limit'));
+  const section = params.get('section') ?? '';
+  return {
+    query,
+    phrase,
+    mode: mode === 'semantic' || mode === 'keyword' ? mode : emptyDraft.mode,
+    scope: [...new Set(params.getAll('corpus'))],
+    limit: Number.isInteger(limit) && limit > 0 ? limit : emptyDraft.limit,
+    section: HISTORY_SECTIONS.includes(section) ? section : ANY_SECTION,
+    pathPrefix: params.get('path') ?? '',
+    source: params.get('source') ?? '',
+    language: params.get('language') ?? '',
+    symbol: params.get('symbol') ?? '',
+    distinctTitles: params.get('copies') === 'all' ? false : null,
+    maxChars: params.get('chars') ?? '',
+  };
+}
+
+/** What the Search screen says when a link names a corpus or chunk set that is not there. The search is not run. */
+export function linkScopeNotice(dropped: string[]): string {
+  const one = dropped.length === 1;
+  return `The search in this link did not run: no corpus or chunk set has the ${one ? 'name' : 'names'} ${dropped.join(', ')}. `
+    + 'Check Corpus scope, then press Search.';
+}
+
 /** The languages a draft or a logged search names, each once. */
 export function languagesOf(value: string): string[] {
   return [...new Set(value.split(',').map((name) => name.trim()).filter(Boolean))];

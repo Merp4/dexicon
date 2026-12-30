@@ -58,10 +58,5 @@ export function toPath(route: Route): string {
   const parts: string[] = [route.view];
   if (route.view === 'corpora' && route.corpus) parts.push(route.corpus);
 
-  return `/${parts.map(segment).join('/')}`;
-}
-
-/** A name of `.` or `..` is escaped as well: the router would resolve it as a step in the path. */
-function segment(part: string): string {
-  return part === '.' || part === '..' ? part.replaceAll('.', '%2E') : encodeURIComponent(part);
+  return `/${parts.map(encodeURIComponent).join('/')}`;
 }

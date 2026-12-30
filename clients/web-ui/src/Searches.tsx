@@ -11,6 +11,7 @@ import {
 import { count } from './lib/units';
 import { SuggestInput } from './SuggestInput';
 import { canSearchAgain, filterLabels } from './searchState';
+import { useHeld, type Held } from './held';
 
 /**
  * The searches that ran, newest first: which key, through which interface, what was asked and the result. A search
@@ -19,6 +20,16 @@ import { canSearchAgain, filterLabels } from './searchState';
  */
 
 export type Which = 'all' | 'nothing';
+
+/** What the list is narrowed by. The two text filters are the ones applied, not the ones still being typed. */
+export interface SearchesFilter {
+  which: Which;
+  surfaces: string[];
+  key: string;
+  corpus: string;
+}
+
+export const NO_SEARCHES_FILTER: SearchesFilter = { which: 'all', surfaces: [], key: '', corpus: '' };
 
 const SURFACES = ['mcp', 'api', 'context', 'other'];
 
@@ -66,21 +77,29 @@ export function SearchesView({
   onError,
   onSearchAgain,
   corpusNames = [],
+  shownFilter,
 }: {
+  /** The filters to show, where the shell keeps them in the address. */
+  shownFilter?: Held<SearchesFilter>;
   /** The corpora there are, which the corpus filter suggests. The log also holds names since removed. */
   corpusNames?: string[];
   onError: (e: unknown) => void;
   /** Opens Search with a row's query and runs it. A row without its whole text has no such action. */
   onSearchAgain?: (row: SearchLogItem) => void;
 }) {
-  const [which, setWhich] = useState<Which>('all');
-  const [surfaces, setSurfaces] = useState<string[]>([]);
+  const [filter, setFilter] = useHeld(shownFilter, NO_SEARCHES_FILTER);
+  const { which } = filter;
+  const surfaces = SURFACES.filter((s) => filter.surfaces.includes(s));
+  const setWhich = (which: Which) => setFilter({ ...filter, which });
+  const setSurfaces = (surfaces: string[]) => setFilter({ ...filter, surfaces });
 
   // The two text filters are applied when the form is submitted, not on each keystroke: each change is a
   // query over the whole log.
-  const [keyDraft, setKeyDraft] = useState('');
-  const [corpusDraft, setCorpusDraft] = useState('');
-  const [text, setText] = useState({ key: '', corpus: '' });
+  const [keyDraft, setKeyDraft] = useState(filter.key);
+  const [corpusDraft, setCorpusDraft] = useState(filter.corpus);
+  const text = { key: filter.key, corpus: filter.corpus };
+  // The boxes follow the filters applied when those change from outside them, as on Back.
+  useEffect(() => { setKeyDraft(filter.key); setCorpusDraft(filter.corpus); }, [filter.key, filter.corpus]);
 
   // Suggestions for the key filter. The filter takes any text, so a list that cannot be read leaves it as it was.
   const keyNames = useQuery({
@@ -110,7 +129,7 @@ export function SearchesView({
 
   function applyText(e: FormEvent) {
     e.preventDefault();
-    setText({ key: keyDraft.trim(), corpus: corpusDraft.trim() });
+    setFilter({ ...filter, key: keyDraft.trim(), corpus: corpusDraft.trim() });
   }
 
   const rows = log.data ? log.data.pages.flatMap((page) => page.items) : null;
@@ -167,7 +186,7 @@ export function SearchesView({
           options={SURFACES}
           labelOf={(s) => SURFACE_LABEL[s[0].toUpperCase() + s.slice(1)] ?? s}
           value={surfaces}
-          onToggle={(s, on) => setSurfaces((now) => SURFACES.filter((x) => (x === s ? on : now.includes(x))))}
+          onToggle={(s, on) => setSurfaces(SURFACES.filter((x) => (x === s ? on : surfaces.includes(x))))}
           onClear={() => setSurfaces([])}
         />
         <form className="flex flex-wrap items-center gap-2" onSubmit={applyText}>

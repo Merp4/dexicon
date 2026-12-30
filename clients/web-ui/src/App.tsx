@@ -52,10 +52,15 @@ import { citationOf, contextBlock } from './hitContext';
 import { slashFocusesSearch } from './shortcut';
 import { useSearchStore, type SearchStore } from './searchStore';
 import {
-  ANY_SECTION, HISTORY_SECTIONS, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, limitOptions, scopeHasHistory, scopeOptions,
+  ANY_SECTION, HISTORY_SECTIONS, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, limitOptions, scopeHasHistory, scopeOptions, searchToParams,
   sourceSuggestions, toggleScope, toRequest,
   type LoggedSearch, type SearchDraft,
 } from './searchState';
+import { useHeld, NO_LISTING, type FileListing, type Held, type OpenFile } from './held';
+import {
+  OPEN_PARAMS, useCorporaFilterInAddress, useDocumentInAddress, useFileInAddress, useFileListingInAddress,
+  useSearchAddress, useSearchesFilterInAddress, useTabInAddress,
+} from './address';
 import { SearchesView } from './Searches';
 import { Appearance } from './Appearance';
 import { ConfigDownload } from './ConfigDownload';
@@ -102,7 +107,9 @@ export default function App() {
 
   if (!token) return <SignInGate onToken={(t) => { setToken(t); setTok(t); }} />;
   return (
-    <HashRouter>
+    // Changes are applied at once, not in a transition: text boxes show what the address holds, and the query cache
+    // cannot be read in a transition.
+    <HashRouter useTransitions={false}>
       <Session onSignOut={signOut} />
     </HashRouter>
   );
@@ -202,7 +209,8 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
 
 function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   // The screen, and the corpus open on it, as the address names them.
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
   const navigate = useNavigate();
   const { view, corpus } = parsePath(pathname);
   const selected = corpus ?? null;
@@ -226,12 +234,30 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const corporaError = useLastError(corporaQuery);
   const listError = againError ?? (corporaError !== dismissedError ? corporaError : null);
   useEffect(() => { setAgainError(null); }, [corporaQuery.dataUpdatedAt]);
-  // Kept here, not in CorporaView, so the list's filters survive opening a corpus and coming back.
-  const [corporaFilter, setCorporaFilter] = useState<CorporaFilter>(NO_CORPORA_FILTER);
+  // What the screens show of the address's parameters.
+  const [corporaFilter, setCorporaFilter] = useCorporaFilterInAddress();
+  const searchFile = useFileInAddress();
+  const corpusFile = useFileInAddress(selected ?? undefined);
+  const fileListing = useFileListingInAddress();
+  const openDocument = useDocumentInAddress();
+  const approvalsTab = useTabInAddress<'waiting' | 'decided'>(['waiting', 'decided']);
+  const searchesFilter = useSearchesFilterInAddress();
   const [corporaSort, setCorporaSort] = useCorporaSort();
 
   const openView = useCallback((to: View) => navigate(toPath({ view: to })), [navigate]);
   const openCorpus = (name: string) => navigate(toPath({ view: 'corpora', corpus: name }));
+
+  // The navigation returns to the search, and to the filtered Corpora list, that was last shown: both are in the address,
+  // which a bare link would drop. Set while drawing, as React has it for state that follows other state.
+  const [left, setLeft] = useState<Partial<Record<View, string>>>({});
+  if (view === 'search' || (view === 'corpora' && !selected)) {
+    const kept = new URLSearchParams(location.search);
+    for (const name of OPEN_PARAMS) kept.delete(name);
+    const query = kept.toString();
+    const last = query === '' ? '' : `?${query}`;
+    if ((left[view] ?? '') !== last) setLeft({ ...left, [view]: last });
+  }
+  const addressOf = (to: View) => toPath({ view: to }) + (left[to] ?? '');
 
   // A read still on its way is cancelled first, so an older answer cannot bring back a corpus that a newer one no
   // longer lists.
@@ -358,6 +384,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   // The screens that read the corpus list wait for it. Approvals, Access (which loads its own) and the Settings tabs do not.
   const needsCorpora = view === 'search' || view === 'corpora' || view === 'documents' || view === 'jobs' || view === 'searches';
   const ready = corporaLoaded || !needsCorpora;
+  const onRan = useSearchAddress(search, ready && view === 'search', corpora, corporaListed);
 
   // Present for an administrator and absent for a key, which cannot decide anything.
   const waiting = health?.pendingProposals ?? 0;
@@ -409,7 +436,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
               // reader would join them as "Approvals3".
               aria-label={n.id === 'approvals' && waiting > 0 ? `Approvals, ${waiting} waiting` : undefined}
             >
-              <Link to={toPath({ view: n.open })}>
+              <Link to={addressOf(n.open)}>
                 <n.Icon />
                 {n.label}
                 {/* Only where something is waiting for the person at the screen: a count that
@@ -425,7 +452,9 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         <div className="ml-auto flex shrink-0 items-center gap-4">
           <HealthDots health={health} connected={connected} stale={healthStale} />
           {/* Wrapped: passed directly, the click event would arrive as `failed`. */}
-          <Button onClick={() => onSignOut()}>
+          {/* The parameters go with the session: left in the address, the next sign-in here would run the search in it.
+              A session that expires keeps them, so signing in again returns to the same place. */}
+          <Button onClick={() => { navigate(pathname, { replace: true }); onSignOut(); }}>
             <LogOut />
             Sign out
           </Button>
@@ -454,16 +483,20 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           // as Search, has no route of its own and is sent to Search.
           <Routes>
             {/* While the list has not loaded the scope is empty (nothing can be selected and Search again leaves it open), so `corporaListed` changes only the hint of the empty screen. */}
-            <Route caseSensitive path="search/*" element={<SearchView corpora={corpora} corporaListed={corporaListed} store={search} />} />
+            <Route caseSensitive path="search/*" element={(
+              <SearchView corpora={corpora} corporaListed={corporaListed} store={search} openFile={searchFile} onRan={onRan} />
+            )} />
             <Route caseSensitive path="corpora/*" element={selected ? (
               <CorpusDetail
                 // One instance to a name: no rows, dialog or loaded id carries from one corpus to another.
                 key={selected}
                 name={selected}
                 live={live}
-                onBack={() => openView('corpora')}
+                onBack={() => navigate(addressOf('corpora'))}
+                openFile={corpusFile}
+                shownListing={fileListing}
                 // In place of the old address, which would answer Back with a corpus that is not there.
-                onRenamed={(to) => navigate(toPath({ view: 'corpora', corpus: to }), { replace: true })}
+                onRenamed={(to) => navigate({ pathname: toPath({ view: 'corpora', corpus: to }), search: location.search }, { replace: true })}
                 onRefresh={refreshCorpora}
                 onError={setError}
               />
@@ -480,7 +513,9 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
                 onSort={setCorporaSort}
               />
             )} />
-            <Route caseSensitive path="documents/*" element={<DocumentsView corpora={corpora} onError={setError} onRefresh={refreshCorpora} />} />
+            <Route caseSensitive path="documents/*" element={(
+              <DocumentsView corpora={corpora} onError={setError} onRefresh={refreshCorpora} openDocument={openDocument} />
+            )} />
             <Route element={(
               <>
                 <Tabs
@@ -498,6 +533,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
                   corpusNames={corpora.map((c) => c.name)}
                   onError={setError}
                   onSearchAgain={(row) => { void searchAgain(row); }}
+                  shownFilter={searchesFilter}
                 />
               )} />
             </Route>
@@ -505,6 +541,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
               <ApprovalsView
                 onError={setError}
                 onDecided={() => { void refreshCorpora(); void refreshHealth(); }}
+                shownTab={approvalsTab}
               />
             )} />
             <Route caseSensitive path="access/*" element={<AccessView onError={setError} />} />
@@ -853,8 +890,14 @@ export function SearchView({
   corpora,
   corporaListed = true,
   store,
+  openFile,
+  onRan,
 }: {
   corpora: Corpus[];
+  /** The file open over the screen, where the shell keeps it in the address. */
+  openFile?: Held<OpenFile | null>;
+  /** Called with the parameters that name each search run, and whether they take the place of the entry there. */
+  onRan?: (ran: string, replace: boolean) => void;
   /** Whether `corpora` was read from the server. A scope is checked against the list only when it was. */
   corporaListed?: boolean;
   /** The shell's store, which keeps the form and the results across screens. A screen without one keeps its own. */
@@ -863,7 +906,7 @@ export function SearchView({
   const own = useSearchStore();
   const { state, setState, begin, isLatest } = store ?? own;
   const { draft, result, error, explain, filtersOpen, busy, scopeNotice, pendingRun } = state;
-  const [viewing, setViewing] = useState<{ corpus: string; path: string; line?: number; through?: number } | null>(null);
+  const [viewing, setViewing] = useHeld<OpenFile | null>(openFile, null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const { query, mode, limit, section } = draft;
@@ -890,7 +933,7 @@ export function SearchView({
     if (taken.current) return;
     taken.current = true;
     setState((s) => ({ ...s, pendingRun: false }));
-    void run();
+    void run(undefined, true);
   }, [pendingRun]);
 
   useEffect(() => {
@@ -904,7 +947,7 @@ export function SearchView({
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  async function run(e?: React.FormEvent) {
+  async function run(e?: React.FormEvent, replace = false) {
     e?.preventDefault();
     // Enter submits while a search is running, and a search can finish after the screen was left and come back to. An
     // answer is kept only if no later search has started, so the screen shows the answer to what was asked last. Starting
@@ -914,7 +957,9 @@ export function SearchView({
       setState((s) => ({ ...s, busy: false }));
       return;
     }
-    setState((s) => ({ ...s, busy: true, error: null, scopeNotice: null }));
+    const ran = searchToParams({ ...draft, scope }).toString();
+    setState((s) => ({ ...s, busy: true, error: null, scopeNotice: null, ran }));
+    onRan?.(ran, replace);
     try {
       const answer = await api.search(toRequest(draft, corpora, corporaListed));
       if (isLatest(mine)) setState((s) => ({ ...s, result: answer }));
@@ -1527,8 +1572,13 @@ export function CorpusDetail({
   onRenamed,
   onRefresh,
   onError,
+  openFile,
+  shownListing,
 }: {
   name: string;
+  /** The file open over the page, and what the file list is narrowed by, where the shell keeps them in the address. */
+  openFile?: Held<OpenFile | null>;
+  shownListing?: Held<FileListing>;
   live: Record<string, Progress>;
   /** The corpus has a new name, which is its address on this page. */
   onRenamed: (name: string) => void;
@@ -1544,13 +1594,15 @@ export function CorpusDetail({
   // corpus's file count: with a name filter those are different numbers.
   const [totalFiles, setTotalFiles] = useState(0);
   const [offset, setOffset] = useState(0);
-  const [sort, setSort] = useState('path');
+  const [listing, setListing] = useHeld(shownListing, NO_LISTING);
+  const { name: nameFilter, status: filter, sort } = listing;
+  const setSort = (sort: string) => setListing({ ...listing, sort });
+  const setFilter = (status: string) => setListing({ ...listing, status });
+  const setNameFilter = (name: string) => setListing({ ...listing, name });
 
   // Debounced, because this now costs a round trip per change rather than a filter over
   // an array. 250ms is below the point a keystroke feels unacknowledged.
-  const [nameQuery, setNameQuery] = useState('');
-  const [filter, setFilter] = useState<string>('');
-  const [nameFilter, setNameFilter] = useState('');
+  const [nameQuery, setNameQuery] = useState(() => nameFilter.trim());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmFullReindex, setConfirmFullReindex] = useState(false);
 
@@ -1569,7 +1621,7 @@ export function CorpusDetail({
   // A null path is the form opened with nothing chosen; '' is the workspace root, which the
   // coverage notice passes for a gap there.
   const [addingSource, setAddingSource] = useState<{ path: string | null } | null>(null);
-  const [viewing, setViewing] = useState<{ path: string; line?: number } | null>(null);
+  const [viewing, setViewing] = useHeld<OpenFile | null>(openFile, null);
   const [gaps, setGaps] = useState<CoverageGap[]>([]);
   const [editingSource, setEditingSource] = useState<Corpus['sources'][number] | null>(null);
   const [editingDefaults, setEditingDefaults] = useState(false);
@@ -2043,7 +2095,7 @@ export function CorpusDetail({
                     // to wrap, and wrong for a title, where it breaks mid-word.
                     isDocumentName(f.relativePath) ? 'text-sm break-words' : 'mono text-xs break-all',
                   )}
-                  onClick={() => setViewing({ path: f.relativePath })}
+                  onClick={() => setViewing({ corpus: name, path: f.relativePath })}
                 >
                   {f.relativePath}
                 </button>

@@ -11,15 +11,15 @@ function Named() {
 }
 
 /**
- * A corpus name is free text, and the router treats what it is given as a path: it resolves `..`
- * and decodes escapes. `toPath` has to survive both.
+ * A corpus name is free text, and the router treats what it is given as a path, so `toPath` has to
+ * survive it. The server refuses the two names a path would resolve, `.` and `..`.
  */
 describe('a corpus name through the router', () => {
   beforeEach(() => {
     window.location.hash = '#/corpora';
   });
 
-  it.each(['my books', 'a/b', 'q&a', 'héllo', '100% docs', 'a%2Fb', 'what?', 'x#y', 'trailing/', '.', '..', '...'])(
+  it.each(['my books', 'a/b', 'q&a', 'héllo', '100% docs', 'a%2Fb', 'what?', 'x#y', 'trailing/', '...'])(
     'keeps %s on the way in and on reload',
     async (corpus) => {
       const first = render(<HashRouter><Named /></HashRouter>);

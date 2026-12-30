@@ -212,7 +212,8 @@ describe('the search screen inside the app', () => {
     expect(await screen.findByText('a.md:1-2')).toBeInTheDocument();
     expect(search).toHaveBeenCalledTimes(1);
     expect(search).toHaveBeenCalledWith({ query: 'from the log', mode: 'keyword', limit: 10, corpus: ['docs'] });
-    expect(window.location.hash).toBe('#/search');
+    // The search that ran is in the address, and writing it there did not run it again.
+    expect(window.location.hash).toBe('#/search?q=from+the+log&mode=keyword&corpus=docs');
   });
 
   it('does not run a history row when the corpus list did not load, and says so', async () => {
