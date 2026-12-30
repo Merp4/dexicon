@@ -45,22 +45,39 @@ const open = async (h: Health) => {
 };
 
 describe('the dependency panel', () => {
-  it('fits a phone: a width from the viewport and the bar, a fixed one only from sm up', async () => {
-    // jsdom lays nothing out, so this holds the classes that did it. A fixed 330px box anchored to the right of
-    // its button sat 84px off the left edge of a 375px screen, where the wrapped bar leaves the button. Below sm
-    // the wrapper is not positioned, so the panel is placed against the bar and takes its width from two insets.
-    const { container } = render(<HealthDots health={health()} connected stale={false} />);
-    await userEvent.setup().click(screen.getByRole('button'));
+  it('fits a phone: no wider than the screen, and it scrolls when taller than the room below the button', async () => {
+    // jsdom lays nothing out, so this holds the classes that do it. Where the panel goes is the library's, which
+    // moves it to stay on screen.
+    await open(health());
 
-    const panel = container.querySelector('.card.absolute');
-    expect(panel).not.toBeNull();
-    const classes = (panel as HTMLElement).className.split(/\s+/);
-    expect(classes).toEqual(expect.arrayContaining(['left-4', 'right-4', 'max-w-md', 'sm:w-[330px]', 'sm:right-0', 'sm:left-auto']));
-    // No bare width, which is what overflowed.
-    expect(classes).not.toContain('w-[330px]');
-    // The wrapper is the containing block only from sm up.
-    expect((container.firstElementChild as HTMLElement).className.split(/\s+/)).toContain('sm:relative');
-    expect((container.firstElementChild as HTMLElement).className.split(/\s+/)).not.toContain('relative');
+    const classes = screen.getByRole('dialog', { name: 'Dependency health' }).className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining([
+      'w-[min(330px,calc(100vw-2rem))]', 'max-h-(--radix-popover-content-available-height)', 'overflow-y-auto',
+    ]));
+  });
+
+  it('keeps the focus on the button when it opens, and closes on Escape', async () => {
+    const user = userEvent.setup();
+    render(<HealthDots health={health()} connected stale={false} />);
+    const button = screen.getByRole('button');
+
+    await user.click(button);
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('closes on a click elsewhere', async () => {
+    const user = userEvent.setup();
+    render(<><p>elsewhere</p><HealthDots health={health()} connected stale={false} /></>);
+
+    await user.click(screen.getByRole('button'));
+    await user.click(screen.getByText('elsewhere'));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('names the provider rather than assuming Ollama', async () => {

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { Popover } from 'radix-ui';
 import { Link } from 'react-router';
 import { type Health } from './api';
 import { Badge, Button, Notice } from './ui';
@@ -7,26 +8,6 @@ import { toPath } from './route';
 
 export function HealthDots({ health, connected, stale }: { health: Health | null; connected: boolean; stale: boolean }) {
   const [open, setOpen] = useState(false);
-  const wrapper = useRef<HTMLDivElement>(null);
-
-  // Escape and a click elsewhere, which is what every other popover on the web does and
-  // what the rest of this app's dialogs already do. Without them the panel could only be
-  // dismissed by finding the button again, so it sat over the page while you worked.
-  useEffect(() => {
-    if (!open) return;
-
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    const onPointer = (e: PointerEvent) => {
-      if (!wrapper.current?.contains(e.target as Node)) setOpen(false);
-    };
-
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointer);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointer);
-    };
-  }, [open]);
 
   // A dev tool that hides whether its dependencies are healthy wastes an hour of
   // someone's day per incident. One that cries wolf wastes just as much, so an
@@ -56,51 +37,51 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
     : '';
 
   return (
-    <div className="sm:relative" ref={wrapper}>
-      <Button
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        title={missingText || changedText || reframedText
-          ? [missingText, changedText, reframedText].filter(Boolean).join('; ')
-          : 'Dependency health'}
-      >
-        <span style={dot(health?.qdrant.reachable)} /> qdrant
-        {/* The configured provider names itself. Hardcoding "ollama" labelled the dot
-            with the wrong backend on any deployment whose default is not Ollama. */}
-        <span className="ml-1.5" style={dot(health?.ollama.reachable)} /> {health?.ollama.provider ?? 'embeddings'}
-        {/* Both dots can be green while a set is unsearchable, so the fault needs a mark
-            of its own out here. Behind the click it is a fault the screen knows about and
-            does not mention. */}
-        {(missing.length > 0 || changed.length > 0 || reframed.length > 0) && (
-          <>
-            <TriangleAlert aria-hidden className="ml-1 size-3.5 text-[var(--warn-text)]" />
-            {missing.length > 0 && (
-              <span className="sr-only">
-                {missing.length} embedding model{missing.length === 1 ? '' : 's'} missing
-              </span>
-            )}
-            {changed.length > 0 && <span className="sr-only">{changedText}</span>}
-            {reframed.length > 0 && <span className="sr-only">{reframedText}</span>}
-          </>
-        )}
-        {stale && <span className="dim ml-1.5 text-xs">· checking</span>}
-        {!connected && <span className="dim ml-1.5 text-xs">· reconnecting</span>}
-      </Button>
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        <Button
+          title={missingText || changedText || reframedText
+            ? [missingText, changedText, reframedText].filter(Boolean).join('; ')
+            : 'Dependency health'}
+        >
+          <span style={dot(health?.qdrant.reachable)} /> qdrant
+          {/* The configured provider names itself. Hardcoding "ollama" labelled the dot
+              with the wrong backend on any deployment whose default is not Ollama. */}
+          <span className="ml-1.5" style={dot(health?.ollama.reachable)} /> {health?.ollama.provider ?? 'embeddings'}
+          {/* Both dots can be green while a set is unsearchable, so the fault needs a mark
+              of its own out here. Behind the click it is a fault the screen knows about and
+              does not mention. */}
+          {(missing.length > 0 || changed.length > 0 || reframed.length > 0) && (
+            <>
+              <TriangleAlert aria-hidden className="ml-1 size-3.5 text-[var(--warn-text)]" />
+              {missing.length > 0 && (
+                <span className="sr-only">
+                  {missing.length} embedding model{missing.length === 1 ? '' : 's'} missing
+                </span>
+              )}
+              {changed.length > 0 && <span className="sr-only">{changedText}</span>}
+              {reframed.length > 0 && <span className="sr-only">{reframedText}</span>}
+            </>
+          )}
+          {stale && <span className="dim ml-1.5 text-xs">· checking</span>}
+          {!connected && <span className="dim ml-1.5 text-xs">· reconnecting</span>}
+        </Button>
+      </Popover.Trigger>
 
-      {/* The same entrance the dialogs use. This is the one panel in the app that is
-          hand-rolled rather than a shadcn primitive, and it was the only one that appeared
-          with a hard cut. `origin-top-right` so it grows from the button it belongs to
-          rather than from its own middle. Reduced motion collapses the duration, handled
-          once in index.css.
+      {/* The library places it under the button and moves it to stay on screen, which on a phone, where the bar
+          wraps and leaves the button at the left, a panel anchored to the button's right edge did not. The width
+          follows the viewport, and a panel taller than the space below the button scrolls.
 
-          Its width is the viewport's below the sm breakpoint and 330px from there. As a fixed
-          330px box anchored to the right of the button it sat 84px off the left edge of a
-          375px screen, where the wrapped bar leaves the button, and no scrolling reaches the
-          part left of the viewport. Below sm the wrapper is not positioned, so the panel takes
-          the bar (the header is `relative`) for its containing block and spans it, inset by
-          the bar's own padding and no wider than 28rem, from its left edge. */}
-      {open && health && (
-        <div className="card absolute top-full right-4 left-4 z-20 mt-1 max-w-md origin-top-left p-3 text-xs shadow-lg animate-in fade-in-0 zoom-in-95 duration-150 sm:top-10 sm:right-0 sm:left-auto sm:mt-0 sm:w-[330px] sm:origin-top-right">
+          It is not portalled, so Tab from the button goes into it, and focus stays on the button when it opens. */}
+      {health && (
+        <Popover.Content
+          aria-label="Dependency health"
+          align="end"
+          sideOffset={4}
+          collisionPadding={16}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          className="card z-20 max-h-(--radix-popover-content-available-height) w-[min(330px,calc(100vw-2rem))] overflow-y-auto p-3 text-xs shadow-lg origin-(--radix-popover-content-transform-origin) data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:duration-150"
+        >
           <p className="mt-0 mx-0 mb-2 font-semibold">Qdrant</p>
           <p className="dim mono m-0 break-all">{health.qdrant.endpoint}</p>
           <p className="mt-1 mx-0 mb-3">
@@ -192,8 +173,8 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
           <p className="mt-3 mx-0 mb-0">
             <Link className="underline underline-offset-2" to={toPath({ view: 'dependencies' })} onClick={() => setOpen(false)}>Open Dependencies</Link>
           </p>
-        </div>
+        </Popover.Content>
       )}
-    </div>
+    </Popover.Root>
   );
 }
