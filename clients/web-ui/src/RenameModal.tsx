@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { Button, ErrorBanner, Field, Input, Modal, Notice, Spinner } from './ui';
 
 /** A new name for a corpus or a key. */
@@ -13,27 +14,19 @@ export function RenameModal({ title, current, warning, save, onClose, onSaved }:
   // Taken once: the list or page behind the dialog can reload while it is open.
   const [stored] = useState(current);
   const [name, setName] = useState(current);
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
   const to = name.trim();
+  const rename = useMutation({ mutationFn: async () => { await save(to); await onSaved(to); } });
+  const busy = rename.isPending;
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!to || to === stored) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await save(to);
-      await onSaved(to);
-    } catch (err) {
-      setError(err);
-      setBusy(false);
-    }
+    rename.mutate();
   }
 
   return (
     <Modal title={title} onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={rename.error} onDismiss={rename.reset} />
       <form onSubmit={submit}>
         <Field label="New name">
           <Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} autoFocus />

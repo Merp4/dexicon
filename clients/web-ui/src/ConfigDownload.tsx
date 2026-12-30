@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { api } from './api';
 import { Button, ErrorBanner, Notice, Spinner } from './ui';
@@ -22,14 +23,10 @@ export function fileText(file: unknown): string {
 }
 
 export function ConfigDownload() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  // What the last file left out, kept while the next one is prepared.
   const [omitted, setOmitted] = useState<string[]>([]);
-
-  async function download() {
-    setBusy(true);
-    setError(null);
-    try {
+  const download = useMutation({
+    mutationFn: async () => {
       const file = await api.exportConfig();
       const url = URL.createObjectURL(new Blob([fileText(file)], { type: 'application/json' }));
       const link = document.createElement('a');
@@ -41,13 +38,10 @@ export function ConfigDownload() {
       // After the click has been handled: some browsers cancel a download whose address is released at once.
       setTimeout(() => URL.revokeObjectURL(url), 0);
       setOmitted(file.omitted ?? []);
-    } catch (e) {
-      setError(e);
-      setOmitted([]);
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+    onError: () => setOmitted([]),
+  });
+  const busy = download.isPending;
 
   return (
     <div>
@@ -57,12 +51,12 @@ export function ConfigDownload() {
         file has its name, its scopes and the corpora it can reach, but not its secret.
       </p>
 
-      <Button disabled={busy} onClick={() => void download()}>
+      <Button disabled={busy} onClick={() => download.mutate()}>
         {busy ? <Spinner /> : <Download />}
         {busy ? 'Preparing…' : 'Download configuration'}
       </Button>
 
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={download.error} onDismiss={download.reset} />
 
       {omitted.length > 0 && (
         <Notice tone="neutral" className="mt-3">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import {
   api, type Corpus, type DocumentText, type LibraryAttachment, type LibraryDocument, type UploadFailure,
 } from './api';
@@ -67,7 +68,6 @@ export function DocumentsView({
   const [inspected, setInspected] = useHeld<string | null>(openDocument, null);
   const inspecting = docs.find((d) => d.sha256 === inspected) ?? null;
   const [detaching, setDetaching] = useState<{ document: LibraryDocument; attachment: LibraryAttachment } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [lastUpload, setLastUpload] = useState<string | null>(null);
   const [notStored, setNotStored] = useState<UploadFailure[]>([]);
@@ -76,7 +76,7 @@ export function DocumentsView({
   const refusedFiles = notStored.filter((f) => f.file != null);
   const requestFailures = notStored.filter((f) => f.file == null);
   const fileInput = useRef<HTMLInputElement>(null);
-  // Set the moment an upload starts, before `busy` has rendered, so a second drop in the same
+  // Set the moment an upload starts, before the pending state has rendered, so a second drop in the same
   // tick is refused too. The drop zone stays live while an upload runs; only the button is disabled.
   const uploading = useRef(false);
 
@@ -149,8 +149,29 @@ export function DocumentsView({
     });
   }, []);
 
+  const sending = useMutation({
+    mutationFn: async (files: File[]) => {
+      const result = await api.uploadDocuments(uploadTo, files);
+      rememberTarget(uploadTo);
+      // The files are with the server now. Those it refused are named below, and are dropped on the zone again.
+      setStaged([]);
+      // A batch is accepted when any file is stored. The files the server refused (over the
+      // size cap, empty, a name with a control character or over 260 characters, a rename onto
+      // another document's name, or an extraction that timed out or failed on the server) come
+      // back in `failed` beside the stored ones, and are the only place the reason is said.
+      setNotStored(result.failed);
+      setLastUpload(uploadSummary(result.stored));
+      await load();
+      await onRefresh();
+    },
+    onError: (e) => onError(e),
+    onSettled: () => { uploading.current = false; },
+  });
+  const busy = sending.isPending;
+  const { mutate: send } = sending;
+
   const upload = useCallback(
-    async () => {
+    () => {
       const files = staged;
       if (files.length === 0) return;
       // A second sequence of requests would overwrite the first one's result on screen.
@@ -160,30 +181,11 @@ export function DocumentsView({
         return;
       }
       uploading.current = true;
-      setBusy(true);
       setLastUpload(null);
       setNotStored([]);
-      try {
-        const result = await api.uploadDocuments(uploadTo, files);
-        rememberTarget(uploadTo);
-        // The files are with the server now. Those it refused are named below, and are dropped on the zone again.
-        setStaged([]);
-        // A batch is accepted when any file is stored. The files the server refused (over the
-        // size cap, empty, a name with a control character or over 260 characters, a rename onto
-        // another document's name, or an extraction that timed out or failed on the server) come
-        // back in `failed` beside the stored ones, and are the only place the reason is said.
-        setNotStored(result.failed);
-        setLastUpload(uploadSummary(result.stored));
-        await load();
-        await onRefresh();
-      } catch (e) {
-        onError(e);
-      } finally {
-        uploading.current = false;
-        setBusy(false);
-      }
+      send(files);
     },
-    [staged, uploadTo, load, onRefresh, onError],
+    [staged, uploadTo, send, onError],
   );
 
   return (
@@ -283,7 +285,7 @@ export function DocumentsView({
 
           <div className="flex justify-end gap-2">
             <Button disabled={busy} onClick={() => setStaged([])}>Clear</Button>
-            <Button variant="primary" disabled={busy || !uploadTo} onClick={() => void upload()}>
+            <Button variant="primary" disabled={busy || !uploadTo} onClick={upload}>
               {busy ? <Spinner /> : null}
               Upload {count(staged.length, 'file')}
             </Button>
@@ -427,13 +429,15 @@ function DetachModal({
   onClose: () => void;
   onDetached: () => Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  const detach = useMutation({
+    mutationFn: async () => { await api.detachDocument(attachment.corpusId, attachment.fileId); await onDetached(); },
+  });
+  const busy = detach.isPending;
   const others = doc.attachments.filter((a) => a.fileId !== attachment.fileId);
 
   return (
     <Modal title={`Detach ${attachment.fileName} from ${attachment.corpusName}?`} onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={detach.error} onDismiss={detach.reset} />
       <p className="mt-0 text-sm">
         {others.length === 0
           ? 'No other corpus holds this document, so it is deleted, with its extracted text, its stored file '
@@ -446,12 +450,7 @@ function DetachModal({
         <Button
           variant="danger"
           disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try { await api.detachDocument(attachment.corpusId, attachment.fileId); await onDetached(); }
-            catch (e) { setError(e); setBusy(false); }
-          }}
+          onClick={() => detach.mutate()}
         >
           {busy ? 'Detaching…' : 'Detach'}
         </Button>
@@ -521,14 +520,19 @@ function AttachModal({
   // Chosen for the user only when there is one: preselecting the first of several put a real
   // corpus one click from holding a document meant for another.
   const [target, setTarget] = useState(available.length === 1 ? available[0].id : '');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  const attach = useMutation({
+    mutationFn: async () => {
+      await api.attachDocument(target, doc.sha256, doc.originalFileName ?? undefined);
+      await onAttached();
+    },
+  });
+  const busy = attach.isPending;
 
   const chosen = corpora.find((c) => c.id === target);
 
   return (
     <Modal title="Attach to another corpus" onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={attach.error} onDismiss={attach.reset} />
       <p className="mt-0 text-sm">
         The file is already stored and its text extracted. Attaching splits that text into chunks
         with the chosen corpus's settings. Nothing is uploaded again.
@@ -568,14 +572,7 @@ function AttachModal({
             <Button
               variant="primary"
               disabled={!target || busy}
-              onClick={async () => {
-                setBusy(true);
-                setError(null);
-                try {
-                  await api.attachDocument(target, doc.sha256, doc.originalFileName ?? undefined);
-                  await onAttached();
-                } catch (e) { setError(e); setBusy(false); }
-              }}
+              onClick={() => attach.mutate()}
             >
               {busy ? <Spinner /> : null} Attach
             </Button>

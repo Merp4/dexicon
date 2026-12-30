@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import {
   api,
   ApiError,
@@ -93,24 +94,21 @@ export function ChunkSetsPanel({
   const [deleting, setDeleting] = useState<ChunkSet | null>(null);
   const [promoting, setPromoting] = useState<ChunkSet | null>(null);
   const [comparingId, setComparingId] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  // Kept here and not read from the mutation, which holds only the latest call's error: an action on one set can
+  // still be running when an action on another starts.
   const [error, setError] = useState<unknown>(null);
-
-  const act = async (id: string, fn: () => Promise<unknown>) => {
-    setBusy(id);
-    setError(null);
-    try {
-      await fn();
-      onChanged();
-    } catch (e) {
+  const act = useMutation({
+    mutationFn: ({ run }: { id: string; run: () => Promise<unknown> }) => run(),
+    onMutate: () => setError(null),
+    onSuccess: () => onChanged(),
+    onError: (e) => {
       setError(e);
       // The set is gone (404), or it was kept without its vectors because it became the default or the
       // only set meanwhile (409). The list shows what it showed before the request, so it is read again.
       if (e instanceof ApiError && (e.status === 404 || e.status === 409)) onChanged();
-    } finally {
-      setBusy(null);
-    }
-  };
+    },
+  });
+  const busy = act.isPending ? act.variables.id : null;
 
   const searched = corpus.chunkSets.find((s) => s.isDefault) ?? corpus.chunkSets[0];
   // Looked up in the list as it is now, so the dialog follows a refresh and closes when its set is deleted or becomes the default.
@@ -286,7 +284,7 @@ export function ChunkSetsPanel({
           onConfirm={() => {
             const set = deleting;
             setDeleting(null);
-            void act(set.id, () => api.deleteChunkSet(corpus.id, set.id));
+            act.mutate({ id: set.id, run: () => api.deleteChunkSet(corpus.id, set.id) });
           }}
         >
           This deletes {count(deleting.chunkCount, 'chunk')} from the vector store. The
@@ -306,7 +304,7 @@ export function ChunkSetsPanel({
           onConfirm={() => {
             const set = promoting;
             setPromoting(null);
-            void act(set.id, () => api.promoteChunkSet(corpus.id, set.id));
+            act.mutate({ id: set.id, run: () => api.promoteChunkSet(corpus.id, set.id) });
           }}
         >
           Searches of {corpus.name} will use {corpus.name}:{promoting.name} ({promoting.embeddingModel},{' '}
@@ -382,8 +380,6 @@ function ChunkSetModal({
 
   const [providers, setProviders] = useState<EmbeddingProviderInfo[]>([]);
   const [models, setModels] = useState<EmbeddingModelInfo[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     api.listEmbeddingProviders().then((r) => setProviders(r.providers)).catch(() => setProviders([]));
@@ -405,10 +401,8 @@ function ChunkSetModal({
       .catch(() => setModels([]));
   }, [provider]);
 
-  const save = async () => {
-    setSaving(true);
-    setError(null);
-    try {
+  const save = useMutation({
+    mutationFn: async () => {
       if (existing) {
         // Only what was changed. A set stored before a rule existed (a size over 8,192) can then be saved
         // after editing its description, and a save that changes nothing re-chunks nothing.
@@ -442,11 +436,9 @@ function ChunkSetModal({
         });
       }
       onSaved();
-    } catch (e) {
-      setError(e);
-      setSaving(false);
-    }
-  };
+    },
+  });
+  const saving = save.isPending;
 
   const chosenProvider = providers.find((p) => p.name === provider);
   const chosenModel = models.find((m) => sameModelName(m.name, model));
@@ -473,7 +465,7 @@ function ChunkSetModal({
 
   return (
     <Modal title={existing ? `Edit ${corpus.name}:${existing.name}` : 'Add a chunk set'} onClose={onClose} width={620}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={save.error} onDismiss={save.reset} />
 
       {!existing && (
         <Field label="Name" hint="To search this set, use corpus:name. The name cannot contain a colon.">
@@ -643,7 +635,7 @@ function ChunkSetModal({
           <Button
             variant="primary"
             disabled={saving || (!existing && name.trim().length === 0)}
-            onClick={() => void save()}
+            onClick={() => save.mutate()}
           >
             {saving ? <Spinner /> : existing ? 'Save' : 'Add set'}
           </Button>
@@ -1100,40 +1092,33 @@ function FramingModal({
   const [documentTemplate, setDocumentTemplate] = useState(model.documentTemplate);
   const [queryTemplate, setQueryTemplate] = useState(model.queryTemplate);
   const [notes, setNotes] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<unknown>(null);
   // What the server answered, kept to show before closing: the chunk sets it queued, or the note of a save that queued none.
   const [saved, setSaved] = useState<{ reindexing: string[]; note: string | null } | null>(null);
 
   const valid =
     documentTemplate.includes('{text}') && queryTemplate.includes('{text}') && !queryTemplate.includes('{title}');
 
-  const save = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      const r = await api.saveModelProfile({
-        provider,
-        model: model.name,
-        documentTemplate,
-        queryTemplate,
-        notes: notes || undefined,
-      });
-      // Shown before closing: re-indexing is a consequence people should see coming. A save that queued
-      // nothing carries a note only when the templates were already the saved ones, and closing without it
-      // leaves the click unanswered. The note of a save that queued sets repeats the list, so it is not shown.
+  const save = useMutation({
+    mutationFn: () => api.saveModelProfile({
+      provider,
+      model: model.name,
+      documentTemplate,
+      queryTemplate,
+      notes: notes || undefined,
+    }),
+    // Shown before closing: re-indexing is a consequence people should see coming. A save that queued
+    // nothing carries a note only when the templates were already the saved ones, and closing without it
+    // leaves the click unanswered. The note of a save that queued sets repeats the list, so it is not shown.
+    onSuccess: (r) => {
       if (r.reindexing.length > 0 || r.note) setSaved({ reindexing: r.reindexing, note: r.note });
       else onSaved();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setSaving(false);
-    }
-  };
+    },
+  });
+  const saving = save.isPending;
 
   return (
     <Modal title={`Framing: ${model.name}`} onClose={onClose} width={620}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={save.error} onDismiss={save.reset} />
 
       {saved ? (
         <div>
@@ -1208,7 +1193,7 @@ function FramingModal({
 
           <div className="flex gap-2 justify-end mt-4">
             <Button onClick={onClose}>Cancel</Button>
-            <Button variant="primary" disabled={saving || !valid} onClick={() => void save()}>
+            <Button variant="primary" disabled={saving || !valid} onClick={() => save.mutate()}>
               {saving ? <Spinner /> : 'Save'}
             </Button>
           </div>

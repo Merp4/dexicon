@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigDownload, fileName, fileText } from './ConfigDownload';
+import { renderWithQuery as render } from './test/query';
 
 /**
  * The download of the configuration file. The file's content is the server's; what this screen adds is its name, its

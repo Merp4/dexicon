@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { Check, Plus } from 'lucide-react';
 import { api, type Corpus } from './api';
 import {
@@ -460,10 +461,6 @@ export function AddSourceModal({
   const [files, setFiles] = useState(() => fileFiltersOf(null, fallback));
   const [git, setGit] = useState<GitSettings>(DEFAULT_GIT);
   const [paths, setPaths] = useState(() => historyPathsOf(null, fallback));
-  // In the dialog rather than the page's banner, which sits behind it. A refusal is
-  // something to fix here, and the settings it names are the ones still on screen.
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
 
   const history = kind === 'githistory';
 
@@ -477,28 +474,30 @@ export function AddSourceModal({
   // repository's history and nothing more, so it gets neither.
   const wholeRoot = path === '' && !history;
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (path === null || (!history && !capUsable(files))) return;
-    setBusy(true);
-    setError(null);
-    try {
+  // A refusal is shown in this dialog, because the page's banner sits behind it. It is something to fix here, and the
+  // settings it names are still on screen.
+  const add = useMutation({
+    mutationFn: async (folder: string) => {
       // A field left on its default is not sent, so the source follows the corpus rather
       // than holding a copy of what the corpus said today. The file settings are not sent
       // for a history source at all: they mean nothing to a commit.
       await api.addSource(corpus.id, history
-        ? { workspacePath: path, gitHistory: true, git, includeGlobs: pathsRequest(paths) }
-        : { workspacePath: path, ...fileRequest(files) });
+        ? { workspacePath: folder, gitHistory: true, git, includeGlobs: pathsRequest(paths) }
+        : { workspacePath: folder, ...fileRequest(files) });
       await onAdded();
-    } catch (err) {
-      setError(err);
-      setBusy(false);
-    }
+    },
+  });
+  const busy = add.isPending;
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (path === null || (!history && !capUsable(files))) return;
+    add.mutate(path);
   }
 
   return (
     <Modal title={`Add a source to ${corpus.name}`} onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={add.error} onDismiss={add.reset} />
       <form onSubmit={submit}>
         <div className="mb-3.5 grid gap-1.5">
           <span className="text-xs font-semibold">What to index</span>
@@ -579,15 +578,9 @@ export function EditSourceModal({ corpus, source, onClose, onSaved }: {
 }) {
   const fallback = sourceFallbacks(corpus);
   const [files, setFiles] = useState(() => fileFiltersOf(source, fallback));
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!capUsable(files)) return;
-    setBusy(true);
-    setError(null);
-    try {
+  const save = useMutation({
+    mutationFn: async () => {
       // `clear` rather than a null, because the API cannot tell an absent field from an
       // explicit null and would read one as the other.
       const clear = [
@@ -599,15 +592,19 @@ export function EditSourceModal({ corpus, source, onClose, onSaved }: {
 
       await api.updateSource(corpus.id, source.id, { clear, ...fileRequest(files) });
       await onSaved();
-    } catch (err) {
-      setError(err);
-      setBusy(false);
-    }
+    },
+  });
+  const busy = save.isPending;
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!capUsable(files)) return;
+    save.mutate();
   }
 
   return (
     <Modal title={`Edit source ${sourceName(source)}`} onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={save.error} onDismiss={save.reset} />
       <form onSubmit={submit}>
         <p className="mt-0 mb-3.5 text-sm text-muted-foreground">
           Files under <span className="mono">{sourceName(source)}</span>, one document each.
@@ -651,8 +648,6 @@ export function EditHistorySourceModal({ corpus, source, onClose, onSaved }: {
   const [git, setGit] = useState<GitSettings>(initial);
   const [initialPaths] = useState(() => historyPathsOf(source, fallback));
   const [paths, setPaths] = useState(initialPaths);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
 
   // The field is sent and judged only once it has been edited. A list is shown on one line and read back from
   // it, and an element with a comma outside pathspec magic (`a,b.txt`) reads back as two, so an untouched
@@ -681,26 +676,26 @@ export function EditHistorySourceModal({ corpus, source, onClose, onSaved }: {
   // on the refresh. A removal the person saving should see coming.
   const dropsKept = initial.keepIndexed && !git.keepIndexed && git.maxCommits != null;
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
+  const save = useMutation({
+    mutationFn: async () => {
       await api.updateSource(corpus.id, source.id, {
         git,
         clear: paths.followPaths ? ['includeGlobs'] : [],
         includeGlobs: pathsEdited ? pathsRequest(paths) : undefined,
       });
       await onSaved();
-    } catch (err) {
-      setError(err);
-      setBusy(false);
-    }
+    },
+  });
+  const busy = save.isPending;
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    save.mutate();
   }
 
   return (
     <Modal title={`Edit source ${sourceName(source)}`} onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={save.error} onDismiss={save.reset} />
       <form onSubmit={submit}>
         <p className="mt-0 mb-3.5 text-sm text-muted-foreground">
           The commit history of <span className="mono">{sourceName(source)}</span>, one document per commit
@@ -765,8 +760,6 @@ export function CorpusDefaultsModal({ corpus, onClose, onSaved }: {
     include: (d?.includeGlobs ?? []).join(', '),
     exclude: (d?.excludeGlobs ?? []).join(', '),
   }));
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
 
   // A source that sets its own value keeps it. Saying how many, rather than how it works,
   // is what stops this reading as "nothing happened".
@@ -775,12 +768,8 @@ export function CorpusDefaultsModal({ corpus, onClose, onSaved }: {
     || s.ownIncludeGlobs != null || s.ownExcludeGlobs != null).length;
   const hasHistory = corpus.sources.some((s) => s.kind === 'githistory');
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!capUsable(filters)) return;
-    setBusy(true);
-    setError(null);
-    try {
+  const save = useMutation({
+    mutationFn: async () => {
       // Null for a field left on the server's setting, and for empty globs: the corpus
       // then says nothing, and sources fall through to the server.
       const include = globList(filters.include);
@@ -794,15 +783,19 @@ export function CorpusDefaultsModal({ corpus, onClose, onSaved }: {
         },
       });
       await onSaved();
-    } catch (err) {
-      setError(err);
-      setBusy(false);
-    }
+    },
+  });
+  const busy = save.isPending;
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!capUsable(filters)) return;
+    save.mutate();
   }
 
   return (
     <Modal title={`Default filters for ${corpus.name}`} onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={save.error} onDismiss={save.reset} />
       <form onSubmit={submit}>
         <p className="mt-0 mb-3.5 text-sm text-muted-foreground">
           Every source in this corpus uses these filters unless it has its own.

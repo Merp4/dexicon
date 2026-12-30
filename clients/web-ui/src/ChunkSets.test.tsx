@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChunkSetsPanel, ModelsView } from './ChunkSets';
 import { ApiError, type ChunkSet, type Corpus, type EmbeddingModelInfo } from './api';
+import { renderWithQuery as render } from './test/query';
 
 /**
  * The chunk set screen, and the bugs it shipped with.
@@ -577,6 +578,23 @@ describe('the chunk set list', () => {
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete chunk set' }));
 
     expect(deleteChunkSet).toHaveBeenCalledWith('c1', 's2');
+  });
+
+  it('shows a failure that arrives after an action on another set has started', async () => {
+    let fail: (e: Error) => void = () => {};
+    promoteChunkSet.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    deleteChunkSet.mockReturnValue(new Promise(() => {}));
+    const sets = [...twoSets(), chunkSet({ id: 's3', name: 'other', isDefault: false })];
+    const user = userEvent.setup();
+    render(<ChunkSetsPanel corpus={corpus(sets)} onChanged={vi.fn()} open onOpenChange={vi.fn()} />);
+
+    await user.click(screen.getAllByRole('button', { name: 'Promote' })[0]);
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Promote' }));
+    await user.click(screen.getAllByRole('button', { name: /^Delete$/ })[1]);
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete chunk set' }));
+    fail(new Error('the vector store is unreachable'));
+
+    expect(await screen.findByText(/the vector store is unreachable/)).toBeInTheDocument();
   });
 
   it('names each set the way search addresses it', () => {
