@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
+import { HashRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router';
 import {
   getApiCorporaOptions, getApiCorporaQueryKey, getApiJobsOptions, getApiJobsQueryKey, getApiTokensOptions,
   getApiTokensQueryKey, getHealthzOptions,
@@ -38,7 +39,7 @@ import { distance, isStale, refLabel } from './lib/refs';
 import { count, unitFor, unitOf } from './lib/units';
 import { splitOnTerms } from './lib/terms';
 import { sameModelName } from './lib/modelNames';
-import { parseHash, toHash, type View as RouteView } from './route';
+import { parsePath, toPath, type View as RouteView } from './route';
 import { WorkspacePicker } from './WorkspacePicker';
 import { AddSourceModal, CorpusDefaultsModal, EditHistorySourceModal, EditSourceModal } from './SourceDialogs';
 
@@ -100,7 +101,11 @@ export default function App() {
   };
 
   if (!token) return <SignInGate onToken={(t) => { setToken(t); setTok(t); }} />;
-  return <Session onSignOut={signOut} />;
+  return (
+    <HashRouter>
+      <Session onSignOut={signOut} />
+    </HashRouter>
+  );
 }
 
 /** The signed-in app with its query cache, which is made on sign-in and dropped on sign-out. */
@@ -196,10 +201,11 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
 }
 
 function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
-  // Seeded from the URL, so a reload, a bookmark and a shared link all open the screen they
-  // name. Before this, every reload landed on Search whatever you were reading.
-  const initial = parseHash(window.location.hash);
-  const [view, setView] = useState<View>(initial.view);
+  // The screen, and the corpus open on it, as the address names them.
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { view, corpus } = parsePath(pathname);
+  const selected = corpus ?? null;
   const queryClient = useQueryClient();
   const corporaQuery = useQuery(getApiCorporaOptions());
   const corpora = corporaQuery.data ?? NO_CORPORA;
@@ -220,30 +226,12 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const corporaError = useLastError(corporaQuery);
   const listError = againError ?? (corporaError !== dismissedError ? corporaError : null);
   useEffect(() => { setAgainError(null); }, [corporaQuery.dataUpdatedAt]);
-  const [selected, setSelected] = useState<string | null>(initial.corpus ?? null);
   // Kept here, not in CorporaView, so the list's filters survive opening a corpus and coming back.
   const [corporaFilter, setCorporaFilter] = useState<CorporaFilter>(NO_CORPORA_FILTER);
   const [corporaSort, setCorporaSort] = useCorporaSort();
 
-  // State to URL. Assigning only when it differs is what stops this and the listener below
-  // from handing the same value back and forth; assigning at all is what puts an entry in
-  // history, which is what makes the back button work.
-  useEffect(() => {
-    const want = toHash({ view, corpus: selected ?? undefined });
-    if (window.location.hash !== want) window.location.hash = want;
-  }, [view, selected]);
-
-  // URL to state, for the back and forward buttons and for a hand-edited address.
-  useEffect(() => {
-    const onHashChange = () => {
-      const route = parseHash(window.location.hash);
-      setView(route.view);
-      setSelected(route.corpus ?? null);
-    };
-
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+  const openView = useCallback((to: View) => navigate(toPath({ view: to })), [navigate]);
+  const openCorpus = (name: string) => navigate(toPath({ view: 'corpora', corpus: name }));
 
   // A read still on its way is cancelled first, so an older answer cannot bring back a corpus that a newer one no
   // longer lists.
@@ -277,9 +265,8 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     if (mine !== againClick.current || viewNow.current !== 'searches') return;
     const { draft, scopeNotice } = draftFromLog(row, list, listed);
     search.searchAgain(draft, scopeNotice);
-    setView('search');
-    setSelected(null);
-  }, [search, queryClient]);
+    openView('search');
+  }, [search, queryClient, openView]);
 
   // An error belongs to the screen it happened on. A failed read of the corpus list stays until a read succeeds, and a
   // failed search is kept with the search.
@@ -404,6 +391,8 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           {nav.map((n) => (
             <Chip
               key={n.id}
+              // A link, so that a screen can be opened in another tab or copied.
+              asChild
               active={n.views.includes(view)}
               flat
               // Underlined like the tabs inside a section, in place of the fill that a chosen Chip has.
@@ -419,15 +408,16 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
               // Said whole, because the label and the count are separate elements and a screen
               // reader would join them as "Approvals3".
               aria-label={n.id === 'approvals' && waiting > 0 ? `Approvals, ${waiting} waiting` : undefined}
-              onClick={() => { setView(n.open); setSelected(null); }}
             >
-              <n.Icon />
-              {n.label}
-              {/* Only where something is waiting for the person at the screen: a count that
-                  reads zero all week is noise, and a dot that never goes away is ignored. */}
-              {n.id === 'approvals' && waiting > 0 && (
-                <Badge tone="warn" className="ml-0.5">{waiting}</Badge>
-              )}
+              <Link to={toPath({ view: n.open })}>
+                <n.Icon />
+                {n.label}
+                {/* Only where something is waiting for the person at the screen: a count that
+                    reads zero all week is noise, and a dot that never goes away is ignored. */}
+                {n.id === 'approvals' && waiting > 0 && (
+                  <Badge tone="warn" className="ml-0.5">{waiting}</Badge>
+                )}
+              </Link>
             </Chip>
           ))}
         </nav>
@@ -457,81 +447,89 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           </div>
         )}
 
-        {!ready && (
+        {!ready ? (
           <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
+        ) : (
+          // One route to a view. Which view an address names is `parsePath`'s to say, so an unknown one, which it reads
+          // as Search, has no route of its own and is sent to Search.
+          <Routes>
+            {/* While the list has not loaded the scope is empty (nothing can be selected and Search again leaves it open), so `corporaListed` changes only the hint of the empty screen. */}
+            <Route caseSensitive path="search/*" element={<SearchView corpora={corpora} corporaListed={corporaListed} store={search} />} />
+            <Route caseSensitive path="corpora/*" element={selected ? (
+              <CorpusDetail
+                // One instance to a name: no rows, dialog or loaded id carries from one corpus to another.
+                key={selected}
+                name={selected}
+                live={live}
+                onBack={() => openView('corpora')}
+                // In place of the old address, which would answer Back with a corpus that is not there.
+                onRenamed={(to) => navigate(toPath({ view: 'corpora', corpus: to }), { replace: true })}
+                onRefresh={refreshCorpora}
+                onError={setError}
+              />
+            ) : (
+              <CorporaView
+                corpora={corpora}
+                listed={corporaListed}
+                live={live}
+                onRefresh={refreshCorpora}
+                onOpen={openCorpus}
+                filter={corporaFilter}
+                onFilter={setCorporaFilter}
+                sort={corporaSort}
+                onSort={setCorporaSort}
+              />
+            )} />
+            <Route caseSensitive path="documents/*" element={<DocumentsView corpora={corpora} onError={setError} onRefresh={refreshCorpora} />} />
+            <Route element={(
+              <>
+                <Tabs
+                  label="Activity"
+                  value={view}
+                  onChange={openView}
+                  tabs={[{ value: 'jobs', label: 'Jobs' }, { value: 'searches', label: 'Search history' }]}
+                />
+                <Outlet />
+              </>
+            )}>
+              <Route caseSensitive path="jobs/*" element={<JobsView corpora={corpora} live={live} onError={setError} />} />
+              <Route caseSensitive path="searches/*" element={(
+                <SearchesView
+                  corpusNames={corpora.map((c) => c.name)}
+                  onError={setError}
+                  onSearchAgain={(row) => { void searchAgain(row); }}
+                />
+              )} />
+            </Route>
+            <Route caseSensitive path="approvals/*" element={(
+              <ApprovalsView
+                onError={setError}
+                onDecided={() => { void refreshCorpora(); void refreshHealth(); }}
+              />
+            )} />
+            <Route caseSensitive path="access/*" element={<AccessView onError={setError} />} />
+            <Route element={(
+              <>
+                <Tabs
+                  label="Settings"
+                  value={view}
+                  onChange={openView}
+                  tabs={[
+                    { value: 'settings', label: 'General' },
+                    { value: 'dependencies', label: 'Dependencies' },
+                    { value: 'models', label: 'Embedding models' },
+                  ]}
+                />
+                <Outlet />
+              </>
+            )}>
+              <Route caseSensitive path="models/*" element={<ModelsView />} />
+              <Route caseSensitive path="dependencies/*" element={<DependenciesView health={health} />} />
+              <Route caseSensitive path="settings/*" element={<SettingsView />} />
+            </Route>
+            <Route path="*" element={<Navigate to={toPath({ view: 'search' })} replace />} />
+          </Routes>
         )}
-        {/* While the list has not loaded the scope is empty (nothing can be selected and Search again leaves it open), so `corporaListed` changes only the hint of the empty screen. */}
-        {ready && view === 'search' && <SearchView corpora={corpora} corporaListed={corporaListed} store={search} />}
-        {ready && view === 'corpora' && !selected && (
-          <CorporaView
-            corpora={corpora}
-            listed={corporaListed}
-            live={live}
-            onRefresh={refreshCorpora}
-            onOpen={setSelected}
-            filter={corporaFilter}
-            onFilter={setCorporaFilter}
-            sort={corporaSort}
-            onSort={setCorporaSort}
-          />
-        )}
-        {ready && view === 'corpora' && selected && (
-          <CorpusDetail
-            // One instance to a name: no rows, dialog or loaded id carries from one corpus to another.
-            key={selected}
-            name={selected}
-            live={live}
-            onBack={() => setSelected(null)}
-            onRenamed={(to) => {
-              // In place of the old address, which would answer Back with a corpus that is not there.
-              window.history.replaceState(null, '', toHash({ view: 'corpora', corpus: to }));
-              setSelected(to);
-            }}
-            onRefresh={refreshCorpora}
-            onError={setError}
-          />
-        )}
-        {ready && view === 'documents' && (
-          <DocumentsView corpora={corpora} onError={setError} onRefresh={refreshCorpora} />
-        )}
-        {ready && (view === 'jobs' || view === 'searches') && (
-          <Tabs
-            label="Activity"
-            value={view}
-            onChange={setView}
-            tabs={[{ value: 'jobs', label: 'Jobs' }, { value: 'searches', label: 'Search history' }]}
-          />
-        )}
-        {ready && view === 'jobs' && <JobsView corpora={corpora} live={live} onError={setError} />}
-        {ready && view === 'searches' && (
-          <SearchesView
-            corpusNames={corpora.map((c) => c.name)}
-            onError={setError}
-            onSearchAgain={(row) => { void searchAgain(row); }}
-          />
-        )}
-        {view === 'approvals' && (
-          <ApprovalsView
-            onError={setError}
-            onDecided={() => { void refreshCorpora(); void refreshHealth(); }}
-          />
-        )}
-        {view === 'access' && <AccessView onError={setError} />}
-        {(view === 'settings' || view === 'dependencies' || view === 'models') && (
-          <Tabs
-            label="Settings"
-            value={view}
-            onChange={setView}
-            tabs={[
-              { value: 'settings', label: 'General' },
-              { value: 'dependencies', label: 'Dependencies' },
-              { value: 'models', label: 'Embedding models' },
-            ]}
-          />
-        )}
-        {view === 'models' && <ModelsView />}
-        {view === 'dependencies' && <DependenciesView health={health} />}
-        {view === 'settings' && <SettingsView />}
       </main>
       {/* The version is absent until the first health answer, and from a server older than the field. */}
       <footer className="dim px-4 py-3 text-center text-xs">
@@ -726,7 +724,7 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
             </p>
           )}
           <p className="mt-3 mx-0 mb-0">
-            <a className="underline underline-offset-2" href={toHash({ view: 'dependencies' })} onClick={() => setOpen(false)}>Open Dependencies</a>
+            <Link className="underline underline-offset-2" to={toPath({ view: 'dependencies' })} onClick={() => setOpen(false)}>Open Dependencies</Link>
           </p>
         </div>
       )}
