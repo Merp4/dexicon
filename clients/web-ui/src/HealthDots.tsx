@@ -36,8 +36,10 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
     ? `${reframed.length} chunk set${reframed.length === 1 ? '' : 's'} embedded with a document framing that has changed`
     : '';
 
+  // Opened only once there is something to show: dismissal belongs to the panel, so an open one with no panel
+  // could not be closed.
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root open={open} onOpenChange={(next) => setOpen(next && health !== null)}>
       <Popover.Trigger asChild>
         <Button
           title={missingText || changedText || reframedText
@@ -76,6 +78,9 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
       {health && (
         <Popover.Content
           aria-label="Dependency health"
+          // It lies over the page without taking it over: Tab leaves it, and "/" still reaches the query box.
+          data-non-modal
+          loopFocus={false}
           align="end"
           sideOffset={4}
           collisionPadding={16}

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { HealthDots } from './HealthDots';
 import type { Health } from './api';
+import { slashFocusesSearch } from './shortcut';
 
 // The panel links to another screen, so it is drawn inside a router.
 const render = (ui: React.ReactElement) => bare(ui, { wrapper: MemoryRouter });
@@ -68,6 +69,35 @@ describe('the dependency panel', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('lets Tab leave the panel', async () => {
+    const user = userEvent.setup();
+    render(<><HealthDots health={health()} connected stale={false} /><button type="button">next</button></>);
+
+    await user.click(screen.getByRole('button', { name: /qdrant/ }));
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Open Dependencies' })).toHaveFocus();
+    await user.tab();
+
+    expect(screen.getByRole('button', { name: 'next' })).toHaveFocus();
+  });
+
+  it('leaves the "/" shortcut working while it is open', async () => {
+    await open(health());
+
+    expect(slashFocusesSearch(new KeyboardEvent('keydown', { key: '/' }))).toBe(true);
+  });
+
+  it('does not open before there is anything to show', async () => {
+    const user = userEvent.setup();
+    const { rerender } = bare(<HealthDots health={null} connected stale={false} />, { wrapper: MemoryRouter });
+
+    await user.click(screen.getByRole('button'));
+    expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'false');
+    rerender(<HealthDots health={health()} connected stale={false} />);
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('closes on a click elsewhere', async () => {

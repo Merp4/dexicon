@@ -244,7 +244,13 @@ export function GitRefPicker({
 
       {mode === 'other' && (
         <Field label="Ref" hint="A branch, tag or commit. If it does not exist, the source becomes unavailable at the next refresh, and its job under Activity gives git's reason.">
-          <Input className="mono" value={value} onChange={(e) => onChange(e.target.value)} placeholder="HEAD" />
+          <Input
+            className="mono"
+            value={value}
+            // The box stays while someone types in it, also when what is typed so far names a listed branch.
+            onChange={(e) => { setChosen('other'); onChange(e.target.value); }}
+            placeholder="HEAD"
+          />
         </Field>
       )}
       {mode === 'other' && shadowed && (
