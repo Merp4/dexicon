@@ -1,5 +1,5 @@
 import { QueryClient, type QueryKey } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /**
  * The query cache for one signed-in session. Each sign-in gets a new one, so data loaded with one sign-in is not
@@ -36,4 +36,28 @@ export function useLastError({ error, isFetching }: { error: unknown; isFetching
   const next = error ?? (isFetching ? last : null);
   if (next !== last) setLast(next);
   return next;
+}
+
+/**
+ * Hands a read's failure to the caller. One left in the cache by an earlier visit was reported then, and is left out.
+ */
+export function useReportError(
+  { error, isFetchedAfterMount }: { error: unknown; isFetchedAfterMount: boolean },
+  report: (error: unknown) => void,
+): void {
+  const fresh = isFetchedAfterMount ? error : null;
+  useEffect(() => { if (fresh) report(fresh); }, [fresh, report]);
+}
+
+/**
+ * A signal that aborts when `signal` does, and after `ms` in any case. `AbortSignal.any` does this, and is newer than
+ * the browsers the build targets.
+ */
+export function signalWithTimeout(signal: AbortSignal, ms: number): AbortSignal {
+  const either = new AbortController();
+  for (const source of [signal, AbortSignal.timeout(ms)]) {
+    if (source.aborted) either.abort(source.reason);
+    else source.addEventListener('abort', () => either.abort(source.reason), { once: true });
+  }
+  return either.signal;
 }

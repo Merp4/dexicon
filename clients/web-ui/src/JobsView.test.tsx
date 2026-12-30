@@ -1,6 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { focusManager, onlineManager } from '@tanstack/react-query';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobsView } from './App';
 import { localTime } from './ui';
@@ -399,5 +400,30 @@ describe('switching between the two job lists', () => {
 
     expect(listJobs).toHaveBeenLastCalledWith(200, undefined);
     expect(screen.getByText(/7 indexed/)).toBeInTheDocument();
+  });
+});
+
+describe('opening the screen again after a first load that failed', () => {
+  function Reopened() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen((o) => !o)}>leave or return</button>
+        {open && <JobsView corpora={corpora} live={{}} onError={() => {}} />}
+      </>
+    );
+  }
+
+  it('says it is loading, not that nothing has happened', async () => {
+    listJobs.mockRejectedValue(new Error('the server is busy'));
+    renderWithQuery(<Reopened />);
+    expect(await screen.findByText('Nothing has happened yet')).toBeInTheDocument();
+
+    listJobs.mockReturnValue(new Promise(() => {}));
+    await userEvent.click(screen.getByRole('button', { name: 'leave or return' }));
+    await userEvent.click(screen.getByRole('button', { name: 'leave or return' }));
+
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing has happened yet')).not.toBeInTheDocument();
   });
 });

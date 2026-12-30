@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessView } from './App';
 import { api, ApiError, type TokenSummary } from './api';
 import { renderWithQuery } from './test/query';
+import { focusManager } from '@tanstack/react-query';
 import { useState } from 'react';
 
 /**
@@ -532,5 +533,47 @@ describe('a key list that cannot be read', () => {
     expect(onError).not.toHaveBeenCalled();
     // Its ticks come from that list, so there is nothing to choose from.
     expect(screen.getByRole('button', { name: /edit corpora of laptop-agent/i })).toBeDisabled();
+  });
+});
+
+describe('the key list while something is being read', () => {
+  const scopes = () => screen.getByRole('button', { name: /edit scopes of laptop-agent/i });
+
+  it('stays on screen while a failed corpus list is tried again', async () => {
+    listCorpora.mockRejectedValue(new Error('the corpus list could not be read'));
+    renderWithQuery(<AccessView onError={vi.fn()} />);
+    expect(await screen.findByText('laptop-agent')).toBeInTheDocument();
+
+    listCorpora.mockReturnValue(new Promise(() => {}));
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+
+    expect(screen.getByRole('button', { name: /revoke laptop-agent/i })).toBeInTheDocument();
+    focusManager.setFocused(undefined);
+  });
+
+  it('cannot be edited from while the keys are read again', async () => {
+    renderWithQuery(<AccessView onError={vi.fn()} />);
+    await waitFor(() => expect(scopes()).toBeEnabled());
+
+    listTokens.mockReturnValue(new Promise(() => {}));
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+
+    expect(scopes()).toBeDisabled();
+    focusManager.setFocused(undefined);
+  });
+
+  it('does not report again a failure from an earlier visit', async () => {
+    const onError = vi.fn();
+    renderWithQuery(<Reopened onError={onError} />);
+    await waitFor(() => expect(scopes()).toBeEnabled());
+    listTokens.mockRejectedValue(new Error('the server is busy'));
+    await reopen();
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+
+    listTokens.mockResolvedValue([token()]);
+    await reopen();
+    await waitFor(() => expect(scopes()).toBeEnabled());
+
+    expect(onError).toHaveBeenCalledTimes(1);
   });
 });

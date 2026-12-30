@@ -4,7 +4,7 @@ import {
   getApiCorporaOptions, getApiCorporaQueryKey, getApiJobsOptions, getApiJobsQueryKey, getApiTokensOptions,
   getApiTokensQueryKey, getHealthzOptions,
 } from './generated/@tanstack/react-query.gen';
-import { createQueryClient, readAgain, useLastError } from './query';
+import { createQueryClient, readAgain, signalWithTimeout, useLastError, useReportError } from './query';
 import {
   api,
   ApiError,
@@ -290,7 +290,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
       // The session this poll is sent with, so a 401 names the one it was refused for.
       const sent = getToken();
       // No new poll starts while one is waiting, so a request that never answers is given up on.
-      const signal = AbortSignal.any([context.signal, AbortSignal.timeout(HEALTH_TIMEOUT_MS)]);
+      const signal = signalWithTimeout(context.signal, HEALTH_TIMEOUT_MS);
       try {
         return await healthOptions.queryFn!({ ...context, signal });
       } catch (e) {
@@ -2895,9 +2895,10 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
   // The last list that answered stays on screen while the other mode's loads, and when a read fails.
   const [shown, setShown] = useState(jobsQuery.data);
   if (jobsQuery.data && jobsQuery.data !== shown) setShown(jobsQuery.data);
-  // A failed first load ends the wait, with the error above, and it stays ended while the load is tried again.
-  const jobs = jobsQuery.data ?? shown ?? (jobsQuery.errorUpdateCount > 0 ? [] : null);
-  useEffect(() => { if (jobsQuery.error) onError(jobsQuery.error); }, [jobsQuery.error, onError]);
+  // A failed first load ends the wait, with the error above, and it stays ended while this visit tries the load again.
+  const failed = jobsQuery.errorUpdateCount > 0 && jobsQuery.isFetchedAfterMount;
+  const jobs = jobsQuery.data ?? shown ?? (failed ? [] : null);
+  useReportError(jobsQuery, onError);
 
   // The heading stays whichever way this goes: every other view keeps its title over an
   // empty state, and a screen that loses its name is a screen you cannot tell you are on.
@@ -3044,13 +3045,14 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
   const corpora = corporaQuery.data ?? NO_CORPORA;
   // Both, so a key is not drawn with an id where its corpus's name is about to arrive. A failed first load ends the
   // wait too, with the error above.
+  // The corpus list only supplies names, so a retry of one that failed leaves the keys on screen.
   const loaded = (tokensQuery.data !== undefined || tokensQuery.isError)
-    && (corporaQuery.data !== undefined || corporaQuery.isError);
+    && (corporaQuery.data !== undefined || corporaQuery.errorUpdateCount > 0);
   // The scope and corpus dialogs copy a key's values and save them whole, so they open only from a list that has
-  // been read since this screen was opened.
-  const current = tokensQuery.isFetchedAfterMount && !tokensQuery.isError;
+  // been read since this screen was opened and is not being read again.
+  const current = tokensQuery.isFetchedAfterMount && !tokensQuery.isFetching && !tokensQuery.isError;
   // A failed corpus list is reported by the shell's banner.
-  useEffect(() => { if (tokensQuery.error) onError(tokensQuery.error); }, [tokensQuery.error, onError]);
+  useReportError(tokensQuery, onError);
   const [creating, setCreating] = useState(false);
   const [mapping, setMapping] = useState<TokenSummary | null>(null);
   const [scoping, setScoping] = useState<TokenSummary | null>(null);

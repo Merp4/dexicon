@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Trash2, X } from 'lucide-react';
 import { api, type ConfigRequest, type Proposal } from './api';
@@ -10,6 +10,7 @@ import { count } from './lib/units';
 import {
   getApiConfigRequestsOptions, getApiConfigRequestsQueryKey, getApiProposalsOptions, getApiProposalsQueryKey,
 } from './generated/@tanstack/react-query.gen';
+import { useReportError } from './query';
 
 /**
  * What agents have asked for, to be decided here: removals from a key holding `propose`, and
@@ -179,8 +180,8 @@ export function ApprovalsView({ onError, onDecided }: {
     () => (removals.data && changes.data ? inOrder(tab, removals.data, changes.data) : null),
     [tab, removals.data, changes.data],
   );
-  const failure = removals.error ?? changes.error;
-  useEffect(() => { if (failure) onError(failure); }, [failure, onError]);
+  useReportError(removals, onError);
+  useReportError(changes, onError);
   const [confirming, setConfirming] = useState<Item | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
   // A refusal belongs to the row it came from, not to a banner at the top of the page.

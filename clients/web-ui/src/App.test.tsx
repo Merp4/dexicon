@@ -549,6 +549,22 @@ describe('the query cache', () => {
     expect(screen.queryByText(/the corpus list could not be read/)).not.toBeInTheDocument();
   });
 
+  it('asks for the job list again when a job starts before the first list has answered', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
+    // The Jobs screen asks for 30. The shell's own read of the running jobs passes no limit.
+    const asked = () => vi.mocked(api.listJobs).mock.calls.filter(([limit]) => limit === 30).length;
+    vi.mocked(api.listJobs).mockImplementation((limit) => (limit === 30 ? new Promise(() => {}) : Promise.resolve([])));
+    window.location.hash = '#/jobs';
+    render(<App />);
+    await waitFor(() => expect(asked()).toBe(1));
+
+    await act(async () => { progress({ jobId: 'j9', corpusId: 'c1', phase: 'discover' }); });
+
+    await waitFor(() => expect(asked()).toBe(2));
+    vi.mocked(api.listJobs).mockReset().mockResolvedValue([]);
+  });
+
   it('reads the job list again when a job starts and when it ends', async () => {
     health.mockResolvedValue(healthy);
     vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
