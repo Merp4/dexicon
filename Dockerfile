@@ -52,6 +52,9 @@ COPY src/Dexicon.Core/Dexicon.Core.csproj src/Dexicon.Core/
 COPY src/Dexicon/Dexicon.csproj src/Dexicon/
 RUN dotnet restore src/Dexicon/Dexicon.csproj
 
+# For the notices step below. Installed here so a source change does not fetch it again. It stays in this stage.
+RUN apk add --no-cache python3
+
 COPY src/ src/
 COPY .editorconfig ./
 RUN dotnet publish src/Dexicon/Dexicon.csproj \
@@ -63,8 +66,7 @@ RUN dotnet publish src/Dexicon/Dexicon.csproj \
     /p:MinVerSkip=true
 
 # The notices for the NuGet packages, read from what was just published. MIT, BSD and Apache-2.0
-# require the notices to travel with the binaries. python3 stays in this stage.
-RUN apk add --no-cache python3
+# require the notices to travel with the binaries.
 COPY LICENSE ./
 COPY scripts/third-party-notices.py scripts/
 COPY scripts/notices/ scripts/notices/

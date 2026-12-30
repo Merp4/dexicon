@@ -352,7 +352,7 @@ Images built from this review onwards also hold:
 | Path | Contents |
 |---|---|
 | `/app/LICENSE`, `/app/NOTICE` | Dexicon's licence and copyright notice |
-| `/app/third-party/nuget.txt` | Each shipped NuGet package, its copyright or authors, its licence, the notice files of those projects, and the licence texts |
+| `/app/third-party/nuget.txt` | Each shipped NuGet package with its copyright or authors and its licence, the notice files from the package, notices copied from some projects' repositories, and the licence texts |
 | `/app/wwwroot/third-party-licenses.txt` | The licence text of each bundled npm package, written by Vite. The server serves it at `/third-party-licenses.txt` |
 | `/app/wwwroot/third-party-licenses-other.txt` | The notices for the CSS packages and the shadcn/ui components |
 | `/app/third-party/alpine-packages.txt` | Each Alpine package in that build, its version, declared licence and the commit of its build recipe |
@@ -375,25 +375,31 @@ This is a reading of the licence texts, not legal advice.
 
 ### Embedding models
 
-Dexicon distributes no model: Ollama downloads the one configured. Its terms apply to whoever runs it. Licences as each
-model's Hugging Face page declared them on 2026-12-29:
+Dexicon distributes no model: Ollama downloads the one configured. Its terms apply to whoever runs it. A hosted model,
+such as `text-embedding-3-small`, is under its provider's service terms. For the models Ollama runs, these are the
+licences each model's Hugging Face page declared on 2026-12-29:
 
 | Model | Terms |
 |---|---|
 | `embeddinggemma` (the default) | [Gemma Terms of Use](https://ai.google.dev/gemma/terms), which are not an open-source licence: they restrict some uses and set conditions on passing the model on |
 | `embeddinggemma-2`, `nomic-embed-text`, `nomic-embed-text-v2-moe`, `mxbai-embed-large`, `all-minilm`, `snowflake-arctic-embed`, `qwen3-embedding`, `granite-embedding` | Apache-2.0 |
 | `bge-m3`, `bge-large` | MIT |
-| `text-embedding-3-small` and other hosted models | The provider's service terms |
 
 For a family with several sizes, one of them was read. Check the page of the model you pull.
 
 ### Running the review again
 
-After a dependency change that adds a package, run `scripts/licence-review.py`; its first lines give the commands. The
-notices in the image are written during each build from what that build ships, so they need no separate step. A new
-licence among the NuGet packages, or a licence file it does not recognise, fails the image build until
-`scripts/third-party-notices.py` is updated. The Alpine
-table above is a record of one image: `alpine-packages.txt` in an image is the list for that image.
+After a dependency change that adds a package, run `scripts/licence-review.py`; its first lines give the commands.
+
+Each image build generates `nuget.txt`, `third-party-licenses.txt` and `alpine-packages.txt` from what it ships. A new
+licence among the NuGet packages, or a licence file the script does not recognise, fails the build until
+`scripts/third-party-notices.py` is updated.
+
+Three sets of files are written by hand and copied into the image, and nothing detects that one is missing: the notices
+from projects' repositories (`scripts/notices/upstream/`), `third-party-licenses-other.txt` for CSS packages and
+shadcn/ui, and the licence texts in `scripts/notices/image-licences/`. Check them when you add a dependency.
+
+The Alpine table above is a record of one image: `alpine-packages.txt` in an image is the list for that image.
 
 ## What a history corpus holds
 

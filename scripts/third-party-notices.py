@@ -29,12 +29,25 @@ TEXTS = {
 }
 # A licence declared as a file is accepted when the file holds this text. A new one is read by a person first.
 FILE_LICENCES = ("Permission is hereby granted, free of charge", "SQLite is Public Domain")
-PACKAGED = re.compile(r"^(licen[cs]e|notice|third[-_ ]?party|copying)[^/]*?(\.(txt|md))?$", re.I)
+# Matched against each part of a file's path inside the package, so notices in subfolders are found.
+PACKAGED = re.compile(r"^(licen[cs]e|notice|third[-_ ]?party|copying)", re.I)
+# A folder such as lib/Licensing matches too, and these are what it would hold.
+NOT_NOTICES = (".dll", ".exe", ".pdb", ".xml", ".json", ".props", ".targets")
 RULE = "=" * 100
 
 
 def read(path: pathlib.Path) -> str:
     return path.read_text(encoding="utf-8-sig", errors="replace").replace("\r\n", "\n").strip()
+
+
+def packaged(directory: pathlib.Path) -> list[pathlib.Path]:
+    """The licence and notice files of a package, at any depth."""
+    found = []
+    for path in directory.rglob("*"):
+        parts = path.relative_to(directory).parts
+        if path.is_file() and path.suffix.lower() not in NOT_NOTICES and any(PACKAGED.match(part) for part in parts):
+            found.append(path)
+    return sorted(found, key=lambda f: f.relative_to(directory).as_posix())
 
 
 def published(deps: pathlib.Path) -> list[tuple[str, str]]:
@@ -56,7 +69,7 @@ def section(name: str, version: str, used: set[str]) -> str:
         return (element.text or "").strip() if element is not None else ""
 
     declared = metadata.get("license")
-    files = sorted((f for f in directory.iterdir() if f.is_file() and PACKAGED.match(f.name)), key=lambda f: f.name)
+    files = packaged(directory)
 
     if declared is not None and declared.get("type") == "expression":
         licence = value("license")
@@ -79,7 +92,7 @@ def section(name: str, version: str, used: set[str]) -> str:
         if value(tag):
             lines.append(f"{label}: {value(tag)}")
     for file in files:
-        lines += ["", f"--- {file.name}, from the package ---", "", read(file)]
+        lines += ["", f"--- {file.relative_to(directory).as_posix()}, from the package ---", "", read(file)]
     return "\n".join(lines)
 
 
