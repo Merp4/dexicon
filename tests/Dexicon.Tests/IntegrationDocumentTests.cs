@@ -140,26 +140,47 @@ public sealed class IntegrationDocumentTests
     }
 
     [Theory]
-    [InlineData("ProposalFacts")]
-    [InlineData("ProposalView")]
-    public void ANullTheApiLeavesOutIsNotPublishedAsRequired(string schemaName)
+    [InlineData("Dexicon.json")]
+    [InlineData("Dexicon_integration.json")]
+    public void ANullTheApiLeavesOutIsNotPublishedAsRequired(string file)
     {
         // The API writes no JSON null (Program.cs), and a record member without a default is published as
         // required, so a client following the document would expect a key the server never sends.
-        var schema = Document("Dexicon.json").GetProperty("components").GetProperty("schemas").GetProperty(schemaName);
-        var required = schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).ToList();
+        var checkedMembers = 0;
+        var wronglyRequired = new List<string>();
+        foreach (var schema in Document(file).GetProperty("components").GetProperty("schemas").EnumerateObject())
+        {
+            if (!schema.Value.TryGetProperty("properties", out var properties)) continue;
+            var required = schema.Value.TryGetProperty("required", out var names)
+                ? names.EnumerateArray().Select(e => e.GetString()!).ToHashSet(StringComparer.Ordinal)
+                : [];
 
-        static bool AllowsNull(JsonElement property) =>
-            (property.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.Array
-                && type.EnumerateArray().Any(t => t.GetString() == "null"))
-            || (property.TryGetProperty("oneOf", out var one)
-                && one.EnumerateArray().Any(o => o.TryGetProperty("type", out var t) && t.GetString() == "null"));
+            foreach (var member in properties.EnumerateObject().Where(p => AllowsNull(p.Value)))
+            {
+                checkedMembers++;
+                if (required.Contains(member.Name)) wronglyRequired.Add($"{schema.Name}.{member.Name}");
+            }
+        }
 
-        var nullable = schema.GetProperty("properties").EnumerateObject().Where(p => AllowsNull(p.Value)).Select(p => p.Name).ToList();
-
-        nullable.ShouldNotBeEmpty("the premise: the schema has members that can be null");
-        required.Intersect(nullable).ShouldBeEmpty();
+        checkedMembers.ShouldBeGreaterThan(10, "the premise: the schemas have members that can be null");
+        wronglyRequired.ShouldBeEmpty();
     }
+
+    [Theory]
+    [InlineData("ExportedSource", "rootPath")]
+    public void AMemberThatARequestIsRefusedWithoutIsPublishedAsRequired(string schemaName, string member)
+    {
+        var schema = Document("Dexicon.json").GetProperty("components").GetProperty("schemas").GetProperty(schemaName);
+
+        schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()).ShouldContain(member);
+        AllowsNull(schema.GetProperty("properties").GetProperty(member)).ShouldBeFalse();
+    }
+
+    private static bool AllowsNull(JsonElement property) =>
+        (property.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.Array
+            && type.EnumerateArray().Any(t => t.GetString() == "null"))
+        || (property.TryGetProperty("oneOf", out var one)
+            && one.EnumerateArray().Any(o => o.TryGetProperty("type", out var t) && t.GetString() == "null"));
 
     [Fact]
     public void BothDocumentsCarryTheSameApiVersion()

@@ -95,6 +95,16 @@ public static class OpenApiDocuments
             return Task.CompletedTask;
         });
 
+        // The API leaves a null out of its JSON (Program.cs), so a member that can be null may be missing. Configuration
+        // export writes its nulls (ConfigExport.FileJson), which an optional member that can be null also describes.
+        options.AddDocumentTransformer((doc, _, _) =>
+        {
+            foreach (var (name, schema) in doc.Components?.Schemas ?? new Dictionary<string, IOpenApiSchema>())
+                LeaveOptionalWhatCanBeNull(name, schema);
+
+            return Task.CompletedTask;
+        });
+
         options.AddOperationTransformer((operation, context, _) =>
         {
             // The document-wide requirement above is right for almost everything, and wrong for
@@ -111,4 +121,29 @@ public static class OpenApiDocuments
             return Task.CompletedTask;
         });
     }
+
+    /// <summary>
+    /// Members that are nullable in C#, so that a handler can say what is missing, and that it refuses a request
+    /// without. They are published as required and not null. Export always writes a path for a source.
+    /// </summary>
+    private static readonly string[] RefusedWhenMissing = ["ExportedSource.rootPath"];
+
+    private static void LeaveOptionalWhatCanBeNull(string schemaName, IOpenApiSchema schema)
+    {
+        if (schema.Required is not { } required || schema.Properties is not { } properties) return;
+
+        foreach (var (name, property) in properties)
+        {
+            if (!AllowsNull(property)) continue;
+
+            if (property is OpenApiSchema declared && RefusedWhenMissing.Contains($"{schemaName}.{name}"))
+                declared.Type &= ~JsonSchemaType.Null;
+            else
+                required.Remove(name);
+        }
+    }
+
+    private static bool AllowsNull(IOpenApiSchema property) =>
+        property.Type?.HasFlag(JsonSchemaType.Null) == true
+        || property.OneOf?.Any(option => option.Type == JsonSchemaType.Null) == true;
 }

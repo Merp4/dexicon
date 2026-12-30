@@ -1093,7 +1093,7 @@ function FramingModal({
   const [queryTemplate, setQueryTemplate] = useState(model.queryTemplate);
   const [notes, setNotes] = useState('');
   // What the server answered, kept to show before closing: the chunk sets it queued, or the note of a save that queued none.
-  const [saved, setSaved] = useState<{ reindexing: string[]; note: string | null } | null>(null);
+  const [saved, setSaved] = useState<{ reindexing: string[]; note?: string | null } | null>(null);
 
   const valid =
     documentTemplate.includes('{text}') && queryTemplate.includes('{text}') && !queryTemplate.includes('{title}');

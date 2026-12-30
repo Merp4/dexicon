@@ -149,6 +149,16 @@ public sealed class SearchPresentationDistinctTests
         Score = score,
     };
 
+    [Theory]
+    [InlineData("books", "ai/Handbook.pdf", "books/ai", "Handbook.pdf")]
+    [InlineData("", "books/Handbook.pdf", "books", "Handbook.pdf")]
+    public void AFileReachedThroughTwoOverlappingSourcesIsOneResult(string outerRoot, string outerPath, string innerRoot, string innerPath)
+    {
+        var hits = new[] { Hit(outerPath, 0.9f, outerRoot), Hit(innerPath, 0.8f, innerRoot) };
+
+        SearchPresentation.DistinctByTitle(hits, 5).Count.ShouldBe(1);
+    }
+
     [Fact]
     public void TheSameTitleInTwoFormatsIsOneResult()
     {

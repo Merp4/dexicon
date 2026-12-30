@@ -2031,7 +2031,6 @@
         "required": [
           "id",
           "name",
-          "description",
           "embeddingProvider",
           "embeddingModel",
           "embeddingDimensions",
@@ -2039,20 +2038,16 @@
           "chunkSize",
           "chunkOverlap",
           "boundaryMode",
-          "customBoundaryPattern",
           "unitAware",
           "sentenceAware",
           "headingContext",
-          "titleContext",
           "isDefault",
           "state",
           "fileCount",
           "chunkCount",
           "pendingCount",
           "failedCount",
-          "createdUtc",
-          "lastIndexedUtc",
-          "promoteBlocker"
+          "createdUtc"
         ],
         "type": "object",
         "properties": {
@@ -2156,8 +2151,7 @@
       },
       "ChunkSetUpdated": {
         "required": [
-          "chunkSet",
-          "rechunkJob"
+          "chunkSet"
         ],
         "type": "object",
         "properties": {
@@ -2625,12 +2619,6 @@
         }
       },
       "CorpusDefaults": {
-        "required": [
-          "useGitignore",
-          "maxFileBytes",
-          "includeGlobs",
-          "excludeGlobs"
-        ],
         "type": "object",
         "properties": {
           "useGitignore": {
@@ -2678,10 +2666,8 @@
         "required": [
           "id",
           "name",
-          "description",
           "state",
           "createdUtc",
-          "lastIndexedUtc",
           "sourceCount",
           "fileCount",
           "chunkCount",
@@ -3063,8 +3049,7 @@
           "endpoint",
           "provider",
           "model",
-          "dimensions",
-          "error"
+          "dimensions"
         ],
         "type": "object",
         "properties": {
@@ -3096,12 +3081,10 @@
         "required": [
           "name",
           "sizeBytes",
-          "dimensions",
           "inUse",
           "documentTemplate",
           "queryTemplate",
-          "templateOrigin",
-          "measured"
+          "templateOrigin"
         ],
         "type": "object",
         "properties": {
@@ -3148,8 +3131,7 @@
           "provider",
           "managed",
           "configured",
-          "models",
-          "note"
+          "models"
         ],
         "type": "object",
         "properties": {
@@ -3181,8 +3163,7 @@
           "name",
           "kind",
           "managed",
-          "configured",
-          "detail"
+          "configured"
         ],
         "type": "object",
         "properties": {
@@ -3227,13 +3208,11 @@
       "ExportedChunkSet": {
         "required": [
           "name",
-          "description",
           "embeddingProvider",
           "embeddingModel",
           "chunkSize",
           "chunkOverlap",
           "boundaryMode",
-          "customBoundaryPattern",
           "unitAware",
           "sentenceAware",
           "headingContext",
@@ -3296,7 +3275,6 @@
       "ExportedCorpus": {
         "required": [
           "name",
-          "description",
           "defaults",
           "sources",
           "chunkSets"
@@ -3330,12 +3308,6 @@
         }
       },
       "ExportedFilters": {
-        "required": [
-          "includeGlobs",
-          "excludeGlobs",
-          "useGitignore",
-          "maxFileBytes"
-        ],
         "type": "object",
         "properties": {
           "includeGlobs": {
@@ -3376,8 +3348,7 @@
           "name",
           "scopes",
           "allCorpora",
-          "corpora",
-          "expiresUtc"
+          "corpora"
         ],
         "type": "object",
         "properties": {
@@ -3413,8 +3384,7 @@
           "provider",
           "model",
           "documentTemplate",
-          "queryTemplate",
-          "notes"
+          "queryTemplate"
         ],
         "type": "object",
         "properties": {
@@ -3442,8 +3412,7 @@
         "required": [
           "kind",
           "rootPath",
-          "filters",
-          "git"
+          "filters"
         ],
         "type": "object",
         "properties": {
@@ -3451,10 +3420,7 @@
             "type": "string"
           },
           "rootPath": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": "string"
           },
           "filters": {
             "$ref": "#/components/schemas/ExportedFilters"
@@ -3474,11 +3440,9 @@
       "ExtractedTextResponse": {
         "required": [
           "sha256",
-          "title",
           "extractor",
           "extractedChars",
           "extractedUtc",
-          "emptyReason",
           "preview"
         ],
         "type": "object",
@@ -3542,11 +3506,8 @@
           "id",
           "relativePath",
           "status",
-          "statusDetail",
-          "language",
           "sizeBytes",
-          "chunkCount",
-          "indexedUtc"
+          "chunkCount"
         ],
         "type": "object",
         "properties": {
@@ -3591,7 +3552,6 @@
       "GitFollowed": {
         "required": [
           "ref",
-          "name",
           "shadowed"
         ],
         "type": "object",
@@ -3614,10 +3574,6 @@
         }
       },
       "GitHead": {
-        "required": [
-          "branch",
-          "sha"
-        ],
         "type": "object",
         "properties": {
           "branch": {
@@ -3682,8 +3638,7 @@
         "required": [
           "name",
           "shortName",
-          "sha",
-          "committedUtc"
+          "sha"
         ],
         "type": "object",
         "properties": {
@@ -3756,8 +3711,7 @@
           "head",
           "local",
           "remoteTracking",
-          "prefetched",
-          "lastFetchUtc"
+          "prefetched"
         ],
         "type": "object",
         "properties": {
@@ -3795,8 +3749,7 @@
       "GitRefsResponse": {
         "required": [
           "path",
-          "isRepository",
-          "listing"
+          "isRepository"
         ],
         "type": "object",
         "properties": {
@@ -3821,9 +3774,6 @@
       "GitTracking": {
         "required": [
           "ref",
-          "branch",
-          "upstream",
-          "lastFetchUtc",
           "observedUtc"
         ],
         "type": "object",
@@ -3864,8 +3814,6 @@
         "required": [
           "name",
           "shortName",
-          "ahead",
-          "behind",
           "gone"
         ],
         "type": "object",
@@ -3923,7 +3871,6 @@
           "qdrant",
           "ollama",
           "corpora",
-          "activeJob",
           "missingModels",
           "changedModels",
           "changedFramings"
@@ -3987,8 +3934,7 @@
         "required": [
           "kind",
           "name",
-          "outcome",
-          "detail"
+          "outcome"
         ],
         "type": "object",
         "properties": {
@@ -4101,19 +4047,14 @@
         "required": [
           "id",
           "corpusId",
-          "chunkSetId",
           "kind",
           "state",
-          "phase",
           "filesTotal",
           "filesDone",
           "filesSkipped",
           "filesFailed",
           "chunksWritten",
-          "error",
-          "queuedUtc",
-          "startedUtc",
-          "finishedUtc"
+          "queuedUtc"
         ],
         "type": "object",
         "properties": {
@@ -4252,12 +4193,8 @@
       "LibraryDocument": {
         "required": [
           "sha256",
-          "originalFileName",
           "sizeBytes",
-          "mediaType",
-          "title",
           "extractedChars",
-          "emptyReason",
           "createdUtc",
           "attachments"
         ],
@@ -4337,12 +4274,9 @@
           "provider",
           "model",
           "dimensions",
-          "maxInputChars",
           "truncatesSilently",
           "recommendedChunkChars",
           "recommendedChunkTokens",
-          "charsPerToken",
-          "contextTokens",
           "embedCalls",
           "tookMs",
           "summary"
@@ -4406,10 +4340,8 @@
       },
       "ModelMeasurement": {
         "required": [
-          "maxInputChars",
           "truncatesSilently",
           "recommendedChunkTokens",
-          "charsPerToken",
           "measuredUtc"
         ],
         "type": "object",
@@ -4445,8 +4377,7 @@
         "required": [
           "provider",
           "model",
-          "reindexing",
-          "note"
+          "reindexing"
         ],
         "type": "object",
         "properties": {
@@ -4901,11 +4832,8 @@
           "surface",
           "corpora",
           "mode",
-          "query",
           "queryChars",
-          "filters",
           "hits",
-          "topScore",
           "tookMs",
           "degraded",
           "noted"
@@ -4978,9 +4906,7 @@
       "SearchLogPage": {
         "required": [
           "items",
-          "nextBefore",
           "matching",
-          "oldestUtc",
           "settings"
         ],
         "type": "object",
@@ -5154,7 +5080,6 @@
         "required": [
           "id",
           "kind",
-          "rootPath",
           "useGitignore",
           "maxFileBytes",
           "includeGlobs",
@@ -5263,8 +5188,7 @@
       },
       "SourceUpdated": {
         "required": [
-          "source",
-          "indexJob"
+          "source"
         ],
         "type": "object",
         "properties": {
@@ -5304,9 +5228,6 @@
           "name",
           "scopes",
           "createdUtc",
-          "lastUsedUtc",
-          "expiresUtc",
-          "revokedUtc",
           "corpusIds",
           "allCorpora"
         ],
@@ -5530,7 +5451,6 @@
       },
       "UploadFailure": {
         "required": [
-          "file",
           "error"
         ],
         "type": "object",
@@ -5580,10 +5500,8 @@
           "sha256",
           "fileName",
           "sizeBytes",
-          "title",
           "extractedChars",
           "deduplicated",
-          "warning",
           "fileId"
         ],
         "type": "object",
@@ -5626,8 +5544,7 @@
         "required": [
           "name",
           "relativePath",
-          "isDirectory",
-          "childCount"
+          "isDirectory"
         ],
         "type": "object",
         "properties": {

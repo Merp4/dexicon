@@ -245,6 +245,10 @@ public static class SearchPresentation
         var dot = file.LastIndexOf('.');
         if (dot > 0 && ExtractorRegistry.For(file) is not null) file = file[..dot];
 
-        return $"{hit.SourceRoot ?? hit.SourceId ?? string.Empty}\0{dir}{file}";
+        if (hit.SourceRoot is not { } root) return $"{hit.SourceId}\0{dir}{file}";
+
+        // The path from the workspace root, so that one file indexed through two overlapping sources has one key.
+        var folder = root.Replace('\\', '/').Trim('/');
+        return folder.Length == 0 ? $"{dir}{file}" : $"{folder}/{dir}{file}";
     }
 }

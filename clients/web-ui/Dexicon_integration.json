@@ -233,7 +233,6 @@
         "required": [
           "id",
           "name",
-          "description",
           "embeddingProvider",
           "embeddingModel",
           "embeddingDimensions",
@@ -241,20 +240,16 @@
           "chunkSize",
           "chunkOverlap",
           "boundaryMode",
-          "customBoundaryPattern",
           "unitAware",
           "sentenceAware",
           "headingContext",
-          "titleContext",
           "isDefault",
           "state",
           "fileCount",
           "chunkCount",
           "pendingCount",
           "failedCount",
-          "createdUtc",
-          "lastIndexedUtc",
-          "promoteBlocker"
+          "createdUtc"
         ],
         "type": "object",
         "properties": {
@@ -627,12 +622,6 @@
         }
       },
       "CorpusDefaults": {
-        "required": [
-          "useGitignore",
-          "maxFileBytes",
-          "includeGlobs",
-          "excludeGlobs"
-        ],
         "type": "object",
         "properties": {
           "useGitignore": {
@@ -680,10 +669,8 @@
         "required": [
           "id",
           "name",
-          "description",
           "state",
           "createdUtc",
-          "lastIndexedUtc",
           "sourceCount",
           "fileCount",
           "chunkCount",
@@ -826,9 +813,6 @@
       "GitTracking": {
         "required": [
           "ref",
-          "branch",
-          "upstream",
-          "lastFetchUtc",
           "observedUtc"
         ],
         "type": "object",
@@ -869,8 +853,6 @@
         "required": [
           "name",
           "shortName",
-          "ahead",
-          "behind",
           "gone"
         ],
         "type": "object",
@@ -910,19 +892,14 @@
         "required": [
           "id",
           "corpusId",
-          "chunkSetId",
           "kind",
           "state",
-          "phase",
           "filesTotal",
           "filesDone",
           "filesSkipped",
           "filesFailed",
           "chunksWritten",
-          "error",
-          "queuedUtc",
-          "startedUtc",
-          "finishedUtc"
+          "queuedUtc"
         ],
         "type": "object",
         "properties": {
@@ -1243,7 +1220,6 @@
         "required": [
           "id",
           "kind",
-          "rootPath",
           "useGitignore",
           "maxFileBytes",
           "includeGlobs",

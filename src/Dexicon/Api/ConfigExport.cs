@@ -99,8 +99,8 @@ public static class ConfigEndpoints
 
     /// <summary>
     /// How the file is written: indented, because it is read in a diff, with properties in declaration order and every
-    /// property written, a null as <c>null</c>, so the file says what the OpenAPI document says and a reader can tell
-    /// "inherits" from "none". Two exports of one state are the same text.
+    /// property written, a null as <c>null</c>, so a reader can tell "inherits" from "none". The OpenAPI document lists
+    /// those members as optional and nullable, so a null matches it. Two exports of one state are the same text.
     /// </summary>
     internal static readonly JsonSerializerOptions FileJson = new(JsonSerializerDefaults.Web)
     {
