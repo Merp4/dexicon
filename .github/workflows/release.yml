@@ -179,9 +179,8 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          # arm64 costs almost nothing here: both builder stages run on the native
-          # builder and emit architecture-independent IL, so only the small runtime
-          # layer differs. See the Dockerfile.
+          # Both builder stages run on the native builder, so no SDK is emulated for
+          # arm64. The server is published once for each architecture. See the Dockerfile.
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

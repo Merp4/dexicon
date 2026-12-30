@@ -460,9 +460,8 @@ Hardening, matching the compose file:
   docker buildx imagetools inspect ghcr.io/<owner>/dexicon:0.6.1 --format '{{ json .SBOM }}'
   ```
 - Published multi-arch (`linux/amd64`, `linux/arm64`) so it runs on Apple silicon. Both
-  builder stages run on the build platform and emit architecture-independent IL
-  (`UseAppHost=false`), so the arm64 image costs one small runtime layer rather than a
-  full emulated SDK build.
+  builder stages run on the build platform, so no SDK is emulated. The server stage
+  publishes once for each architecture, and each image holds only its own native libraries.
 
 ## Image tags
 
