@@ -25,7 +25,11 @@ const DOCUMENT_FORMAT = /(?<=[^/])\.(pdf|docx|pptx|epub|html?)$/i;
  */
 export function documentOf(hit: SearchHit): string {
   const path = hit.filePath.replaceAll('\\', '/').replace(DOCUMENT_FORMAT, '');
-  return `${hit.sourceRoot ?? hit.sourceId ?? ''}\0${path}`.toLowerCase();
+  if (hit.sourceRoot == null) return `${hit.sourceId ?? ''}\0${path}`.toLowerCase();
+
+  // The path from the workspace root, so that one file indexed through two overlapping sources is one document.
+  const folder = hit.sourceRoot.replaceAll('\\', '/').replace(/^\/+|\/+$/g, '');
+  return (folder ? `${folder}/${path}` : path).toLowerCase();
 }
 
 /**

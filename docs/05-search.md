@@ -409,7 +409,7 @@ comparing two extractions of one title wants and what an agent almost never does
 eight queries: **40,715 → 6,532 characters per call, 10,178 → 1,633 tokens.**
 
 **`distinctTitles`**, default on, returns one result per document. Two hits are one document when
-they come from the same source and folder and their names are equal once an extension the extractors
+they are in the same folder of the workspace, whether one source reached it or two overlapping ones (uploaded documents are compared within one corpus's uploads), and their names are equal once an extension the extractors
 claim by extension alone (`.pdf`, `.docx`, `.pptx`, `.epub`, `.html`, `.htm`) is removed. `run.ps1`
 and `run.sh`, `Button.tsx` and `Button.css`, and `Setup.pdf` and `Setup.md` are kept apart in each
 pair. A `.jsonl` transcript keeps its extension in the comparison, because its extractor claims a

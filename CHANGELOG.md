@@ -56,6 +56,11 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Fixed
 
+- **A file indexed through two overlapping sources is one result** when `distinctTitles` is on. It was returned once
+  for each source.
+- **The OpenAPI documents list a member that can be null as optional.** The API leaves a null out of its JSON, and the
+  documents listed those members as required, so generated clients typed them as always present.
+  `ExportedSource.rootPath` is now listed as a required string. Import already refused a source without it.
 - **The `search_index` description of `maxCharsPerHit` says that 1 lists where something is found,** with almost
   none of each result's text.
 - **A job no longer reads 100% while its next source is being listed.** The progress bar and `index_status` show
