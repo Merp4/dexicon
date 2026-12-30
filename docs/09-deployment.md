@@ -611,6 +611,9 @@ every query with nothing, so run a search afterwards to confirm the vectors came
 from such a catalogue works: a collection that does not exist has no vectors to delete
 ([04](04-ingestion.md)), and a reindex creates the collection again.
 
+Every pull request runs `verify` on the image built from that change, and checks that a key and a vector
+collection made before the backup are there after the restore.
+
 ### The warnings on first run
 
 A first start on a new catalogue applies every migration in turn, and EF Core's migration

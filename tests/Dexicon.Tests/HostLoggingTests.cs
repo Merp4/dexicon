@@ -1,10 +1,18 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Dexicon.Api;
+using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Configuration;
+using Dexicon.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Serilog.Events;
+using Serilog.Extensions.Logging;
 
 namespace Dexicon.Tests;
 
@@ -19,6 +27,7 @@ namespace Dexicon.Tests;
 public sealed class HostLoggingTests : IDisposable
 {
     private const string ForgedLine = "[10:00:00Z INF] forged";
+    private const string AdminPassword = "a-test-password-for-this-run";
 
     private readonly string _data = Path.Combine(Path.GetTempPath(), $"dexicon-host-{Guid.NewGuid():N}");
     private readonly Dictionary<string, string?> _saved = [];
@@ -39,7 +48,7 @@ public sealed class HostLoggingTests : IDisposable
         Set("DEXICON__OLLAMA__ENDPOINT", "http://127.0.0.1:1");
         Set("DEXICON__OLLAMA__MAXRETRIES", "0");
         Set("DEXICON__INDEXING__REFRESHMINUTES", "0");
-        Set("DEXICON__ADMIN__PASSWORD", "a-test-password-for-this-run");
+        Set("DEXICON__ADMIN__PASSWORD", AdminPassword);
     }
 
     public void Dispose()
@@ -89,6 +98,108 @@ public sealed class HostLoggingTests : IDisposable
         lines.ShouldContain(l => l.StartsWith("    " + ForgedLine, StringComparison.Ordinal), "the exception's forged line, indented");
         captured.ToString().ShouldNotContain(TestText.Csi);
         lines.ShouldContain(l => l.Contains("ERR] Refused \"a\\n" + ForgedLine, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task NoPasswordSessionOrKeyIsWrittenToTheLog()
+    {
+        const string wrongPassword = "a-wrong-password-for-this-run";
+        var ct = TestContext.Current.CancellationToken;
+        Isolate();
+        // For the lines written through Serilog's static logger, which the host's own logger below does not replace.
+        Set("DEXICON__LOG__LEVEL", "Trace");
+        var captured = new StringWriter();
+        Console.SetOut(captured);
+        string session, key, altered;
+
+        // The server's own logger is process-wide, and a server an earlier test started can still be closing it. This
+        // host is given one of its own, built the way the server builds it, at the most detailed level.
+        await using var logger = LogOutput.Configuration(LogEventLevel.Verbose).CreateLogger();
+        await using (var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(
+            b => b.ConfigureServices(s => s.AddSingleton<ILoggerFactory>(new SerilogLoggerFactory(logger)))))
+        {
+            var client = factory.CreateClient();
+            async Task<HttpStatusCode> Send(string? bearer, HttpMethod method, string url, object? body = null)
+            {
+                using var request = new HttpRequestMessage(method, url);
+                if (bearer is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+                if (body is not null) request.Content = JsonContent.Create(body);
+                request.Headers.Accept.ParseAdd("application/json, text/event-stream");
+                using var response = await client.SendAsync(request, ct);
+                return response.StatusCode;
+            }
+
+            (await Send(null, HttpMethod.Post, "/api/session", new SignInRequest(wrongPassword)))
+                .ShouldBe(HttpStatusCode.Unauthorized);
+            var signedIn = await client.PostAsJsonAsync("/api/session", new SignInRequest(AdminPassword), ct);
+            session = (await signedIn.Content.ReadFromJsonAsync<SignInResponse>(ct))!.Token;
+
+            using var create = new HttpRequestMessage(HttpMethod.Post, "/api/tokens")
+            {
+                Content = JsonContent.Create(new CreateTokenRequest("logged", [Scopes.Search])),
+            };
+            create.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session);
+            using var created = await client.SendAsync(create, ct);
+            var issued = (await created.Content.ReadFromJsonAsync<CreatedTokenResponse>(ct))!;
+            key = issued.Secret;
+            // A corpus for the key to search. With none, a search is refused before it reaches the embedder or Qdrant.
+            // Written to the catalogue, because creating one through the API needs the embedder.
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+                var corpus = new Corpus { Id = "corpus-1", Name = "logged", State = CorpusState.Ready, CreatedUtc = DateTime.UtcNow };
+                corpus.ChunkSets.Add(new ChunkSet
+                {
+                    Id = "set-1",
+                    CorpusId = corpus.Id,
+                    Name = "default",
+                    EmbeddingModel = "embeddinggemma",
+                    EmbeddingDimensions = 768,
+                    CollectionName = "logged",
+                    ChunkSize = 256,
+                    ChunkOverlap = 0,
+                    BoundaryMode = "blank-line",
+                    IsDefault = true,
+                    State = CorpusState.Ready,
+                    CreatedUtc = DateTime.UtcNow,
+                });
+                db.Corpora.Add(corpus);
+                await db.SaveChangesAsync(ct);
+            }
+            altered = key[..^1] + (key[^1] == 'a' ? 'b' : 'a');
+
+            (await Send(key, HttpMethod.Get, "/api/corpora")).ShouldBe(HttpStatusCode.OK);
+            (await Send(key, HttpMethod.Get, "/api/tokens")).ShouldBe(HttpStatusCode.Forbidden);
+            // Ollama and Qdrant are unreachable here, so both searches fail inside the server, on the paths that log it.
+            await Send(key, HttpMethod.Post, "/api/search", new { query = "anything" });
+            await Send(key, HttpMethod.Post, "/mcp",
+                new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name = "search_index", arguments = new { query = "anything" } } });
+            (await Send(altered, HttpMethod.Get, "/api/corpora")).ShouldBe(HttpStatusCode.Unauthorized);
+
+            (await Send(session, HttpMethod.Delete, $"/api/tokens/{issued.Token.Id}")).ShouldBe(HttpStatusCode.NoContent);
+            (await Send(key, HttpMethod.Get, "/api/corpora")).ShouldBe(HttpStatusCode.Unauthorized);
+            (await Send(session, HttpMethod.Delete, "/api/session")).ShouldBe(HttpStatusCode.NoContent);
+            (await Send(session, HttpMethod.Get, "/api/corpora")).ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        var log = captured.ToString();
+        // The capture has to hold the lines written about these requests, or the checks below would pass on nothing.
+        log.ShouldContain("Failed admin sign-in");
+        log.ShouldContain("Admin signed in");
+        log.ShouldContain("Rejected request to \"/api/corpora\"");
+        log.ShouldContain("\"POST\" \"/api/search\"");
+        log.ShouldContain("\"tools/call\"");
+        (log.Split("Embedding unavailable").Length - 1).ShouldBe(2, "the REST search and the MCP search each say so");
+        log.ShouldContain(" VRB] ", Case.Sensitive, "the most detailed level is in force");
+
+        // The start of the key's and the session's random parts is checked too, for a value logged cut short.
+        var sessionStart = session[AdminSessions.Prefix.Length..][..12];
+        foreach (var secret in (string[])
+            [AdminPassword, wrongPassword, session, sessionStart, Secret(key), Secret(altered), Secret(key)[..12]])
+            log.ShouldNotContain(secret, Case.Sensitive);
+
+        // dex_<id>_<secret>: the id has no underscore and the secret can.
+        static string Secret(string presented) => presented.Split('_', 3)[2];
     }
 
     [Fact]
