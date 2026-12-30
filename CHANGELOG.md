@@ -16,7 +16,15 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
-## Unreleased
+## 0.14.0 — 2026-12-30
+
+Links to searches and files, themes, a list of the files a job could not index, licence notices in the container image, and fixes to how folders are walked.
+
+### ⚠️ Upgrading
+
+- **One migration.** `RecordJobFileFailures` adds a `job_failures` table. No key's scopes or reach change, and nothing is re-chunked.
+- **The next refresh can change what is indexed.** UTF-16 files with a byte order mark are now indexed, which embeds them. A `.dexiconignore` inside a folder that the exclude globs match is no longer read, so files that its `!` lines brought back leave the index.
+- **A search with an unknown `language` is now refused.** It used to return no results. Check any script or agent instructions that pass one.
 
 ### Added
 
@@ -31,6 +39,7 @@ with no section here fails its release rather than publishing an undescribed one
 - The sign-in page shows where to find the password behind **Where do I find the password?**, and after a wrong password.
 - **Returning to the browser tab reloads health, corpora, jobs, approvals and keys**, and the health, Jobs and Approvals polls stop while the tab is hidden. Going back to Jobs, Approvals or Access within five minutes shows what it last loaded while it reloads. On Access, **Edit scopes** and **Edit corpora** wait for the reload. Search history still waits for **Refresh**.
 - The current section in the top bar is underlined instead of filled with the accent colour.
+- The dependency health panel scrolls when it is taller than the room below its button, and closes when focus moves elsewhere.
 - The top bar stays on one row in a window 1,024 pixels wide.
 - The warning for fewer results than asked for no longer names the `distinctTitles` parameter. It says to turn off "one hit per title".
 - Times such as **finished 3h ago** on jobs, sources and the revoke dialog show the date and time when you hover over them.
