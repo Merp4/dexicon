@@ -209,6 +209,8 @@ describe("a key's scopes", () => {
 
   it.each([
     ['In 7 days', 7],
+    ['In 30 days', 30],
+    ['In 90 days', 90],
     ['In 1 year', 365],
   ])('are created to expire when %s is chosen', async (choice, days) => {
     const user = userEvent.setup();
@@ -233,6 +235,19 @@ describe("a key's scopes", () => {
 
     expect(await screen.findByText(localTime('2031-03-04T12:00:00Z'))).toBeInTheDocument();
     expect(screen.getAllByText('Expires')).toHaveLength(1);
+  });
+
+  it('show no date once revoked', async () => {
+    const user = userEvent.setup();
+    listTokens.mockResolvedValue([
+      token({ name: 'gone', expiresUtc: '2031-03-04T12:00:00Z', revokedUtc: '2026-01-02T12:00:00Z' }),
+    ]);
+    renderWithQuery(<AccessView onError={vi.fn()} />);
+
+    await user.click(await screen.findByText('Revoked keys (1)'));
+
+    expect(screen.getByText('gone')).toBeInTheDocument();
+    expect(screen.queryByText('Expires')).not.toBeInTheDocument();
   });
 
   it('hold one of configure and configure-with-approval, never both', async () => {

@@ -24,7 +24,7 @@ describe('the error boundary', () => {
     expect(screen.getByText('header')).toBeInTheDocument();
   });
 
-  it('draws again when the screen changes', () => {
+  it('draws again when the reset key changes', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { rerender } = render(<ErrorBoundary resetKey="/a"><Broken /></ErrorBoundary>);
     expect(screen.getByRole('alert')).toBeInTheDocument();
@@ -35,7 +35,7 @@ describe('the error boundary', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('keeps the message while the screen is the same', () => {
+  it('keeps the message while the reset key is the same', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { rerender } = render(<ErrorBoundary resetKey="/a"><Broken /></ErrorBoundary>);
 

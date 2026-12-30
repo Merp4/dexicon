@@ -34,6 +34,9 @@ public sealed partial class EndpointScopeHostTests : IDisposable
         "GET /openapi/{documentName}.json",
         // The MCP transport. Each tool checks its own scope.
         "POST /mcp",
+        // Answers 404 for a name under /openapi/ that is not published.
+        "GET /openapi/{rest}",
+        "POST /openapi/{rest}",
     ];
 
     private void Set(string name, string? value)
@@ -89,7 +92,8 @@ public sealed partial class EndpointScopeHostTests : IDisposable
 
         var routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
-            .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [])
+            // A route mapped without a method answers any, so it is called with a read and a write.
+            .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET", "POST"])
                 .Select(method => (Method: method, Pattern: Normalised(endpoint))))
             .Where(route => !DexiconAuthMiddleware.IsAnonymous(Filled(route.Pattern)))
             .Where(route => !NeedNoScope.Contains($"{route.Method} {route.Pattern}"))

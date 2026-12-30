@@ -211,6 +211,8 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
 function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   // The screen, and the corpus open on it, as the address names them.
   const location = useLocation();
+  // The key alone is the same for two addresses the router did not write, such as one typed by hand.
+  const shownAddress = `${location.key} ${location.pathname}${location.search}`;
   const { pathname } = location;
   const navigate = useNavigate();
   const { view, corpus } = parsePath(pathname);
@@ -483,7 +485,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         ) : (
           // One route to a view. Which view an address names is `parsePath`'s to say, so an unknown one, which it reads
           // as Search, has no route of its own and is sent to Search.
-          <ErrorBoundary resetKey={pathname}>
+          <ErrorBoundary resetKey={shownAddress}>
             <Routes>
               {/* While the list has not loaded the scope is empty (nothing can be selected and Search again leaves it open), so `corporaListed` changes only the hint of the empty screen. */}
               <Route caseSensitive path="search/*" element={(
@@ -3313,7 +3315,7 @@ function KeyFacts({ token, nameOf }: { token: TokenSummary; nameOf: (id: string)
             ? <Badge tone="warn">no corpus</Badge>
             : token.corpusIds.map((id) => <Badge key={id}>{nameOf(id)}</Badge>)}
       </dd>
-      {token.expiresUtc && (
+      {token.expiresUtc && !token.revokedUtc && (
         <>
           <dt className="dim">Expires</dt>
           <dd className="m-0 flex min-h-[24px] items-center">{localTime(token.expiresUtc)}</dd>

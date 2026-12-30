@@ -3,7 +3,7 @@ import { Button } from './ui';
 
 /**
  * Shows a message in place of whatever could not be drawn, where React would otherwise remove the whole app. React only
- * offers this to a class. A change of `resetKey` draws the children again, so leaving a broken screen recovers.
+ * offers this to a class. A change of `resetKey` draws the children again, so a change of address recovers.
  */
 export class ErrorBoundary extends Component<{ resetKey?: string; children: ReactNode }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
