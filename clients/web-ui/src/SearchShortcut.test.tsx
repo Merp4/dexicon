@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { SearchView } from './App';
+import { SearchView } from './SearchView';
 import type { Corpus } from './api';
 
 /** The "/" key moves focus to the query box, and only when the person is not typing or in a dialog. */

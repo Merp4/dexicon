@@ -14,7 +14,7 @@ import type { Corpus } from '../api';
  *
  * A corpus with no history source is unchanged, which is almost all of them.
  *
- * It lives here rather than in `App.tsx` because `ChunkSets.tsx` needs it too, and
+ * It lives here rather than in one screen's file because `ChunkSets.tsx` needs it too, and
  * importing it from there would close a cycle.
  */
 export function unitFor(sources: Corpus['sources'] | undefined, n: number): string {

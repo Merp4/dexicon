@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { JobsView } from './App';
+import { JobsView } from './JobsView';
 import { localTime } from './ui';
 import { api } from './api';
 import type { Corpus, Job, Progress } from './api';

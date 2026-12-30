@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { SettingsView } from './App';
+import { SettingsView } from './SettingsView';
 
 it('has the configuration export and import in one panel', () => {
   render(<SettingsView />);
