@@ -118,18 +118,20 @@ public sealed class SourcePreviewTests : IAsyncLifetime
         Write("notes/a.md");
         Write("notes/b.txt");
         Write("notes/new.md");
+        Write("notes/broken.md");
         await IndexedAsync(
             ("a.md", FileStatus.Indexed, 1), ("b.txt", FileStatus.Indexed, 1),
-            // None of these is searchable, so none is listed as removed. A pending file is still to be added.
+            // None of these is searchable, so none is listed as removed. A pending or failed file is still to be added.
+            ("broken.md", FileStatus.Failed, 0),
             ("too-big.txt", FileStatus.Skipped, 0), ("scan.txt", FileStatus.Empty, 0), ("new.md", FileStatus.Pending, 0));
 
         var preview = (await PreviewAsync(new AddSourceRequest("notes", IncludeGlobs: ["*.md"]),
             replaces: IndexingHarness.SourceIdFor(0))).Value!;
 
-        preview.Files.ShouldBe(["a.md", "new.md"]);
-        preview.Changes.Added.ShouldBe(["new.md"]);
+        preview.Files.ShouldBe(["a.md", "broken.md", "new.md"]);
+        preview.Changes.Added.ShouldBe(["broken.md", "new.md"]);
         preview.Changes.Removed.ShouldBe(["b.txt"]);
-        (preview.Changes.AddedCount, preview.Changes.RemovedCount).ShouldBe((1, 1));
+        (preview.Changes.AddedCount, preview.Changes.RemovedCount).ShouldBe((2, 1));
     }
 
     [Fact]

@@ -52,7 +52,9 @@ public sealed class SourcePreviewer(
 
         // An edit keeps the source's id, which decides between two sources on one folder.
         var proposed = config.NewSource(corpus, body, replaced?.Id ?? Ulid.NewUlid().ToString());
-        if (replaced is not null && proposed.RootPath != replaced.RootPath)
+        // The stored spelling is canonicalised too: an older version stored a path as it was sent.
+        if (replaced is not null
+            && proposed.RootPath != WorkspaceDiscovery.Canonical(root, replaced.RootPath ?? string.Empty))
             return Refuse("Not this source's folder", "A source's folder cannot be changed. Send the folder it has.");
 
         // The walk reads a folder it cannot list as an empty one, which would preview as "no files".
@@ -135,8 +137,9 @@ public sealed class SourcePreviewer(
                 {
                     f.RelativePath,
                     Searchable = db.FileChunkStates.Any(s => s.FileId == f.Id && s.ChunkCount > 0),
+                    // A failed or skipped file is read again, so it is not counted here.
                     Read = db.FileChunkStates.Any(s => s.FileId == f.Id
-                        && s.Status != FileStatus.Skipped && s.Status != FileStatus.Pending),
+                        && (s.Status == FileStatus.Indexed || s.Status == FileStatus.Empty)),
                 })
                 .ToListAsync(ct);
 
@@ -169,7 +172,9 @@ public sealed class SourcePreviewer(
         walk.ShadowedCount,
         walk.WarningsOmitted == 0
             ? walk.Warnings
-            : [.. walk.Warnings, $"{walk.WarningsOmitted:N0} more warnings are not listed."],
+            : [.. walk.Warnings, walk.WarningsOmitted == 1
+                ? "1 more warning is not listed."
+                : $"{walk.WarningsOmitted:N0} more warnings are not listed."],
         changes);
 
     private static string FirstFolder(string path) =>
