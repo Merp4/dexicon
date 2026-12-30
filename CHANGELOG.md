@@ -54,6 +54,10 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Fixed
 
+- **The `search_index` description of `maxCharsPerHit` says that 1 lists where something is found,** with almost
+  none of each result's text.
+- **A job no longer reads 100% while its next source is being listed.** The progress bar and `index_status` show
+  the files done so far, without a percentage, until that source's files are counted.
 - **A refresh skips the folders that a source's exclude globs match, whatever `!` lines the `.gitignore` holds.** A pattern such as `!*.[Cc]ache/`, from the stock Visual Studio `.gitignore`, made the walk read every excluded folder, including `node_modules`, to find files to bring back. It now enters an excluded folder only for a `!` line that comes after the rule excluding it, and the exclude globs are the last rules. A folder excluded only by an earlier rule, such as the built-in exclusion of `bin`, is still read when a later `!` line could apply to a file inside it. A `.dexiconignore` inside a folder that is now skipped is no longer read, so files that its `!` lines brought back leave the index.
 - **UTF-16 files with a byte order mark in a folder are indexed.** A file with a UTF-16 byte order mark was skipped as binary. SQL Server writes its generated scripts this way. The next refresh picks such files up. The size cap counts bytes, which in UTF-16 are about two for each character. An upload beginning `FF FE 00 00`, the UTF-32 byte order mark, is now refused as binary.
 - A screen that fails to draw shows the error and a **Reload** button. Before, the whole app went blank.

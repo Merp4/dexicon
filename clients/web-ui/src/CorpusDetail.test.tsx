@@ -2403,6 +2403,14 @@ describe('when a run finishes', () => {
   const lastRun = (over: Record<string, unknown>) =>
     ({ c1: { ...(finished as unknown as Record<string, object>).c1, ...over } }) as unknown as typeof props.live;
 
+  it('shows no percentage while the next source is being listed', async () => {
+    render(<CorpusDetail {...props} live={lastRun({ phase: 'discover' })} />);
+
+    const bar = await screen.findByRole('progressbar');
+    expect(bar).toHaveAttribute('aria-valuetext', 'Finding files · 12 files done so far');
+    expect(bar).not.toHaveAttribute('aria-valuenow');
+  });
+
   /**
    * A refresh over an unchanged tree. "Succeeded · 37/37 documents · 0 chunks" read as 37
    * documents done. Not "nothing changed" either: the counters cannot say that, since a
