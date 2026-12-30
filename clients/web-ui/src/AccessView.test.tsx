@@ -471,30 +471,30 @@ const reopen = async () => {
 describe('a list that was read before the screen was opened', () => {
   it('cannot be edited from until it has been read again', async () => {
     renderWithQuery(<Reopened />);
-    await waitFor(() => expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).not.toHaveAttribute('aria-disabled'));
 
     let answer: (keys: TokenSummary[]) => void = () => {};
     listTokens.mockReturnValue(new Promise((r) => { answer = r; }));
     await reopen();
 
-    expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /edit corpora of laptop-agent/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: /edit corpora of laptop-agent/i })).toHaveAttribute('aria-disabled', 'true');
 
     answer([token({ scopes: 'search,ingest' })]);
-    await waitFor(() => expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).toBeEnabled());
-    expect(screen.getByRole('button', { name: /edit corpora of laptop-agent/i })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).not.toHaveAttribute('aria-disabled'));
+    expect(screen.getByRole('button', { name: /edit corpora of laptop-agent/i })).not.toHaveAttribute('aria-disabled');
   });
 
   it('cannot be edited from when reading it again fails', async () => {
     renderWithQuery(<Reopened />);
-    await waitFor(() => expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).not.toHaveAttribute('aria-disabled'));
 
     listTokens.mockRejectedValue(new Error('the server is busy'));
     await reopen();
     await waitFor(() => expect(listTokens).toHaveBeenCalledTimes(2));
     await new Promise((r) => setTimeout(r, 20));
 
-    expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).toHaveAttribute('aria-disabled', 'true');
   });
 });
 
@@ -532,7 +532,7 @@ describe('a key list that cannot be read', () => {
     expect(await screen.findByText('laptop-agent')).toBeInTheDocument();
     expect(onError).not.toHaveBeenCalled();
     // Its ticks come from that list, so there is nothing to choose from.
-    expect(screen.getByRole('button', { name: /edit corpora of laptop-agent/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /edit corpora of laptop-agent/i })).toHaveAttribute('aria-disabled', 'true');
   });
 });
 
@@ -553,27 +553,57 @@ describe('the key list while something is being read', () => {
 
   it('cannot be edited from while the keys are read again', async () => {
     renderWithQuery(<AccessView onError={vi.fn()} />);
-    await waitFor(() => expect(scopes()).toBeEnabled());
+    await waitFor(() => expect(scopes()).not.toHaveAttribute('aria-disabled'));
 
     listTokens.mockReturnValue(new Promise(() => {}));
     await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
 
-    expect(scopes()).toBeDisabled();
+    expect(scopes()).toHaveAttribute('aria-disabled', 'true');
     focusManager.setFocused(undefined);
   });
 
   it('does not report again a failure from an earlier visit', async () => {
     const onError = vi.fn();
     renderWithQuery(<Reopened onError={onError} />);
-    await waitFor(() => expect(scopes()).toBeEnabled());
+    await waitFor(() => expect(scopes()).not.toHaveAttribute('aria-disabled'));
     listTokens.mockRejectedValue(new Error('the server is busy'));
     await reopen();
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
 
     listTokens.mockResolvedValue([token()]);
     await reopen();
-    await waitFor(() => expect(scopes()).toBeEnabled());
+    await waitFor(() => expect(scopes()).not.toHaveAttribute('aria-disabled'));
 
     expect(onError).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('an edit button that is held back while the list is read', () => {
+  const scopes = () => screen.getByRole('button', { name: /edit scopes of laptop-agent/i });
+
+  it('keeps the keyboard focus its dialog gives back after a save', async () => {
+    renderWithQuery(<AccessView onError={vi.fn()} />);
+    await waitFor(() => expect(scopes()).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(scopes());
+    listTokens.mockReturnValue(new Promise(() => {}));
+
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await waitFor(() => expect(scopes()).toHaveFocus());
+    expect(scopes()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('opens nothing when pressed', async () => {
+    renderWithQuery(<AccessView onError={vi.fn()} />);
+    await waitFor(() => expect(scopes()).not.toHaveAttribute('aria-disabled'));
+    listTokens.mockReturnValue(new Promise(() => {}));
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+
+    await userEvent.click(scopes());
+    await userEvent.click(screen.getByRole('button', { name: /edit corpora of laptop-agent/i }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    focusManager.setFocused(undefined);
   });
 });

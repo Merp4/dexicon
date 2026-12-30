@@ -70,6 +70,8 @@ type View = RouteView;
 // One instance of each, so a list that has not arrived is the same value on every draw.
 const NO_CORPORA: Corpus[] = [];
 const NO_TOKENS: TokenSummary[] = [];
+// A button held back this way can still take the focus a closing dialog gives back, which a disabled one cannot.
+const HELD = 'aria-disabled:cursor-default aria-disabled:opacity-50';
 /** How long one health report is waited for. */
 const HEALTH_TIMEOUT_MS = 30000;
 
@@ -3051,6 +3053,8 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
   // The scope and corpus dialogs copy a key's values and save them whole, so they open only from a list that has
   // been read since this screen was opened and is not being read again.
   const current = tokensQuery.isFetchedAfterMount && !tokensQuery.isFetching && !tokensQuery.isError;
+  // The corpus dialog's ticks come from the corpus list.
+  const canMap = current && corporaQuery.data !== undefined;
   // A failed corpus list is reported by the shell's banner.
   useReportError(tokensQuery, onError);
   const [creating, setCreating] = useState(false);
@@ -3106,10 +3110,12 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
                         <Button size="xs" aria-label={`Rename the key ${t.name}`} onClick={() => setRenamingKey(t)}>
                           Rename
                         </Button>
-                        <Button size="xs" aria-label={`Edit scopes of ${t.name}`} disabled={!current} onClick={() => setScoping(t)}>
+                        <Button size="xs" className={HELD} aria-label={`Edit scopes of ${t.name}`} aria-disabled={!current || undefined}
+                          onClick={() => { if (current) setScoping(t); }}>
                           Edit scopes
                         </Button>
-                        <Button size="xs" aria-label={`Edit corpora of ${t.name}`} disabled={!current || corporaQuery.data === undefined} onClick={() => setMapping(t)}>
+                        <Button size="xs" className={HELD} aria-label={`Edit corpora of ${t.name}`} aria-disabled={!canMap || undefined}
+                          onClick={() => { if (canMap) setMapping(t); }}>
                           Edit corpora
                         </Button>
                         {/* Outlined here and solid in the dialog that confirms it. */}
