@@ -52,6 +52,7 @@ with no section here fails its release rather than publishing an undescribed one
 - **The Corpora list has a Sort by menu:** name, recently indexed, recently added, or most files, chunks, sources, chunk sets or failed files. The browser remembers the choice.
 - The text filter on the Corpora list puts matches in the name first, then matches in the description. It also finds a corpus by its source folders, and a corpus found only that way shows the folder on its card.
 - Settings has one **Configuration** panel, with an **Export** part and an **Import** part. They were two panels.
+- **`/app` in the container image is about 50 MB smaller.** It held SQLite's native library for every platform and now holds the one for the image's own architecture, as `/app/libe_sqlite3.so`. The `/app/runtimes` folder is gone.
 
 ### Fixed
 

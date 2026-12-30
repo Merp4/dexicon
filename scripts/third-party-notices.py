@@ -106,7 +106,7 @@ def main() -> int:
 
     used: set[str] = set()
     parts = [
-        "Third-party software in the Dexicon server (/app/*.dll and /app/runtimes).\n"
+        "Third-party software in the Dexicon server (the .dll and .so files in /app).\n"
         f"{len(packages)} NuGet packages. The licence texts named by the packages follow the list.\n"
         "The .NET runtime's own notices are in /usr/share/dotnet.",
     ]
