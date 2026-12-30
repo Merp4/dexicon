@@ -131,7 +131,7 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
               `missing`, not `health.missingModels`: the field is newer than the container
               a dev loop may be running against, and reading `.length` off the undefined it
               returns took the whole page down the moment the panel was opened. See the
-              same note on a source's globs below. */}
+              same note on a source's globs in CorpusDetail.tsx. */}
           {missing.length > 0 && (
             <div className="mt-2.5 grid gap-1.5">
               {missing.map((m) => (
