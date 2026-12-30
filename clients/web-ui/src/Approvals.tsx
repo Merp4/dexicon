@@ -418,9 +418,13 @@ function ApproveChangeModal({ change: c, onClose, onApproved }: {
 }) {
   const [outcome, setOutcome] = useState<string | null>(null);
   const approve = useMutation({
-    mutationFn: () => api.approveConfigRequest(c.id),
-    onSuccess: (done) => {
-      const note = toShow(done, c.gone);
+    // `gone` is taken when the request is sent: the list can be read again while it is out.
+    mutationFn: async () => {
+      const { gone } = c;
+      return { gone, done: await api.approveConfigRequest(c.id) };
+    },
+    onSuccess: ({ done, gone }) => {
+      const note = toShow(done, gone);
       if (note === null) onApproved();
       else setOutcome(note);
     },
@@ -471,9 +475,13 @@ function ApproveModal({ proposal: p, onClose, onApproved }: {
 }) {
   const [outcome, setOutcome] = useState<string | null>(null);
   const approve = useMutation({
-    mutationFn: () => api.approveProposal(p.id),
-    onSuccess: (done) => {
-      const note = toShow(done, p.gone);
+    // `gone` is taken when the request is sent: the list can be read again while it is out.
+    mutationFn: async () => {
+      const { gone } = p;
+      return { gone, done: await api.approveProposal(p.id) };
+    },
+    onSuccess: ({ done, gone }) => {
+      const note = toShow(done, gone);
       if (note === null) onApproved();
       else setOutcome(note);
     },

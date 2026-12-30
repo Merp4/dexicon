@@ -224,6 +224,23 @@ describe('creating a corpus', () => {
     }
   });
 
+  it('stays busy when the model-list error is dismissed while the create is still running', async () => {
+    let failList!: (e: unknown) => void;
+    listEmbeddingModels.mockReturnValue(new Promise((_, reject) => (failList = reject)));
+    createCorpus.mockReturnValue(new Promise(() => {}));
+    const { user, dialog } = await openCreate();
+
+    await user.type(within(dialog).getByLabelText('Name'), 'docs');
+    await user.click(within(dialog).getByRole('button', { name: /^create/i }));
+    await waitFor(() => expect(createCorpus).toHaveBeenCalled());
+    failList(new ApiError(503, 'Embedding provider unreachable', 'Ollama did not answer.'));
+    const alert = await within(dialog).findByRole('alert');
+    await user.click(within(alert).getByRole('button', { name: /dismiss/i }));
+
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /^create/i })).toBeDisabled();
+  });
+
   it('says why the model list is empty when it could not be read', async () => {
     // An empty picker with no reason reads as a provider with no models.
     listEmbeddingModels.mockRejectedValue(new ApiError(503, 'Embedding provider unreachable', 'Ollama did not answer.'));

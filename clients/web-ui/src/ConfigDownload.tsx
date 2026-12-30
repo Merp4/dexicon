@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { api } from './api';
@@ -22,6 +23,8 @@ export function fileText(file: unknown): string {
 }
 
 export function ConfigDownload() {
+  // What the last file left out, kept while the next one is prepared.
+  const [omitted, setOmitted] = useState<string[]>([]);
   const download = useMutation({
     mutationFn: async () => {
       const file = await api.exportConfig();
@@ -34,11 +37,11 @@ export function ConfigDownload() {
       link.remove();
       // After the click has been handled: some browsers cancel a download whose address is released at once.
       setTimeout(() => URL.revokeObjectURL(url), 0);
-      return file.omitted ?? [];
+      setOmitted(file.omitted ?? []);
     },
+    onError: () => setOmitted([]),
   });
   const busy = download.isPending;
-  const omitted = download.data ?? [];
 
   return (
     <div>

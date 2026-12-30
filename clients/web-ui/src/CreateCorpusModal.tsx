@@ -65,7 +65,8 @@ export function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void;
 
   return (
     <Modal title="New corpus" onClose={onClose}>
-      <ErrorBanner error={create.error ?? loadError} onDismiss={() => { create.reset(); setLoadError(null); }} />
+      {/* `reset` also forgets a create that is still running, so it is called only to clear a failed one. */}
+      <ErrorBanner error={create.error ?? loadError} onDismiss={() => { if (create.isError) create.reset(); setLoadError(null); }} />
       <form onSubmit={submit}>
         <Field label="Name" hint="Agents pass this to search_index, so keep it short and memorable. No colons.">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="api-repo" autoFocus />
