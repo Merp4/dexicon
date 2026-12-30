@@ -4,7 +4,7 @@ import type { Corpus } from './api';
 import { CORPUS_STATES, type CorporaFilter } from './corporaList';
 import { NO_LISTING, type FileListing, type Held, type OpenFile } from './held';
 import type { SearchesFilter } from './Searches';
-import { linkNotice, searchFromParams, searchToParams } from './searchState';
+import { HISTORY_SECTIONS, linkNotice, searchFromParams, searchToParams } from './searchState';
 import type { SearchStore } from './searchStore';
 
 /**
@@ -165,7 +165,10 @@ export function useSearchAddress(
 ): (ran: string, replace: boolean) => void {
   const [params, setParams] = useSearchParams();
   const named = showing ? searchFromParams(params) : null;
-  const address = named ? searchToParams(named).toString() : '';
+  // A section the form cannot hold is left out of the form, and is still part of what the link says.
+  const section = params.get('section') ?? '';
+  const unheld = section !== '' && !HISTORY_SECTIONS.includes(section) ? `&${new URLSearchParams({ section })}` : '';
+  const address = named ? searchToParams(named).toString() + unheld : '';
 
   useEffect(() => {
     // The same search as the one on the screen, which keeps its answer: coming back to it does not run it again.

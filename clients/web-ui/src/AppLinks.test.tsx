@@ -153,6 +153,55 @@ describe('a search link', () => {
     expect(search).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['corpus=docs&corpus=gone', 'Press Search to search the rest of the scope without that limit'],
+    ['corpus=gone', 'Press Search to search all corpora without that limit'],
+  ])('names the section as well as the missing corpus: %s', async (scope, next) => {
+    window.location.hash = `#/search?q=x&${scope}&section=diff`;
+    render(<App />);
+
+    const notice = await screen.findByText(/did not run/);
+
+    expect(notice.textContent).toContain('named gone');
+    expect(notice.textContent).toContain('the section "diff"');
+    expect(notice.textContent).toContain(next);
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it.each(['diff', 'footnotes'])('does not run without the section %s when the corpus list did not load', async (section) => {
+    vi.mocked(api.listCorpora).mockRejectedValue(new Error('no list'));
+    window.location.hash = `#/search?q=x&section=${section}`;
+    render(<App />);
+
+    expect(await screen.findByText(new RegExp(`did not run. It is limited to the section "${section}"`))).toBeInTheDocument();
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('says so when a section the form cannot set is added to the search on screen', async () => {
+    window.location.hash = '#/search?q=x';
+    render(<App />);
+    await screen.findByText('x.md:1-2');
+
+    await act(async () => { window.location.hash = '#/search?q=x&section=footnotes'; await new Promise((r) => setTimeout(r, 30)); });
+
+    expect(screen.getByText(/which this form cannot set/)).toBeInTheDocument();
+    expect(screen.queryByText('x.md:1-2')).not.toBeInTheDocument();
+    expect(asked()).toEqual(['x']);
+  });
+
+  it('also names a corpus removed after the notice about the link appeared', async () => {
+    const user = userEvent.setup();
+    window.location.hash = '#/search?q=x&corpus=docs&section=footnotes';
+    render(<App />);
+    await screen.findByText(/did not run/);
+
+    vi.mocked(api.listCorpora).mockResolvedValue([corpus('c2', 'books')] as never);
+    await user.click(nav().getByRole('link', { name: 'Activity' }));
+    await user.click(nav().getByRole('link', { name: 'Search' }));
+
+    expect(await screen.findByText(/docs was removed from the scope/)).toBeInTheDocument();
+  });
+
   it('is written without a section that the search did not send', async () => {
     vi.mocked(api.listCorpora).mockResolvedValue([
       { ...corpus('c1', 'docs'), sources: [] },

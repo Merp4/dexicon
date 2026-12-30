@@ -100,31 +100,36 @@ export function searchFromParams(params: URLSearchParams): SearchDraft | null {
   };
 }
 
-/** How the notice about a link begins when its search was not run. */
-export const LINK_NOT_RUN = 'The search in this link did not run.';
+/** The part of a link's notice that names the corpora it could not find. */
+export function missingFromList(dropped: string[]): string {
+  return `The corpus list has no corpus or chunk set named ${dropped.join(', ')}.`;
+}
 
 /**
  * Why the search of a link is not run, or null when it can be. Running it without a corpus or a section that it names
  * would search more than the link says. `section` is the address's own text, which may name one the form cannot hold.
  */
 export function linkNotice(section: string | null, draft: SearchDraft, corpora: Corpus[], listed = true): string | null {
-  if (!listed) return null;
   const problems: string[] = [];
-  const dropped = droppedScope(draft.scope, corpora);
-  if (dropped.length > 0) {
-    problems.push(`The corpus list has no corpus or chunk set named ${dropped.join(', ')}. If it was added a moment ago, reload the page.`);
-  }
+  // Without the list no name can be checked; the server refuses a corpus it does not have.
+  const dropped = droppedScope(draft.scope, corpora, listed);
+  if (dropped.length > 0) problems.push(`${missingFromList(dropped)} If it was added a moment ago, reload the page.`);
+  let unlimited = false;
   if (section) {
-    if (!HISTORY_SECTIONS.includes(section)) problems.push(`It is limited to the section "${section}", which this form cannot set.`);
-    else if (dropped.length === 0 && !scopeHasHistory(draft, corpora)) {
-      problems.push(`It is limited to the section "${section}", which applies only when the scope has a commit history.`);
+    const why = !HISTORY_SECTIONS.includes(section) ? 'which this form cannot set'
+      : !listed ? 'which cannot be applied because the corpus list did not load'
+      : !scopeHasHistory(draft, corpora) ? 'which applies only when the scope has a commit history'
+      : null;
+    if (why) {
+      problems.push(`It is limited to the section "${section}", ${why}.`);
+      unlimited = true;
     }
   }
   if (problems.length === 0) return null;
-  const next = dropped.length === 0 ? 'Press Search to search without that limit, or change Corpus scope first.'
-    : dropped.length === draft.scope.length ? 'Press Search to search all corpora, or choose a Corpus scope first.'
-    : 'Press Search to search the rest of the scope, or change Corpus scope first.';
-  return `${LINK_NOT_RUN} ${problems.join(' ')} ${next}`;
+  const all = dropped.length > 0 && dropped.length === draft.scope.length;
+  const what = dropped.length === 0 ? '' : all ? ' all corpora' : ' the rest of the scope';
+  return `The search in this link did not run. ${problems.join(' ')} `
+    + `Press Search to search${what}${unlimited ? ' without that limit' : ''}, or ${all ? 'choose a' : 'change'} Corpus scope first.`;
 }
 
 /** The languages a draft or a logged search names, each once. */
