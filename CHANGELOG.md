@@ -22,7 +22,7 @@ Links to searches and files, themes, a list of the files a job could not index, 
 
 ### ⚠️ Upgrading
 
-- **One migration.** `RecordJobFileFailures` adds a `job_failures` table. No key's scopes or reach change, and nothing is re-chunked.
+- **One migration.** `RecordJobFileFailures` adds a `job_failures` table. No key's scopes or reach change, and nothing is re-chunked. 0.13.0 opened a copy of an upgraded catalogue, searched it and wrote to it without errors.
 - **The next refresh can change what is indexed.** UTF-16 files with a byte order mark are now indexed, which embeds them. A `.dexiconignore` inside a folder that a refresh now skips is no longer read, so files that its `!` lines brought back leave the index.
 - **A search with an unknown `language` is now refused.** It used to return no results. Check any script or agent instructions that pass one.
 
