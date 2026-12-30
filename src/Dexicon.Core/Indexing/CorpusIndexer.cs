@@ -74,6 +74,9 @@ public sealed class CorpusIndexer(
     // Chunk sets whose model canary this pass has checked (CheckModelOnceAsync).
     private readonly HashSet<string> _modelChecked = new(StringComparer.Ordinal);
 
+    // What each of those models answered, by chunk set, to compare with at the end of a full pass.
+    private readonly Dictionary<string, float[]> _modelAnswers = new(StringComparer.Ordinal);
+
     // Blobs whose re-extraction failed in this pass. A job indexes an upload source once per chunk
     // set, and a document that times out would otherwise cost the whole budget once per set. Per
     // indexer, which is one per job, and cleared when a run starts so that a reused indexer retries.
@@ -97,7 +100,7 @@ public sealed class CorpusIndexer(
     {
         if (!_modelChecked.Add(set.Id)) return;
 
-        try { await ModelCanary.CheckAsync(db, embedder, set, log, ct); }
+        try { await ModelCanary.CheckAsync(db, embedder, set, log, ct, answer => _modelAnswers[set.Id] = answer); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             log.LogWarning(ex, "Chunk set {Set} of corpus {CorpusId}: the model check failed and was skipped",
@@ -156,7 +159,7 @@ public sealed class CorpusIndexer(
         // the set was written by this pass whichever of them fails.
         await RecordFramingAfterPassAsync(set, templates, passStarted, ct);
 
-        try { await ModelCanary.RecordAsync(db, embedder, set, log, ct); }
+        try { await ModelCanary.RecordAsync(db, embedder, set, log, ct, _modelAnswers.GetValueOrDefault(set.Id)); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             log.LogWarning(ex, "Chunk set {Set} of corpus {CorpusId}: the model could not be recorded after the pass",
@@ -244,6 +247,7 @@ public sealed class CorpusIndexer(
         _tracked.Clear();
         _warned.Clear();
         _modelChecked.Clear();
+        _modelAnswers.Clear();
         _reextractionFailed.Clear();
 
         // A source this pass could not reach: a mount that is away, a folder with no

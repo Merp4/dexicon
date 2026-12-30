@@ -65,7 +65,8 @@ cutting and embedding a corpus, and a corpus can carry several.
 | `Extractors` | per-format loaders | Each loader turns the bytes or the path of a file into text and metadata ([Ingestion](04-ingestion.md)). |
 | `Chunkers` | code-aware, document-aware | They cut text into chunks and record the lines or pages that each chunk came from. |
 
-All of these run in one process. `VectorStore`, `Embedder` and the extractors are used through
+All of these run in one process, apart from the reading of PDF, DOCX, PPTX, EPUB and HTML files, which the server does
+in a child process for each file ([D-63](decisions.md#d-63-documents-are-read-in-a-child-process)). `VectorStore`, `Embedder` and the extractors are used through
 interfaces (`IVectorStore`, `IEmbeddingService`, `ITextExtractor`), and the other components are
 concrete classes. The boundaries in the table are intended to let the indexer move into its own
 container later.

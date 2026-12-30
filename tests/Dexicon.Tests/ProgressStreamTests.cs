@@ -304,7 +304,12 @@ public sealed class ProgressStreamTests
 
         broadcaster.Publish(Report("running", corpusId: "c2"));
         broadcaster.Publish(Report("finished", corpusId: "c2"));
-        (await WaitFor(() => visibility.Reads >= 2, Arrival)).ShouldBeTrue("the first report was looked up");
+        // Both reports have to be held before the corpus becomes visible. A read count alone does not say so,
+        // because heartbeats read too: wait for the channel to empty, and then for two more reads, after which the
+        // loop has been round past the report it took last.
+        (await WaitFor(() => reader.Count == 0, Arrival)).ShouldBeTrue("both reports were taken");
+        var taken = visibility.Reads;
+        (await WaitFor(() => visibility.Reads >= taken + 2, Arrival)).ShouldBeTrue("the last one taken was held");
         visibility.Set("c1", "c2");
 
         var arrived = await WaitFor(() => body.Text.Contains("\"jobId\":\"finished\"", StringComparison.Ordinal), Arrival);

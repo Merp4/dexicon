@@ -118,10 +118,12 @@ public static class ModelCanary
     /// began before another recorded or re-recorded the set cannot overwrite it with an older answer.
     /// </remarks>
     public static async Task<CanaryOutcome> CheckAsync(
-        CatalogDbContext db, IEmbeddingService embedder, ChunkSet set, ILogger log, CancellationToken ct)
+        CatalogDbContext db, IEmbeddingService embedder, ChunkSet set, ILogger log, CancellationToken ct,
+        Action<float[]>? answered = null)
     {
         var current = await TryEmbedAsync(embedder, set, log, ct);
         if (current is null) return CanaryOutcome.Unavailable;
+        answered?.Invoke(current);
 
         var now = DateTime.UtcNow;
         var id = set.Id;
@@ -178,9 +180,14 @@ public static class ModelCanary
     /// Replaces the set's recorded vector with the model's current answer. For a set whose every vector
     /// has just been re-embedded, which makes the current model the one the set holds.
     /// </summary>
-    /// <returns>False when the provider did not answer, which leaves the earlier record in place.</returns>
+    /// <param name="atStart">
+    /// What the model answered before the set was re-embedded, or null when it was not asked. A different answer
+    /// now means the model was replaced in between, so the set holds vectors of both and nothing is recorded.
+    /// </param>
+    /// <returns>False when the provider did not answer or the model was replaced, which leaves the earlier record in place.</returns>
     public static async Task<bool> RecordAsync(
-        CatalogDbContext db, IEmbeddingService embedder, ChunkSet set, ILogger log, CancellationToken ct)
+        CatalogDbContext db, IEmbeddingService embedder, ChunkSet set, ILogger log, CancellationToken ct,
+        float[]? atStart = null)
     {
         var current = await TryEmbedAsync(embedder, set, log, ct);
         if (current is null) return false;
@@ -188,6 +195,15 @@ public static class ModelCanary
         if (!CanBeRecorded(current))
         {
             LogUnusable(log, set);
+            return false;
+        }
+
+        if (atStart is not null && Similarity(atStart, current) < SameModel)
+        {
+            log.LogWarning(
+                "Chunk set {Set} of corpus {CorpusId}: {Provider} {Model} was replaced while the set was being "
+                + "re-embedded, so it holds vectors from both; a full reindex of the corpus re-embeds everything",
+                set.Name, set.CorpusId, set.EmbeddingProvider, set.EmbeddingModel);
             return false;
         }
 

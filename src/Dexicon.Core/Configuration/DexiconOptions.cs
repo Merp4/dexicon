@@ -178,6 +178,12 @@ public sealed class IndexingOptions
     public int ExtractionTimeoutSeconds { get; init; } = 300;
 
     /// <summary>
+    /// The most memory, in MB, that the process reading one PDF, DOCX, PPTX, EPUB or HTML file may use for its
+    /// objects. A document that needs more fails and is tried again on the next pass. 0 sets no limit.
+    /// </summary>
+    public int ExtractionMemoryMb { get; init; } = 2048;
+
+    /// <summary>
     /// Chunk size in tokens for a new corpus, and for a new chunk set with nothing to
     /// inherit from. An existing set stores its own and reads it back, so changing this
     /// migrates nothing and costs no reindex.

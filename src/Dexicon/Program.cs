@@ -8,6 +8,7 @@ using Dexicon.Core.Catalog;
 using Dexicon.Core.Configuration;
 using Dexicon.Core.Documents;
 using Dexicon.Core.Embedding;
+using Dexicon.Core.Extraction;
 using Dexicon.Core.Indexing;
 using Dexicon.Core.Search;
 using Dexicon.Core.Vectors;
@@ -22,6 +23,13 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.Server;
 using Serilog;
 using Serilog.Events;
+
+// The server starts this program again to read one document apart from itself (DocumentExtraction).
+if (args is [DocumentExtraction.Argument, ..])
+{
+    await using var reply = Console.OpenStandardOutput();
+    return await DocumentExtraction.RunAsync(args, reply);
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -116,6 +124,9 @@ builder.Services.AddScoped<ConfigRequestService>();
 // A singleton, because what it counts belongs to the machine and the endpoints rather
 // than to a caller. Scoped, it would be one limit per request and describe nothing.
 builder.Services.AddSingleton<IndexingLimits>();
+builder.Services.AddSingleton(new DocumentExtraction(
+    DocumentExtraction.CommandFor(typeof(Program).Assembly.Location, Environment.ProcessPath),
+    options.Indexing.ExtractionMemoryMb));
 builder.Services.AddScoped<DocumentService>();
 builder.Services.AddScoped<DocumentReader>();
 // Scoped: it holds a catalogue connection, and the parallel reader resolves one per

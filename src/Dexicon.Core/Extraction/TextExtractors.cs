@@ -328,6 +328,9 @@ public static class ExtractorRegistry
 
     public static bool IsDocumentFormat(string relativePath, string fullPath) => For(relativePath, fullPath) is not null;
 
+    /// <summary>The extractor of this type name, as stored in <c>file_texts</c>, or null.</summary>
+    public static ITextExtractor? Named(string name) => Array.Find(Extractors, e => e.GetType().Name == name);
+
     /// <summary>
     /// The names of the extractors that can have stored text for a path (the <c>extractor</c> column of
     /// <c>file_texts</c>), for a reader that has no file to open. A path of a shared extension names the

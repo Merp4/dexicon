@@ -322,6 +322,52 @@ public sealed class ModelFramingIndexing
         (await RecordedAsync(harness)).ShouldBe("title: none | text: {text}");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFullPassRecordsTheModelOnlyIfItStayedTheSame(bool replacedMidPass)
+    {
+        await using var harness = await StartAsync();
+        var embedder = new ReplacingEmbedder { ReplaceAfterTheFirstCanary = replacedMidPass };
+        harness.Embedder = embedder;
+        await harness.RunIndexAsync(JobKind.Full, cancel: TestContext.Current.CancellationToken);
+
+        await using var db = harness.NewContext();
+        var recorded = ModelCanary.Unpack((await db.ChunkSets.SingleAsync(TestContext.Current.CancellationToken)).CanaryVector!);
+
+        // The canary recorded by the check at the start is of the first model. A pass that ends on another keeps
+        // it, so the next check compares the second model with it and reports the set.
+        ModelCanary.Similarity(recorded, ReplacingEmbedder.First).ShouldBe(1.0, 1e-9);
+        embedder.Canaries.ShouldBe(2, "asked before the pass and after it");
+    }
+
+    /// <summary>Answers the canary with one vector, then with another when set to.</summary>
+    private sealed class ReplacingEmbedder : IEmbeddingService
+    {
+        public static readonly float[] First = [.. Enumerable.Range(0, 768).Select(i => i == 0 ? 1f : 0f)];
+        private static readonly float[] Second = [.. Enumerable.Range(0, 768).Select(i => i == 1 ? 1f : 0f)];
+
+        public bool ReplaceAfterTheFirstCanary { get; init; }
+        public int Canaries { get; private set; }
+
+        public Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default)
+        {
+            if (IndexingHarness.IsCanary(inputs))
+            {
+                var answer = ++Canaries > 1 && ReplaceAfterTheFirstCanary ? Second : First;
+                return Task.FromResult<IReadOnlyList<float[]>>([answer]);
+            }
+
+            return Task.FromResult<IReadOnlyList<float[]>>(inputs.Select(_ => new float[768]).ToList());
+        }
+
+        public Task<int?> CountTokensAsync(EmbeddingTarget t, string text, CancellationToken ct = default) =>
+            Task.FromResult<int?>(null);
+        public Task<int> ProbeDimensionsAsync(EmbeddingTarget t, CancellationToken ct = default) => Task.FromResult(768);
+        public int KnownDimensions(EmbeddingTarget t) => 768;
+    }
+
     [Fact]
     public async Task AFullPassThatLeftAFileOnItsEarlierVectorsKeepsTheEarlierRecord()
     {
