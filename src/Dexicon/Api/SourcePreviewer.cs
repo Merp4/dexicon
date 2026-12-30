@@ -52,10 +52,14 @@ public sealed class SourcePreviewer(
 
         // An edit keeps the source's id, which decides between two sources on one folder.
         var proposed = config.NewSource(corpus, body, replaced?.Id ?? Ulid.NewUlid().ToString());
-        // The stored spelling is canonicalised too: an older version stored a path as it was sent.
-        if (replaced is not null
-            && proposed.RootPath != WorkspaceDiscovery.Canonical(root, replaced.RootPath ?? string.Empty))
-            return Refuse("Not this source's folder", "A source's folder cannot be changed. Send the folder it has.");
+        if (replaced is not null)
+        {
+            // The stored spelling is canonicalised for the comparison: an older version stored a path as it was
+            // sent. Saving keeps that spelling, and an indexing run scopes the source by it, so the preview does too.
+            if (proposed.RootPath != WorkspaceDiscovery.Canonical(root, replaced.RootPath ?? string.Empty))
+                return Refuse("Not this source's folder", "A source's folder cannot be changed. Send the folder it has.");
+            proposed.RootPath = replaced.RootPath;
+        }
 
         // The walk reads a folder it cannot list as an empty one, which would preview as "no files".
         if (!CanList(folder))
