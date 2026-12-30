@@ -63,6 +63,7 @@ import {
 } from './address';
 import { SearchesView } from './Searches';
 import { Appearance } from './Appearance';
+import { ErrorBoundary } from './ErrorBoundary';
 import { ConfigDownload } from './ConfigDownload';
 import { ConfigUpload } from './ConfigUpload';
 import {
@@ -210,6 +211,8 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
 function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   // The screen, and the corpus open on it, as the address names them.
   const location = useLocation();
+  // The key alone is the same for two addresses the router did not write, such as one typed by hand.
+  const shownAddress = `${location.key} ${location.pathname}${location.search}`;
   const { pathname } = location;
   const navigate = useNavigate();
   const { view, corpus } = parsePath(pathname);
@@ -406,7 +409,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
       {/* `relative`: below the sm breakpoint the health panel is positioned against the bar, not
           against its button, which is wherever the wrapping put it. */}
       <header
-        className="relative flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2.5"
+        className="relative flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-card px-4 py-2.5"
       >
         {/* Its own width, never shrunk. As a shrinking flex-1 item the chips wrapped inside
             the bar into two ragged rows whenever the bar was narrower than about 1,016px,
@@ -423,9 +426,9 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
               active={n.views.includes(view)}
               flat
               // Underlined like the tabs inside a section, in place of the fill that a chosen Chip has.
-              className={n.views.includes(view)
-                ? 'rounded-b-none border-b-2 border-transparent border-b-[var(--accent)] bg-transparent dark:border-transparent dark:border-b-[var(--accent)] dark:bg-transparent'
-                : undefined}
+              // Narrower than other chips, so the bar stays on one row at 1,024px with a scrollbar.
+              className={cn('px-2 has-[>svg]:px-2', n.views.includes(view)
+                && 'rounded-b-none border-b-2 border-transparent border-b-[var(--accent)] bg-transparent dark:border-transparent dark:border-b-[var(--accent)] dark:bg-transparent')}
               // `false`, not undefined, on the others: it is a valid aria-current value that
               // screen readers treat as absent, and it keeps every item in the bar
               // declaring the same kind of thing. Leaving it off made Chip fall back to
@@ -449,7 +452,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           ))}
         </nav>
 
-        <div className="ml-auto flex shrink-0 items-center gap-4">
+        <div className="ml-auto flex shrink-0 items-center gap-3">
           <HealthDots health={health} connected={connected} stale={healthStale} />
           {/* Wrapped: passed directly, the click event would arrive as `failed`. */}
           {/* The parameters leave the address with the session: left there, the next sign-in here would run the search in
@@ -482,91 +485,93 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         ) : (
           // One route to a view. Which view an address names is `parsePath`'s to say, so an unknown one, which it reads
           // as Search, has no route of its own and is sent to Search.
-          <Routes>
-            {/* While the list has not loaded the scope is empty (nothing can be selected and Search again leaves it open), so `corporaListed` changes only the hint of the empty screen. */}
-            <Route caseSensitive path="search/*" element={(
-              <SearchView corpora={corpora} corporaListed={corporaListed} store={search} openFile={searchFile} onRan={onRan} />
-            )} />
-            <Route caseSensitive path="corpora/*" element={selected ? (
-              <CorpusDetail
-                // One instance to a name: no rows, dialog or loaded id carries from one corpus to another.
-                key={selected}
-                name={selected}
-                live={live}
-                onBack={() => navigate(addressOf('corpora'))}
-                openFile={corpusFile}
-                shownListing={fileListing}
-                // In place of the old address, which would answer Back with a corpus that is not there.
-                onRenamed={(to) => navigate({ pathname: toPath({ view: 'corpora', corpus: to }), search: location.search }, { replace: true })}
-                onRefresh={refreshCorpora}
-                onError={setError}
-              />
-            ) : (
-              <CorporaView
-                corpora={corpora}
-                listed={corporaListed}
-                live={live}
-                onRefresh={refreshCorpora}
-                onOpen={openCorpus}
-                filter={corporaFilter}
-                onFilter={setCorporaFilter}
-                sort={corporaSort}
-                onSort={setCorporaSort}
-              />
-            )} />
-            <Route caseSensitive path="documents/*" element={(
-              <DocumentsView corpora={corpora} onError={setError} onRefresh={refreshCorpora} openDocument={openDocument} />
-            )} />
-            <Route element={(
-              <>
-                <Tabs
-                  label="Activity"
-                  value={view}
-                  onChange={openView}
-                  tabs={[{ value: 'jobs', label: 'Jobs' }, { value: 'searches', label: 'Search history' }]}
-                />
-                <Outlet />
-              </>
-            )}>
-              <Route caseSensitive path="jobs/*" element={<JobsView corpora={corpora} live={live} onError={setError} />} />
-              <Route caseSensitive path="searches/*" element={(
-                <SearchesView
-                  corpusNames={corpora.map((c) => c.name)}
+          <ErrorBoundary resetKey={shownAddress}>
+            <Routes>
+              {/* While the list has not loaded the scope is empty (nothing can be selected and Search again leaves it open), so `corporaListed` changes only the hint of the empty screen. */}
+              <Route caseSensitive path="search/*" element={(
+                <SearchView corpora={corpora} corporaListed={corporaListed} store={search} openFile={searchFile} onRan={onRan} />
+              )} />
+              <Route caseSensitive path="corpora/*" element={selected ? (
+                <CorpusDetail
+                  // One instance to a name: no rows, dialog or loaded id carries from one corpus to another.
+                  key={selected}
+                  name={selected}
+                  live={live}
+                  onBack={() => navigate(addressOf('corpora'))}
+                  openFile={corpusFile}
+                  shownListing={fileListing}
+                  // In place of the old address, which would answer Back with a corpus that is not there.
+                  onRenamed={(to) => navigate({ pathname: toPath({ view: 'corpora', corpus: to }), search: location.search }, { replace: true })}
+                  onRefresh={refreshCorpora}
                   onError={setError}
-                  onSearchAgain={(row) => { void searchAgain(row); }}
-                  shownFilter={searchesFilter}
+                />
+              ) : (
+                <CorporaView
+                  corpora={corpora}
+                  listed={corporaListed}
+                  live={live}
+                  onRefresh={refreshCorpora}
+                  onOpen={openCorpus}
+                  filter={corporaFilter}
+                  onFilter={setCorporaFilter}
+                  sort={corporaSort}
+                  onSort={setCorporaSort}
                 />
               )} />
-            </Route>
-            <Route caseSensitive path="approvals/*" element={(
-              <ApprovalsView
-                onError={setError}
-                onDecided={() => { void refreshCorpora(); void refreshHealth(); }}
-                shownTab={approvalsTab}
-              />
-            )} />
-            <Route caseSensitive path="access/*" element={<AccessView onError={setError} />} />
-            <Route element={(
-              <>
-                <Tabs
-                  label="Settings"
-                  value={view}
-                  onChange={openView}
-                  tabs={[
-                    { value: 'settings', label: 'General' },
-                    { value: 'dependencies', label: 'Dependencies' },
-                    { value: 'models', label: 'Embedding models' },
-                  ]}
+              <Route caseSensitive path="documents/*" element={(
+                <DocumentsView corpora={corpora} onError={setError} onRefresh={refreshCorpora} openDocument={openDocument} />
+              )} />
+              <Route element={(
+                <>
+                  <Tabs
+                    label="Activity"
+                    value={view}
+                    onChange={openView}
+                    tabs={[{ value: 'jobs', label: 'Jobs' }, { value: 'searches', label: 'Search history' }]}
+                  />
+                  <Outlet />
+                </>
+              )}>
+                <Route caseSensitive path="jobs/*" element={<JobsView corpora={corpora} live={live} onError={setError} />} />
+                <Route caseSensitive path="searches/*" element={(
+                  <SearchesView
+                    corpusNames={corpora.map((c) => c.name)}
+                    onError={setError}
+                    onSearchAgain={(row) => { void searchAgain(row); }}
+                    shownFilter={searchesFilter}
+                  />
+                )} />
+              </Route>
+              <Route caseSensitive path="approvals/*" element={(
+                <ApprovalsView
+                  onError={setError}
+                  onDecided={() => { void refreshCorpora(); void refreshHealth(); }}
+                  shownTab={approvalsTab}
                 />
-                <Outlet />
-              </>
-            )}>
-              <Route caseSensitive path="models/*" element={<ModelsView />} />
-              <Route caseSensitive path="dependencies/*" element={<DependenciesView health={health} />} />
-              <Route caseSensitive path="settings/*" element={<SettingsView />} />
-            </Route>
-            <Route path="*" element={<Navigate to={toPath({ view: 'search' })} replace />} />
-          </Routes>
+              )} />
+              <Route caseSensitive path="access/*" element={<AccessView onError={setError} />} />
+              <Route element={(
+                <>
+                  <Tabs
+                    label="Settings"
+                    value={view}
+                    onChange={openView}
+                    tabs={[
+                      { value: 'settings', label: 'General' },
+                      { value: 'dependencies', label: 'Dependencies' },
+                      { value: 'models', label: 'Embedding models' },
+                    ]}
+                  />
+                  <Outlet />
+                </>
+              )}>
+                <Route caseSensitive path="models/*" element={<ModelsView />} />
+                <Route caseSensitive path="dependencies/*" element={<DependenciesView health={health} />} />
+                <Route caseSensitive path="settings/*" element={<SettingsView />} />
+              </Route>
+              <Route path="*" element={<Navigate to={toPath({ view: 'search' })} replace />} />
+            </Routes>
+          </ErrorBoundary>
         )}
       </main>
       {/* The version is absent until the first health answer, and from a server older than the field. */}
@@ -3310,6 +3315,12 @@ function KeyFacts({ token, nameOf }: { token: TokenSummary; nameOf: (id: string)
             ? <Badge tone="warn">no corpus</Badge>
             : token.corpusIds.map((id) => <Badge key={id}>{nameOf(id)}</Badge>)}
       </dd>
+      {token.expiresUtc && !token.revokedUtc && (
+        <>
+          <dt className="dim">Expires</dt>
+          <dd className="m-0 flex min-h-[24px] items-center">{localTime(token.expiresUtc)}</dd>
+        </>
+      )}
     </dl>
   );
 }
@@ -3551,6 +3562,7 @@ function CreateTokenModal({ onClose, onCreated, corpora }: {
   const [scopes, setScopes] = useState<string[]>(['search']);
   const [all, setAll] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
+  const [expiresInDays, setExpiresInDays] = useState('0');
   const [busy, setBusy] = useState(false);
 
   // Restricted to nothing is a state a key reaches when its corpus is removed. Issuing one that
@@ -3565,7 +3577,8 @@ function CreateTokenModal({ onClose, onCreated, corpora }: {
           e.preventDefault();
           setBusy(true);
           setError(null);
-          try { await onCreated(await api.createToken(name, scopes, reachOf(all, picked))); }
+          // 0, the choice of no expiry, is left out of the request.
+          try { await onCreated(await api.createToken(name, scopes, reachOf(all, picked), Number(expiresInDays) || undefined)); }
           catch (err) { setError(err); setBusy(false); }
         }}
       >
@@ -3582,6 +3595,15 @@ function CreateTokenModal({ onClose, onCreated, corpora }: {
           ) : (
             <CorpusReachField corpora={corpora} all={all} picked={picked} onAll={setAll} onPicked={setPicked} />
           )}
+        </Field>
+        <Field label="Expires" hint="The key stops working after this time. You cannot change it later.">
+          <Select className="w-auto" value={expiresInDays} onValueChange={setExpiresInDays} aria-label="Expires">
+            <SelectItem value="0">Never</SelectItem>
+            <SelectItem value="7">In 7 days</SelectItem>
+            <SelectItem value="30">In 30 days</SelectItem>
+            <SelectItem value="90">In 90 days</SelectItem>
+            <SelectItem value="365">In 1 year</SelectItem>
+          </Select>
         </Field>
         <div className="flex gap-2 justify-end mt-4">
           <Button type="button" onClick={onClose}>Cancel</Button>

@@ -46,7 +46,7 @@ public sealed class DexiconTools
         [Description("Only return results that contain these words next to each other, in this order. Case and punctuation are ignored: \"chunk set id\" finds chunk_set_id, but \"refresh\" does not find RefreshAsync. In hybrid and semantic mode every matching chunk is considered: if you set distinctTitles to false and get fewer results than limit, there are no others. This can be slow on a large corpus, so name the corpus. Keyword mode is faster, but only considers chunks that share a word with the query. To search for the phrase alone, send query as an empty string.")] string? phrase = null,
         [Description("How many characters of each result to return, centred on the matching passage. If you need more text around a result, raise this or use get_context. 0 returns whole chunks, which can be about 8,000 characters each for books.")]
         int maxCharsPerHit = SearchRequest.DefaultMaxCharsPerHit,
-        [Description("Return one result per file. The same document in two formats in one folder, e.g. a book as PDF and EPUB, counts as one file. Set this to false to allow several results from one file.")]
+        [Description("One hit per title: return one result per file. The same document in two formats in one folder, e.g. a book as PDF and EPUB, counts as one file. Set this to false to allow several results from one file.")]
         bool distinctTitles = true,
         CancellationToken ct = default)
     {
