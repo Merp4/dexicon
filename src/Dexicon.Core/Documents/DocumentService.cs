@@ -53,7 +53,8 @@ public sealed class DocumentService(
     CatalogDbContext db,
     IOptions<DexiconOptions> options,
     IndexingLimits limits,
-    ILogger<DocumentService> log)
+    ILogger<DocumentService> log,
+    DocumentExtraction? isolated = null)
 {
     /// <summary>
     /// The stored files that an upload is using and has not yet saved a row for, with the number of uploads using
@@ -396,8 +397,10 @@ public sealed class DocumentService(
     private async Task<BlobText> ExtractAsync(string sha, string fileName, CancellationToken ct,
         bool keepOnUnexpected = false)
     {
-        var extractor = ExtractorFor(fileName);
         var path = PathFor(sha);
+        // By name, then for a shared extension (.jsonl) by the start of the stored file, as a workspace file is.
+        var extractor = ExtractorFor(fileName)
+            ?? ExtractorRegistry.For(fileName, path) as IContentGatedExtractor;
         DeadlineStream? deadline = null;
 
         try
@@ -418,6 +421,11 @@ public sealed class DocumentService(
                         + "PPTX, EPUB and HTML documents can be read. "
                         + $"(It has a NUL byte in its first {Indexing.WorkspaceWalker.BinarySniffBytes:N0} bytes.)");
                 extracted = new ExtractedText(TextFileEncoding.Decode(raw), []);
+            }
+            else if (isolated is not null && DocumentExtraction.Isolates(extractor))
+            {
+                extracted = await isolated.ExtractAsync(
+                    extractor, path, sha, fileName, _indexing.ExtractionTimeoutSeconds, ct);
             }
             else
             {
@@ -917,7 +925,10 @@ public sealed class DocumentService(
         BlobText fresh;
         try
         {
-            fresh = await ExtractAsync(sha256, fileName, ct, keepOnUnexpected: true);
+            // An indexing pass is what gets here, so it takes a permit of the indexing limit.
+            await limits.Extractions.WaitAsync(ct);
+            try { fresh = await ExtractAsync(sha256, fileName, ct, keepOnUnexpected: true); }
+            finally { limits.Extractions.Release(); }
         }
         catch (ExtractionFailedException ex)
         {
@@ -931,7 +942,7 @@ public sealed class DocumentService(
             {
                 ExtractionTimeoutException => "timed out",
                 UnreadableDocumentException { Unexpected: true } =>
-                    $"hit an unexpected {ex.GetBaseException().GetType().Name} in {ExtractorFor(fileName)?.GetType().Name ?? "the reader"}",
+                    $"hit an unexpected {(ex.GetBaseException() is ChildException child ? child.TypeName : ex.GetBaseException().GetType().Name)} in {ExtractorFor(fileName)?.GetType().Name ?? "the reader"}",
                 _ => "failed",
             };
             log.LogWarning(ex,

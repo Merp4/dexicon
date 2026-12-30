@@ -30,7 +30,8 @@ public sealed record ReadText(string Sha256, ExtractedText Text, ITextExtractor?
 public sealed class ExtractedTextCache(
     CatalogDbContext db,
     IndexingLimits limits,
-    ILogger<ExtractedTextCache> log)
+    ILogger<ExtractedTextCache> log,
+    DocumentExtraction? isolated = null)
 {
     /// <summary>
     /// Why a file that was readable produced nothing. Said plainly rather than left as an
@@ -100,7 +101,9 @@ public sealed class ExtractedTextCache(
                 fileSha, new ExtractedText(cached.Text, UnitsFrom(cached.UnitsJson), cached.Title), extractor);
 
         stream.Position = 0;
-        var extracted = await ParseAsync(stream, extractor, relativePath, timeoutSeconds, ct);
+        var extracted = isolated is not null && DocumentExtraction.Isolates(extractor)
+            ? await ParseApartAsync(extractor, fullPath, fileSha, relativePath, timeoutSeconds, ct)
+            : await ParseAsync(stream, extractor, relativePath, timeoutSeconds, ct);
 
         if (damaged)
             log.LogWarning(
@@ -157,6 +160,23 @@ public sealed class ExtractedTextCache(
             var extracted = extractor.Extract(deadline, relativePath);
             if (deadline.Expired) throw deadline.TimedOut();
 
+            return extracted.WithoutNul();
+        }
+        finally { limits.Extractions.Release(); }
+    }
+
+    /// <summary>
+    /// <see cref="ParseAsync"/> in a child process, under the same permit. The child opens the path itself, so it
+    /// reports the hash of what it read, and a file replaced since it was hashed here fails for this pass.
+    /// </summary>
+    private async Task<ExtractedText> ParseApartAsync(
+        ITextExtractor extractor, string fullPath, string fileSha, string relativePath, int timeoutSeconds,
+        CancellationToken ct)
+    {
+        await limits.Extractions.WaitAsync(ct);
+        try
+        {
+            var extracted = await isolated!.ExtractAsync(extractor, fullPath, fileSha, relativePath, timeoutSeconds, ct);
             return extracted.WithoutNul();
         }
         finally { limits.Extractions.Release(); }

@@ -2617,8 +2617,10 @@ embedding call on that path has timed out under indexing load before, which `Emb
   deletes them when it starts (from 0.14.0).
 - A pass is one unit for the failure flags: once a file of one set fails to embed, or a source is out of reach, no later
   set of the same pass is recorded.
-- A model replaced while a full pass runs leaves the files embedded before the replacement on the old model, and the
-  pass records the new one at its end.
+- A model replaced while a full pass runs leaves the files embedded before the replacement on the old model. The pass
+  compares what the model answers at its end with what it answered at its start, and records nothing when they differ, so
+  the next check reports the set (from the release after 0.14.0; before it, the pass recorded the new model). A model
+  replaced and put back within one pass is not detected.
 - Migration `ChunkSetsRecordAModelCanary` adds three nullable columns. A version without it ignores them.
 
 ### D-47 A chunk set records the document template it was embedded with
@@ -3050,8 +3052,8 @@ records, most of them tool output.
   file is unchanged, so no other file is read again. A transcript over 256 KB was recorded as skipped and is read on
   the first pass. Each pass opens every `.jsonl` file of a source for its first 64 KB, settled or not (30 tracked in
   the largest repository on the maintainer's machine, 5 in the next).
-- An uploaded `.jsonl` file is still stored as text. The upload path chooses its extractor from the file name alone
-  (`DocumentService.ExtractorFor`), and a transcript needs the first records as well.
+- An uploaded `.jsonl` file is read by its first records as a workspace one is (from the release after 0.14.0; before it,
+  it was stored as text). One already uploaded keeps its stored text until it is deleted and uploaded again.
 - The format is not documented and changed across the 27 Claude Code versions measured. The reader keeps what it
   recognises and skips the rest, so a change that renames `message` or `content` yields documents with less text and no
   error. A transcript with no message the reader keeps is recorded as empty ("no extractable text content").
@@ -3522,4 +3524,35 @@ Access page, a test that secrets stay out of the log and a backup restore test o
 **Why the last one differs.** Each chunk set records its own model
 ([D-21](#d-21-chunk-sets-not-corpus-level-chunking)), so one missing model leaves the other sets searchable. Refusing to start
 would stop search for all of them.
+
+### D-63 Documents are read in a child process
+
+**Status.** Accepted and implemented, 2026-12-30.
+
+**Context.** PdfPig 0.1.16, the latest release, resolves a PDF's page tree by recursion with no limit, so a deeply nested
+file overflows the stack. .NET cannot catch a stack overflow: the server ended, and ended again on every refresh of a
+folder that held the file. The extraction budget also could not stop a parser that computed without reading, and nothing
+bounded the memory one document could use.
+
+**Decision.** PDF, DOCX, PPTX, EPUB and HTML files are read in a child process, one for each file. The child is the server
+executable started with `--extract-document`. It runs the same extractor and writes one JSON reply to standard output. The
+server gives it a heap limit (`DEXICON__INDEXING__EXTRACTIONMEMORYMB`, 2,048 MB by default), removes its `DEXICON*`
+environment variables, and kills it 15 seconds after the extraction budget. A child that ends with "Stack overflow" on
+standard error is a verdict on the file. Any other exit without a reply is retried on a later pass. Transcripts and text
+files stay in the server, which reads them with its own code.
+
+**Alternatives.**
+
+- *Checking the page tree before PdfPig opens the file.* It needs a second PDF parser that agrees with the first about
+  damaged files, and it covers one recursion of several.
+- *Waiting for a PdfPig release.* Its main branch guards this recursion and several others, unreleased on 2026-12-30.
+
+**Consequences.**
+
+- Each extraction starts a .NET process. Text that was read is cached by content hash, so a later pass starts no
+  process for it until the extractor version changes. A file that fails for a reason other than its content starts one on
+  every pass.
+- The memory limit is per process. With `MaxConcurrentExtractions` at 4, indexing and uploads can each have four.
+- The child is not a sandbox. It runs as the same user with the same access to the filesystem.
+- The largest real documents measured peaked at 1.34 GB (12.8 million characters of PDF text) and took up to 57 s.
 

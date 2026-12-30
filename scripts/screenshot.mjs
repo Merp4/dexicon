@@ -172,7 +172,7 @@ async function shot(name, { height = 900, prepare }) {
   // NOT networkidle: the app holds a server-sent-events connection open for live job
   // progress, so the network is never idle and waiting for it always times out.
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Corpora', exact: true }).waitFor({ timeout: 30_000 });
+  await page.getByRole('link', { name: 'Corpora', exact: true }).waitFor({ timeout: 30_000 });
 
   if (await page.getByRole('button', { name: /^Sign in$/ }).count()) {
     throw new Error('the page is showing the sign-in gate: the session did not take');

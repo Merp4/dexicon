@@ -444,8 +444,9 @@ UTF-8, then Latin-1. Document formats (PDF, DOCX, …) found inside a workspace 
 extracted with their loaders: a repository with reference PDFs in `docs/` gets them
 indexed. A document is bounded by `DEXICON__INDEXING__DOCUMENTMAXBYTES` (512 MB), and
 extraction of one file is abandoned after `DEXICON__INDEXING__EXTRACTIONTIMEOUTSECONDS`
-(300 s). The clock is read between reads of the file, so it bounds a file that keeps
-reading and not a single read that never returns ([09](09-deployment.md)).
+(300 s). The clock is read between reads of the file. For PDF, DOCX, PPTX, EPUB and HTML the
+[child process](#extraction) is also killed 15 seconds after that budget, which covers a read that never returns
+([09](09-deployment.md)).
 
 A PDF is checked for its trailer before it is parsed: its last 4,096 bytes must hold both
 `startxref` and `%%EOF`. A PDF without them, usually a download cut short, has no usable
@@ -462,8 +463,8 @@ Bytes are content-addressed into `/data/blobs/<sha256[0:2]>/<sha256>` and record
 extraction times out or fails for a reason on the server leaves its bytes in `/data/blobs` with no
 `blobs` row, which the sweep at the next start deletes (see the paragraph on extraction below).
 
-A file with no document extractor (anything but PDF, DOCX, PPTX, EPUB and HTML, so an uploaded `.jsonl` too, see
-[transcripts](#claude-code-session-transcripts)) is read as text: UTF-16 with a byte order mark, otherwise UTF-8, otherwise
+A file with no document extractor (anything but PDF, DOCX, PPTX, EPUB, HTML and
+[Claude Code transcripts](#claude-code-session-transcripts)) is read as text: UTF-16 with a byte order mark, otherwise UTF-8, otherwise
 Latin-1. One with a NUL byte in its first 8 KB and no UTF-16 byte order mark is binary by the walk's test
 ([step 7](#workspace-recursive-folder-index) above): it is stored with no text and that reason, and its file in each
 corpus is `empty` (shown as **no text** in the web UI) with no chunks. The test applies when an upload is first extracted, not when stored text is read again.
@@ -686,8 +687,9 @@ points at a fault in the extractor (such as a null reference, an invalid operati
 upload with the same fault records the verdict. A set that chunked the older text is stamped with a
 fingerprint that names that text's extractor version, so it chunks the new text on the next pass.
 
-Nesting and size are bounded before a library loads a file, because the libraries recurse (a stack
-overflow ends the process) and a large file costs time and memory. Each format has its own bound.
+Nesting and size are bounded before a library loads a file, because the libraries recurse and a large
+file costs time and memory. Each format has its own bound, inside the limits of the
+[child process](#extraction).
 
 - **DOCX, PPTX and EPUB.** Every entry of the package is tried as XML by a streaming reader, whatever
   it is called, because a relationship or manifest can name a part anything. An entry that is not XML
@@ -707,7 +709,8 @@ overflow ends the process) and a large file costs time and memory. Each format h
   paragraphs, spans, list items and anchors with four attributes peaked at 0.65 to 0.72 GB of
   working set, markup included, and on an earlier AngleSharp the clock alone let 100 MB of
   paragraphs reach 10 GB.
-- **PDF** is not bounded ([10](10-security-secrets.md#input-handling) says what that means).
+- **PDF** has no check before it is loaded. A page tree nested deeply enough overflows the stack of the
+  PDF library, which ends the child process, and the file is reported as "nested too deeply".
 
 A body that ends before its closing boundary, or whose headers are over the reader's limits, is
 handled like an overrun of the byte bound: files completed before it stay stored and are indexed,
@@ -1098,6 +1101,13 @@ See [D-34](decisions.md#d-34-a-commit-is-a-document).
 
 ## Extraction
 
+PDF, DOCX, PPTX, EPUB and HTML files are read in a child process, one for each file
+([D-63](decisions.md#d-63-documents-are-read-in-a-child-process)). A parser that crashes or overflows its stack ends that
+process, and the file is reported as failed while the server carries on. The process has a memory limit
+(`DEXICON__INDEXING__EXTRACTIONMEMORYMB`) and is killed when it overruns the extraction budget. The server accepts at
+most 512 MB of text from it, and a document with more is unreadable. Text files, code and transcripts are read in the
+server's own process.
+
 | Format | Extensions | Library | Licence | Provenance unit | Notes |
 |---|---|---|---|---|---|
 | Plain text | `.txt`, `.log`, code | — | — | line | Encoding-detected |
@@ -1168,9 +1178,9 @@ read it as a defect in PDF extraction.
 A `.jsonl` file that is a Claude Code transcript is read as the conversation it records
 ([D-51](decisions.md#d-51-a-claude-code-transcript-is-indexed-as-its-conversation)). Claude Code writes one file
 for each session at `~/.claude/projects/<project>/<session>.jsonl` and one for each subagent at
-`<session>/subagents/agent-<id>.jsonl`; a workspace source whose root holds that folder indexes them. Only a workspace
-source reads a transcript this way: an uploaded `.jsonl` is stored as text, because an upload is matched to an extractor by
-extension alone (`ExtractorRegistry.For(string)`). What the mount exposes, and who can read it afterwards, is covered in [09](09-deployment.md#indexing-claude-code-transcripts)
+`<session>/subagents/agent-<id>.jsonl`; a workspace source whose root holds that folder indexes them. An uploaded
+`.jsonl` is recognised the same way, by its first records. One uploaded to 0.14.0 or earlier keeps the text it was stored
+with; delete the document and upload it again to have it read as a conversation. What the mount exposes, and who can read it afterwards, is covered in [09](09-deployment.md#indexing-claude-code-transcripts)
 and [10](10-security-secrets.md#what-a-transcript-corpus-holds).
 
 **Why it is an extractor.** Measured on one installation on 2026-11-12: 1,066 transcripts, 4.95 GB, of which 99 are

@@ -161,14 +161,11 @@ public sealed class IndexingOptions
     /// the file's own reads, which is what lets the thread unwind instead of being left
     /// running.
     ///
-    /// WHAT IT DOES NOT COVER. The clock is read between operations on the file, so this
-    /// bounds a file that keeps reading, and the parse of HTML, which the clock cancels, but not
-    /// wall-clock time in the other readers. A single read
-    /// that never returns, or a long stretch of computation inside the library between
-    /// two reads, passes unchecked. Both are out of reach from here for the same reason
-    /// the budget exists: there is no cancellation to hook and no safe way to stop a
-    /// thread, so bounding them needs process isolation rather than a larger number. The
-    /// case this was built for, a file issuing millions of small reads, is covered.
+    /// WHAT IT COVERS. The clock is read between operations on the file, so on its own it bounds a file that keeps
+    /// reading, and the parse of HTML, which the clock cancels. PDF, DOCX, PPTX, EPUB and HTML files are read in a
+    /// child process (<see cref="Extraction.DocumentExtraction"/>), which is killed 15 seconds after the budget, so
+    /// a read that never returns or a long computation between reads ends there. Transcripts and text files are read
+    /// in the server's process, where the clock is the only bound.
     ///
     /// 300s is far above anything healthy. The slowest legitimate file measured here is an
     /// intact 84 MB PDF at 13s, and the limit exists for the pathological case rather than
@@ -176,6 +173,13 @@ public sealed class IndexingOptions
     /// failure names the file and the budget.
     /// </summary>
     public int ExtractionTimeoutSeconds { get; init; } = 300;
+
+    /// <summary>
+    /// The most memory, in MB, that the process reading one PDF, DOCX, PPTX, EPUB or HTML file may use for its
+    /// objects. A file that needs more fails. A workspace file or a stored document is tried again on a later pass;
+    /// a new upload is listed under failed and has to be sent again. 0 sets no limit.
+    /// </summary>
+    public int ExtractionMemoryMb { get; init; } = 2048;
 
     /// <summary>
     /// Chunk size in tokens for a new corpus, and for a new chunk set with nothing to
