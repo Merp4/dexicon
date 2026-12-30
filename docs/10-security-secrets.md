@@ -367,8 +367,10 @@ Two things are not done:
   them, or to make a written offer, valid for three years, to supply it. `alpine-packages.txt` links to Alpine's build
   recipes and to its copies of the source archives. That tells a reader where the source is, and it is neither of the two:
   the GPL's [FAQ](https://www.gnu.org/licenses/old-licenses/gpl-2.0-faq.html) says a distributor cannot rely on a site
-  that happens to have the source. For now Dexicon links to the sources and does neither. GPL-3.0 section 6(d) does
-  accept a link to another server, which covers `libgcc` and `libstdc++`.
+  that happens to have the source. For now Dexicon links to the sources and does neither. `libgcc` and `libstdc++` are under
+  GPL-3.0 with the Runtime Library Exception, whose section 6(d) accepts source on another server if there are clear
+  directions next to the download and the source stays available. Dexicon has not confirmed that a file inside the image
+  meets this.
 - **Copyright notices of the Alpine packages.** Alpine's binary packages do not include them, and the MIT and BSD
   licences ask for them to accompany copies. The image lists each package and its project, without the notices.
 
