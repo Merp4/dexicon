@@ -691,6 +691,24 @@ public sealed class IndexJob
     public DateTime? FinishedUtc { get; set; }
 }
 
+/// <summary>
+/// A file that a job could not index, as it was at that run. A file's own status holds only its latest outcome. Rows
+/// are deleted with their job.
+/// </summary>
+public sealed class JobFailure
+{
+    /// <summary>The most rows one job records. <see cref="IndexJob.FilesFailed"/> counts every failure.</summary>
+    public const int MaxPerJob = 100;
+
+    public const int MaxReasonLength = 500;
+
+    public long Id { get; set; }
+    public required string JobId { get; set; }
+    public required string ChunkSet { get; set; }
+    public required string Path { get; set; }
+    public required string Reason { get; set; }
+}
+
 public enum ProposalKind { Source = 0, ChunkSet = 1, Document = 2, Corpus = 3 }
 
 public enum ProposalStatus { Pending = 0, Approved = 1, Rejected = 2, Failed = 3 }

@@ -15,7 +15,7 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226024907_SearchLogRecordsFilters";
+    public override string LastMigrationId => "20261230113409_RecordJobFileFailures";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -637,6 +637,36 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("files");
             });
 
+        modelBuilder.Entity("Dexicon.Core.Catalog.JobFailure", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("ChunkSet")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("JobId")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Path")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("JobId");
+
+                b.ToTable("job_failures");
+            });
+
         modelBuilder.Entity("Dexicon.Core.Catalog.Proposal", b =>
             {
                 b.Property<string>("Id")
@@ -923,6 +953,15 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Blob");
 
                 b.Navigation("Source");
+            });
+
+        modelBuilder.Entity("Dexicon.Core.Catalog.JobFailure", b =>
+            {
+                b.HasOne("Dexicon.Core.Catalog.IndexJob", null)
+                    .WithMany()
+                    .HasForeignKey("JobId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Dexicon.Core.Catalog.Source", b =>

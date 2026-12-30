@@ -225,6 +225,38 @@
           }
         }
       }
+    },
+    "/api/jobs/{id}/failures": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobFailureSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -903,6 +935,25 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "JobFailureSummary": {
+        "required": [
+          "path",
+          "chunkSet",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "chunkSet": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },

@@ -566,7 +566,7 @@ public sealed class CorpusIndexer(
             {
                 case Tally.Done: job.FilesDone++; break;
                 case Tally.Skipped: job.FilesSkipped++; break;
-                default: job.FilesFailed++; break;
+                default: RecordFailure(job, set, counted.RelativePath, states[counted.Id].StatusDetail); break;
             }
         }
 
@@ -1670,7 +1670,7 @@ public sealed class CorpusIndexer(
                 state.Status = FileStatus.Failed;
                 state.StatusDetail = $"{reason}; its previous chunks could not be removed";
                 state.ContentHash = null;
-                job.FilesFailed++;
+                RecordFailure(job, set, candidate.RelativePath, state.StatusDetail);
                 return;
             }
 
@@ -1930,7 +1930,7 @@ public sealed class CorpusIndexer(
                 timedOut.Status = FileStatus.Failed;
                 timedOut.StatusDetail = ex.Message;
                 timedOut.ContentHash = null;
-                job.FilesFailed++;
+                RecordFailure(job, set, candidate.RelativePath, timedOut.StatusDetail);
             }
             catch (ExtractionFailedException ex)
             {
@@ -1956,7 +1956,7 @@ public sealed class CorpusIndexer(
                     failedState.SettledFor = SettledKeyOf(candidate);
                 }
 
-                job.FilesFailed++;
+                RecordFailure(job, set, candidate.RelativePath, failedState.StatusDetail);
             }
             catch (EmbeddingUnavailableException ex)
             {
@@ -1966,7 +1966,7 @@ public sealed class CorpusIndexer(
                 embedFailed.Status = FileStatus.Failed;
                 embedFailed.StatusDetail = $"embedding failed: {ex.Message}";
                 embedFailed.ContentHash = null;    // deliberately unrecorded, so it retries
-                job.FilesFailed++;
+                RecordFailure(job, set, candidate.RelativePath, embedFailed.StatusDetail);
                 onEmbeddingFailure();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1976,7 +1976,7 @@ public sealed class CorpusIndexer(
                 otherFailed.Status = FileStatus.Failed;
                 otherFailed.StatusDetail = ex.Message;
                 otherFailed.ContentHash = null;
-                job.FilesFailed++;
+                RecordFailure(job, set, candidate.RelativePath, otherFailed.StatusDetail);
             }
 
             // Flush on EITHER a file count or a time budget. Count alone means a corpus
@@ -2046,6 +2046,17 @@ public sealed class CorpusIndexer(
     /// A source this pass could not reach. Nothing already indexed is removed; the corpus
     /// is Unavailable and the reason joins the job's others.
     /// </summary>
+    /// <summary>Counts a file the run could not index, and records which one while there is room.</summary>
+    private void RecordFailure(IndexJob job, ChunkSet set, string path, string? reason)
+    {
+        job.FilesFailed++;
+        if (job.FilesFailed > JobFailure.MaxPerJob) return;
+
+        var text = reason ?? "no reason was recorded";
+        if (text.Length > JobFailure.MaxReasonLength) text = text[..JobFailure.MaxReasonLength] + "…";
+        db.JobFailures.Add(new JobFailure { JobId = job.Id, ChunkSet = set.Name, Path = path, Reason = text });
+    }
+
     private void Unreachable(Corpus corpus, IndexJob job, string reason)
     {
         _unreachable = true;

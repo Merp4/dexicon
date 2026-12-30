@@ -25,6 +25,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     public DbSet<BlobText> BlobTexts => Set<BlobText>();
     public DbSet<FileText> FileTexts => Set<FileText>();
     public DbSet<IndexJob> Jobs => Set<IndexJob>();
+    public DbSet<JobFailure> JobFailures => Set<JobFailure>();
     public DbSet<Proposal> Proposals => Set<Proposal>();
     public DbSet<ConfigRequest> ConfigRequests => Set<ConfigRequest>();
     public DbSet<SearchLogRow> SearchLog => Set<SearchLogRow>();
@@ -231,6 +232,15 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             e.Property(x => x.Extractor).HasMaxLength(100);
             e.Property(x => x.Title).HasMaxLength(500);
             e.Property(x => x.EmptyReason).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<JobFailure>(e =>
+        {
+            e.ToTable("job_failures");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.JobId).HasMaxLength(40);
+            e.HasOne<IndexJob>().WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.JobId);
         });
 
         modelBuilder.Entity<IndexJob>(e =>
