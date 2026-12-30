@@ -3496,3 +3496,31 @@ subject line, and the rule for HTML files that are source code, whose title is t
 **Rejected.** Turning titles on for existing sets (the cost above, without the owner's choice of when); a second pair of built-in
 templates for titled sets (two strings to keep equal where one placeholder does it); the title in the embedded text in front of the
 chunk, as heading context does it (not what was measured, and the model has a place for a title).
+
+### D-62 Parts of the first design that are not built
+
+**Context.** A review on 2026-12-30 compared the build with the first design, at commit `1dfc556`, and found features that
+had been left out with no recorded decision. The ones that were then built are per-run lists of failed files, key expiry on the
+Access page, a test that secrets stay out of the log and a backup restore test on pull requests.
+
+**Decision.** The rest are not planned. Each can be reopened.
+
+| First design | What the build does |
+|---|---|
+| Syntax highlighting in search results | A result is shown as plain text, with the words of the query marked. |
+| `Ctrl/Cmd+K` opens a corpus switcher | `/` goes to the search box, and corpora are chosen there and on the Corpora page. |
+| An estimate of the time a job has left | A running job shows its phase, current file and counts. |
+| The backoff count and next retry time on a degraded job | The job shows as degraded with its reason. |
+| A table comparing embedding models in the new corpus dialog | The dialog lists the installed models with their size and, once measured, their chunk size. |
+| Deployment settings edited on screen | The default model, refresh interval, concurrency limits and upload sizes are set in the environment. |
+| Qdrant version and collection count, and the model's residency and latency, in the header's status panel | The panel shows each service's address, whether it answers, and problems with chunk sets' models. |
+| The UI says when it has fallen back from live events to polling | The header says `reconnecting`, and the Jobs tab polls whether or not the event stream is up. |
+| A `media_type` search filter | Search has no media type filter. |
+| `ttlMs` on MCP tool lists and resource reads | None is set. |
+| A `Redact` helper over every log sink and error response | There is no such helper. A test checks that passwords, sessions and key secrets do not appear in the log. |
+| Refusing to start when the configured embedding model is not the one Ollama reports | The server starts, and reports a missing or changed model in `/healthz` and the header. |
+
+**Why the last one differs.** Each chunk set records its own model
+([D-21](#d-21-chunk-sets-not-corpus-level-chunking)), so one missing model leaves the other sets searchable. Refusing to start
+would stop search for all of them.
+

@@ -559,6 +559,8 @@ public sealed class CorpusIndexer(
         // What each document added to the job's counts. One that is detached after it was counted moves to
         // the skipped count, so the three still add up to the documents the pass read.
         var tallied = new Dictionary<string, Tally>(StringComparer.Ordinal);
+        // The record of each failed one, since another source can have a failure at the same path.
+        var recorded = new Dictionary<string, JobFailure>(StringComparer.Ordinal);
         void Count(IndexedFile counted, Tally outcome)
         {
             tallied[counted.Id] = outcome;
@@ -566,7 +568,10 @@ public sealed class CorpusIndexer(
             {
                 case Tally.Done: job.FilesDone++; break;
                 case Tally.Skipped: job.FilesSkipped++; break;
-                default: job.FilesFailed++; break;
+                default:
+                    if (RecordFailure(job, set, counted.RelativePath, states[counted.Id].StatusDetail) is { } failure)
+                        recorded[counted.Id] = failure;
+                    break;
             }
         }
 
@@ -574,7 +579,11 @@ public sealed class CorpusIndexer(
         {
             if (!tallied.Remove(gone.Id, out var was)) return;
             if (was == Tally.Done) job.FilesDone--;
-            else if (was == Tally.Failed) job.FilesFailed--;
+            else if (was == Tally.Failed)
+            {
+                job.FilesFailed--;
+                if (recorded.Remove(gone.Id, out var failure)) db.JobFailures.Remove(failure);
+            }
             else return;
             job.FilesSkipped++;
         }
@@ -1670,7 +1679,7 @@ public sealed class CorpusIndexer(
                 state.Status = FileStatus.Failed;
                 state.StatusDetail = $"{reason}; its previous chunks could not be removed";
                 state.ContentHash = null;
-                job.FilesFailed++;
+                RecordFailure(job, set, candidate.RelativePath, state.StatusDetail);
                 return;
             }
 
@@ -1930,7 +1939,7 @@ public sealed class CorpusIndexer(
                 timedOut.Status = FileStatus.Failed;
                 timedOut.StatusDetail = ex.Message;
                 timedOut.ContentHash = null;
-                job.FilesFailed++;
+                RecordFailure(job, set, candidate.RelativePath, timedOut.StatusDetail);
             }
             catch (ExtractionFailedException ex)
             {
@@ -1956,7 +1965,7 @@ public sealed class CorpusIndexer(
                     failedState.SettledFor = SettledKeyOf(candidate);
                 }
 
-                job.FilesFailed++;
+                RecordFailure(job, set, candidate.RelativePath, failedState.StatusDetail);
             }
             catch (EmbeddingUnavailableException ex)
             {
@@ -1966,7 +1975,7 @@ public sealed class CorpusIndexer(
                 embedFailed.Status = FileStatus.Failed;
                 embedFailed.StatusDetail = $"embedding failed: {ex.Message}";
                 embedFailed.ContentHash = null;    // deliberately unrecorded, so it retries
-                job.FilesFailed++;
+                RecordFailure(job, set, candidate.RelativePath, embedFailed.StatusDetail);
                 onEmbeddingFailure();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1976,7 +1985,7 @@ public sealed class CorpusIndexer(
                 otherFailed.Status = FileStatus.Failed;
                 otherFailed.StatusDetail = ex.Message;
                 otherFailed.ContentHash = null;
-                job.FilesFailed++;
+                RecordFailure(job, set, candidate.RelativePath, otherFailed.StatusDetail);
             }
 
             // Flush on EITHER a file count or a time budget. Count alone means a corpus
@@ -2041,6 +2050,22 @@ public sealed class CorpusIndexer(
     /// </summary>
     public string ResolveWorkspacePath(string? relative) =>
         WorkspaceDiscovery.Resolve(_indexing.WorkspaceRoot, relative);
+
+    /// <summary>
+    /// Counts a file the run could not index, and records which one while there is room. Returns the record, or
+    /// null when there was no room for one.
+    /// </summary>
+    private JobFailure? RecordFailure(IndexJob job, ChunkSet set, string path, string? reason)
+    {
+        job.FilesFailed++;
+        if (job.FilesFailed > JobFailure.MaxPerJob) return null;
+
+        var text = reason ?? "no reason was recorded";
+        if (text.Length > JobFailure.MaxReasonLength) text = text[..JobFailure.MaxReasonLength] + "…";
+        var failure = new JobFailure { JobId = job.Id, ChunkSet = set.Name, Path = path, Reason = text };
+        db.JobFailures.Add(failure);
+        return failure;
+    }
 
     /// <summary>
     /// A source this pass could not reach. Nothing already indexed is removed; the corpus
@@ -2116,12 +2141,17 @@ public sealed class CorpusIndexer(
         var changed = db.Entry(job).Properties
             .Where(p => p.IsModified).Select(p => p.Metadata.Name).ToList();
 
+        // The failures not yet saved are detached with the job, so they are added again below.
+        var failures = db.ChangeTracker.Entries<JobFailure>()
+            .Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToList();
+
         db.Entry(corpus).State = EntityState.Detached;
         foreach (var s in targets) db.Entry(s).State = EntityState.Detached;
 
         var entry = db.Entry(job);
         entry.State = EntityState.Unchanged;
         foreach (var name in changed) entry.Property(name).IsModified = true;
+        db.JobFailures.AddRange(failures);
     }
 
     /// <summary>Tries at recording how a job ended, the first included.</summary>

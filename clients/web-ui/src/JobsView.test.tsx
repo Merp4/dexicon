@@ -256,6 +256,15 @@ describe('a card carrying a live event', () => {
     expect(await screen.findByText('174 indexed')).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
+
+  it('reads a finished run from the poll when the last event is from mid-run', async () => {
+    listJobs.mockResolvedValue([job({ id: 'j-live', state: 'succeeded', filesDone: 9 })]);
+
+    renderWithQuery(<JobsView {...props} live={{ c1: progress({ jobId: 'j-live', phase: 'upsert', filesDone: 4 }) }} />);
+
+    expect(await screen.findByText('9 indexed')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
 });
 
 // The API is the server that sent the page, so a browser with no internet connection can still reach it.

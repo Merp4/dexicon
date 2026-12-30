@@ -541,6 +541,9 @@ public sealed record FileSummary(
     string Id, string RelativePath, string Status, string? StatusDetail,
     string? Language, long SizeBytes, int ChunkCount, DateTime? IndexedUtc);
 
+/// <summary>A file a job could not index: its path in the source, the chunk set being written, and why.</summary>
+public sealed record JobFailureSummary(string Path, string ChunkSet, string Reason);
+
 public sealed record JobSummary(
     string Id, string CorpusId, string? ChunkSetId, string Kind, string State, string? Phase,
     int FilesTotal, int FilesDone, int FilesSkipped, int FilesFailed, int ChunksWritten,

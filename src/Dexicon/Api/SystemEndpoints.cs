@@ -180,14 +180,34 @@ public static class SystemEndpoints
             CancellationToken ct) =>
         {
             if (rc.RequireScope(Scopes.Search) is { } denied) return denied;
-            var job = await db.Jobs.FirstOrDefaultAsync(j => j.Id == id, ct);
-            if (job is null) return Results.NotFound();
-
-            var visible = await scopes.VisibleAsync(rc.RequirePrincipal(), ct);
-            if (!visible.Exists(c => c.Id == job.CorpusId)) return Results.NotFound();
-
-            return Results.Ok(job.ToSummary());
+            var job = await VisibleJobAsync(id, rc, scopes, db, ct);
+            return job is null ? Results.NotFound() : Results.Ok(job.ToSummary());
         }).Produces<JobSummary>().WithGroupName(OpenApiDocuments.Integration);
+
+        g.MapGet("/{id}/failures", JobFailuresAsync).Produces<IReadOnlyList<JobFailureSummary>>();
+    }
+
+    internal static async Task<IResult> JobFailuresAsync(
+        string id, RequestContext rc, ScopeResolver scopes, CatalogDbContext db, CancellationToken ct)
+    {
+        if (rc.RequireScope(Scopes.Search) is { } denied) return denied;
+        if (await VisibleJobAsync(id, rc, scopes, db, ct) is null) return Results.NotFound();
+
+        // Two sources can each have a file at the same path, so equal rows are two files.
+        return Results.Ok(await db.JobFailures.Where(f => f.JobId == id).OrderBy(f => f.Id)
+            .Select(f => new JobFailureSummary(f.Path, f.ChunkSet, f.Reason))
+            .Take(JobFailure.MaxPerJob).ToListAsync(ct));
+    }
+
+    /// <summary>The job, when the caller can see its corpus.</summary>
+    private static async Task<IndexJob?> VisibleJobAsync(
+        string id, RequestContext rc, ScopeResolver scopes, CatalogDbContext db, CancellationToken ct)
+    {
+        var job = await db.Jobs.FirstOrDefaultAsync(j => j.Id == id, ct);
+        if (job is null) return null;
+
+        var visible = await scopes.VisibleAsync(rc.RequirePrincipal(), ct);
+        return visible.Exists(c => c.Id == job.CorpusId) ? job : null;
     }
 
     /// <summary>
