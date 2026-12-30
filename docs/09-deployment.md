@@ -603,7 +603,8 @@ mid-write that restores into a database missing its last transactions, and a bac
 cannot trust is worse than none, because you stop taking the other kind.
 
 `verify` is the rehearsal, and it is destructive by design: a backup procedure that has
-never been restored is untested. It asks for the project name, takes a backup, deletes all
+never been restored is untested. Every pull request runs it on the image built from that change,
+and checks that a key and a vector collection made before the backup are there after the restore. It asks for the project name, takes a backup, deletes all
 three volumes (the model volume included, so the model downloads again unless `WITH_MODELS=1`
 archived it), restores from the tarballs and waits for `/healthz/live` inside the container.
 Liveness is all it checks. A restored catalogue with no vectors reports healthy and answers

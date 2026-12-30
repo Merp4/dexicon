@@ -284,6 +284,53 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8477/api/corpora)
           [ "$code" = "401" ] || { echo "::error::Expected 401, got $code"; exit 1; }
 
+      # The documented backup procedure, run on the image built above: `backup.sh verify` backs up, deletes the
+      # volumes and restores. A key and a collection made beforehand have to be there afterwards. Ollama is an
+      # idle container here, because nothing in this step embeds.
+      - name: Backup and restore
+        env:
+          DEXICON_TAG: ci
+          DEXICON_PORT: "8478"
+          DEXICON_ADMIN_PASSWORD: ci-restore-check
+          QDRANT_API_KEY: ci-key
+          COMPOSE_FILE: docker-compose.yml:docker-compose.restore-check.yml
+        run: |
+          set -euo pipefail
+          trap 'docker compose logs --tail=60' ERR
+          docker tag dexicon:ci ghcr.io/merp4/dexicon:ci
+          cat > docker-compose.restore-check.yml <<'EOF'
+          services:
+            dexicon-ollama:
+              image: alpine:3.20
+              entrypoint: ["sleep", "infinity"]
+              healthcheck:
+                test: ["CMD", "true"]
+                interval: 2s
+          EOF
+          docker compose up -d --no-build --wait
+
+          app=http://127.0.0.1:8478
+          session=$(curl -fsS "$app/api/session" -H 'Content-Type: application/json' \
+            -d "{\"password\":\"$DEXICON_ADMIN_PASSWORD\"}" | jq -er .token)
+          key=$(curl -fsS "$app/api/tokens" -H "Authorization: Bearer $session" \
+            -H 'Content-Type: application/json' -d '{"name":"restore-check"}' | jq -er .secret)
+
+          collection() {
+            ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' \
+              "$(docker compose ps -q dexicon-qdrant)")
+            curl -fsS -H "api-key: $QDRANT_API_KEY" -H 'Content-Type: application/json' \
+              "$@" "http://$ip:6333/collections/restore-check"
+          }
+          collection -X PUT -d '{"vectors":{"size":4,"distance":"Cosine"}}'
+          curl -fsS -o /dev/null -H "Authorization: Bearer $key" "$app/api/corpora"
+
+          echo dexicon | bash scripts/backup.sh verify "$RUNNER_TEMP/backups"
+
+          curl -fsS -o /dev/null -H "Authorization: Bearer $key" "$app/api/corpora" \
+            || { echo "::error::The key made before the backup is not accepted after the restore"; false; }
+          collection > /dev/null \
+            || { echo "::error::The collection made before the backup is missing after the restore"; false; }
+
       - name: Logs on failure
         if: failure()
         run: docker logs dexicon
