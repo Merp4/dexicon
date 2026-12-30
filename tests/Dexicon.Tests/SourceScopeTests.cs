@@ -115,6 +115,16 @@ public sealed class SourceScopeTests
     }
 
     [Fact]
+    public void TwoSourcesOnTheWorkspaceRootLeaveExactlyOneOwner()
+    {
+        var first = S("1", "");
+        var second = S("2", "");
+
+        Shadowed(first, first, second).ShouldBeEmpty();
+        Shadowed(second, first, second).ShouldBe([string.Empty]);
+    }
+
+    [Fact]
     public void TheOwnerOfADuplicatedRootDoesNotDependOnRowOrder()
     {
         var first = S("1", "books/manuals/AI");

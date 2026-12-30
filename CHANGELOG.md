@@ -29,6 +29,7 @@ Fixes to limits listed as known in earlier releases.
 - **A deeply nested PDF no longer ends the server.** PDF, DOCX, PPTX, EPUB and HTML files are read in a child process. A file that crashes its reader, or needs more memory than the limit, fails on its own.
 - **An uploaded Claude Code transcript is read as a conversation.** It used to be stored as raw JSON. One already uploaded keeps its text until you delete it and upload it again.
 - **A model replaced during a full reindex is now reported.** The pass used to record the new model, although earlier files were embedded with the old one.
+- **Two sources on the workspace root.** Each left the folder to the other, so neither indexed anything and a refresh removed the files already indexed. The older source now indexes them, as with two sources on any other folder.
 
 ## 0.14.0 — 2026-12-30
 

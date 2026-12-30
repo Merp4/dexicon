@@ -89,7 +89,8 @@ public static class SourceScope
     /// </summary>
     private static bool IsUnder(string candidate, string root) =>
         root.Length == 0
-        || candidate.StartsWith(root + "/", PathComparison);
+            ? candidate.Length > 0
+            : candidate.StartsWith(root + "/", PathComparison);
 
     private static string? Normalise(string? rootPath) =>
         rootPath?.Replace('\\', '/').Trim().Trim('/');
