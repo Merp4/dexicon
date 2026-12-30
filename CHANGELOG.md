@@ -24,6 +24,8 @@ with no section here fails its release rather than publishing an undescribed one
 - **Each job on the Jobs tab lists the files it could not index**, with the reason for each, when you choose its failed count. A job records at most 100. A job that indexed nothing and failed a file is listed only with "Show routine refreshes". `GET /api/jobs/{id}/failures` returns the same list. Upgrading adds a `job_failures` table, and earlier jobs have no list.
 - **A new key can be given an expiry on the Access page:** 7, 30 or 90 days, or one year. A key with an expiry shows the date.
 - **The container image carries licence notices.** `/app/LICENSE` and `/app/NOTICE`, the NuGet notices and the GPL, LGPL and MPL texts under `/app/third-party`, and the web UI's notices at `/third-party-licenses.txt`. The images up to 0.13.0 have none of them. The [licence review](docs/10-security-secrets.md#licence-review-of-the-dependency-tree) is redone, and now describes the Alpine packages in the image and the embedding model terms.
+- **The image carries a written offer of the source of its GPL, LGPL and MPL software**, in
+  `/app/third-party/SOURCE-OFFER.txt`, valid for at least three years.
 - **Settings, General has a theme, an accent colour and a density choice.** The themes are default, slate, midnight, blue, teal, green, red, plum, sepia and contrast, each with a light and a dark form. The eight accent colours (blue, indigo, violet, pink, teal, brown, slate and ink) colour buttons and selections. Compact density puts less space between and inside controls. The light or dark choice is now labelled Mode, and all four are remembered in the browser.
 
 ### Changed

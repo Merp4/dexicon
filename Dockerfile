@@ -93,13 +93,15 @@ WORKDIR /app
 COPY --from=build /app/publish ./
 COPY --from=ui /ui/dist ./wwwroot
 
-# Dexicon's licence and notice, and the texts of the copyleft licences of the Alpine packages.
+# Dexicon's licence and notice, the texts of the copyleft licences of the Alpine packages, and the offer of their source.
 # alpine-packages.txt is written from the installed package database, after the upgrades above.
 COPY LICENSE NOTICE ./
 COPY scripts/notices/image-licences/ ./third-party/licences/
+COPY scripts/notices/SOURCE-OFFER.txt ./third-party/
 RUN { echo "Alpine packages in this image: name, version, declared licence, source package, build recipe commit, project."; \
       echo "The recipe for a package is at https://gitlab.alpinelinux.org/alpine/aports/-/commit/<commit>."; \
       echo "It names the source archive that was built and holds Alpine's patches."; \
+      echo "SOURCE-OFFER.txt, beside this file, says how to ask for the source of the GPL, LGPL and MPL packages."; \
       echo; \
       awk -F: '/^P:/{p=$2} /^V:/{v=$2} /^L:/{l=$2} /^o:/{o=$2} /^c:/{c=$2} /^U:/{u=substr($0,3)} \
                /^$/{print p " | " v " | " l " | " o " | " c " | " u}' /lib/apk/db/installed; \

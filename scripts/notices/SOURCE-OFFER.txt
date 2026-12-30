@@ -1,0 +1,12 @@
+Source code for the GPL, LGPL and MPL software in this image
+
+This image contains Alpine Linux packages under the GNU General Public License, the GNU Lesser General Public
+License or the Mozilla Public License, git and BusyBox among them. alpine-packages.txt, beside this file, lists
+every Alpine package in this image with its version, declared licence and build recipe.
+
+For at least three years from when you received this image, the Dexicon project will give any third party, on
+request, a complete machine-readable copy of the corresponding source code of that software, including the patches
+and build scripts used, for a charge of no more than the cost of physically performing the distribution.
+
+To ask, open an issue at https://github.com/Merp4/dexicon/issues and give the image tag or digest and the names of
+the packages.

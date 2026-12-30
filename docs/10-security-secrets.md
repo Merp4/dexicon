@@ -357,17 +357,21 @@ Images built from this review onwards also hold:
 | `/app/wwwroot/third-party-licenses-other.txt` | The notices for the CSS packages and the shadcn/ui components |
 | `/app/third-party/alpine-packages.txt` | Each Alpine package in that build, its version, declared licence and the commit of its build recipe |
 | `/app/third-party/licences/` | The GPL-2.0, GPL-3.0, LGPL-2.1, LGPL-3.0 and MPL-2.0 texts |
+| `/app/third-party/SOURCE-OFFER.txt` | The written offer of the source of the GPL, LGPL and MPL packages |
 
 The images up to and including 0.13.0 hold none of these. They carry the .NET runtime's notices and, at the top of the
 CSS file, a one-line Tailwind banner.
 
+GPL-2.0 section 3 asks a distributor of binaries to supply the source with them, or to make a written offer, valid for
+at least three years, to supply it. `SOURCE-OFFER.txt` is that offer, and every image built from this repository carries
+it. A request arrives as an issue naming an image and some packages. To answer it, read each package's build recipe
+commit from that image's `alpine-packages.txt`, take the recipe and its patches from Alpine's
+[aports](https://gitlab.alpinelinux.org/alpine/aports) at that commit, download the source archives the recipe names,
+and send all of it.
+
 Two things are not done:
 
-- **Source for the GPL and LGPL packages.** GPL-2.0 section 3 asks a distributor of binaries to supply the source with
-  them, or to make a written offer, valid for three years, to supply it. `alpine-packages.txt` points at Alpine's build
-  recipes, which name the upstream source archives. That tells a reader where the source is, and it is neither of the two:
-  the GPL's [FAQ](https://www.gnu.org/licenses/old-licenses/gpl-2.0-faq.html) says a distributor cannot rely on a site
-  that happens to have the source. Whether to publish the source with each release or to make a written offer is undecided.
+- **The offer in older images.** Images published before the offer was added do not carry it.
 - **Copyright notices of the Alpine packages.** Alpine's binary packages do not include them, and the MIT and BSD
   licences ask for them to accompany copies. The image lists each package and its project, without the notices.
 
