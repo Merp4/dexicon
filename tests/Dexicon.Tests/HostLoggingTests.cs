@@ -135,11 +135,35 @@ public sealed class HostLoggingTests : IDisposable
             using var created = await client.SendAsync(create, ct);
             var issued = (await created.Content.ReadFromJsonAsync<CreatedTokenResponse>(ct))!;
             key = issued.Secret;
+            // A corpus for the key to search. With none, a search is refused before it reaches the embedder or Qdrant.
+            // Written to the catalogue, because creating one through the API needs the embedder.
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+                var corpus = new Corpus { Id = "corpus-1", Name = "logged", State = CorpusState.Ready, CreatedUtc = DateTime.UtcNow };
+                corpus.ChunkSets.Add(new ChunkSet
+                {
+                    Id = "set-1",
+                    CorpusId = corpus.Id,
+                    Name = "default",
+                    EmbeddingModel = "embeddinggemma",
+                    EmbeddingDimensions = 768,
+                    CollectionName = "logged",
+                    ChunkSize = 256,
+                    ChunkOverlap = 0,
+                    BoundaryMode = "blank-line",
+                    IsDefault = true,
+                    State = CorpusState.Ready,
+                    CreatedUtc = DateTime.UtcNow,
+                });
+                db.Corpora.Add(corpus);
+                await db.SaveChangesAsync(ct);
+            }
             altered = key[..^1] + (key[^1] == 'a' ? 'b' : 'a');
 
             (await Send(key, HttpMethod.Get, "/api/corpora")).ShouldBe(HttpStatusCode.OK);
             (await Send(key, HttpMethod.Get, "/api/tokens")).ShouldBe(HttpStatusCode.Forbidden);
-            // Qdrant is unreachable here, so these two reach the paths that log a failure.
+            // Ollama and Qdrant are unreachable here, so both searches fail inside the server, on the paths that log it.
             await Send(key, HttpMethod.Post, "/api/search", new { query = "anything" });
             await Send(key, HttpMethod.Post, "/mcp",
                 new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name = "search_index", arguments = new { query = "anything" } } });
@@ -148,17 +172,25 @@ public sealed class HostLoggingTests : IDisposable
             (await Send(session, HttpMethod.Delete, $"/api/tokens/{issued.Token.Id}")).ShouldBe(HttpStatusCode.NoContent);
             (await Send(key, HttpMethod.Get, "/api/corpora")).ShouldBe(HttpStatusCode.Unauthorized);
             (await Send(session, HttpMethod.Delete, "/api/session")).ShouldBe(HttpStatusCode.NoContent);
+            (await Send(session, HttpMethod.Get, "/api/corpora")).ShouldBe(HttpStatusCode.Unauthorized);
         }
 
         var log = captured.ToString();
         // The capture has to hold the lines written about these requests, or the checks below would pass on nothing.
         log.ShouldContain("Failed admin sign-in");
         log.ShouldContain("Admin signed in");
+        log.ShouldContain("Rejected request to \"/api/corpora\"");
+        log.ShouldContain("\"POST\" \"/api/search\"");
+        log.ShouldContain("\"tools/call\"");
+        log.ShouldContain("Embedding unavailable");
+        log.ShouldContain(" VRB] ", Case.Sensitive, "the Trace level asked for above is in force");
 
-        foreach (var secret in (string[])[AdminPassword, wrongPassword, session, Secret(key), Secret(altered)])
-            log.ShouldNotContain(secret);
+        // The start of each secret is checked too, for a value logged cut short.
+        foreach (var secret in (string[])[AdminPassword, wrongPassword, session, Secret(key), Secret(altered), Secret(key)[..12]])
+            log.ShouldNotContain(secret, Case.Sensitive);
 
-        static string Secret(string presented) => presented[(presented.LastIndexOf('_') + 1)..];
+        // dex_<id>_<secret>: the id has no underscore and the secret can.
+        static string Secret(string presented) => presented.Split('_', 3)[2];
     }
 
     [Fact]

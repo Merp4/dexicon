@@ -324,7 +324,16 @@ jobs:
           collection -X PUT -d '{"vectors":{"size":4,"distance":"Cosine"}}'
           curl -fsS -o /dev/null -H "Authorization: Bearer $key" "$app/api/corpora"
 
+          # `verify` ignores a failure to delete the volumes, so check that both were created again.
+          made() { docker volume inspect -f '{{.CreatedAt}}' dexicon_dexicon_data dexicon_qdrant_data; }
+          before=$(made)
+
           echo dexicon | bash scripts/backup.sh verify "$RUNNER_TEMP/backups"
+
+          after=$(made)
+          paste <(echo "$before") <(echo "$after") | while read -r was now; do
+            [ "$was" != "$now" ] || { echo "::error::A volume was not deleted before the restore"; exit 1; }
+          done
 
           curl -fsS -o /dev/null -H "Authorization: Bearer $key" "$app/api/corpora" \
             || { echo "::error::The key made before the backup is not accepted after the restore"; false; }
