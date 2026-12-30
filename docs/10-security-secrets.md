@@ -287,7 +287,7 @@ Covered operationally in [09](09-deployment.md); the security-relevant points:
 
 ### Licence review of the dependency tree
 
-Reviewed 2026-12-29, over the whole transitive graph, from each package's own metadata: the `.nuspec` for NuGet and
+Reviewed 2026-12-29, with the npm counts retaken on 2026-12-30, over the whole transitive graph, from each package's own metadata: the `.nuspec` for NuGet and
 `package.json` for npm. Where a package declares a licence file, the file was read. `scripts/licence-review.py` produces
 the counts and fails when a list is empty or a licence cannot be identified. A package counts once for each version.
 
@@ -305,7 +305,7 @@ an SPDX expression: `OllamaSharp`'s is MIT, and `SQLite`'s says it is public dom
 
 | npm licence | In `package-lock.json`, all platforms | Installed on Windows x64 | `npm ls --omit=dev` | Bundled into the web UI |
 |---|---:|---:|---:|---:|
-| MIT | 252 | 226 | 78 | 43 |
+| MIT | 257 | 231 | 83 | 46 |
 | MPL-2.0 | 12 | 2 | 0 | 0 |
 | ISC | 8 | 8 | 1 | 1 |
 | Apache-2.0 | 6 | 6 | 1 | 1 |
@@ -314,7 +314,7 @@ an SPDX expression: `OllamaSharp`'s is MIT, and `SQLite`'s says it is public dom
 | 0BSD (`tslib`) | 2 | 2 | 1 | 1 |
 | BlueOak-1.0.0 (`lru-cache`) | 1 | 1 | 0 | 0 |
 | Python-2.0 (`argparse`) | 1 | 1 | 0 | 0 |
-| Total | 287 | 251 | 81 | 46 |
+| Total | 292 | 256 | 86 | 49 |
 
 "Bundled" is Vite's own list of the packages in the JavaScript it wrote. The CSS also holds styles from `tailwindcss` and
 `tw-animate-css` (both MIT), and the components under `clients/web-ui/src/components/ui` were generated from shadcn/ui
