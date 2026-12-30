@@ -2,13 +2,40 @@ import { describe, expect, it } from 'vitest';
 import type { Corpus } from './api';
 import {
   CHARS_PER_HIT_PROBLEM, canSearch, charsPerHit, charsPerHitProblem, droppedScope, droppedScopeNotice, emptyDraft, knownScope,
-  toRequest, toggleScope,
+  searchFromParams, searchToParams, toRequest, toggleScope,
 } from './searchState';
 
 const corpora = [
   { id: 'c1', name: 'docs', chunkSets: [{ name: 'default', isDefault: true }] },
   { id: 'c2', name: 'notes', chunkSets: [{ name: 'default', isDefault: true }, { name: 'fine', isDefault: false }] },
 ] as unknown as Corpus[];
+
+describe('a search in the address', () => {
+  const every = {
+    ...emptyDraft, query: 'q', phrase: 'two words', mode: 'semantic' as const, scope: ['docs', 'notes:fine'], limit: 25,
+    section: 'diff', pathPrefix: 'src/a', source: '/workspaces/x', language: 'csharp', symbol: 'Foo.Bar',
+    distinctTitles: false, maxChars: '900',
+  };
+
+  it('reads back every field it wrote', () => {
+    expect(searchFromParams(searchToParams(every))).toEqual(every);
+  });
+
+  it('leaves the fields at their defaults out, and keeps keyword mode', () => {
+    expect(searchToParams({ ...emptyDraft, query: 'q' }).toString()).toBe('q=q');
+    expect(searchFromParams(new URLSearchParams('q=q&mode=keyword'))).toEqual({ ...emptyDraft, query: 'q', mode: 'keyword' });
+  });
+
+  it('is a search when it has only a phrase, and none when it has neither', () => {
+    expect(searchFromParams(new URLSearchParams('phrase=two+words'))).toEqual({ ...emptyDraft, phrase: 'two words' });
+    expect(searchFromParams(new URLSearchParams('q=+&corpus=docs'))).toBeNull();
+  });
+
+  it.each(['mode=fuzzy', 'limit=0', 'limit=-3', 'limit=2.5', 'limit=many', 'section=footnotes', 'corpus='])(
+    'leaves %s at the default', (bad) => {
+      expect(searchFromParams(new URLSearchParams(`q=q&${bad}`))).toEqual({ ...emptyDraft, query: 'q' });
+    });
+});
 
 describe('characters per hit', () => {
   it.each([

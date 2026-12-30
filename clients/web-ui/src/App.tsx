@@ -52,7 +52,7 @@ import { citationOf, contextBlock } from './hitContext';
 import { slashFocusesSearch } from './shortcut';
 import { useSearchStore, type SearchStore } from './searchStore';
 import {
-  ANY_SECTION, HISTORY_SECTIONS, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, limitOptions, scopeHasHistory, scopeOptions, searchToParams,
+  ANY_SECTION, HISTORY_SECTIONS, LINK_NOT_RUN, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, limitOptions, scopeHasHistory, scopeOptions, searchToParams,
   sourceSuggestions, toggleScope, toRequest,
   type LoggedSearch, type SearchDraft,
 } from './searchState';
@@ -1068,7 +1068,10 @@ export function SearchView({
 
       <ErrorBanner error={error} onDismiss={() => setState((s) => ({ ...s, error: null }))} />
       {scopeNotice && <Notice tone="warn">{scopeNotice}</Notice>}
-      {dropped.length > 0 && <Notice tone="warn">{droppedScopeNotice(dropped, scope.length)}</Notice>}
+      {/* The notice about a link that did not run already names what is missing. */}
+      {dropped.length > 0 && !scopeNotice?.startsWith(LINK_NOT_RUN) && (
+        <Notice tone="warn">{droppedScopeNotice(dropped, scope.length)}</Notice>
+      )}
 
       {result?.degraded && (
         <Notice tone="warn">
@@ -2143,6 +2146,7 @@ export function CorpusDetail({
           corpus={corpus.id}
           path={viewing.path}
           aroundLine={viewing.line}
+          throughLine={viewing.through}
           onClose={() => setViewing(null)}
         />
       )}

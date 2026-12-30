@@ -192,6 +192,10 @@ export function DocumentsView({
         <h1 className="m-0 text-lg">Documents</h1>
       </div>
 
+      {inspected && !inspecting && listed && (
+        <Notice tone="warn">No document matches this link. It may have been detached from every corpus. Choose a document below.</Notice>
+      )}
+
       {/* Drop zone */}
       <div
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
@@ -394,9 +398,6 @@ export function DocumentsView({
       )}
 
       {inspecting && <ExtractedTextModal document={inspecting} onClose={() => setInspected(null)} />}
-      {inspected && !inspecting && listed && (
-        <Notice tone="warn">No document matches this link. It may have been detached from every corpus.</Notice>
-      )}
 
       {detaching && (
         <DetachModal

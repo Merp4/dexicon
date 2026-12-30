@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { api, setToken, type Health, type SearchLogPage, type SearchResult } from './api';
+import { ApiError, api, setToken, type Health, type SearchLogPage, type SearchResult } from './api';
 import { pickScope } from './test/scope';
 
 /**
@@ -19,6 +19,7 @@ const documentText = vi.fn();
 const getCorpus = vi.fn();
 const listFiles = vi.fn();
 const createCorpus = vi.fn();
+const renameCorpus = vi.fn();
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
@@ -28,6 +29,7 @@ vi.mock('./api', async (importOriginal) => ({
     signOut: vi.fn(),
     listCorpora: vi.fn(),
     listJobs: vi.fn().mockResolvedValue([]),
+    renameCorpus: (...a: unknown[]) => renameCorpus(...a),
     search: (...a: unknown[]) => search(...a),
     listSearches: (...a: unknown[]) => listSearches(...a),
     fileText: (...a: unknown[]) => fileText(...a),
@@ -134,6 +136,8 @@ describe('a search link', () => {
     expect(await screen.findByText(/The search in this link did not run. The corpus list has no corpus or chunk set named gone/))
       .toBeInTheDocument();
     expect(await box()).toHaveValue('secrets');
+    expect(screen.getByText(/did not run/).textContent).toContain('Press Search to search all corpora');
+    expect(screen.queryByText(/was removed from the scope/)).not.toBeInTheDocument();
     expect(search).not.toHaveBeenCalled();
   });
 
@@ -178,6 +182,35 @@ describe('a search link', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/search?q=x&corpus=docs&file=a.md&in=c1'));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it('is added once by Search again in Search history, so Back returns to the history', async () => {
+    listSearches.mockResolvedValue({
+      items: [{
+        id: 1, atUtc: '2026-11-20T09:00:00Z', keyName: 'agent', surface: 'Mcp', corpora: 'docs', mode: 'keyword',
+        query: 'from the log', queryChars: 12, hits: 1, topScore: 0.5, tookMs: 3, degraded: false, noted: false, filters: null,
+      }],
+      nextBefore: null, matching: 1, oldestUtc: '2026-11-19T09:00:00Z',
+      settings: { enabled: true, storesQueryText: true, retentionDays: 30, dropped: 0 },
+    } as SearchLogPage);
+    window.location.hash = '#/searches';
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Search again: from the log' }));
+    await screen.findByText('from the log.md:1-2');
+
+    await back();
+
+    expect(window.location.hash).toBe('#/searches');
+  });
+
+  it('stays in the address of a session that expired, so signing in again runs it', async () => {
+    health.mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    window.location.hash = '#/search?q=mine';
+    render(<App />);
+
+    expect(await screen.findByLabelText('Admin password')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/search?q=mine');
   });
 
   it('runs after signing in, when it was opened signed out', async () => {
@@ -257,6 +290,45 @@ describe('a file link', () => {
     expect(asked()).toEqual(['x']);
   });
 
+  it('is closed in place when the link opened it, without a new history entry', async () => {
+    window.location.hash = '#/search?q=x&file=a.md&in=c1';
+    const user = userEvent.setup();
+    render(<App />);
+    const dialog = await screen.findByRole('dialog');
+    const entries = window.history.length;
+
+    await user.click(within(dialog).getByRole('button', { name: /close/i }));
+
+    await waitFor(() => expect(window.location.hash).toBe('#/search?q=x'));
+    expect(window.history.length).toBe(entries);
+  });
+
+  it.each([
+    ['search', '#/search?q=x&file=a.md&in=c1&line=2', [false, true]],
+    ['search', '#/search?q=x&file=a.md&in=c1&line=1&to=2', [true, true]],
+    ['corpus page', '#/corpora/docs?file=a.md&line=1&to=2', [true, true]],
+  ])('marks the lines it names over a %s: %s', async (_, hash, marked) => {
+    window.location.hash = hash;
+    render(<App />);
+    const dialog = await screen.findByRole('dialog');
+
+    const lines = [await within(dialog).findByText('first line'), within(dialog).getByText('second line')];
+
+    expect(lines.map((l) => l.closest('pre > span')!.className.includes('accent-soft'))).toEqual(marked);
+  });
+
+  it('is not reopened by the header link of the screen it was over', async () => {
+    window.location.hash = '#/search?q=x&file=a.md&in=c1';
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole('dialog');
+
+    await act(async () => { window.location.hash = '#/jobs'; await new Promise((r) => setTimeout(r, 30)); });
+    await user.click(nav().getByRole('link', { name: 'Search' }));
+
+    expect(window.location.hash).toBe('#/search?q=x');
+  });
+
   it('is written when a result is opened, and Back closes the file', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -312,6 +384,137 @@ describe('a link to what a screen shows', () => {
     await user.click(nav().getByRole('link', { name: 'Corpora' }));
 
     expect(window.location.hash).toBe('#/corpora?contains=book');
+  });
+
+  it('keeps one history entry while the Corpora list is filtered, which the Back button of a corpus returns to', async () => {
+    window.location.hash = '#/corpora';
+    const user = userEvent.setup();
+    render(<App />);
+    const filter = await screen.findByRole('searchbox', { name: 'Name, description or source folder contains' });
+    const entries = window.history.length;
+
+    await user.type(filter, 'oo');
+    await user.click(screen.getByRole('button', { name: /any state/i }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Ready' }));
+    await user.keyboard('{Escape}');
+
+    expect(window.location.hash).toBe('#/corpora?contains=oo&state=ready');
+    expect(window.history.length).toBe(entries);
+    await user.click(screen.getByText('books'));
+    await user.click(await screen.findByRole('button', { name: 'Corpora' }));
+    expect(window.location.hash).toBe('#/corpora?contains=oo&state=ready');
+  });
+
+  it('keeps the cursor where it is while a filter held in the address is edited', async () => {
+    window.location.hash = '#/corpora?contains=nts';
+    const user = userEvent.setup();
+    render(<App />);
+    const filter = await screen.findByRole('searchbox', { name: 'Name, description or source folder contains' });
+
+    await user.type(filter, 'no-', { initialSelectionStart: 0, initialSelectionEnd: 0 });
+
+    expect(filter).toHaveValue('no-nts');
+  });
+
+  it('writes the file list filters of a corpus page, without new history entries', async () => {
+    window.location.hash = '#/corpora/docs';
+    const user = userEvent.setup();
+    render(<App />);
+    const name = await screen.findByRole('searchbox', { name: /by name/i });
+    const entries = window.history.length;
+
+    await user.type(name, 'read');
+    await user.click(screen.getByRole('radio', { name: 'failed' }));
+    await user.click(screen.getByRole('radio', { name: 'size' }));
+
+    expect(window.location.hash).toBe('#/corpora/docs?name=read&status=failed&sort=size');
+    expect(window.history.length).toBe(entries);
+  });
+
+  it('keeps the file list filters when the corpus is renamed, in the same history entry', async () => {
+    renameCorpus.mockResolvedValue({});
+    window.location.hash = '#/corpora/docs?name=read';
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Rename corpus' }));
+    const dialog = screen.getByRole('dialog');
+    const entries = window.history.length;
+    await user.clear(within(dialog).getByRole('textbox'));
+    await user.type(within(dialog).getByRole('textbox'), 'renamed');
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
+
+    await waitFor(() => expect(window.location.hash).toBe('#/corpora/renamed?name=read'));
+    expect(window.history.length).toBe(entries);
+  });
+
+  it('writes the Approvals tab, without a new history entry', async () => {
+    window.location.hash = '#/approvals';
+    const user = userEvent.setup();
+    render(<App />);
+    const decided = await screen.findByRole('radio', { name: 'Decided' });
+    const entries = window.history.length;
+
+    await user.click(decided);
+
+    expect(window.location.hash).toBe('#/approvals?tab=decided');
+    expect(window.history.length).toBe(entries);
+  });
+
+  it('writes the filters of Search history, without new history entries', async () => {
+    window.location.hash = '#/searches';
+    const user = userEvent.setup();
+    render(<App />);
+    const nothing = await screen.findByRole('radio', { name: 'No results' });
+    const entries = window.history.length;
+
+    await user.click(nothing);
+    await user.click(screen.getByRole('button', { name: /any interface/i }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'MCP tool' }));
+    await user.keyboard('{Escape}');
+    await user.type(screen.getByLabelText('Key name'), 'agent');
+    await user.type(screen.getByLabelText('Corpus name'), 'docs');
+    await user.click(screen.getByRole('button', { name: 'Filter' }));
+
+    expect(window.location.hash).toBe('#/searches?show=nothing&surface=mcp&key=agent&corpus=docs');
+    expect(window.history.length).toBe(entries);
+  });
+
+  it('fills the Search history boxes again when the address changes under them', async () => {
+    window.location.hash = '#/searches?surface=mcp&key=one&corpus=docs';
+    render(<App />);
+    await waitFor(() => expect(listSearches).toHaveBeenCalledWith({ limit: 50, surface: ['mcp'], key: 'one', corpus: 'docs' }));
+
+    await act(async () => { window.location.hash = '#/searches?key=two'; await new Promise((r) => setTimeout(r, 30)); });
+
+    expect(screen.getByLabelText('Key name')).toHaveValue('two');
+    expect(screen.getByLabelText('Corpus name')).toHaveValue('');
+  });
+
+  it('writes the document whose text is opened, and closing it goes back', async () => {
+    window.location.hash = '#/documents';
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'View extracted text' }));
+    expect(window.location.hash).toBe('#/documents?doc=abc123');
+
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /close/i }));
+
+    await waitFor(() => expect(window.location.hash).toBe('#/documents'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('closes a document that a link opened, without a new history entry', async () => {
+    window.location.hash = '#/documents?doc=abc123';
+    const user = userEvent.setup();
+    render(<App />);
+    const dialog = await screen.findByRole('dialog');
+    const entries = window.history.length;
+
+    await user.click(within(dialog).getByRole('button', { name: /close/i }));
+
+    await waitFor(() => expect(window.location.hash).toBe('#/documents'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.history.length).toBe(entries);
   });
 
   it('ignores a state that no corpus can be in', async () => {

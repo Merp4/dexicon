@@ -72,7 +72,10 @@ export function searchToParams(draft: SearchDraft): URLSearchParams {
   return params;
 }
 
-/** The form an address stands for, or null when it has neither a query nor a phrase. A value the form cannot hold is left out. */
+/**
+ * The form an address stands for, or null when it has neither a query nor a phrase. An unknown mode, limit or section is
+ * left at the form's default, and `linkNotice` stops the search of a link whose section was left out.
+ */
 export function searchFromParams(params: URLSearchParams): SearchDraft | null {
   const query = params.get('q') ?? '';
   const phrase = params.get('phrase') ?? '';
@@ -97,6 +100,9 @@ export function searchFromParams(params: URLSearchParams): SearchDraft | null {
   };
 }
 
+/** How the notice about a link begins when its search was not run. */
+export const LINK_NOT_RUN = 'The search in this link did not run.';
+
 /**
  * Why the search of a link is not run, or null when it can be. Running it without a corpus or a section that it names
  * would search more than the link says. `section` is the address's own text, which may name one the form cannot hold.
@@ -114,7 +120,11 @@ export function linkNotice(section: string | null, draft: SearchDraft, corpora: 
       problems.push(`It is limited to the section "${section}", which applies only when the scope has a commit history.`);
     }
   }
-  return problems.length === 0 ? null : `The search in this link did not run. ${problems.join(' ')} Check Corpus scope, then press Search.`;
+  if (problems.length === 0) return null;
+  const next = dropped.length === 0 ? 'Press Search to search without that limit, or change Corpus scope first.'
+    : dropped.length === draft.scope.length ? 'Press Search to search all corpora, or choose a Corpus scope first.'
+    : 'Press Search to search the rest of the scope, or change Corpus scope first.';
+  return `${LINK_NOT_RUN} ${problems.join(' ')} ${next}`;
 }
 
 /** The languages a draft or a logged search names, each once. */
