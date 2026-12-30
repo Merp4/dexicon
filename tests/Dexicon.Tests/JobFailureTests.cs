@@ -93,6 +93,84 @@ public sealed class JobFailureTests
         (await FailuresAsync(harness, job.Id)).ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task ADocumentDetachedAfterItFailedLeavesTheRecordAsItLeavesTheCount()
+    {
+        await using var harness = await IndexingHarness.StartAsync("notes");
+        await harness.SeedCorpusAsync(SourceKind.Upload);
+        var file = await AttachAsync(harness);
+        harness.Embedder = new FailingEmbedder(async _ =>
+        {
+            await using var other = harness.NewContext();
+            (await harness.NewDocumentService(other).DetachAsync(IndexingHarness.CorpusId, file.Id, CancellationToken.None))
+                .ShouldBeTrue();
+        });
+
+        var job = await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+
+        job.FilesFailed.ShouldBe(0);
+        job.FilesSkipped.ShouldBe(1);
+        (await FailuresAsync(harness, job.Id)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AFailureNotYetSavedIsKeptWhenTheJobLosesItsLease()
+    {
+        await using var harness = await IndexingHarness.StartAsync("notes");
+        await harness.SeedCorpusAsync(SourceKind.Upload);
+        await AttachAsync(harness);
+        harness.Embedder = new FailingEmbedder(async ct =>
+        {
+            await using (var db = harness.NewContext())
+                await db.Corpora.ExecuteUpdateAsync(u => u
+                    .SetProperty(c => c.HeldBy, "someone-else")
+                    .SetProperty(c => c.HeldUntilUtc, DateTime.UtcNow.AddMinutes(5)), CancellationToken.None);
+
+            // The renewal that finds the lease gone cancels this token. Bounded, so a renewal that never comes
+            // fails the test instead of hanging it.
+            await Task.WhenAny(Task.Delay(TimeSpan.FromSeconds(10), ct));
+        });
+
+        var job = await harness.RunIndexAsync(leases: harness.NewLeases(renew: TimeSpan.FromMilliseconds(50)),
+            cancel: TestContext.Current.CancellationToken);
+
+        job.State.ShouldNotBe(JobState.Succeeded);
+        job.FilesFailed.ShouldBe(1);
+        (await FailuresAsync(harness, job.Id)).ShouldHaveSingleItem();
+    }
+
+    private static async Task<IndexedFile> AttachAsync(IndexingHarness harness)
+    {
+        await using var db = harness.NewContext();
+        var documents = harness.NewDocumentService(db);
+        var corpus = await db.Corpora.SingleAsync(TestContext.Current.CancellationToken);
+        var blob = await documents.StoreAsync(new MemoryStream("a document"u8.ToArray()), "one.txt",
+            ct: TestContext.Current.CancellationToken);
+        return await documents.AttachAsync(corpus, blob.Sha256, "one.txt", ct: TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Runs <paramref name="first"/> on the first document it is given, then fails that document.</summary>
+    private sealed class FailingEmbedder(Func<CancellationToken, Task> first) : IEmbeddingService
+    {
+        private readonly IndexingHarness.FixedEmbedder _inner = new();
+
+        public async Task<IReadOnlyList<float[]>> EmbedAsync(EmbeddingTarget target, EmbedPurpose purpose,
+            IReadOnlyList<string> inputs, string? source = null, string? title = null, CancellationToken ct = default)
+        {
+            // A pass checks the model's canary before it writes.
+            if (IndexingHarness.IsCanary(inputs)) return await _inner.EmbedAsync(target, purpose, inputs, source, title, ct);
+
+            await first(ct);
+            throw new EmbeddingUnavailableException("the embedding service is down");
+        }
+
+        public Task<int?> CountTokensAsync(EmbeddingTarget t, string text, CancellationToken ct = default) =>
+            _inner.CountTokensAsync(t, text, ct);
+        public Task<int> ProbeDimensionsAsync(EmbeddingTarget t, CancellationToken ct = default) =>
+            _inner.ProbeDimensionsAsync(t, ct);
+        public int KnownDimensions(EmbeddingTarget t) => _inner.KnownDimensions(t);
+    }
+
     /// <summary>Refuses when told the service is down.</summary>
     private sealed class SwitchableEmbedder : IEmbeddingService
     {

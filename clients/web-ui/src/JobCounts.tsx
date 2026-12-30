@@ -7,7 +7,7 @@ import { count } from './lib/units';
 import { toPath } from './route';
 import { Spinner } from './ui';
 
-/** The most files the server records for one job. */
+/** The most failures the server records for one job. */
 const LISTED_AT_MOST = 100;
 
 /** What a job did, in numbers, with the files it could not index listed on request. */
@@ -62,14 +62,15 @@ export function JobCounts({ jobId, done, skipped, failed, chunks, running, corpu
         <div className="mt-2 text-xs">
           {failures.isPending ? (
             <p className="dim m-0 flex items-center gap-2"><Spinner /> Loading…</p>
-          ) : failures.isError ? (
+          ) : failures.data === undefined ? (
             <p className="m-0 text-[var(--danger-text)]">The list of files could not be loaded.</p>
           ) : rows.length === 0 ? (
             <p className="dim m-0">No list of files was kept for this run.</p>
           ) : (
             <ul className="m-0 max-h-64 list-none overflow-y-auto p-0">
-              {rows.map((r) => (
-                <li key={`${r.chunkSet} ${r.path} ${r.reason}`} className="border-t border-border py-1">
+              {/* Keyed by position: two sources can give equal rows, and the list only grows. */}
+              {rows.map((r, i) => (
+                <li key={i} className="border-t border-border py-1">
                   <span className="font-mono break-all">{r.path}</span>
                   {severalSets && <span className="dim"> (chunk set {r.chunkSet})</span>}
                   <div className="dim break-words">{r.reason}</div>
@@ -78,11 +79,11 @@ export function JobCounts({ jobId, done, skipped, failed, chunks, running, corpu
             </ul>
           )}
           {rows.length >= LISTED_AT_MOST && failed > rows.length && (
-            <p className="dim m-0 mt-1">Only the first {LISTED_AT_MOST} files are listed.</p>
+            <p className="dim m-0 mt-1">Only the first {LISTED_AT_MOST} failures are listed.</p>
           )}
           {corpus && (
             <p className="m-0 mt-1">
-              <Link to={`${toPath({ view: 'corpora', corpus })}?status=failed`}>Show the files that are failing now</Link>
+              <Link to={`${toPath({ view: 'corpora', corpus })}?status=failed`}>Show the files now failing in the default chunk set</Link>
             </p>
           )}
         </div>

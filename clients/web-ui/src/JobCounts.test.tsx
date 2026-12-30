@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
@@ -41,8 +41,8 @@ describe('the files a job could not index', () => {
     expect(screen.getByText('b.docx')).toBeInTheDocument();
     expect(screen.getAllByText('the file could not be read')).toHaveLength(2);
     expect(failures).toHaveBeenCalledWith('j1');
-    expect(screen.queryByText(/chunk set/)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Show the files that are failing now' }))
+    expect(screen.queryByText(/\(chunk set/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Show the files now failing in the default chunk set' }))
       .toHaveAttribute('href', '/corpora/my%20notes?status=failed');
 
     await user.click(toggle);
@@ -76,7 +76,7 @@ describe('the files a job could not index', () => {
 
     await user.click(screen.getByRole('button', { name: '250 failed' }));
 
-    expect(await screen.findByText('Only the first 100 files are listed.')).toBeInTheDocument();
+    expect(await screen.findByText('Only the first 100 failures are listed.')).toBeInTheDocument();
   });
 
   it('say when the list could not be loaded', async () => {
@@ -87,6 +87,25 @@ describe('the files a job could not index', () => {
     await user.click(screen.getByRole('button', { name: '2 failed' }));
 
     expect(await screen.findByText('The list of files could not be loaded.')).toBeInTheDocument();
+  });
+
+  it('stay on screen when reading them again fails', async () => {
+    const user = userEvent.setup();
+    const view = show();
+    await user.click(screen.getByRole('button', { name: '2 failed' }));
+    await screen.findByText('a.pdf');
+
+    // A running job's count rises, which reads the list again.
+    failures.mockRejectedValue(new Error('no'));
+    view.rerender(
+      <MemoryRouter>
+        <JobCounts jobId="j1" done={3} skipped={0} failed={3} chunks={9} running corpus="my notes" />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(failures).toHaveBeenCalledTimes(2));
+
+    expect(screen.getByText('a.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('The list of files could not be loaded.')).not.toBeInTheDocument();
   });
 
   it('have no button when nothing failed', () => {

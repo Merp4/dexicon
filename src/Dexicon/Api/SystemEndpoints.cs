@@ -190,12 +190,10 @@ public static class SystemEndpoints
             if (rc.RequireScope(Scopes.Search) is { } denied) return denied;
             if (await VisibleJobAsync(id, rc, scopes, db, ct) is null) return Results.NotFound();
 
-            // A job that was run again after a restart can hold a file twice.
-            var rows = await db.JobFailures.Where(f => f.JobId == id).OrderBy(f => f.Id)
+            // Two sources can each have a file at the same path, so equal rows are two files.
+            return Results.Ok(await db.JobFailures.Where(f => f.JobId == id).OrderBy(f => f.Id)
                 .Select(f => new JobFailureSummary(f.Path, f.ChunkSet, f.Reason))
-                .Take(JobFailure.MaxPerJob * 2).ToListAsync(ct);
-
-            return Results.Ok(rows.Distinct().Take(JobFailure.MaxPerJob).ToList());
+                .Take(JobFailure.MaxPerJob).ToListAsync(ct));
         }).Produces<IReadOnlyList<JobFailureSummary>>();
     }
 

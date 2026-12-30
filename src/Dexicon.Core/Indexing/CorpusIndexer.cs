@@ -574,7 +574,12 @@ public sealed class CorpusIndexer(
         {
             if (!tallied.Remove(gone.Id, out var was)) return;
             if (was == Tally.Done) job.FilesDone--;
-            else if (was == Tally.Failed) job.FilesFailed--;
+            else if (was == Tally.Failed)
+            {
+                job.FilesFailed--;
+                db.JobFailures.RemoveRange(db.ChangeTracker.Entries<JobFailure>().Select(e => e.Entity)
+                    .Where(f => f.ChunkSet == set.Name && f.Path == gone.RelativePath).ToList());
+            }
             else return;
             job.FilesSkipped++;
         }
@@ -2127,12 +2132,17 @@ public sealed class CorpusIndexer(
         var changed = db.Entry(job).Properties
             .Where(p => p.IsModified).Select(p => p.Metadata.Name).ToList();
 
+        // The failures not yet saved are detached with the job, so they are added again below.
+        var failures = db.ChangeTracker.Entries<JobFailure>()
+            .Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToList();
+
         db.Entry(corpus).State = EntityState.Detached;
         foreach (var s in targets) db.Entry(s).State = EntityState.Detached;
 
         var entry = db.Entry(job);
         entry.State = EntityState.Unchanged;
         foreach (var name in changed) entry.Property(name).IsModified = true;
+        db.JobFailures.AddRange(failures);
     }
 
     /// <summary>Tries at recording how a job ended, the first included.</summary>

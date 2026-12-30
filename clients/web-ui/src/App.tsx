@@ -2909,7 +2909,8 @@ function FullReindexModal({
  * something is below the fold.
  */
 function isNoOp(j: Job): boolean {
-  // A run with a file it could not index keeps its own card, so that the file can be found.
+  // A run with a file it could not index is not grouped with the quiet ones. It is in the list only with
+  // routine refreshes shown, since the server counts it as having indexed nothing.
   return j.state === 'succeeded' && j.filesDone === 0 && j.chunksWritten === 0 && j.filesFailed === 0;
 }
 
@@ -3040,7 +3041,10 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
         // The live event where it is about THIS job, the poll otherwise. Matched on
         // jobId: the event has no `id`, so comparing one was false on every event and
         // a running job's counters never moved until the next poll.
-        const merged = live[j.corpusId]?.jobId === j.id ? live[j.corpusId] : progressOf(j);
+        const event = live[j.corpusId]?.jobId === j.id ? live[j.corpusId] : undefined;
+        // A run that finished while the stream was down leaves a mid-run event behind, older than the poll.
+        const stale = j.state !== 'queued' && j.state !== 'running' && isRunning(event);
+        const merged = event && !stale ? event : progressOf(j);
         return (
           <div key={j.id} className="card p-3.5">
             <div className="flex gap-2 items-center flex-wrap">
