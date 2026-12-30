@@ -48,6 +48,11 @@ with no section here fails its release rather than publishing an undescribed one
 - The text filter on the Corpora list puts matches in the name first, then matches in the description. It also finds a corpus by its source folders, and a corpus found only that way shows the folder on its card.
 - Settings has one **Configuration** panel, with an **Export** part and an **Import** part. They were two panels.
 
+### Fixed
+
+- **A refresh skips the folders that a source's exclude globs match, whatever `!` lines the `.gitignore` holds.** A pattern such as `!*.[Cc]ache/`, from the stock Visual Studio `.gitignore`, made the walk read every excluded folder, including `node_modules`, to find files to bring back. It now enters an excluded folder only for a `!` line that comes after the rule excluding it, and the exclude globs are the last rules. A folder excluded only by an earlier rule, such as the built-in exclusion of `bin`, is still read when a `!` line follows that rule. A `.dexiconignore` inside a folder that is now skipped is no longer read.
+- **UTF-16 files in a folder are indexed.** A file with a UTF-16 byte order mark was skipped as binary. SQL Server writes its generated scripts this way. The next refresh picks such files up.
+
 ## 0.13.0 — 2026-12-26
 
 A security fix for the admin sign-in, a daily cleanup of old job records, and search filters in the search history.
