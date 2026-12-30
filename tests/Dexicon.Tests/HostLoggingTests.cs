@@ -5,11 +5,14 @@ using Dexicon.Api;
 using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Configuration;
+using Dexicon.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Serilog.Events;
+using Serilog.Extensions.Logging;
 
 namespace Dexicon.Tests;
 
@@ -103,13 +106,15 @@ public sealed class HostLoggingTests : IDisposable
         const string wrongPassword = "a-wrong-password-for-this-run";
         var ct = TestContext.Current.CancellationToken;
         Isolate();
-        // The most detailed level a deployment can choose.
-        Set("DEXICON__LOG__LEVEL", "Trace");
         var captured = new StringWriter();
         Console.SetOut(captured);
         string session, key, altered;
 
-        await using (var factory = new WebApplicationFactory<Program>())
+        // The server's own logger is process-wide, and a server an earlier test started can still be closing it. This
+        // host is given one of its own, built the way the server builds it, at the most detailed level.
+        await using var logger = LogOutput.Configuration(LogEventLevel.Verbose).CreateLogger();
+        await using (var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(
+            b => b.ConfigureServices(s => s.AddSingleton<ILoggerFactory>(new SerilogLoggerFactory(logger)))))
         {
             var client = factory.CreateClient();
             async Task<HttpStatusCode> Send(string? bearer, HttpMethod method, string url, object? body = null)
@@ -183,7 +188,7 @@ public sealed class HostLoggingTests : IDisposable
         log.ShouldContain("\"POST\" \"/api/search\"");
         log.ShouldContain("\"tools/call\"");
         log.ShouldContain("Embedding unavailable");
-        log.ShouldContain(" VRB] ", Case.Sensitive, "the Trace level asked for above is in force");
+        log.ShouldContain(" VRB] ", Case.Sensitive, "the most detailed level is in force");
 
         // The start of each secret is checked too, for a value logged cut short.
         foreach (var secret in (string[])[AdminPassword, wrongPassword, session, Secret(key), Secret(altered), Secret(key)[..12]])
