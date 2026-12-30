@@ -496,6 +496,14 @@ describe("a key's reach on the wire", () => {
     expect(await sentBody()).toEqual({ name: 'agent', scopes: ['search'], allCorpora: true });
   });
 
+  it('sends the days until a new key expires', async () => {
+    fetchMock.mockResolvedValue(ok());
+
+    await api.createToken('agent', ['search'], { all: true }, 30);
+
+    expect(await sentBody()).toEqual({ name: 'agent', scopes: ['search'], allCorpora: true, expiresInDays: 30 });
+  });
+
   it('says none when a key is restricted to an empty list', async () => {
     fetchMock.mockResolvedValue(ok());
 

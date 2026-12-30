@@ -5,7 +5,6 @@ using Dexicon.Core.Indexing;
 using Dexicon.Infrastructure;
 using Dexicon.Mcp;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
@@ -668,14 +667,13 @@ public sealed class ConfigRequestTests : IAsyncDisposable
             await _harness.NewConfiguration(db).RenameCorpusAsync(corpus, "handbook", Ct);
         }
 
-        using var cache = new MemoryCache(new MemoryCacheOptions());
         var admin = new RequestContext
         {
             Principal = new Principal("admin", "admin", new HashSet<string>(StringComparer.Ordinal) { Scopes.Admin }),
         };
         await using (var db = _harness.NewContext())
             await SystemEndpoints.RenameTokenAsync("k1", new RenameTokenRequest("laptop agent"), admin, db,
-                new MemoryCacheEvictor(cache), NullLogger.Instance, Ct);
+                new PrincipalEvictor(), NullLogger.Instance, Ct);
 
         var view = await OnlyViewAsync();
         (view.CorpusName, view.KeyName).ShouldBe(("handbook", "laptop agent"));

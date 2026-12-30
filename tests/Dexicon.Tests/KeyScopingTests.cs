@@ -365,7 +365,7 @@ public sealed class AdminPasswordTests : IAsyncLifetime
         // travel on it. Without the eviction a removed configure or ingest scope stayed usable
         // until the entry expired; a test calling VerifyAsync directly never sees the cache.
         using var cache = new MemoryCache(new MemoryCacheOptions());
-        var evictor = new MemoryCacheEvictor(cache);
+        var evictor = new PrincipalEvictor();
         var (row, issued) = await _tokens.CreateAsync("agent", [Scopes.Search, Scopes.Configure], null, ct: TestContext.Current.CancellationToken);
 
         (await AuthenticateAsync(cache, evictor, issued.Presented)).ShouldNotBeNull()
@@ -383,10 +383,10 @@ public sealed class AdminPasswordTests : IAsyncLifetime
     public async Task APrincipalWrittenAfterAnEvictionIsNeverReadByALaterRequest()
     {
         // The race itself: a request that read the key's row before a scope change, and
-        // finished hashing after the eviction, writes the old principal into the cleared
+        // finished hashing after the eviction, writes the old principal into the
         // cache. Filed under the generation it began in, no later request reads it.
         using var cache = new MemoryCache(new MemoryCacheOptions());
-        var evictor = new MemoryCacheEvictor(cache);
+        var evictor = new PrincipalEvictor();
         var (row, issued) = await _tokens.CreateAsync("agent", [Scopes.Search], null, ct: TestContext.Current.CancellationToken);
         var began = evictor.Generation;
 
@@ -416,11 +416,11 @@ public sealed class AdminPasswordTests : IAsyncLifetime
 
         (await AuthenticateAsync(cache, evictor, issued.Presented)).ShouldNotBeNull()
             .Has(Scopes.Configure).ShouldBeFalse("generation 6 does not read generation 5's entry");
-        cache.Count.ShouldBe(2, "one entry per generation, until the clear frees the old one");
+        cache.Count.ShouldBe(2, "one entry per generation, until the old one expires");
     }
 
     /// <summary>A generation a test moves by hand.</summary>
-    private sealed class SettableGeneration : IMemoryCacheEvictor
+    private sealed class SettableGeneration : IPrincipalEvictor
     {
         public long Generation { get; set; }
 
@@ -428,7 +428,7 @@ public sealed class AdminPasswordTests : IAsyncLifetime
     }
 
     /// <summary>The principal one request authenticates as, through the real middleware and cache.</summary>
-    private async Task<Principal?> AuthenticateAsync(IMemoryCache cache, IMemoryCacheEvictor evictor, string presented)
+    private async Task<Principal?> AuthenticateAsync(IMemoryCache cache, IPrincipalEvictor evictor, string presented)
     {
         var request = new RequestContext();
         var middleware = new DexiconAuthMiddleware(_ => Task.CompletedTask, cache, evictor,
@@ -573,25 +573,6 @@ public sealed class AdminPasswordTests : IAsyncLifetime
         throttle.Reset();
         using var next = await throttle.EnterAsync(TestContext.Current.CancellationToken);
         next.ShouldNotBeNull();
-    }
-
-    [Fact]
-    public void SessionsAndTheThrottleDoNotShareTheCacheRevocationClears()
-    {
-        // Revoking a key calls IMemoryCacheEvictor.EvictPrincipals, which clears the shared
-        // IMemoryCache outright because MemoryCache has no prefix scan. While sessions lived
-        // in that cache, revoking any key signed the operator out mid-action: the browser
-        // reported "Invalid credentials" for a request it had just made successfully.
-        //
-        // Pinned structurally rather than behaviourally. Neither type can be handed the
-        // shared cache any more, so the collision cannot be reintroduced by a caller.
-        foreach (var type in new[] { typeof(AdminSessions), typeof(LoginThrottle) })
-        {
-            var parameters = type.GetConstructors().Single().GetParameters();
-            parameters.ShouldNotContain(
-                p => typeof(IMemoryCache).IsAssignableFrom(p.ParameterType),
-                $"{type.Name} must own its store; sharing it means a key revocation wipes it");
-        }
     }
 
     [Fact]
