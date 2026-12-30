@@ -50,17 +50,22 @@ describe('ranking one set against another', () => {
     ['a/guide.PDF', 'a/guide.htm', true],
     ['a/guide.docx', 'b/guide.docx', false],
     ['Button.tsx', 'Button.css', false],
-    ['a\\b.pptx', 'a/b.html', true],
+    ['a\\b.pptx', 'a/b.html', false],
     ['a/.pdf', 'a/.epub', false],
   ])('holds %s and %s to the title rule of the server', (one, other, same) => {
     expect(documentOf(hit(one)) === documentOf(hit(other))).toBe(same);
   });
 
-  it('keeps the source and the path apart in the key', () => {
-    const one = { ...hit('x y.md'), sourceRoot: 'docs' };
-    const other = { ...hit('y.md'), sourceRoot: 'docs x' };
+  it.each([
+    ['books', 'ai/Handbook.pdf', 'books/ai', 'Handbook.pdf'],
+    ['', 'books/Handbook.pdf', 'books', 'Handbook.pdf'],
+  ])('takes a file under %j and under an overlapping source for one document', (outerRoot, outerPath, innerRoot, innerPath) => {
+    const [ranked] = rankedAgainst(
+      [{ ...hit(outerPath), sourceId: 's1', sourceRoot: outerRoot }],
+      [{ ...hit(innerPath), sourceId: 's2', sourceRoot: innerRoot }],
+    );
 
-    expect(documentOf(one)).not.toBe(documentOf(other));
+    expect(ranked.otherRank).toBe(1);
   });
 
   it('keeps files of the same path in two sources apart', () => {

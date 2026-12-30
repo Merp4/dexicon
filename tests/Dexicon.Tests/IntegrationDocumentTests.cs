@@ -176,6 +176,17 @@ public sealed class IntegrationDocumentTests
         AllowsNull(schema.GetProperty("properties").GetProperty(member)).ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData("CorpusSummary", "id")]
+    [InlineData("JobSummary", "state")]
+    [InlineData("SearchHit", "filePath")]
+    public void AMemberThatCannotBeNullStaysRequired(string schemaName, string member)
+    {
+        var schema = Document("Dexicon.json").GetProperty("components").GetProperty("schemas").GetProperty(schemaName);
+
+        schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()).ShouldContain(member);
+    }
+
     private static bool AllowsNull(JsonElement property) =>
         (property.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.Array
             && type.EnumerateArray().Any(t => t.GetString() == "null"))

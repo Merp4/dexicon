@@ -160,6 +160,26 @@ public sealed class SearchPresentationDistinctTests
     }
 
     [Fact]
+    public void UploadsOfTheSameNameInTwoSourcesAreTwoResults()
+    {
+        var hits = new[]
+        {
+            Hit("Handbook.pdf", 0.9f, sourceRoot: null) with { SourceId = "one" },
+            Hit("Handbook.pdf", 0.8f, sourceRoot: null) with { SourceId = "two" },
+        };
+
+        SearchPresentation.DistinctByTitle(hits, 5).Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void ABackslashInAFolderNameIsASeparatorOnlyOnWindows()
+    {
+        var hits = new[] { Hit("Handbook.pdf", 0.9f, "books\\ai"), Hit("ai/Handbook.pdf", 0.8f, "books") };
+
+        SearchPresentation.DistinctByTitle(hits, 5).Count.ShouldBe(OperatingSystem.IsWindows() ? 1 : 2);
+    }
+
+    [Fact]
     public void TheSameTitleInTwoFormatsIsOneResult()
     {
         var hits = new[]
