@@ -5,7 +5,6 @@ using Dexicon.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
 
@@ -124,16 +123,14 @@ public sealed class RenameTests
         db.Proposals.Add(proposal);
         await db.SaveChangesAsync(Ct);
 
-        using var cache = new MemoryCache(new MemoryCacheOptions());
-        var evictor = new MemoryCacheEvictor(cache);
-        cache.Set("a cached principal", "agent");
+        var evictor = new PrincipalEvictor();
 
         await using var renaming = harness.NewContext();
         var result = await SystemEndpoints.RenameTokenAsync(row.Id, new RenameTokenRequest(" laptop agent "), Admin(),
             renaming, evictor, NullLogger.Instance, Ct);
 
         result.ShouldBeOfType<Ok<TokenSummary>>().Value.ShouldNotBeNull().Name.ShouldBe("laptop agent");
-        cache.Count.ShouldBe(0, "the name travels on the cached principal");
+        evictor.Generation.ShouldBe(1, "the name travels on the cached principal");
         await using var check = harness.NewContext();
         (await new TokenService(check, TimeProvider.System).VerifyAsync(issued.Presented, Ct))
             .ShouldNotBeNull().Name.ShouldBe("laptop agent");
@@ -153,10 +150,9 @@ public sealed class RenameTests
         var (row, _) = await tokens.CreateAsync("agent", [Scopes.Search], null, ct: Ct);
         if (revoked) await tokens.RevokeAsync(row.Id, Ct);
 
-        using var cache = new MemoryCache(new MemoryCacheOptions());
         await using var renaming = harness.NewContext();
         var result = await SystemEndpoints.RenameTokenAsync(row.Id, new RenameTokenRequest(to), Admin(),
-            renaming, new MemoryCacheEvictor(cache), NullLogger.Instance, Ct);
+            renaming, new PrincipalEvictor(), NullLogger.Instance, Ct);
 
         ((IStatusCodeHttpResult)result).StatusCode.ShouldBe(status);
         await using var check = harness.NewContext();
@@ -195,7 +191,6 @@ public sealed class RenameTests
         await using var db = harness.NewContext();
         var tokens = new TokenService(db, TimeProvider.System);
         var (row, _) = await tokens.CreateAsync("agent", [Scopes.Search], null, ct: Ct);
-        using var cache = new MemoryCache(new MemoryCacheOptions());
         await using var renaming = harness.NewContext();
 
         Task<IResult> rename;
@@ -203,7 +198,7 @@ public sealed class RenameTests
         try
         {
             rename = SystemEndpoints.RenameTokenAsync(row.Id, new RenameTokenRequest("laptop agent"), Admin(),
-                renaming, new MemoryCacheEvictor(cache), NullLogger.Instance, Ct);
+                renaming, new PrincipalEvictor(), NullLogger.Instance, Ct);
             await tokens.RevokeAsync(row.Id, Ct);
         }
         finally
@@ -229,10 +224,9 @@ public sealed class RenameTests
         var principal = new Principal(row.Id, "agent", new HashSet<string>(StringComparer.Ordinal) { Scopes.Propose });
 
         await RenameAsync(harness, "notes", "handbook");
-        using var cache = new MemoryCache(new MemoryCacheOptions());
         await using var renaming = harness.NewContext();
         await SystemEndpoints.RenameTokenAsync(row.Id, new RenameTokenRequest("laptop agent"), Admin(),
-            renaming, new MemoryCacheEvictor(cache), NullLogger.Instance, Ct);
+            renaming, new PrincipalEvictor(), NullLogger.Instance, Ct);
 
         await using var db = harness.NewContext();
         var filed = await harness.NewProposals(db)

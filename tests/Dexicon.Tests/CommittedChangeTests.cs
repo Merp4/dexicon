@@ -499,13 +499,11 @@ public sealed class CommittedChangeTests
         var (key, _) = await tokens.CreateAsync("agent", [Scopes.Search, Scopes.Configure], null, ct: TestContext.Current.CancellationToken);
         using var cts = new CancellationTokenSource();
         watcher.Cts = cts;
-        using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(
-            new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
         var logs = new RecordingLoggerFactory();
         watcher.Armed = true;
 
         var result = await SystemEndpoints.SetScopesAsync(key.Id, new UpdateTokenScopesRequest([Scopes.Search]),
-            tokens, db, new MemoryCacheEvictor(cache), logs.CreateLogger("test"), cts.Token);
+            tokens, db, new PrincipalEvictor(), logs.CreateLogger("test"), cts.Token);
 
         watcher.Fired.ShouldBeTrue("the window has to have been opened");
         ((Microsoft.AspNetCore.Http.IStatusCodeHttpResult)result).StatusCode.ShouldBe(200);

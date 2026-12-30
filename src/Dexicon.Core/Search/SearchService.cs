@@ -280,7 +280,7 @@ public sealed class SearchService(
 
         if (collapsed)
             notes.Add($"{ordered.Count} of {request.Limit} asked for: the rest were the same documents again. "
-                      + "To see every copy, turn off one hit per title (distinctTitles=false).");
+                      + "To see every copy, turn off \"one hit per title\".");
 
         if (TermlessKeywordNote(phrase, sparse.IsEmpty, ordered.Count, request.Mode, groups, degradedGroups) is { } termless)
             notes.Add(termless);

@@ -29,7 +29,7 @@ public sealed class RequestContext
 /// behind this cache's TTL. See docs/decisions.md D-28.
 /// </summary>
 public sealed class DexiconAuthMiddleware(
-    RequestDelegate next, IMemoryCache cache, IMemoryCacheEvictor evictor, ILogger<DexiconAuthMiddleware> log)
+    RequestDelegate next, IMemoryCache cache, IPrincipalEvictor evictor, ILogger<DexiconAuthMiddleware> log)
 {
     private static readonly TimeSpan PrincipalTtl = TimeSpan.FromSeconds(60);
 

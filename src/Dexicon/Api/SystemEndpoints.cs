@@ -541,7 +541,7 @@ public static class SystemEndpoints
 
         t.MapPost("/", CreateTokenAsync).Produces<CreatedTokenResponse>();
 
-        t.MapDelete("/{id}", async (string id, RequestContext rc, TokenService tokens, IMemoryCacheEvictor evictor,
+        t.MapDelete("/{id}", async (string id, RequestContext rc, TokenService tokens, IPrincipalEvictor evictor,
             CancellationToken ct) =>
         {
             if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
@@ -564,7 +564,7 @@ public static class SystemEndpoints
         // Replaced outright, as the mapping is, so that granting configure to an agent that
         // already works does not mean issuing a key and editing its configuration.
         t.MapPut("/{id}/scopes", async (string id, UpdateTokenScopesRequest body, RequestContext rc,
-            TokenService tokens, CatalogDbContext db, IMemoryCacheEvictor evictor, ILoggerFactory logs,
+            TokenService tokens, CatalogDbContext db, IPrincipalEvictor evictor, ILoggerFactory logs,
             CancellationToken ct) =>
         {
             if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
@@ -572,7 +572,7 @@ public static class SystemEndpoints
         }).Produces<TokenSummary>();
 
         t.MapPut("/{id}/name", async (string id, RenameTokenRequest body, RequestContext rc,
-            CatalogDbContext db, IMemoryCacheEvictor evictor, ILoggerFactory logs, CancellationToken ct) =>
+            CatalogDbContext db, IPrincipalEvictor evictor, ILoggerFactory logs, CancellationToken ct) =>
             await RenameTokenAsync(id, body, rc, db, evictor, logs.CreateLogger("Dexicon.Keys"), ct))
             .Produces<TokenSummary>();
     }
@@ -610,7 +610,7 @@ public static class SystemEndpoints
     /// a removal or a configuration change, is renamed with it, so the approval screen names the key that asked.
     /// </summary>
     internal static async Task<IResult> RenameTokenAsync(string id, RenameTokenRequest body, RequestContext rc,
-        CatalogDbContext db, IMemoryCacheEvictor evictor, ILogger log, CancellationToken ct)
+        CatalogDbContext db, IPrincipalEvictor evictor, ILogger log, CancellationToken ct)
     {
         if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
         if (KeyNameProblem(body.Name) is { } bad) return bad;
@@ -733,7 +733,7 @@ public static class SystemEndpoints
     /// makes a removed scope stop working on the agent's next call.
     /// </summary>
     internal static async Task<IResult> SetScopesAsync(string id, UpdateTokenScopesRequest body,
-        TokenService tokens, CatalogDbContext db, IMemoryCacheEvictor evictor, ILogger log, CancellationToken ct)
+        TokenService tokens, CatalogDbContext db, IPrincipalEvictor evictor, ILogger log, CancellationToken ct)
     {
         if (body.Scopes is not { Count: > 0 })
             return Results.Problem(
@@ -1638,7 +1638,7 @@ public static class SystemEndpoints
 }
 
 /// <summary>Lets token revocation punch through the principal cache immediately.</summary>
-public interface IMemoryCacheEvictor
+public interface IPrincipalEvictor
 {
     void EvictPrincipals();
 
