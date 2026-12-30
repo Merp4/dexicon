@@ -3497,7 +3497,7 @@ subject line, and the rule for HTML files that are source code, whose title is t
 templates for titled sets (two strings to keep equal where one placeholder does it); the title in the embedded text in front of the
 chunk, as heading context does it (not what was measured, and the model has a place for a title).
 
-### D-61 Parts of the first design that are not built
+### D-62 Parts of the first design that are not built
 
 **Context.** A review on 2026-12-30 compared the build with the first design, at commit `1dfc556`, and found features that
 had been left out with no recorded decision. The ones that were then built are per-run lists of failed files, key expiry on the
