@@ -42,8 +42,11 @@ describe('a screen that cannot be drawn', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This page could not be shown.');
 
-    await user.click(screen.getByRole('link', { name: 'Documents' }));
+    // Access, because it is drawn without waiting for the corpora. A screen that waits shows "Loading" in place
+    // of the whole boundary, which would remove the message without the boundary resetting.
+    await user.click(screen.getByRole('link', { name: 'Access' }));
 
+    expect(await screen.findByRole('heading', { name: 'Access' })).toBeInTheDocument();
     expect(screen.queryByText('This page could not be shown.')).not.toBeInTheDocument();
   });
 
