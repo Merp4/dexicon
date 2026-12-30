@@ -283,7 +283,7 @@ public sealed class EmbeddingService(
         }
 
         throw new EmbeddingUnavailableException(
-            $"Embedding failed after {_ollama.MaxRetries + 1} attempts against {target}: {last?.Message}", last);
+            $"Embedding failed after {_ollama.MaxRetries + 1} {(_ollama.MaxRetries == 0 ? "attempt" : "attempts")} against {target}: {last?.Message}", last);
     }
 
     /// <summary>
