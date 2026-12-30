@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessView } from './App';
 import { api, ApiError, type TokenSummary } from './api';
 import { renderWithQuery } from './test/query';
+import { useState } from 'react';
 
 /**
  * API keys. Revoking one locks an agent out on its next call, and nothing on this screen
@@ -445,5 +446,89 @@ describe('renaming a key', () => {
 
     await screen.findByText('Revoked keys (1)');
     expect(screen.queryByRole('button', { name: /Rename the key/ })).not.toBeInTheDocument();
+  });
+});
+
+/** Access with a button that leaves the screen and opens it again, over one query cache. */
+function Reopened({ onError = () => {} }: { onError?: (e: unknown) => void }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen((o) => !o)}>leave or return</button>
+      {open && <AccessView onError={onError} />}
+    </>
+  );
+}
+
+const reopen = async () => {
+  await userEvent.click(screen.getByRole('button', { name: 'leave or return' }));
+  await userEvent.click(screen.getByRole('button', { name: 'leave or return' }));
+};
+
+describe('a list that was read before the screen was opened', () => {
+  it('cannot be edited from until it has been read again', async () => {
+    renderWithQuery(<Reopened />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).toBeEnabled());
+
+    let answer: (keys: TokenSummary[]) => void = () => {};
+    listTokens.mockReturnValue(new Promise((r) => { answer = r; }));
+    await reopen();
+
+    expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /edit corpora of laptop-agent/i })).toBeDisabled();
+
+    answer([token({ scopes: 'search,ingest' })]);
+    await waitFor(() => expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).toBeEnabled());
+    expect(screen.getByRole('button', { name: /edit corpora of laptop-agent/i })).toBeEnabled();
+  });
+
+  it('cannot be edited from when reading it again fails', async () => {
+    renderWithQuery(<Reopened />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).toBeEnabled());
+
+    listTokens.mockRejectedValue(new Error('the server is busy'));
+    await reopen();
+    await waitFor(() => expect(listTokens).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(screen.getByRole('button', { name: /edit scopes of laptop-agent/i })).toBeDisabled();
+  });
+});
+
+describe('a key list that cannot be read', () => {
+  it('says it is loading while it is tried again, and not that there are no keys', async () => {
+    listTokens.mockRejectedValue(new Error('the server is busy'));
+    renderWithQuery(<Reopened />);
+    expect(await screen.findByText('No keys')).toBeInTheDocument();
+
+    listTokens.mockReturnValue(new Promise(() => {}));
+    await reopen();
+
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByText('No keys')).not.toBeInTheDocument();
+  });
+
+  it('is read again after a change made while its first read had not answered', async () => {
+    listTokens.mockReturnValueOnce(new Promise(() => {})).mockResolvedValue([token({ name: 'made-just-now' })]);
+    renderWithQuery(<AccessView onError={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole('button', { name: /new key/i }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'made-just-now');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(listTokens).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('made-just-now', { selector: 'h3, span, strong, div' })).toBeInTheDocument();
+  });
+
+  it('leaves a failed corpus list to the banner that reports it', async () => {
+    listCorpora.mockRejectedValue(new Error('the corpus list could not be read'));
+    const onError = vi.fn();
+    renderWithQuery(<AccessView onError={onError} />);
+
+    expect(await screen.findByText('laptop-agent')).toBeInTheDocument();
+    expect(onError).not.toHaveBeenCalled();
+    // Its ticks come from that list, so there is nothing to choose from.
+    expect(screen.getByRole('button', { name: /edit corpora of laptop-agent/i })).toBeDisabled();
   });
 });

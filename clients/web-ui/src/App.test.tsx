@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { focusManager } from '@tanstack/react-query';
 import { toHash } from './route';
 import { api, ApiError, getToken, setToken, type Health } from './api';
 
@@ -20,6 +21,8 @@ const getCorpus = vi.fn();
 let progress: (p: unknown) => void = () => {};
 
 const signIn = vi.fn();
+/** The signal the last health report was asked for with. */
+let healthSignal: AbortSignal | undefined;
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   api: {
@@ -39,7 +42,10 @@ vi.mock('./api', async (importOriginal) => ({
 // pointed at the same answers as the `api` mock above.
 vi.mock('./generated/sdk.gen', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./generated/sdk.gen')>()),
-  getHealthz: async () => ({ data: await api.health() }),
+  getHealthz: async (o: { signal?: AbortSignal }) => {
+    healthSignal = o.signal;
+    return { data: await api.health() };
+  },
   getApiCorpora: async () => ({ data: await api.listCorpora() }),
   getApiJobs: async (o: { query: { limit: number; activity?: boolean } }) => ({ data: await api.listJobs(o.query.limit, o.query.activity) }),
   getApiTokens: async () => ({ data: await api.listTokens() }),
@@ -495,6 +501,38 @@ describe('the query cache', () => {
 
     expect(await screen.findByText('Loading…')).toBeInTheDocument();
     expect(screen.queryByText('private-notes')).not.toBeInTheDocument();
+  });
+
+  it('keeps the banner of a list that failed while the list is tried again', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockRejectedValue(new Error('the corpus list could not be read'));
+    window.location.hash = '#/corpora';
+    render(<App />);
+    expect(await screen.findByText(/the corpus list could not be read/)).toBeInTheDocument();
+
+    const before = vi.mocked(api.listCorpora).mock.calls.length;
+    vi.mocked(api.listCorpora).mockReturnValue(new Promise(() => {}));
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+    await waitFor(() => expect(vi.mocked(api.listCorpora).mock.calls.length).toBeGreaterThan(before));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+
+    expect(screen.getByText(/the corpus list could not be read/)).toBeInTheDocument();
+    focusManager.setFocused(undefined);
+  });
+
+  it('gives up on a health report that never answers, so that the next poll can ask', async () => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
+    health.mockReturnValue(new Promise(() => {}));
+    render(<App />);
+    await waitFor(() => expect(healthSignal).toBeDefined());
+
+    expect(timeout).toHaveBeenCalledWith(30000);
+    expect(healthSignal!.aborted).toBe(false);
+    limit.abort();
+    expect(healthSignal!.aborted).toBe(true);
+    timeout.mockRestore();
   });
 
   it('reads the job list again when a job starts and when it ends', async () => {

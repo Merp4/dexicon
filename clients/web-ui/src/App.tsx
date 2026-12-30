@@ -4,7 +4,7 @@ import {
   getApiCorporaOptions, getApiCorporaQueryKey, getApiJobsOptions, getApiJobsQueryKey, getApiTokensOptions,
   getApiTokensQueryKey, getHealthzOptions,
 } from './generated/@tanstack/react-query.gen';
-import { createQueryClient } from './query';
+import { createQueryClient, readAgain, useLastError } from './query';
 import {
   api,
   ApiError,
@@ -75,6 +75,8 @@ type View = RouteView;
  *   4. Who can see what?
  */
 // One instance of each, so a list that has not arrived is the same value on every draw.
+/** How long one health report is waited for. */
+const HEALTH_TIMEOUT_MS = 30000;
 const NO_CORPORA: Corpus[] = [];
 const NO_TOKENS: TokenSummary[] = [];
 
@@ -213,7 +215,8 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   // A failed Search again read, and the failure of the shared list that the person has dismissed.
   const [againError, setAgainError] = useState<unknown>(null);
   const [dismissedError, setDismissedError] = useState<unknown>(null);
-  const listError = againError ?? (corporaQuery.error !== dismissedError ? corporaQuery.error : null);
+  const corporaError = useLastError(corporaQuery);
+  const listError = againError ?? (corporaError !== dismissedError ? corporaError : null);
   useEffect(() => { setAgainError(null); }, [corporaQuery.dataUpdatedAt]);
   const [selected, setSelected] = useState<string | null>(initial.corpus ?? null);
   // Kept here, not in CorporaView, so the list's filters survive opening a corpus and coming back.
@@ -242,10 +245,8 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
 
   // A read still on its way is cancelled first, so an older answer cannot bring back a corpus that a newer one no
   // longer lists.
-  const refreshCorpora = useCallback(async () => {
-    await queryClient.cancelQueries({ queryKey: getApiCorporaQueryKey() });
-    await queryClient.invalidateQueries({ queryKey: getApiCorporaQueryKey() });
-  }, [queryClient]);
+  const refreshCorpora = useCallback(
+    () => readAgain(queryClient, getApiCorporaQueryKey()), [queryClient]);
 
   // Search again decides the scope from a list read at the click, so a corpus deleted elsewhere since the screen opened
   // is not searched. A failed read restores no scope and says so. Only the last click is acted on, and only while Search
@@ -288,8 +289,10 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     queryFn: async (context) => {
       // The session this poll is sent with, so a 401 names the one it was refused for.
       const sent = getToken();
+      // No new poll starts while one is waiting, so a request that never answers is given up on.
+      const signal = AbortSignal.any([context.signal, AbortSignal.timeout(HEALTH_TIMEOUT_MS)]);
       try {
-        return await healthOptions.queryFn!(context);
+        return await healthOptions.queryFn!({ ...context, signal });
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) onSignOut(sent);
         throw e;
@@ -300,7 +303,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   const health = healthQuery.data ?? null;
   // A failed poll is NOT an outage. /healthz can be slow while indexing saturates Ollama, and blanking the state
   // would paint both dots red during perfectly normal work. The last answer is kept and marked as stale.
-  const healthStale = healthQuery.isError;
+  const healthStale = useLastError(healthQuery) !== null;
   // So a decision on the Approvals screen can refresh the count it moved without waiting for the next poll.
   const { refetch: refreshHealth } = healthQuery;
 
@@ -354,7 +357,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           jobsHeard.current.add(p.jobId);
           if (started || !isRunning(p)) {
             void refreshCorpora();
-            void queryClient.invalidateQueries({ queryKey: getApiJobsQueryKey() });
+            void readAgain(queryClient, getApiJobsQueryKey());
           }
         },
         () => setConnected(false),
@@ -442,7 +445,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           <div className="mb-4">
             <ErrorBanner
               error={listError}
-              onDismiss={() => { setAgainError(null); setDismissedError(corporaQuery.error); }}
+              onDismiss={() => { setAgainError(null); setDismissedError(corporaError); }}
             />
           </div>
         )}
@@ -2891,8 +2894,11 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
     // The other mode's list stays on screen until this one arrives.
     placeholderData: keepPreviousData,
   });
-  // A failed first load ends the wait, with the error above; a later one leaves the list that is there.
-  const jobs = jobsQuery.data ?? (jobsQuery.isError ? [] : null);
+  // A failed read leaves the last list that answered on screen, the other mode's included.
+  const [shown, setShown] = useState(jobsQuery.data);
+  if (jobsQuery.data && jobsQuery.data !== shown) setShown(jobsQuery.data);
+  // A failed first load ends the wait, with the error above, and it stays ended while the load is tried again.
+  const jobs = jobsQuery.data ?? shown ?? (jobsQuery.errorUpdateCount > 0 ? [] : null);
   useEffect(() => { if (jobsQuery.error) onError(jobsQuery.error); }, [jobsQuery.error, onError]);
 
   // The heading stays whichever way this goes: every other view keeps its title over an
@@ -3040,9 +3046,13 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
   const corpora = corporaQuery.data ?? NO_CORPORA;
   // Both, so a key is not drawn with an id where its corpus's name is about to arrive. A failed first load ends the
   // wait too, with the error above.
-  const loaded = tokensQuery.isFetched && corporaQuery.isFetched;
-  const failure = tokensQuery.error ?? corporaQuery.error;
-  useEffect(() => { if (failure) onError(failure); }, [failure, onError]);
+  const loaded = (tokensQuery.data !== undefined || tokensQuery.isError)
+    && (corporaQuery.data !== undefined || corporaQuery.isError);
+  // The scope and corpus dialogs copy a key's values and save them whole, so they open only from a list that has
+  // been read since this screen was opened.
+  const current = tokensQuery.isFetchedAfterMount && !tokensQuery.isError;
+  // A failed corpus list is reported by the shell's banner.
+  useEffect(() => { if (tokensQuery.error) onError(tokensQuery.error); }, [tokensQuery.error, onError]);
   const [creating, setCreating] = useState(false);
   const [mapping, setMapping] = useState<TokenSummary | null>(null);
   const [scoping, setScoping] = useState<TokenSummary | null>(null);
@@ -3052,8 +3062,8 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
 
   const load = useCallback(async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: getApiTokensQueryKey() }),
-      queryClient.invalidateQueries({ queryKey: getApiCorporaQueryKey() }),
+      readAgain(queryClient, getApiTokensQueryKey()),
+      readAgain(queryClient, getApiCorporaQueryKey()),
     ]);
   }, [queryClient]);
 
@@ -3096,10 +3106,10 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
                         <Button size="xs" aria-label={`Rename the key ${t.name}`} onClick={() => setRenamingKey(t)}>
                           Rename
                         </Button>
-                        <Button size="xs" aria-label={`Edit scopes of ${t.name}`} onClick={() => setScoping(t)}>
+                        <Button size="xs" aria-label={`Edit scopes of ${t.name}`} disabled={!current} onClick={() => setScoping(t)}>
                           Edit scopes
                         </Button>
-                        <Button size="xs" aria-label={`Edit corpora of ${t.name}`} onClick={() => setMapping(t)}>
+                        <Button size="xs" aria-label={`Edit corpora of ${t.name}`} disabled={!current || corporaQuery.data === undefined} onClick={() => setMapping(t)}>
                           Edit corpora
                         </Button>
                         {/* Outlined here and solid in the dialog that confirms it. */}

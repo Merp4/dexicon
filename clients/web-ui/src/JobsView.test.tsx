@@ -1,6 +1,6 @@
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { onlineManager } from '@tanstack/react-query';
+import { focusManager, onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobsView } from './App';
 import { localTime } from './ui';
@@ -354,5 +354,37 @@ describe('when the first list cannot be read', () => {
 
     await vi.waitFor(() => expect(onError).toHaveBeenCalled());
     await vi.waitFor(() => expect(screen.queryByText('Loading…')).not.toBeInTheDocument());
+  });
+});
+
+describe('a job list that cannot be read', () => {
+  it('keeps the list on screen when the other list fails to load', async () => {
+    listJobs.mockResolvedValueOnce([job({ filesDone: 7 })]).mockRejectedValue(new Error('the server is busy'));
+    renderWithQuery(<JobsView corpora={corpora} live={{}} onError={vi.fn()} />);
+    expect(await screen.findByText(/7 indexed/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /scheduled refreshes that found nothing/i }));
+    await waitFor(() => expect(listJobs).toHaveBeenLastCalledWith(200, undefined));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+
+    expect(screen.getByText(/7 indexed/)).toBeInTheDocument();
+    expect(screen.queryByText('No jobs yet')).not.toBeInTheDocument();
+  });
+
+  it('stays on the empty screen while a first load that failed is tried again', async () => {
+    listJobs.mockRejectedValue(new Error('the server is busy'));
+    const onError = vi.fn();
+    renderWithQuery(<JobsView corpora={corpora} live={{}} onError={onError} />);
+    await waitFor(() => expect(onError).toHaveBeenCalled());
+    expect(await screen.findByRole('checkbox', { name: /scheduled refreshes that found nothing/i })).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+
+    listJobs.mockReturnValue(new Promise(() => {}));
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+    await waitFor(() => expect(listJobs).toHaveBeenCalledTimes(2));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    focusManager.setFocused(undefined);
   });
 });
