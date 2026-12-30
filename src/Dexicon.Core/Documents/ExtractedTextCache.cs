@@ -229,22 +229,6 @@ public sealed class ExtractedTextCache(
         string path, CancellationToken ct)
     {
         var bytes = await File.ReadAllBytesAsync(path, ct);
-        return (Convert.ToHexStringLower(SHA256.HashData(bytes)), Decode(bytes));
-    }
-
-    /// <summary>BOM, then UTF-8, then Latin-1. Never throws on a file with unusual bytes.</summary>
-    private static string Decode(byte[] bytes)
-    {
-        try
-        {
-            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(
-                bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
-                    ? bytes.AsSpan(3)
-                    : bytes);
-        }
-        catch (DecoderFallbackException)
-        {
-            return Encoding.Latin1.GetString(bytes);
-        }
+        return (Convert.ToHexStringLower(SHA256.HashData(bytes)), TextFileEncoding.Decode(bytes));
     }
 }
