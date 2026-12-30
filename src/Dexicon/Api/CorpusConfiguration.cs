@@ -738,7 +738,8 @@ public sealed class CorpusConfiguration(
         catch (Exception ex)
         {
             log.LogWarning(ex, "Source {Source} was removed, and the refresh that follows could not be queued; "
-                               + "the next pass over {Corpus} does the same", source.Id, corpus.Name);
+                               + "the next pass over {Corpus} does the same",
+                DexiconAuthMiddleware.OneLine(source.Id), DexiconAuthMiddleware.OneLine(corpus.Name));
         }
 
         return true;
