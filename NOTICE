@@ -5,6 +5,5 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Third-party software keeps its own licences. In the container image their notices are in
 /app/third-party, /app/wwwroot (third-party-licenses*.txt) and /usr/share/dotnet. The Alpine
-packages are listed in /app/third-party/alpine-packages.txt, without their copyright notices.
-/app/third-party/SOURCE-OFFER.txt says how to ask for the source of the GPL, LGPL and MPL packages.
-The review is in docs/10-security-secrets.md in the source repository.
+packages are listed in /app/third-party/alpine-packages.txt, without their copyright notices. The
+review is in docs/10-security-secrets.md in the source repository.
