@@ -64,7 +64,8 @@ Discovery walks the tree and applies, **in order**:
    `skipped` with the reason, never dropped without record.
 7. **Binary sniff**: a NUL byte in the first 8 KB of a code or text file means binary,
    whatever the extension, unless the file begins with a UTF-16 byte order mark, in which
-   case it is read as UTF-16. Document formats are not sniffed.
+   case it is read as UTF-16. `FF FE 00 00`, the UTF-32 mark, does not count as one. Document
+   formats are not sniffed.
 
 Within `2`, `3` and `4` the later file wins, which is git's precedence: a `!generated/` in
 `.gitignore` re-includes what `info/exclude` dropped, and a deeper file outranks a
