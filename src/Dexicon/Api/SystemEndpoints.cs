@@ -196,7 +196,7 @@ public static class SystemEndpoints
                 .Take(JobFailure.MaxPerJob * 2).ToListAsync(ct);
 
             return Results.Ok(rows.Distinct().Take(JobFailure.MaxPerJob).ToList());
-        }).Produces<IReadOnlyList<JobFailureSummary>>().WithGroupName(OpenApiDocuments.Integration);
+        }).Produces<IReadOnlyList<JobFailureSummary>>();
     }
 
     /// <summary>The job, when the caller can see its corpus.</summary>

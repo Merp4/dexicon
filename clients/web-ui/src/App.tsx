@@ -64,6 +64,7 @@ import {
 import { SearchesView } from './Searches';
 import { Appearance } from './Appearance';
 import { ErrorBoundary } from './ErrorBoundary';
+import { JobCounts } from './JobCounts';
 import { ConfigDownload } from './ConfigDownload';
 import { ConfigUpload } from './ConfigUpload';
 import {
@@ -2908,7 +2909,8 @@ function FullReindexModal({
  * something is below the fold.
  */
 function isNoOp(j: Job): boolean {
-  return j.state === 'succeeded' && j.filesDone === 0 && j.chunksWritten === 0;
+  // A run with a file it could not index keeps its own card, so that the file can be found.
+  return j.state === 'succeeded' && j.filesDone === 0 && j.chunksWritten === 0 && j.filesFailed === 0;
 }
 
 /** Consecutive no-ops collapse into one entry; anything that did something stays its own. */
@@ -3067,14 +3069,15 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
               <ProgressBar job={merged} sources={sourcesOf[j.corpusId]} />
             )}
 
-            <div className="dim mt-1.5 text-xs flex gap-3.5 flex-wrap">
-              <span>{merged.filesDone.toLocaleString()} indexed</span>
-              <span title="Files that have not changed since the last run, and files that were not indexed because they are excluded, too large, empty, binary, unreadable or were removed during the run. A file is counted once for each chunk set.">
-                {merged.filesSkipped.toLocaleString()} unchanged or skipped
-              </span>
-              {merged.filesFailed > 0 && <span className="text-[var(--danger-text)]">{merged.filesFailed.toLocaleString()} failed</span>}
-              <span>{count(merged.chunksWritten, 'chunk')}</span>
-            </div>
+            <JobCounts
+              jobId={j.id}
+              done={merged.filesDone}
+              skipped={merged.filesSkipped}
+              failed={merged.filesFailed}
+              chunks={merged.chunksWritten}
+              running={isRunning(merged)}
+              corpus={names[j.corpusId]}
+            />
 
             {merged.error && (
               <p

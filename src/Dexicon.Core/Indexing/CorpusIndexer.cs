@@ -2042,10 +2042,6 @@ public sealed class CorpusIndexer(
     public string ResolveWorkspacePath(string? relative) =>
         WorkspaceDiscovery.Resolve(_indexing.WorkspaceRoot, relative);
 
-    /// <summary>
-    /// A source this pass could not reach. Nothing already indexed is removed; the corpus
-    /// is Unavailable and the reason joins the job's others.
-    /// </summary>
     /// <summary>Counts a file the run could not index, and records which one while there is room.</summary>
     private void RecordFailure(IndexJob job, ChunkSet set, string path, string? reason)
     {
@@ -2057,6 +2053,10 @@ public sealed class CorpusIndexer(
         db.JobFailures.Add(new JobFailure { JobId = job.Id, ChunkSet = set.Name, Path = path, Reason = text });
     }
 
+    /// <summary>
+    /// A source this pass could not reach. Nothing already indexed is removed; the corpus
+    /// is Unavailable and the reason joins the job's others.
+    /// </summary>
     private void Unreachable(Corpus corpus, IndexJob job, string reason)
     {
         _unreachable = true;

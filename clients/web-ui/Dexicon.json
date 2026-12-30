@@ -1228,6 +1228,38 @@
         }
       }
     },
+    "/api/jobs/{id}/failures": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobFailureSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/proposals": {
       "get": {
         "tags": [
@@ -1797,38 +1829,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/JobSummary"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/jobs/{id}/failures": {
-      "get": {
-        "tags": [
-          "Jobs"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/JobFailureSummary"
-                  }
                 }
               }
             }
