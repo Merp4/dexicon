@@ -3549,7 +3549,9 @@ files stay in the server, which reads them with its own code.
 
 **Consequences.**
 
-- Each extraction starts a .NET process. The text is cached by content hash, so a file is read once.
+- Each extraction starts a .NET process. Text that was read is cached by content hash, so a later pass starts no
+  process for it until the extractor version changes. A file that fails for a reason other than its content starts one on
+  every pass.
 - The memory limit is per process. With `MaxConcurrentExtractions` at 4, indexing and uploads can each have four.
 - The child is not a sandbox. It runs as the same user with the same access to the filesystem.
 - The largest real documents measured peaked at 1.34 GB (12.8 million characters of PDF text) and took up to 57 s.

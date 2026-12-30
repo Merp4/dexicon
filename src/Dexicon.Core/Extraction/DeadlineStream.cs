@@ -24,10 +24,9 @@ namespace Dexicon.Core.Extraction;
 /// The throw is permanent rather than one-shot: a library that catches broadly and
 /// retries meets the same exception on its next read instead of resuming.
 ///
-/// Apart from the HTML parse it is an inter-read guard, so it bounds a file that keeps reading
-/// rather than wall-clock time in extraction: a read that never returns, or computation inside
-/// the library between two reads, is not covered. See
-/// <see cref="Configuration.IndexingOptions.ExtractionTimeoutSeconds"/>.
+/// Apart from the HTML parse it is an inter-read guard: a read that never returns, or computation inside the
+/// library between two reads, is not covered here. <see cref="DocumentExtraction"/> kills the child process for
+/// those. See <see cref="Configuration.IndexingOptions.ExtractionTimeoutSeconds"/>.
 /// </summary>
 public sealed class DeadlineStream(Stream inner, TimeSpan budget, string fileName) : Stream
 {

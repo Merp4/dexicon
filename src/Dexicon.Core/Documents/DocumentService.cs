@@ -942,7 +942,7 @@ public sealed class DocumentService(
             {
                 ExtractionTimeoutException => "timed out",
                 UnreadableDocumentException { Unexpected: true } =>
-                    $"hit an unexpected {ex.GetBaseException().GetType().Name} in {ExtractorFor(fileName)?.GetType().Name ?? "the reader"}",
+                    $"hit an unexpected {(ex.GetBaseException() is ChildException child ? child.TypeName : ex.GetBaseException().GetType().Name)} in {ExtractorFor(fileName)?.GetType().Name ?? "the reader"}",
                 _ => "failed",
             };
             log.LogWarning(ex,

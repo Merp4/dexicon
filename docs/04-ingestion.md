@@ -444,8 +444,9 @@ UTF-8, then Latin-1. Document formats (PDF, DOCX, …) found inside a workspace 
 extracted with their loaders: a repository with reference PDFs in `docs/` gets them
 indexed. A document is bounded by `DEXICON__INDEXING__DOCUMENTMAXBYTES` (512 MB), and
 extraction of one file is abandoned after `DEXICON__INDEXING__EXTRACTIONTIMEOUTSECONDS`
-(300 s). The clock is read between reads of the file, so it bounds a file that keeps
-reading and not a single read that never returns ([09](09-deployment.md)).
+(300 s). The clock is read between reads of the file. For PDF, DOCX, PPTX, EPUB and HTML the
+[child process](#extraction) is also killed 15 seconds after that budget, which covers a read that never returns
+([09](09-deployment.md)).
 
 A PDF is checked for its trailer before it is parsed: its last 4,096 bytes must hold both
 `startxref` and `%%EOF`. A PDF without them, usually a download cut short, has no usable
@@ -1103,8 +1104,9 @@ See [D-34](decisions.md#d-34-a-commit-is-a-document).
 PDF, DOCX, PPTX, EPUB and HTML files are read in a child process, one for each file
 ([D-63](decisions.md#d-63-documents-are-read-in-a-child-process)). A parser that crashes or overflows its stack ends that
 process, and the file is reported as failed while the server carries on. The process has a memory limit
-(`DEXICON__INDEXING__EXTRACTIONMEMORYMB`) and is killed when it overruns the extraction budget. Text files, code and
-transcripts are read in the server's own process.
+(`DEXICON__INDEXING__EXTRACTIONMEMORYMB`) and is killed when it overruns the extraction budget. The server accepts at
+most 512 MB of text from it, and a document with more is unreadable. Text files, code and transcripts are read in the
+server's own process.
 
 | Format | Extensions | Library | Licence | Provenance unit | Notes |
 |---|---|---|---|---|---|

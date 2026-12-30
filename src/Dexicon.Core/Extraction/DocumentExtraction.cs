@@ -1,4 +1,5 @@
 using System.Collections;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -16,14 +17,24 @@ namespace Dexicon.Core.Extraction;
 /// The child is this program, started with <see cref="Argument"/> (<see cref="RunAsync"/>). It opens the file,
 /// runs the same extractor, and writes one JSON reply to its standard output.
 /// </summary>
-public sealed class DocumentExtraction(IReadOnlyList<string> command, int memoryLimitMb)
+public sealed class DocumentExtraction(
+    IReadOnlyList<string> command, int memoryLimitMb, int maxReplyBytes = DocumentExtraction.MaxReplyBytes)
 {
+    /// <summary>
+    /// The most the server holds of a child's reply, which is the document's text. The child's memory limit does not
+    /// bound the server's. The largest reply measured on real documents was 13 MB.
+    /// </summary>
+    public const int MaxReplyBytes = 512 * 1024 * 1024;
+
     public const string Argument = "--extract-document";
 
     /// <summary>How long after the extraction budget the child is killed. Covers its start-up.</summary>
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(15);
 
     private const int KeptErrorChars = 8 * 1024;
+
+    /// <summary>The longest delay a timer takes. A budget above it is left to the child's own clock.</summary>
+    private static readonly TimeSpan MaxTimer = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
     private readonly IReadOnlyList<string> _command = command;
 
@@ -80,14 +91,15 @@ public sealed class DocumentExtraction(IReadOnlyList<string> command, int memory
         if (memoryLimitMb > 0)
             start.Environment["DOTNET_GCHeapHardLimit"] = "0x" + (memoryLimitMb * 1024L * 1024L).ToString("x", CultureInfo.InvariantCulture);
 
-        using var process = Process.Start(start)
-            ?? throw new ExtractionFailedException($"'{fileName}' could not be read: the extraction process did not start.");
+        using var process = Start(start, fileName);
+        using var killed = new KillOnExit(process);
         using var output = new MemoryStream();
-        var reading = process.StandardOutput.BaseStream.CopyToAsync(output, CancellationToken.None);
+        var reading = ReadReplyAsync(process, output);
         var errors = ReadCappedAsync(process.StandardError);
 
         using var clock = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        if (timeoutSeconds > 0) clock.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds) + Grace);
+        var limit = TimeSpan.FromSeconds(timeoutSeconds) + Grace;
+        if (timeoutSeconds > 0 && limit <= MaxTimer) clock.CancelAfter(limit);
         try
         {
             await process.WaitForExitAsync(clock.Token);
@@ -101,8 +113,11 @@ public sealed class DocumentExtraction(IReadOnlyList<string> command, int memory
             throw new DeadlineStream(Stream.Null, TimeSpan.FromSeconds(timeoutSeconds), fileName).TimedOut();
         }
 
-        await reading;
+        var whole = await reading;
         var stderr = await errors;
+        if (!whole)
+            throw new UnreadableDocumentException(
+                $"'{fileName}' could not be read: its text is larger than {maxReplyBytes / (1024 * 1024):N0} MB.");
 
         var reply = process.ExitCode == 0 ? Parse(output) : null;
         if (reply is null)
@@ -112,19 +127,46 @@ public sealed class DocumentExtraction(IReadOnlyList<string> command, int memory
                     $"'{fileName}' could not be read: its structure is nested too deeply.");
             throw new ExtractionFailedException(
                 $"'{fileName}' could not be read: the extraction process stopped (exit code {process.ExitCode}). "
-                + "DEXICON__INDEXING__EXTRACTIONMEMORYMB limits its memory.");
+                + MemoryAdvice);
         }
 
         if (expectedSha is not null && reply.Sha256 is not null && reply.Sha256 != expectedSha)
             throw new ExtractionFailedException($"'{fileName}' changed while it was being read.");
 
+        var cause = reply.Cause is null ? null : new ChildException(reply.Cause, reply.Detail ?? reply.Cause);
         return reply.Failure switch
         {
             null when reply.Result is not null => reply.Result,
-            Unreadable => throw new UnreadableDocumentException(reply.Message!) { Unexpected = reply.Unexpected },
+            Unreadable => throw new UnreadableDocumentException(reply.Message!, cause) { Unexpected = reply.Unexpected },
             TimedOut => throw new ExtractionTimeoutException(reply.Message!),
-            _ => throw new ExtractionFailedException(reply.Message ?? $"'{fileName}' could not be read."),
+            _ => throw new ExtractionFailedException(reply.Message ?? $"'{fileName}' could not be read.", cause),
         };
+    }
+
+    /// <summary>
+    /// Starts the child. A process that cannot be started says nothing about the file, so this is a plain
+    /// <see cref="ExtractionFailedException"/>, which is tried again.
+    /// </summary>
+    private static Process Start(ProcessStartInfo start, string fileName)
+    {
+        var message = $"'{fileName}' could not be read: the extraction process could not be started.";
+        try
+        {
+            return Process.Start(start) ?? throw new ExtractionFailedException(message);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or OutOfMemoryException)
+        {
+            throw new ExtractionFailedException(message, ex);
+        }
+    }
+
+    /// <summary>Ends a child that is still running when the call that started it is left.</summary>
+    private sealed class KillOnExit(Process process) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+        }
     }
 
     /// <summary>The child's side. <paramref name="args"/> starts with <see cref="Argument"/>.</summary>
@@ -144,12 +186,16 @@ public sealed class DocumentExtraction(IReadOnlyList<string> command, int memory
     // Text in any script goes through as it is. The default escapes every character outside ASCII to six bytes.
     private static readonly JsonSerializerOptions ReplyJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    private const string MemoryAdvice = "DEXICON__INDEXING__EXTRACTIONMEMORYMB limits its memory.";
+    private const string OutOfMemory = "the process reading it ran out of memory. " + MemoryAdvice;
+
     private const string Unreadable = "unreadable";
     private const string TimedOut = "timeout";
     private const string Failed = "failed";
 
     private sealed record Reply(
-        string? Sha256, ExtractedText? Result, string? Failure = null, string? Message = null, bool Unexpected = false);
+        string? Sha256, ExtractedText? Result, string? Failure = null, string? Message = null, bool Unexpected = false,
+        string? Cause = null, string? Detail = null);
 
     private static async Task<Reply> ReadAsync(string name, string path, string fileName, int timeoutSeconds)
     {
@@ -177,11 +223,19 @@ public sealed class DocumentExtraction(IReadOnlyList<string> command, int memory
                 return new Reply(sha, null, TimedOut,
                     ex is ExtractionTimeoutException ? ex.Message : deadline!.TimedOut(ex).Message);
 
+            // The heap limit is usually met as an exception the child can still report.
+            if (ExtractionFailures.RanOutOfMemory(ex))
+                return new Reply(sha, null, Failed, $"'{fileName}' could not be read: {OutOfMemory}");
+
             var failure = ex as ExtractionFailedException
                 ?? ExtractionFailures.Of($"'{fileName}' could not be read.", null, "cause", ex);
+            // What the library threw, for the server's log.
+            var cause = ex.GetBaseException().GetType().Name;
+            var detail = ex.ToString();
+            detail = detail[..Math.Min(detail.Length, KeptErrorChars)];
             return failure is UnreadableDocumentException unreadable
-                ? new Reply(sha, null, Unreadable, failure.Message, unreadable.Unexpected)
-                : new Reply(sha, null, Failed, failure.Message);
+                ? new Reply(sha, null, Unreadable, failure.Message, unreadable.Unexpected, cause, detail)
+                : new Reply(sha, null, Failed, failure.Message, Cause: cause, Detail: detail);
         }
     }
 
@@ -189,6 +243,25 @@ public sealed class DocumentExtraction(IReadOnlyList<string> command, int memory
     {
         try { return JsonSerializer.Deserialize<Reply>(output.GetBuffer().AsSpan(0, (int)output.Length)); }
         catch (JsonException) { return null; }
+    }
+
+    /// <summary>Reads the reply. False when it passed the limit, and the child has then been killed.</summary>
+    private async Task<bool> ReadReplyAsync(Process process, MemoryStream kept)
+    {
+        var buffer = new byte[81920];
+        int read;
+        while ((read = await process.StandardOutput.BaseStream.ReadAsync(buffer)) > 0)
+        {
+            if (kept.Length + read > maxReplyBytes)
+            {
+                process.Kill(entireProcessTree: true);
+                return false;
+            }
+
+            kept.Write(buffer, 0, read);
+        }
+
+        return true;
     }
 
     /// <summary>Reads to the end, keeping the start: a full pipe would block the child.</summary>
@@ -201,4 +274,12 @@ public sealed class DocumentExtraction(IReadOnlyList<string> command, int memory
             kept.Append(buffer, 0, Math.Min(read, KeptErrorChars - kept.Length));
         return kept.ToString();
     }
+}
+
+/// <summary>
+/// An exception raised in the extraction process, which crosses to the server as its type name and its text.
+/// </summary>
+public sealed class ChildException(string typeName, string text) : Exception(text)
+{
+    public string TypeName { get; } = typeName;
 }

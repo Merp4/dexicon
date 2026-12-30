@@ -61,6 +61,28 @@ public sealed class DocumentExtractionWorkerTests : IDisposable
             new PdfTextExtractor(), path, null, "broken.pdf", 60, TestContext.Current.CancellationToken));
 
         failure.Message.ShouldContain("broken.pdf");
+        failure.InnerException.ShouldBeOfType<ChildException>().TypeName.ShouldNotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task AChildThatCannotBeStartedIsNotAVerdictOnTheFile()
+    {
+        var path = Write("page.html", "<p>Fine.</p>"u8.ToArray());
+        var extraction = new DocumentExtraction(["no-such-program-dexicon"], 0);
+
+        var failure = await Should.ThrowAsync<ExtractionFailedException>(() => extraction.ExtractAsync(
+            new HtmlTextExtractor(), path, null, "page.html", 60, TestContext.Current.CancellationToken));
+
+        failure.ShouldNotBeOfType<UnreadableDocumentException>("the file was never read");
+        failure.Message.ShouldBe("'page.html' could not be read: the extraction process could not be started.");
+    }
+
+    [Fact]
+    public async Task ABudgetLongerThanATimerTakesStillReadsTheFile()
+    {
+        var path = Write("page.html", "<p>Fine.</p>"u8.ToArray());
+
+        (await Html(path, null, timeoutSeconds: int.MaxValue)).Text.ShouldContain("Fine.");
     }
 
     [Fact]
@@ -83,6 +105,33 @@ public sealed class DocumentExtractionWorkerTests : IDisposable
         var failure = await Should.ThrowAsync<ExtractionFailedException>(() => Html(path, null, memoryMb: 20));
 
         failure.ShouldNotBeOfType<UnreadableDocumentException>("another run may have the memory");
+        failure.Message.ShouldContain("DEXICON__INDEXING__EXTRACTIONMEMORYMB");
+    }
+
+    [Fact]
+    public async Task AnEpubThatRunsOutOfMemoryIsNotReadByTheArchiveFallback()
+    {
+        // The manifest read loads the image; the fallback would not, and would succeed without the title.
+        var path = Write("book.epub", TestEpubs.WithAChapter("<p>Boil water.</p>", imageBytes: 200 << 20));
+
+        var failure = await Should.ThrowAsync<ExtractionFailedException>(() => Worker(64).ExtractAsync(
+            new EpubTextExtractor(), path, null, "book.epub", 60, TestContext.Current.CancellationToken));
+
+        failure.ShouldNotBeOfType<UnreadableDocumentException>("another run may have the memory");
+        failure.Message.ShouldContain("DEXICON__INDEXING__EXTRACTIONMEMORYMB");
+    }
+
+    [Fact]
+    public async Task AReplyLargerThanTheServerHoldsFailsTheFile()
+    {
+        var path = Write("page.html", Encoding.UTF8.GetBytes("<p>" + new string('a', 2_000_000) + "</p>"));
+        var extraction = new DocumentExtraction(
+            DocumentExtraction.CommandFor(typeof(Program).Assembly.Location, processPath: null), 512, maxReplyBytes: 1 << 20);
+
+        var failure = await Should.ThrowAsync<UnreadableDocumentException>(() => extraction.ExtractAsync(
+            new HtmlTextExtractor(), path, null, "page.html", 60, TestContext.Current.CancellationToken));
+
+        failure.Message.ShouldBe("'page.html' could not be read: its text is larger than 1 MB.");
     }
 
     [Fact]

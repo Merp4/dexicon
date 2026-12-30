@@ -196,6 +196,9 @@ internal static class ExtractionFailures
         return text.Length == 0 ? "" : $" ({source}: {text})";
     }
 
+    /// <summary>Whether the failure is, or wraps, a shortage of memory.</summary>
+    public static bool RanOutOfMemory(Exception cause) => Members(cause).Any(member => member is OutOfMemoryException);
+
     /// <summary>The exception, then everything under it, an aggregate's members included.</summary>
     private static IEnumerable<Exception> Members(Exception root)
     {
@@ -702,7 +705,9 @@ public sealed class EpubTextExtractor(int maxTags = HtmlText.MaxTags) : ITextExt
             using var forManifest = new MemoryStream(bytes);
             return ReadWithManifest(forManifest, deadline, maxTags);
         }
-        catch (Exception ex) when (ex is not ExtractionFailedException)
+        // Not on a shortage of memory: the manifest read loads images and fonts and the archive read does not, so the
+        // fallback would succeed where the book was merely large, and cache it without its title and chapters.
+        catch (Exception ex) when (ex is not ExtractionFailedException && !ExtractionFailures.RanOutOfMemory(ex))
         {
             // A real shelf is full of books that no reader complains about and a strict
             // parser refuses: duplicate manifest IDs, a missing TOC, a spine that names a

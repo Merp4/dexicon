@@ -36,7 +36,9 @@ internal static class TestEpubs
     /// </summary>
     /// <param name="navigationDepth">How many navigation points nest inside one another in the NCX.</param>
     /// <param name="ncxName">The entry the NCX is stored under; the manifest names it with the NCX media type.</param>
-    public static byte[] WithAChapter(string chapterBody, int navigationDepth = 1, string ncxName = "toc.ncx")
+    /// <param name="imageBytes">The inflated size of an image the manifest names, or 0 for none.</param>
+    public static byte[] WithAChapter(
+        string chapterBody, int navigationDepth = 1, string ncxName = "toc.ncx", int imageBytes = 0)
     {
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
@@ -55,7 +57,16 @@ internal static class TestEpubs
                 "<?xml version=\"1.0\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"2.0\" unique-identifier=\"id\">"
                 + "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>t</dc:title><dc:identifier id=\"id\">x</dc:identifier>"
                 + "<dc:language>en</dc:language></metadata><manifest><item id=\"ncx\" href=\"" + ncxName + "\" media-type=\"application/x-dtbncx+xml\"/>"
-                + "<item id=\"c1\" href=\"c1.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine toc=\"ncx\"><itemref idref=\"c1\"/></spine></package>");
+                + "<item id=\"c1\" href=\"c1.xhtml\" media-type=\"application/xhtml+xml\"/>"
+                + (imageBytes > 0 ? "<item id=\"i1\" href=\"big.png\" media-type=\"image/png\"/>" : "") + "</manifest><spine toc=\"ncx\"><itemref idref=\"c1\"/></spine></package>");
+            if (imageBytes > 0)
+            {
+                using var image = zip.CreateEntry("big.png", CompressionLevel.Fastest).Open();
+                var zeros = new byte[1 << 20];
+                for (var left = imageBytes; left > 0; left -= zeros.Length)
+                    image.Write(zeros, 0, Math.Min(left, zeros.Length));
+            }
+
             Add(ncxName,
                 "<?xml version=\"1.0\"?><ncx xmlns=\"http://www.daisy.org/z3986/2005/ncx/\" version=\"2005-1\"><head/><docTitle><text>t</text></docTitle>"
                 + "<navMap>"
