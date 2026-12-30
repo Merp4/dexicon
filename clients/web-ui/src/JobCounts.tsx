@@ -80,7 +80,7 @@ export function JobCounts({ jobId, done, skipped, failed, chunks, running, corpu
           )}
           {corpus && (
             <p className="m-0 mt-1">
-              <Link to={`${toPath({ view: 'corpora', corpus })}?status=failed`}>Show the files now failing in the default chunk set</Link>
+              <Link className="underline underline-offset-2" to={`${toPath({ view: 'corpora', corpus })}?status=failed`}>Show the files now failing in the default chunk set</Link>
             </p>
           )}
         </div>
