@@ -63,6 +63,12 @@ public sealed partial class EndpointScopeHostTests : IDisposable
             {
                 Thread.Sleep(100 * attempt);
             }
+            catch (IOException)
+            {
+                // The server records a key's last use without waiting for it, so the catalogue can still be open. A
+                // temp folder left behind is not a failure of the test.
+                return;
+            }
         }
     }
 
@@ -112,7 +118,7 @@ public sealed partial class EndpointScopeHostTests : IDisposable
             request.Content = Body(method, pattern);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             if (response.StatusCode != HttpStatusCode.Forbidden)
-                open.Add($"{method} {pattern} -> {(int)response.StatusCode}");
+                open.Add($"{method} {pattern} -> {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(ct)}");
         }
 
         open.ShouldBeEmpty("each handler checks a scope before it does anything else");

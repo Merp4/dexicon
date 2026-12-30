@@ -162,9 +162,9 @@ public static class SystemEndpoints
             // minutes, 48 of them did real work, and none of those 48 were in the most
             // recent thirty.
             //
-            // The same rule as the client's, so the two cannot disagree about what counts
-            // as quiet: succeeded, nothing indexed, nothing written.
-            if (activity == true) q = q.Where(JobHistory.DidSomething);
+            // Quiet means succeeded, nothing indexed and nothing written. A corpus's newest job is
+            // listed even so when it has files it could not index.
+            if (activity == true) q = await JobHistory.ListedAsync(q, db, ct);
 
             // Newest first, by when it was QUEUED. Ordering on StartedUtc floated every
             // never-started job to the top, so two long-dead failures sat above the job

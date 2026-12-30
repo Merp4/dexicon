@@ -3,6 +3,7 @@ using Dexicon.Core.Catalog;
 using Dexicon.Core.Configuration;
 using Dexicon.Core.Documents;
 using Dexicon.Core.Extraction;
+using Dexicon.Core.Indexing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -35,6 +36,7 @@ public sealed class DocumentExtractionTimeoutTests
                 Storage = new StorageOptions { DataPath = harness.DataPath },
                 Indexing = new IndexingOptions { ExtractionTimeoutSeconds = extractionTimeoutSeconds },
             }),
+            new IndexingLimits(Options.Create(new DexiconOptions())),
             log ?? NullLogger<DocumentService>.Instance)
         {
             ExtractorFor = registry ?? (name => name.EndsWith(".slow", StringComparison.Ordinal) ? extractor : null),

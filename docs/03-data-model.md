@@ -643,7 +643,8 @@ built from uploads may have no file to open.
 A scheduled refresh adds a row to `jobs` for each corpus at each interval, and on an unchanged corpus the job indexes
 nothing. At start and then daily, `JobHistory` deletes the jobs that succeeded, indexed no file and wrote no chunk, seven
 days after they were queued. A refresh that only removed files has both counts at zero, so it is one of these; so is a run
-whose only result was files that could not be read, and those files stay on the corpus's Files list with the reason. A
+whose only result was files that could not be read, and those files stay on the corpus's Files list with the reason. The
+Jobs list shows each corpus's newest job when it has such files, even without routine refreshes shown. A
 deleted job takes its `job_failures` rows with it. Every
 other job is kept, and so is the newest job of each corpus, which `index_status` reports. The deletes run in batches of 1,000, so indexing can write between them. SQLite reuses the freed
 space and the catalogue file does not shrink.

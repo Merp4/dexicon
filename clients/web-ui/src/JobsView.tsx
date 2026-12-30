@@ -19,8 +19,8 @@ import { ProgressBar } from './ProgressBar';
  * something is below the fold.
  */
 function isNoOp(j: Job): boolean {
-  // A run with a file it could not index is not grouped with the quiet ones. It is in the list only with
-  // routine refreshes shown, since the server counts it as having indexed nothing.
+  // A run with a file it could not index is not grouped with the quiet ones. Without routine refreshes the server
+  // lists only the newest such run of a corpus.
   return j.state === 'succeeded' && j.filesDone === 0 && j.chunksWritten === 0 && j.filesFailed === 0;
 }
 

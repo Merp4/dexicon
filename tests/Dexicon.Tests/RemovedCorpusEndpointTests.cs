@@ -124,7 +124,7 @@ public sealed class RemovedCorpusEndpointTests
 
         var refused = await Should.ThrowAsync<ScopeResolutionException>(() => DocumentEndpoints.UploadAsync(
             IndexingHarness.CorpusId, request, As(Scopes.Admin), new ScopeResolver(db),
-            new DocumentService(db, options, NullLogger<DocumentService>.Instance),
+            new DocumentService(db, options, new IndexingLimits(options), NullLogger<DocumentService>.Instance),
             new IndexJobQueue(db, new WorkScheduler(options), NullLogger<IndexJobQueue>.Instance),
             options, default)).FinishesAsync("the upload");
 
