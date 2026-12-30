@@ -73,7 +73,7 @@ These are already decided. The [Decisions](docs/decisions.md) page records the p
 decisions and their reasoning.
 
 - A new MCP tool needs a good reason. MCP (Model Context Protocol) is how an agent calls Dexicon.
-  There are eleven tools: four read tools for the `search` scope (a permission that an API key
+  There are twelve tools: five read tools for the `search` scope (a permission that an API key
   carries), `index_refresh` for `ingest`, three for `configure`, one more for
   `configure-with-approval` and two for `propose`. An agent pays for every tool definition in its
   context on every turn ([decision D-11](docs/decisions.md#d-11-five-mcp-tools)). A new capability

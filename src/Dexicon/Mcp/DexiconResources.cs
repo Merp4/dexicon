@@ -87,8 +87,7 @@ public sealed class DexiconResources
                 ? $"'{DexiconTools.Echo(path)}' is indexed in corpus '{DexiconTools.Echo(corpus.Name)}' and has no text: " +
                   $"{DexiconTools.Echo(empty.Detail ?? "no extractable text content", DexiconTools.MessageMax)}."
                 : $"No indexed file '{DexiconTools.Echo(path)}' in corpus '{DexiconTools.Echo(corpus.Name)}'. " +
-                  "Use the path from search_index, without the line range or anchor after it; browse dexicon://corpus/" +
-                  $"{DexiconTools.Echo(corpus.Name)} for what the corpus contains.");
+                  "Use the path from search_index or list_files, without the line range or anchor after it.");
         }
 
         // A path two sources of the corpus hold is two files. The one with the most chunks

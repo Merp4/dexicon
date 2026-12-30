@@ -182,7 +182,7 @@ sometimes retry.
 | both `configure` and `configure-with-approval` | `list_folders`, `configure_corpus`, `configure_source` |
 | `configure-with-approval` | `configure_status` |
 | `propose` | `propose_removal`, `removal_status` |
-| `search` | the four tools that read the index: `search_index`, `list_corpora`, `get_context`, `index_status` |
+| `search` | the five tools that read the index: `search_index`, `list_corpora`, `list_files`, `get_context`, `index_status` |
 
 A list-tools filter registered in `Program.cs` removes the hidden tools from `tools/list`, and
 `ToolVisibility.HiddenFrom` decides which they are. The list request carries the bearer token like

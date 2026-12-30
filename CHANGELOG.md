@@ -18,6 +18,12 @@ with no section here fails its release rather than publishing an undescribed one
 
 ## Unreleased
 
+### Added
+
+- **Agents can list the files in a corpus** with the `list_files` MCP tool, which a key with the `search` scope is
+  shown. It lists each file's path, by source folder, and marks a file that cannot be searched. The `dexicon-search`
+  skill is at `dexicon-skill-version: 15`.
+
 ### Fixed
 
 - The Jobs, Documents and Access pages say when their list could not be loaded and offer another try, where they
@@ -30,6 +36,8 @@ with no section here fails its release rather than publishing an undescribed one
   where they stayed on "Loading...".
 - The **Choose file** button for importing a configuration has a pointer cursor and a hover state, and so does the
   text beside a checkbox.
+- **The error for an unknown file in a `dexicon://` resource no longer sends the agent to the corpus summary for a
+  list of files.** The summary holds counts and sources.
 
 ## 0.14.1 — 2026-12-31
 

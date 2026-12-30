@@ -17,8 +17,8 @@ using ModelContextProtocol.Server;
 namespace Dexicon.Mcp;
 
 /// <summary>
-/// The read and refresh tools: search_index, list_corpora, get_context, index_refresh and
-/// index_status. The configure and propose tools are in ConfigureTools and ProposeTools, and
+/// The read and refresh tools: search_index, list_corpora, list_files, get_context,
+/// index_refresh and index_status. The configure and propose tools are in ConfigureTools and ProposeTools, and
 /// ToolVisibility lists a key only the tools its scopes allow. The surface is kept small
 /// because every tool definition is context the agent pays for on every turn, and a large
 /// surface measurably degrades smaller models. See docs/06-mcp-surface.md.
@@ -265,6 +265,103 @@ public sealed class DexiconTools
         return sb.ToString();
     }
 
+    /// <summary>The most files one <c>list_files</c> call returns.</summary>
+    internal const int MaxListedFiles = 500;
+
+    [McpServerTool(Name = "list_files")]
+    [Description("List the files in a corpus with their paths. Use this to see what a corpus holds, or to find a path for get_context.")]
+    public static async Task<string> ListFilesAsync(
+        RequestContext rc,
+        ScopeResolver scopes,
+        CatalogDbContext db,
+        [Description("Corpus name, as given by list_corpora, or corpus:set.")] string corpus,
+        [Description("Only list files whose path contains this text. The path is relative to the file's source folder. Case is ignored for A to Z.")] string? pathContains = null,
+        [Description("Maximum files to return, 1-500.")] int limit = 100,
+        [Description("How many files to skip, to read the next page.")] int offset = 0,
+        CancellationToken ct = default)
+    {
+        Require(rc, Scopes.Search);
+
+        ScopedCorpus target;
+        try
+        {
+            var scope = await scopes.ResolveReadableAsync(rc.RequirePrincipal(), [corpus], ct);
+            target = scope.Targets[0];
+        }
+        catch (ScopeResolutionException ex) { throw Refusal(ex.Message); }
+
+        var sources = await db.Sources.Where(s => s.CorpusId == target.Corpus.Id).ToDictionaryAsync(s => s.Id, ct);
+        var contains = pathContains?.Trim().Replace('\\', '/');
+        var files = CorpusEndpoints.FilesOf(db, [.. sources.Keys], target.Set.Id, status: null, contains);
+        var total = await files.CountAsync(ct);
+        var skip = Math.Max(0, offset);
+
+        // By source first, so that a page names each source folder once. The id ends the order, because two
+        // sources can hold one path and a page boundary between them has to fall in the same place each time.
+        var rows = await files
+            .OrderBy(x => x.File.Source!.RootPath).ThenBy(x => x.File.SourceId)
+            .ThenBy(x => x.File.RelativePath).ThenBy(x => x.File.Id)
+            .Skip(skip).Take(Math.Clamp(limit, 1, MaxListedFiles))
+            .Select(x => new ListedFile(x.File.SourceId, x.File.RelativePath, x.State == null ? null : x.State.Status))
+            .ToListAsync(ct);
+
+        var name = target.Set.IsDefault ? target.Corpus.Name : $"{target.Corpus.Name}:{target.Set.Name}";
+        return RenderFiles(name, sources.Values.ToList(), rows, total, skip, contains);
+    }
+
+    /// <summary>One file of a page of <c>list_files</c>. A null status is a file the chunk set has not reached.</summary>
+    internal sealed record ListedFile(string SourceId, string Path, FileStatus? Status);
+
+    /// <summary>
+    /// A page of a corpus's files as an agent reads it: each path as <c>get_context</c> takes it, under its source
+    /// folder where the corpus has more than one, and marked where the file cannot be searched.
+    /// </summary>
+    internal static string RenderFiles(
+        string corpus, IReadOnlyList<Source> sources, IReadOnlyList<ListedFile> rows, int total, int offset, string? contains)
+    {
+        var matching = string.IsNullOrEmpty(contains) ? string.Empty : $" with '{Echo(contains)}' in the path";
+
+        if (total == 0) return $"No files{matching} in '{OneLine(corpus)}'.";
+        if (rows.Count == 0)
+            return $"No files at offset {offset:N0}: '{OneLine(corpus)}' has {total:N0}{matching}.";
+
+        var last = offset + rows.Count;
+        var sb = new StringBuilder($"'{OneLine(corpus)}': files {offset + 1:N0}-{last:N0} of {total:N0}{matching}.\n");
+        var byId = sources.ToDictionary(s => s.Id, StringComparer.Ordinal);
+        var several = sources.Count > 1;
+        string? shown = null;
+
+        foreach (var row in rows)
+        {
+            if (several && !string.Equals(row.SourceId, shown, StringComparison.Ordinal))
+            {
+                sb.Append('\n').Append(SourceHeading(byId[row.SourceId])).Append('\n');
+                shown = row.SourceId;
+            }
+
+            if (several) sb.Append("  ");
+            sb.Append(OneLine(row.Path)).Append(row.Status switch
+            {
+                FileStatus.Indexed => string.Empty,
+                FileStatus.Empty => "  (no text, not searchable)",
+                FileStatus.Failed => "  (failed to index)",
+                FileStatus.Skipped => "  (skipped)",
+                _ => "  (not indexed yet)",
+            }).Append('\n');
+        }
+
+        if (last < total) sb.Append($"\nFor the next files, call again with offset: {last}.\n");
+        return sb.ToString();
+    }
+
+    private static string SourceHeading(Source source)
+    {
+        if (SearchHit.SourceLabel(source.RootPath) is not { } label) return "Uploaded files:";
+
+        var history = source.Kind == SourceKind.GitHistory ? " (git history)" : string.Empty;
+        return $"Source folder {OneLine(label)}{history}:";
+    }
+
     [McpServerTool(Name = "get_context")]
     [Description("Return the indexed lines around a line of a file. Use this after search_index when you need more text around a result. To read past the end of a result, give a line further down the file.")]
     public static async Task<string> GetContextAsync(
@@ -273,7 +370,7 @@ public sealed class DexiconTools
         IVectorStore vectors,
         DocumentReader documents,
         [Description("Corpus name, as given by list_corpora.")] string corpus,
-        [Description("File path from search_index, without the line range or the #page=, #chapter= or #slide= anchor after it.")] string filePath,
+        [Description("File path from search_index or list_files, without the line range or the #page=, #chapter= or #slide= anchor after it.")] string filePath,
         [Description("The line to read around, e.g. a line number that search_index gave for the result.")] int aroundLine,
         [Description("How many lines to return before that line.")] int before = 30,
         [Description("How many lines to return after that line.")] int after = 30,
@@ -343,7 +440,7 @@ public sealed class DexiconTools
         if (pieces.Count == 0)
             throw new McpException(chunks.Count == 0
                 ? $"No indexed file '{Echo(filePath)}' in corpus '{Echo(corpus)}'. " +
-                  "Check that the path is the one search_index returned, without the line range or anchor after it."
+                  "Check that the path is one that search_index or list_files returned, without the line range or anchor after it."
                 : $"'{Echo(filePath)}' is indexed in corpus '{Echo(corpus)}' but has no content around line " +
                   $"{aroundLine}; it spans lines {chunks.Min(c => c.StartLine)}-{chunks.Max(c => c.EndLine)}.");
 
