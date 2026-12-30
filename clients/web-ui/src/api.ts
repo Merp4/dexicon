@@ -65,6 +65,7 @@ import {
   postApiCorporaByNameOrIdDocumentsAttach,
   postApiCorporaByNameOrIdReindex,
   postApiCorporaByNameOrIdSources,
+  postApiCorporaByNameOrIdSourcesPreview,
   postApiEmbeddingModelsProbe,
   postApiConfigRequestsByIdApprove,
   postApiConfigRequestsByIdReject,
@@ -77,6 +78,7 @@ import {
 import type {
   ConfigExport,
   AddSourceRequest,
+  PreviewSourceRequest,
   UpdateSourceRequest,
   AttachDocumentRequest,
   CreateChunkSetRequest,
@@ -145,6 +147,7 @@ export type {
   CoverageGap,
   CoverageReport,
   SourceSummary as CorpusSource,
+  SourcePreview,
   CreatedTokenResponse as CreatedToken,
   EmbeddingModelInfo,
   EmbeddingProviderInfo,
@@ -327,6 +330,10 @@ export const api = {
 
   addSource: (nameOrId: string, body: AddSourceRequest) =>
     call(() => postApiCorporaByNameOrIdSources({ path: { nameOrId }, body })),
+
+  /** What a source would index. Saves nothing. */
+  previewSource: (nameOrId: string, body: PreviewSourceRequest) =>
+    call(() => postApiCorporaByNameOrIdSourcesPreview({ path: { nameOrId }, body })),
 
   /** Change one source's filters. Omitted fields are left alone; names in `clear`
    *  return that field to the corpus default. */

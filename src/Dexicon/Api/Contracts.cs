@@ -319,6 +319,40 @@ public sealed record AddSourceRequest(string WorkspacePath, bool? UseGitignore =
     bool GitHistory = false, GitHistoryOptions? Git = null);
 
 /// <summary>
+/// What a source would index, asked before it is saved. <paramref name="Source"/> is the body that an add takes.
+/// For an edit, <paramref name="ReplacesSourceId"/> names the source being edited, and the reply also says what
+/// would change in the index.
+/// </summary>
+public sealed record PreviewSourceRequest(AddSourceRequest Source, string? ReplacesSourceId = null);
+
+/// <summary>The files a source would index, from the same walk an indexing run makes.</summary>
+/// <param name="FileCount">How many files would be indexed. The lists below can hold fewer.</param>
+/// <param name="FileTypes">File counts by extension, largest first. An empty name is a file with none.</param>
+/// <param name="Folders">File counts by first folder, largest first. An empty name is the source folder itself.</param>
+/// <param name="Files">The first paths in order, relative to the source folder.</param>
+/// <param name="Skipped">The first files the walk would skip, with the reason.</param>
+/// <param name="OwnedElsewhereCount">Files left to another source of the corpus on a folder inside this one.</param>
+/// <param name="Warnings">Ignore files and lines that could not be used.</param>
+public sealed record SourcePreview(
+    int FileCount,
+    long TotalBytes,
+    IReadOnlyList<PreviewGroup> FileTypes,
+    IReadOnlyList<PreviewGroup> Folders,
+    IReadOnlyList<string> Files,
+    int SkippedCount,
+    IReadOnlyList<PreviewSkipped> Skipped,
+    int OwnedElsewhereCount,
+    IReadOnlyList<string> Warnings,
+    PreviewChanges? Changes = null);
+
+public sealed record PreviewGroup(string Name, int Files);
+
+public sealed record PreviewSkipped(string Path, string Reason);
+
+/// <summary>How an edit would change what is indexed, compared with the files the index holds now.</summary>
+public sealed record PreviewChanges(int AddedCount, IReadOnlyList<string> Added, int RemovedCount, IReadOnlyList<string> Removed);
+
+/// <summary>
 /// A directory that leads to this corpus's sources but which no source covers, and the
 /// indexable files sitting in it.
 /// </summary>

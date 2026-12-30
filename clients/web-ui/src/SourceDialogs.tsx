@@ -8,6 +8,7 @@ import {
 import { sourceName } from './lib/sources';
 import { gitPathspecs, globList } from './lib/globs';
 import { WorkspacePicker } from './WorkspacePicker';
+import { SourcePreviewPanel } from './SourcePreview';
 import { GitRefPicker } from './GitRefPicker';
 
 /**
@@ -532,7 +533,7 @@ export function AddSourceModal({
           <Notice tone="warn" className="-mt-2 mb-3.5 text-xs">
             {history
               ? 'This corpus already indexes that folder’s history. Adding it again indexes every commit twice.'
-              : 'This corpus already indexes that folder. Adding it again indexes everything twice.'}
+              : 'This corpus already indexes that folder, so a second source for it would index no files. To change which files are indexed, edit the existing source.'}
           </Notice>
         )}
 
@@ -549,6 +550,11 @@ export function AddSourceModal({
         ) : (
           <FileFilterFields value={files} onChange={setFiles} fallback={fallback}
             documentMaxBytes={corpus.configured?.documentMaxBytes ?? null} />
+        )}
+
+        {!history && (
+          <SourcePreviewPanel corpusId={corpus.id} disabled={path === null || busy || !capUsable(files)}
+            request={{ source: { workspacePath: path ?? '', ...fileRequest(files) } }} />
         )}
 
         <div className="mt-4 flex justify-end gap-2">
@@ -612,6 +618,9 @@ export function EditSourceModal({ corpus, source, onClose, onSaved }: {
 
         <FileFilterFields value={files} onChange={setFiles} fallback={fallback}
           documentMaxBytes={corpus.configured?.documentMaxBytes ?? null} />
+
+        <SourcePreviewPanel corpusId={corpus.id} disabled={busy || !capUsable(files)}
+          request={{ source: { workspacePath: source.rootPath ?? '', ...fileRequest(files) }, replacesSourceId: source.id }} />
 
         <Notice tone="neutral" className="text-xs">
           Saving rescans the corpus. Files that a narrower filter excludes are removed from the index;

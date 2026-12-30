@@ -496,6 +496,27 @@ public sealed class CorpusConfiguration(
         return filtersChanged;
     }
 
+    /// <summary>
+    /// The source a request describes, unsaved. <see cref="SourcePreviewer"/> walks the same object that an add
+    /// saves. The path has to have passed the checks in <see cref="AddSourceAsync"/>.
+    /// </summary>
+    internal Source NewSource(Corpus corpus, AddSourceRequest body, string id) => new()
+    {
+        Id = id,
+        CorpusId = corpus.Id,
+        Kind = body.GitHistory ? SourceKind.GitHistory : SourceKind.Workspace,
+        GitOptions = body.GitHistory ? (body.Git ?? new GitHistoryOptions()).ToJson() : null,
+        // Checked before this is called, so the canonical spelling is inside the workspace.
+        RootPath = WorkspaceDiscovery.Canonical(Indexing.WorkspaceRoot, body.WorkspacePath),
+        // Null, not a default. An omitted field means this source has no opinion
+        // and follows the corpus, which is the point of the corpus having one.
+        UseGitignore = body.UseGitignore,
+        MaxFileBytes = body.MaxFileBytes,
+        IncludeGlobs = SourceFilters.Store(body.IncludeGlobs),
+        ExcludeGlobs = SourceFilters.Store(body.ExcludeGlobs),
+        CreatedUtc = DateTime.UtcNow,
+    };
+
     /// <param name="committed">
     /// Called once the source is saved and before its refresh is queued, so a caller can record
     /// the change where it became true. A failure queuing the job leaves the source in place.
@@ -572,23 +593,7 @@ public sealed class CorpusConfiguration(
 
         if (checkOnly) return new ConfigOutcome<SourceAdded>(null, null);
 
-        var source = new Source
-        {
-            Id = Ulid.NewUlid().ToString(),
-            CorpusId = corpus.Id,
-            Kind = body.GitHistory ? SourceKind.GitHistory : SourceKind.Workspace,
-            GitOptions = body.GitHistory ? (body.Git ?? new GitHistoryOptions()).ToJson() : null,
-            // Resolved above, so the canonical spelling is inside the workspace.
-            RootPath = WorkspaceDiscovery.Canonical(Indexing.WorkspaceRoot, body.WorkspacePath),
-            // Null, not a default. An omitted field means this source has no opinion
-            // and follows the corpus, which is the point of the corpus having one.
-            UseGitignore = body.UseGitignore,
-            MaxFileBytes = body.MaxFileBytes,
-            IncludeGlobs = SourceFilters.Store(body.IncludeGlobs),
-            ExcludeGlobs = SourceFilters.Store(body.ExcludeGlobs),
-            CreatedUtc = DateTime.UtcNow,
-        };
-
+        var source = NewSource(corpus, body, Ulid.NewUlid().ToString());
         db.Sources.Add(source);
         await db.SaveChangesAsync(ct);
         committed?.Invoke(source);

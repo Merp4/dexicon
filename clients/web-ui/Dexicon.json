@@ -654,6 +654,45 @@
         }
       }
     },
+    "/api/corpora/{nameOrId}/sources/preview": {
+      "post": {
+        "tags": [
+          "Corpora"
+        ],
+        "parameters": [
+          {
+            "name": "nameOrId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/corpora/{nameOrId}/sources/{sourceId}": {
       "delete": {
         "tags": [
@@ -4401,6 +4440,85 @@
           }
         }
       },
+      "PreviewChanges": {
+        "required": [
+          "addedCount",
+          "added",
+          "removedCount",
+          "removed"
+        ],
+        "type": "object",
+        "properties": {
+          "addedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PreviewGroup": {
+        "required": [
+          "name",
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PreviewSkipped": {
+        "required": [
+          "path",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PreviewSourceRequest": {
+        "required": [
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/AddSourceRequest"
+          },
+          "replacesSourceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ProbeModelRequest": {
         "required": [
           "model"
@@ -5073,6 +5191,78 @@
           },
           "indexJob": {
             "$ref": "#/components/schemas/JobSummary"
+          }
+        }
+      },
+      "SourcePreview": {
+        "required": [
+          "fileCount",
+          "totalBytes",
+          "fileTypes",
+          "folders",
+          "files",
+          "skippedCount",
+          "skipped",
+          "ownedElsewhereCount",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "fileCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fileTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewGroup"
+            }
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewGroup"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skippedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewSkipped"
+            }
+          },
+          "ownedElsewhereCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PreviewChanges"
+              }
+            ]
           }
         }
       },
