@@ -693,6 +693,7 @@ public sealed class CorpusConfiguration(
         // corpus rather than only the default, and scoped to this source, because a file_path is
         // relative to a source root and another source may hold the same name.
         var sets = await db.ChunkSets.Where(s => s.CorpusId == corpus.Id).ToListAsync(ct);
+        var busy = (await IndexingActivity.ReadAsync(db, [corpus.Id], ct)).Of(corpus) == CorpusState.Indexing;
         foreach (var set in sets)
             foreach (var path in paths)
                 await vectors.DeleteFileChunksAsync(set.CollectionName, set.Id, source.Id, path, ct);
@@ -703,7 +704,7 @@ public sealed class CorpusConfiguration(
         // Under the attachment lock, for the delete only: an attachment that has found this source adds a
         // file that names it, and the delete would remove the row that file is saved against. A file
         // attached after the paths above were read goes with the source, and points a running pass wrote
-        // for it in that time stay in the vector store.
+        // for it in that time stay in the vector store until the next pass over the corpus deletes them.
         using (await DocumentService.HoldAttachmentsAsync(ct))
         {
             // Read again under the lock: a request that removed this source first has deleted the row the
@@ -724,6 +725,21 @@ public sealed class CorpusConfiguration(
             // it finds the document held or gone, and does not insert a file row for a blob deleted after it
             // read it.
             await DocumentService.ReleaseAsync(db, opts.Value.Storage.BlobRoot, documents, log);
+        }
+
+        // A pass that was working during the removal can have written points for the source. The next pass deletes
+        // them, so one is queued: scheduled refresh is off unless configured. Not cancellable: the removal is saved.
+        try
+        {
+            if (busy || (await IndexingActivity.ReadAsync(db, [corpus.Id], CancellationToken.None)).Of(corpus)
+                    == CorpusState.Indexing)
+                await queue.EnqueueAsync(corpus.Id, JobKind.Refresh, ct: CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning(ex, "Source {Source} was removed, and the refresh that follows could not be queued; "
+                               + "the next pass over {Corpus} does the same",
+                DexiconAuthMiddleware.OneLine(source.Id), DexiconAuthMiddleware.OneLine(corpus.Name));
         }
 
         return true;

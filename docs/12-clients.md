@@ -74,8 +74,7 @@ The `claude` command writes Claude Code's configuration, so you do not edit a fi
 directory where you ran the command:
 
 ```bash
-claude mcp add --transport http dexicon http://localhost:8477/mcp \
-  --header "Authorization: Bearer dex_…" --scope user
+claude mcp add --transport http dexicon http://localhost:8477/mcp --header "Authorization: Bearer dex_…" --scope user
 ```
 
 To check the connection, run `claude mcp list`. Dexicon should report `✔ Connected`.

@@ -95,9 +95,9 @@ public sealed class JobOrderingTests : IAsyncLifetime
     /// The `activity=true` listing, through the endpoint's own predicate rather than a
     /// copy of it. A copy agrees until somebody edits one, and nobody edits the test.
     /// </summary>
-    private Task<List<IndexJob>> DidSomething() =>
-        _db.Jobs.Where(JobHistory.DidSomething)
-            .OrderByDescending(j => j.QueuedUtc).ThenByDescending(j => j.Id).ToListAsync();
+    private async Task<List<IndexJob>> Listed() =>
+        await (await JobHistory.ListedAsync(_db.Jobs, _db, TestContext.Current.CancellationToken))
+            .OrderByDescending(j => j.QueuedUtc).ThenByDescending(j => j.Id).ToListAsync(TestContext.Current.CancellationToken);
 
     /// <summary>
     /// A scheduled refresh over an unchanged tree succeeds having done nothing, one per
@@ -125,7 +125,7 @@ public sealed class JobOrderingTests : IAsyncLifetime
         Add("running", queued: t0.AddMinutes(5), started: t0.AddMinutes(5), state: JobState.Running);
         Add("queued", queued: t0.AddMinutes(6), started: null, state: JobState.Queued);
 
-        var kept = await DidSomething();
+        var kept = await Listed();
 
         kept.Select(j => j.Id).ShouldBe(
             ["queued", "running", "degraded", "failed", "wrote-chunks", "indexed-something"]);
@@ -134,6 +134,21 @@ public sealed class JobOrderingTests : IAsyncLifetime
         // And the unfiltered list still has all of them, so this is a view rather than a
         // deletion: "Show routine refreshes" has to be able to get back to it.
         (await NewestFirst()).Count.ShouldBe(7);
+    }
+
+    [Fact]
+    public async Task OnlyTheNewestRunIsListedForFilesThatKeepFailing()
+    {
+        var t0 = new DateTime(2026, 9, 22, 9, 0, 0, DateTimeKind.Utc);
+        Add("failures-before", queued: t0, started: t0, state: JobState.Succeeded, filesFailed: 1);
+        Add("failures-newest", queued: t0.AddMinutes(10), started: t0, state: JobState.Succeeded, filesFailed: 1);
+
+        (await Listed()).Select(j => j.Id).ShouldBe(["failures-newest"]);
+
+        // Once a newer run has no failure, there is nothing left to report.
+        Add("quiet", queued: t0.AddMinutes(20), started: t0, state: JobState.Succeeded);
+
+        (await Listed()).ShouldBeEmpty();
     }
 
     [Fact]
@@ -146,7 +161,7 @@ public sealed class JobOrderingTests : IAsyncLifetime
     }
 
     private void Add(string id, DateTime queued, DateTime? started, JobState state,
-        DateTime? finished = null, string? error = null, int filesDone = 0, int chunksWritten = 0)
+        DateTime? finished = null, string? error = null, int filesDone = 0, int chunksWritten = 0, int filesFailed = 0)
     {
         _db.Jobs.Add(new IndexJob
         {
@@ -160,6 +175,7 @@ public sealed class JobOrderingTests : IAsyncLifetime
             Error = error,
             FilesDone = filesDone,
             ChunksWritten = chunksWritten,
+            FilesFailed = filesFailed,
         });
         _db.SaveChanges();
     }

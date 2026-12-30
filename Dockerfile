@@ -25,7 +25,8 @@ COPY clients/web-ui/package.json clients/web-ui/package-lock.json* ./
 RUN npm ci --no-audit --no-fund
 
 COPY clients/web-ui/ ./
-RUN npm run build
+# Readable for the service user whatever umask the checkout had: the runtime stage leaves these owned by root.
+RUN npm run build && chmod -R a+rX dist
 
 # ── Server ────────────────────────────────────────────────────────────────────
 # `--platform=$BUILDPLATFORM`: this stage runs natively on the builder even when the
@@ -77,6 +78,9 @@ COPY scripts/third-party-notices.py scripts/
 COPY scripts/notices/ scripts/notices/
 RUN python3 scripts/third-party-notices.py /app/publish/Dexicon.deps.json /app/publish/third-party/nuget.txt
 
+# The runtime stage leaves /app owned by root, so the service user needs the read bit whatever umask the checkout had.
+RUN chmod -R a+rX /app/publish
+
 # ── Runtime ───────────────────────────────────────────────────────────────────
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine@sha256:2ed709f1f77e0d3fd033bbf28d8b183ad636e0fe7aae11eb6a58c78b5d5ea11c AS runtime
 
@@ -100,8 +104,8 @@ COPY --from=ui /ui/dist ./wwwroot
 
 # Dexicon's licence and notice, and the texts of the copyleft licences of the Alpine packages.
 # alpine-packages.txt is written from the installed package database, after the upgrades above.
-COPY LICENSE NOTICE ./
-COPY scripts/notices/image-licences/ ./third-party/licences/
+COPY --chmod=644 LICENSE NOTICE ./
+COPY --chmod=755 scripts/notices/image-licences/ ./third-party/licences/
 RUN { echo "Alpine packages in this image: name, version, declared licence, source package, build recipe commit, project."; \
       echo "A package's build recipe and patches are in the folder named after its source package, under main/ or"; \
       echo "community/ of https://gitlab.alpinelinux.org/alpine/aports at the commit listed. The source archives the recipes"; \
@@ -114,7 +118,8 @@ RUN { echo "Alpine packages in this image: name, version, declared licence, sour
 
 # /data is the only writable mount: catalogue and uploaded blobs.
 # /workspaces is the read-only bind mount of the source to index.
-RUN mkdir -p /data /workspaces && chown -R dexicon:dexicon /data /app
+# /app stays root's: the service only reads it, and a chown here would store a second copy of it in this layer.
+RUN mkdir -p /data /workspaces && chown -R dexicon:dexicon /data
 
 USER dexicon:dexicon
 

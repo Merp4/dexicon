@@ -121,6 +121,19 @@ public sealed class KeyReachTests
     }
 
     [Fact]
+    public async Task ANewKeysCommandUsesTheRequestsAddress()
+    {
+        await using var harness = await StartAsync();
+        await using var db = harness.NewContext();
+        var admin = AsAdmin();
+        admin.Address = "http://nas.local:9000";
+
+        var result = await SystemEndpoints.CreateTokenAsync(new CreateTokenRequest("agent"), admin, new TokenService(db, TimeProvider.System), db, TestContext.Current.CancellationToken);
+
+        result.ShouldBeOfType<Ok<CreatedTokenResponse>>().Value!.McpAddCommand.ShouldContain("dexicon http://nas.local:9000/mcp ");
+    }
+
+    [Fact]
     public async Task AnEmptyListOnANewKeyIsRefusedAndNoKeyIsSaved()
     {
         // The list does not say whether it means none or every corpus, so a script that builds it from a

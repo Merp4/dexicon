@@ -31,6 +31,7 @@ public sealed class IndexingLimits : IDisposable
 
         MaxConcurrentCorpora = Math.Max(1, indexing.MaxConcurrentCorpora);
         Extractions = new SemaphoreSlim(Math.Max(1, indexing.MaxConcurrentExtractions));
+        UploadExtractions = new SemaphoreSlim(Math.Max(1, indexing.MaxConcurrentExtractions));
     }
 
     /// <summary>
@@ -44,6 +45,12 @@ public sealed class IndexingLimits : IDisposable
 
     /// <summary>How many files may be parsed at once, across every job.</summary>
     public SemaphoreSlim Extractions { get; }
+
+    /// <summary>
+    /// How many uploaded files may be parsed at once, the same number again. Separate from <see cref="Extractions"/>,
+    /// so that an upload does not wait behind a long indexing pass.
+    /// </summary>
+    public SemaphoreSlim UploadExtractions { get; }
 
     /// <summary>
     /// Requests in flight against one embedding provider.
@@ -68,6 +75,7 @@ public sealed class IndexingLimits : IDisposable
     public void Dispose()
     {
         Extractions.Dispose();
+        UploadExtractions.Dispose();
         lock (_embeddingLock)
         {
             foreach (var s in _embedding.Values) s.Dispose();

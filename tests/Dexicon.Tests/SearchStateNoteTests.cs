@@ -225,6 +225,7 @@ public sealed class SearchStateNoteTests : IAsyncLifetime
         public Task UpsertAsync(string collection, IReadOnlyList<Chunk> chunks, IReadOnlyList<float[]> vectors, CancellationToken ct = default) => throw new NotSupportedException();
         public Task DeleteFileChunksAsync(string collection, string chunkSetId, string sourceId, string filePath, CancellationToken ct = default) => throw new NotSupportedException();
         public Task DeleteChunkSetAsync(string collection, string chunkSetId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task DeleteOtherSourcesAsync(string collection, string chunkSetId, IReadOnlyCollection<string> sourceIds, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyDictionary<string, int>?> CountByFileAsync(string collection, string chunkSetId, string sourceId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<int> PurgeUnsetChunksAsync(CancellationToken ct = default) => throw new NotSupportedException();
         public Task<long> BackfillPathPrefixesAsync(CancellationToken ct = default) => throw new NotSupportedException();

@@ -235,7 +235,8 @@ public sealed class IndexingOptions
     /// Extraction is CPU-bound parsing: PdfPig laying out a page, the OpenXML readers
     /// walking a package. The limit is the machine's, not a corpus's, which is why it is
     /// counted across jobs rather than within one. A corpus indexing alone may use all of
-    /// it; four indexing together share it.
+    /// it; four indexing together share it. Uploaded files are extracted this many at a time too, in slots of their
+    /// own.
     /// </summary>
     public int MaxConcurrentExtractions { get; init; } = 4;
 

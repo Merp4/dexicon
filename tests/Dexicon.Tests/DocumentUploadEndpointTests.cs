@@ -62,7 +62,7 @@ public sealed class DocumentUploadEndpointTests
 
         var result = await DocumentEndpoints.UploadAsync(
             "notes", http.Request, rc ?? As(Scopes.Search, Scopes.Ingest), new ScopeResolver(db),
-            new DocumentService(db, options, NullLogger<DocumentService>.Instance)
+            new DocumentService(db, options, new IndexingLimits(options), NullLogger<DocumentService>.Instance)
             {
                 ExtractorFor = extractorFor ?? ExtractorRegistry.For,
             },
@@ -1000,7 +1000,7 @@ public sealed class DocumentUploadEndpointTests
         http.Request.ContentType = "application/json";
         http.Request.Body = new UnreadableStream();
 
-        var result = await DocumentEndpoints.UploadAsync("notes", http.Request, As(Scopes.Ingest), new ScopeResolver(db), new DocumentService(db, options, NullLogger<DocumentService>.Instance), new IndexJobQueue(db, new WorkScheduler(options), NullLogger<IndexJobQueue>.Instance), options, TestContext.Current.CancellationToken);
+        var result = await DocumentEndpoints.UploadAsync("notes", http.Request, As(Scopes.Ingest), new ScopeResolver(db), new DocumentService(db, options, new IndexingLimits(options), NullLogger<DocumentService>.Instance), new IndexJobQueue(db, new WorkScheduler(options), NullLogger<IndexJobQueue>.Instance), options, TestContext.Current.CancellationToken);
 
         result.ShouldBeOfType<ProblemHttpResult>().StatusCode.ShouldBe(415);
     }

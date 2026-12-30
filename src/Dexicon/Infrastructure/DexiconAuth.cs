@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Dexicon.Api;
 using Dexicon.Core.Auth;
 using Microsoft.Extensions.Caching.Memory;
@@ -7,12 +8,38 @@ using Microsoft.Extensions.Caching.Memory;
 namespace Dexicon.Infrastructure;
 
 /// <summary>The authenticated caller for this request.</summary>
-public sealed class RequestContext
+public sealed partial class RequestContext
 {
     public Principal? Principal { get; set; }
 
+    /// <summary>The address the caller reached the server at (<see cref="AddressOf"/>), or null when unknown.</summary>
+    public string? Address { get; set; }
+
     public Principal RequirePrincipal() => Principal
         ?? throw new InvalidOperationException("Request reached a handler with no principal.");
+
+    /// <summary>
+    /// The scheme, host and port of a request, such as <c>http://nas.local:9000</c>, or null when neither header
+    /// holds one. <c>Origin</c> comes first: a browser sends the address the person sees, which is https behind a
+    /// proxy that forwards plain http. Both headers are the caller's text and the result goes into a shell command,
+    /// so only the characters an address needs are accepted.
+    /// </summary>
+    internal static string? AddressOf(HttpRequest request)
+    {
+        var origin = request.Headers.Origin.ToString();
+        if (AddressPattern().IsMatch(origin)) return origin;
+
+        // A script sends no Origin. Behind a proxy that ends TLS the request arrives as http, and a command with http
+        // in it would send the key in clear. The header can only raise the scheme to https.
+        // With several proxies the header is a list, and the first entry is the one the caller reached.
+        var https = request.Headers["X-Forwarded-Proto"].ToString().Split(',')[0].Trim()
+            .Equals("https", StringComparison.OrdinalIgnoreCase);
+        var host = $"{(https ? "https" : request.Scheme)}://{request.Host.Value}";
+        return AddressPattern().IsMatch(host) ? host : null;
+    }
+
+    [GeneratedRegex(@"\Ahttps?://([A-Za-z0-9._-]{1,253}|\[[0-9A-Fa-f:.]{2,45}\])(:[0-9]{1,5})?\z")]
+    private static partial Regex AddressPattern();
 }
 
 /// <summary>
@@ -134,6 +161,7 @@ public sealed class DexiconAuthMiddleware(
         }
 
         request.Principal = principal;
+        request.Address = RequestContext.AddressOf(ctx.Request);
 
         ctx.Response.OnStarting(() =>
         {

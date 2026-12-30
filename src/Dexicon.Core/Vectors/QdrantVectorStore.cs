@@ -44,6 +44,13 @@ public interface IVectorStore
     Task DeleteFileChunksAsync(string collection, string chunkSetId, string sourceId, string filePath,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// Deletes the points of one chunk set whose source is none of <paramref name="sourceIds"/>: what a pass that
+    /// was running while a source was removed wrote for it. A point with no source_id is left.
+    /// </summary>
+    Task DeleteOtherSourcesAsync(string collection, string chunkSetId, IReadOnlyCollection<string> sourceIds,
+        CancellationToken ct = default);
+
     /// <summary>Drop one chunk set's vectors, leaving the rest of the corpus alone.</summary>
     Task DeleteChunkSetAsync(string collection, string chunkSetId, CancellationToken ct = default);
 
@@ -400,6 +407,30 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
         CancellationToken ct = default)
         => DeleteWhereAsync(collection, FileChunksFilter(chunkSetId, sourceId, filePath),
             $"file {filePath} of chunk set {chunkSetId}", LogLevel.Debug, ct);
+
+    public Task DeleteOtherSourcesAsync(string collection, string chunkSetId, IReadOnlyCollection<string> sourceIds,
+        CancellationToken ct = default)
+        => DeleteWhereAsync(collection, OtherSourcesFilter(chunkSetId, sourceIds),
+            $"removed sources of chunk set {chunkSetId}", LogLevel.Debug, ct);
+
+    /// <summary>The points of one chunk set that name a source outside <paramref name="sourceIds"/>.</summary>
+    internal static Filter OtherSourcesFilter(string chunkSetId, IReadOnlyCollection<string> sourceIds)
+    {
+        var filter = new Filter();
+        filter.Must.Add(Keyword("chunk_set_id", chunkSetId));
+        filter.MustNot.Add(new Condition { IsEmpty = new IsEmptyCondition { Key = "source_id" } });
+        if (sourceIds.Count > 0)
+        {
+            var live = new RepeatedStrings();
+            live.Strings.AddRange(sourceIds);
+            filter.MustNot.Add(new Condition
+            {
+                Field = new FieldCondition { Key = "source_id", Match = new Match { Keywords = live } },
+            });
+        }
+
+        return filter;
+    }
 
     /// <summary>
     /// Deletes the points that match a filter. A collection that does not exist holds none, so the delete has

@@ -427,6 +427,25 @@ public sealed class AdminPasswordTests : IAsyncLifetime
         public void EvictPrincipals() { }
     }
 
+    [Fact]
+    public async Task AnAuthenticatedRequestCarriesTheAddressItCameIn()
+    {
+        var sessions = new AdminSessions(TimeProvider.System);
+        var request = new RequestContext();
+        var middleware = new DexiconAuthMiddleware(_ => Task.CompletedTask, new MemoryCache(new MemoryCacheOptions()),
+            new PrincipalEvictor(), NullLogger<DexiconAuthMiddleware>.Instance);
+        var (_, issued) = await _tokens.CreateAsync("agent", [Scopes.Search], null, ct: TestContext.Current.CancellationToken);
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Path = "/mcp";
+        ctx.Request.Scheme = "http";
+        ctx.Request.Host = new HostString("nas.local", 9000);
+        ctx.Request.Headers.Authorization = $"Bearer {issued.Presented}";
+
+        await middleware.InvokeAsync(ctx, _tokens, sessions, request);
+
+        request.Address.ShouldBe("http://nas.local:9000");
+    }
+
     /// <summary>The principal one request authenticates as, through the real middleware and cache.</summary>
     private async Task<Principal?> AuthenticateAsync(IMemoryCache cache, IPrincipalEvictor evictor, string presented)
     {

@@ -337,6 +337,8 @@ public sealed class CorpusIndexer(
 
                 await vectors.EnsureCollectionAsync(set.CollectionName, set.EmbeddingDimensions, ct);
 
+                await RemovePointsOfRemovedSourcesAsync(set, sources, ct);
+
                 // Once per set, not once per file: the templates are the same for every
                 // file in it, and they are part of the staleness key for all of them.
                 var templates = (await profiles.ForAsync(set.Target(), ct)).WithTitles(set.TitleContext == true);
@@ -2326,6 +2328,24 @@ public sealed class CorpusIndexer(
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
+
+    /// <summary>
+    /// Deletes the set's points whose source has been removed. A pass that was running during the removal can write
+    /// them after it, and search returns them although no source holds the file. This pass holds the corpus, so
+    /// nothing else is writing points for it, and a source added since <paramref name="sources"/> was read has none.
+    /// </summary>
+    private async Task RemovePointsOfRemovedSourcesAsync(ChunkSet set, IReadOnlyList<Source> sources, CancellationToken ct)
+    {
+        try
+        {
+            await vectors.DeleteOtherSourcesAsync(set.CollectionName, set.Id, [.. sources.Select(s => s.Id)], ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Left for the next pass rather than failing this one.
+            log.LogWarning(ex, "{Set}: could not remove the points of removed sources", set.Name);
+        }
+    }
 
     /// <summary>
     /// Clear the hash of any file whose recorded chunk count and the vector store's own

@@ -7,6 +7,7 @@ using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Configuration;
 using Dexicon.Core.Extraction;
+using Dexicon.Core.Indexing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -51,8 +52,37 @@ public sealed record DetachedFile(string SourceId, string RelativePath);
 public sealed class DocumentService(
     CatalogDbContext db,
     IOptions<DexiconOptions> options,
+    IndexingLimits limits,
     ILogger<DocumentService> log)
 {
+    /// <summary>
+    /// The stored files that an upload is using and has not yet saved a row for, with the number of uploads using
+    /// each. <see cref="ReleaseAsync"/> leaves their bytes. Locked for every read and write.
+    /// </summary>
+    private static readonly Dictionary<string, int> InUse = new(StringComparer.Ordinal);
+
+    /// <summary>Marks one stored file as in use by an upload until disposed.</summary>
+    private sealed class UploadHold : IDisposable
+    {
+        private string? _path;
+
+        public void Take(string path)
+        {
+            lock (InUse) InUse[path] = InUse.GetValueOrDefault(path) + 1;
+            _path = path;
+        }
+
+        public void Dispose()
+        {
+            if (_path is not { } path) return;
+            _path = null;
+            lock (InUse)
+            {
+                if (--InUse[path] == 0) InUse.Remove(path);
+            }
+        }
+    }
+
     private readonly StorageOptions _storage = options.Value.Storage;
     private readonly UploadOptions _upload = options.Value.Upload;
     private readonly IndexingOptions _indexing = options.Value.Indexing;
@@ -165,6 +195,8 @@ public sealed class DocumentService(
 
         string sha;
         long size;
+        // Held to the end of this method, past the save of the blob row.
+        using var hold = new UploadHold();
         try
         {
             await using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None,
@@ -181,6 +213,9 @@ public sealed class DocumentService(
 
             var final = PathFor(sha);
             Directory.CreateDirectory(Path.GetDirectoryName(final)!);
+
+            // Before the move: a release that runs from here on leaves these bytes.
+            hold.Take(final);
 
             // The move does not replace a file. Bytes that are stored already, from an earlier upload or one
             // that finished between this one's hash and its move, are the file this upload would have
@@ -224,7 +259,12 @@ public sealed class DocumentService(
         BlobText text;
         try
         {
-            text = await ExtractAsync(sha, fileName, ct);
+            await limits.UploadExtractions.WaitAsync(ct);
+            try
+            {
+                text = await ExtractAsync(sha, fileName, ct);
+            }
+            finally { limits.UploadExtractions.Release(); }
         }
         catch (ExtractionFailedException ex)
         {
@@ -734,9 +774,8 @@ public sealed class DocumentService(
                 entry.State = EntityState.Detached;
 
             // An upload of the same bytes stores no file when the bytes are in place (StoreAsync takes no lock),
-            // and saves a new blob row. The bytes are then that blob's. This narrows the window and does not close
-            // it: the upload saves its row after it has extracted, so one that has found the bytes and not yet
-            // saved is not seen here.
+            // and saves a new blob row. The bytes are then that blob's. One that has not saved its row yet holds
+            // the file in InUse.
             bool stored;
             try
             {
@@ -751,7 +790,20 @@ public sealed class DocumentService(
             if (stored) continue;
 
             var path = Path.Combine(blobRoot, sha[..2], sha);
-            try { File.Delete(path); }
+            try
+            {
+                // Checked again under the lock an upload takes to hold a file: one can have saved its row and ended
+                // its hold since the check above. With neither a hold nor a row the bytes belong to nobody, and an
+                // upload that holds the file afterwards finds none and writes them again.
+                lock (InUse)
+                {
+                    if (!InUse.ContainsKey(path) && !db.Blobs.AsNoTracking().Any(b => b.Sha256 == sha)) File.Delete(path);
+                }
+            }
+            catch (DbException ex)
+            {
+                log?.LogWarning(ex, "Could not check whether document {Sha} was stored again; its bytes are left", sha[..12]);
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 log?.LogWarning(ex, "Could not delete the bytes of document {Sha} after its last attachment went; "

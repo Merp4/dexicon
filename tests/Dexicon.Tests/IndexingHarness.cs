@@ -239,6 +239,7 @@ internal sealed class IndexingHarness : IAsyncDisposable
     /// </summary>
     public DocumentService NewDocumentService(CatalogDbContext db, ILogger<DocumentService>? log = null) =>
         new(db, _services.GetRequiredService<IOptions<DexiconOptions>>(),
+            new IndexingLimits(_services.GetRequiredService<IOptions<DexiconOptions>>()),
             log ?? NullLogger<DocumentService>.Instance);
 
     /// <summary>
@@ -391,7 +392,7 @@ internal sealed class IndexingHarness : IAsyncDisposable
             Vectors,
             Embedder,
             Profiles,
-            documentsFor?.Invoke(runDb) ?? new DocumentService(runDb, options, NullLogger<DocumentService>.Instance),
+            documentsFor?.Invoke(runDb) ?? new DocumentService(runDb, options, new IndexingLimits(options), NullLogger<DocumentService>.Instance),
             leases ?? new CorpusLeases(scopes, NullLogger<CorpusLeases>.Instance),
             options,
             log ?? NullLogger<CorpusIndexer>.Instance)
@@ -553,6 +554,16 @@ internal sealed class IndexingHarness : IAsyncDisposable
         {
             var existing = _points.First(p => p.FilePath == likeFilePath);
             _points.Add(existing with { FilePath = orphanFilePath });
+        }
+
+        /// <summary>
+        /// A point under a source the catalogue does not have, copied from <paramref name="likeFilePath"/>: what a pass
+        /// that was running while a source was removed leaves.
+        /// </summary>
+        public void AddPointOfRemovedSource(string likeFilePath, string sourceId)
+        {
+            var existing = _points.First(p => p.FilePath == likeFilePath);
+            _points.Add(existing with { SourceId = sourceId });
         }
 
         /// <summary>One point of a file, for a partial loss rather than a total one.</summary>
@@ -718,6 +729,15 @@ internal sealed class IndexingHarness : IAsyncDisposable
         }
 
         public string CollectionNameFor(EmbeddingTarget target, int dimensions) => Collection;
+
+        public Task DeleteOtherSourcesAsync(string collection, string chunkSetId,
+            IReadOnlyCollection<string> sourceIds, CancellationToken ct = default)
+        {
+            if (DeletesThrow) throw new InvalidOperationException("the vector store is unreachable");
+
+            _points.RemoveAll(p => p.ChunkSetId == chunkSetId && !sourceIds.Contains(p.SourceId));
+            return Task.CompletedTask;
+        }
 
         /// <summary>Every point of one chunk set, as the collection-wide delete by set id does.</summary>
         public async Task DeleteChunkSetAsync(string c, string s, CancellationToken ct = default)

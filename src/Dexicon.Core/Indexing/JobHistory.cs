@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using Dexicon.Core.Catalog;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -22,8 +23,8 @@ public sealed class JobHistory(
     ILogger<JobHistory> logger) : BackgroundService
 {
     /// <summary>
-    /// The jobs worth listing: those that did work, failed, or have not finished. <c>GET /api/jobs?activity=true</c>
-    /// lists by this rule and the cleanup deletes by its negation, so a job the list shows is never deleted.
+    /// The jobs that did work, failed, or have not finished. The cleanup deletes by the negation of this rule and keeps
+    /// each corpus's newest job, so a job that <see cref="ListedAsync"/> returns is never deleted while it is listed.
     ///
     /// Not-succeeded comes first: a failed job and a degraded one have the same zero counters as a refresh that found
     /// nothing to do.
@@ -33,6 +34,29 @@ public sealed class JobHistory(
 
     private static readonly Expression<Func<IndexJob, bool>> DidNothing =
         Expression.Lambda<Func<IndexJob, bool>>(Expression.Not(DidSomething.Body), DidSomething.Parameters);
+
+    /// <summary>
+    /// What <c>GET /api/jobs?activity=true</c> lists: the jobs that <see cref="DidSomething"/>, and each corpus's newest
+    /// job when it has files it could not index. A broken file fails again on every refresh, so listing every such job
+    /// would fill the list with copies of one failure.
+    /// </summary>
+    public static async Task<IQueryable<IndexJob>> ListedAsync(IQueryable<IndexJob> jobs, CatalogDbContext db,
+        CancellationToken ct)
+    {
+        var newest = await NewestPerCorpusAsync(db, ct);
+        Expression<Func<IndexJob, bool>> newestWithFailures = j => j.FilesFailed > 0 && newest.Contains(j.Id);
+
+        // One WHERE rather than a UNION, so the database can still stop at the caller's limit.
+        var either = Expression.OrElse(DidSomething.Body,
+            ReplacingExpressionVisitor.Replace(newestWithFailures.Parameters[0], DidSomething.Parameters[0], newestWithFailures.Body));
+        return jobs.Where(Expression.Lambda<Func<IndexJob, bool>>(either, DidSomething.Parameters));
+    }
+
+    private static Task<List<string?>> NewestPerCorpusAsync(CatalogDbContext db, CancellationToken ct) =>
+        db.Corpora
+            .Select(c => c.Jobs.OrderByDescending(j => j.QueuedUtc).ThenByDescending(j => j.Id)
+                .Select(j => (string?)j.Id).FirstOrDefault())
+            .ToListAsync(ct);
 
     /// <summary>Days a job that did nothing is kept, counted from when it was queued.</summary>
     internal const int QuietDays = 7;
@@ -76,10 +100,7 @@ public sealed class JobHistory(
             var cutoff = clock.GetUtcNow().UtcDateTime.AddDays(-QuietDays);
 
             // Read once. A correlated test for a newer job in the delete reads a corpus's history again for each row.
-            var newest = await db.Corpora
-                .Select(c => c.Jobs.OrderByDescending(j => j.QueuedUtc).ThenByDescending(j => j.Id)
-                    .Select(j => j.Id).FirstOrDefault())
-                .ToListAsync(ct);
+            var newest = await NewestPerCorpusAsync(db, ct);
 
             // Listed once, then deleted by id. A delete that selects its own batch reads the history again for each one.
             var expired = await db.Jobs.Where(DidNothing).Where(j => j.QueuedUtc < cutoff && !newest.Contains(j.Id))

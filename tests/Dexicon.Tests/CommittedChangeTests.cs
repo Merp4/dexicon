@@ -152,6 +152,8 @@ public sealed class CommittedChangeTests
         public Task DeleteFileChunksAsync(string collection, string chunkSetId, string sourceId, string filePath,
             CancellationToken ct = default) => inner.DeleteFileChunksAsync(collection, chunkSetId, sourceId, filePath, ct);
 
+        public Task DeleteOtherSourcesAsync(string collection, string chunkSetId, IReadOnlyCollection<string> sourceIds,
+            CancellationToken ct = default) => inner.DeleteOtherSourcesAsync(collection, chunkSetId, sourceIds, ct);
         public Task DeleteChunkSetAsync(string collection, string chunkSetId, CancellationToken ct = default) =>
             inner.DeleteChunkSetAsync(collection, chunkSetId, ct);
 

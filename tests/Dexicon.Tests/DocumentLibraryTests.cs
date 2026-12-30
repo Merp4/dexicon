@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Configuration;
@@ -19,6 +20,8 @@ public sealed class DocumentLibraryTests : IAsyncLifetime
 {
     private SqliteConnection _connection = null!;
     private CatalogDbContext _db = null!;
+    private IndexingLimits _limits = null!;
+    private string _blobRoot = null!;
     private DocumentService _documents = null!;
     private string _dataPath = null!;
 
@@ -36,7 +39,9 @@ public sealed class DocumentLibraryTests : IAsyncLifetime
         await _db.SaveChangesAsync();
 
         var options = Options.Create(new DexiconOptions { Storage = new StorageOptions { DataPath = _dataPath } });
-        _documents = new DocumentService(_db, options, NullLogger<DocumentService>.Instance);
+        _limits = new IndexingLimits(options);
+        _blobRoot = options.Value.Storage.BlobRoot;
+        _documents = new DocumentService(_db, options, _limits, NullLogger<DocumentService>.Instance);
     }
 
     public async ValueTask DisposeAsync()
@@ -44,6 +49,48 @@ public sealed class DocumentLibraryTests : IAsyncLifetime
         await _db.DisposeAsync();
         await _connection.DisposeAsync();
         try { Directory.Delete(_dataPath, recursive: true); } catch { /* best effort */ }
+    }
+
+    [Fact]
+    public async Task AnUploadWaitsForASlotAndADetachMeanwhileLeavesItsBytes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string content = "bytes that two people have";
+        var sha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+        var path = Path.Combine(_blobRoot, sha[..2], sha);
+
+        // Every slot taken, so the upload stops after it has stored the bytes and before it reads them.
+        var slots = new IndexingOptions().MaxConcurrentExtractions;
+        for (var i = 0; i < slots; i++) await _limits.UploadExtractions.WaitAsync(ct);
+        var upload = _documents.StoreAsync(TextStream(content), "a.md", ct);
+        while (!File.Exists(path) && !upload.IsCompleted) await Task.Delay(10, ct);
+        await Task.Delay(100, ct);
+        upload.IsCompleted.ShouldBeFalse("no slot is free");
+
+        // The last other copy is detached: its row goes, and the release looks for the bytes to delete.
+        await using var other = new CatalogDbContext(new DbContextOptionsBuilder<CatalogDbContext>()
+            .UseSqlite(_connection).Options);
+        other.Blobs.Add(new Blob
+        {
+            Sha256 = sha,
+            SizeBytes = content.Length,
+            MediaType = "text/markdown",
+            OriginalFileName = "a.md",
+            CreatedUtc = DateTime.UtcNow
+        });
+        await other.SaveChangesAsync(ct);
+        (await DocumentService.ReleaseAsync(other, _blobRoot, [sha])).ShouldBe(1);
+
+        File.Exists(path).ShouldBeTrue("the upload is using the bytes");
+
+        _limits.UploadExtractions.Release(slots);
+        (await upload).Sha256.ShouldBe(sha);
+        File.Exists(path).ShouldBeTrue();
+
+        // The hold ends with the upload, so a later release deletes them.
+        other.ChangeTracker.Clear();
+        (await DocumentService.ReleaseAsync(other, _blobRoot, [sha])).ShouldBe(1);
+        File.Exists(path).ShouldBeFalse();
     }
 
     /// <summary>A corpus with one default chunk set, which is how the API creates them.</summary>
@@ -297,6 +344,7 @@ public sealed class DocumentLibraryTests : IAsyncLifetime
                 Storage = new StorageOptions { DataPath = _dataPath },
                 Upload = new UploadOptions { MaxFileBytes = maxFileBytes },
             }),
+            _limits,
             NullLogger<DocumentService>.Instance);
 
     /// <summary>A readable stream of the given length that remembers how much was taken.</summary>

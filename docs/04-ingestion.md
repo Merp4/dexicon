@@ -558,8 +558,9 @@ row held, because an attachment can have renamed or replaced the file, and a pas
 written vectors for it, since the first delete. The second delete does not use the caller's
 token, so it runs when the caller has gone. It has a limit of 30 s of its own, and a failure is
 logged and does not undo the detach. A source removal deletes the vectors of the files it read
-before the row is deleted; points that a running pass writes for the source after that stay in
-the vector store, and no pass runs for a source that no longer exists.
+before the row is deleted. A running pass can write points for the source after that. Each pass
+starts by deleting a chunk set's points whose source no longer exists, and a removal made while a
+job is working on the corpus queues a refresh, so those points stay only until that pass.
 
 A document detached while a pass is indexing the corpus is left out of the pass's saves, so the
 pass does not fail on its row. The saves that insert chunk states, claim a document, flush after
@@ -2031,7 +2032,8 @@ Job kinds: `full` (every file, ignoring fingerprints and settle keys), `refresh`
 (incremental, the default) and `rebuild` (a full pass for one chunk set, used to backfill a
 new set while the live set keeps serving). Deletes are synchronous and are not jobs. A job is `queued`, then `running`, and
 ends `succeeded`, `degraded` (a file failed to embed, or a source could not be read), `failed` or `cancelled`. Extraction
-is also bounded across all jobs, by `MaxConcurrentExtractions` (default 4).
+is also bounded across all jobs, by `MaxConcurrentExtractions` (default 4). Uploaded files have the
+same number of extraction slots of their own.
 
 Progress is reported after each embedding batch and, between files, once a second (a
 workspace pass also reports every 25 files). It is streamed on `GET /api/events` (SSE),
