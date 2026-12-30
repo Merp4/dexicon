@@ -29,10 +29,7 @@ RUN npm run build
 
 # ── Server ────────────────────────────────────────────────────────────────────
 # `--platform=$BUILDPLATFORM`: this stage runs natively on the builder even when the
-# target is arm64. It can, because `UseAppHost=false` publishes framework-dependent IL
-# with no native host — the output is the same bytes for every architecture, and only the
-# runtime stage below is per-platform. Emulating an SDK to produce identical output would
-# cost minutes a build for nothing.
+# target is arm64. The SDK cross-publishes for the target, so no SDK is emulated.
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-alpine@sha256:92a0af16d2c12d44bcbac29e985153764654e7242a42f3627cb5e03aa0a71a73 AS build
 WORKDIR /build
 
@@ -50,15 +47,23 @@ ARG VERSION=0.0.0-dev
 COPY Directory.Build.props Directory.Packages.props ./
 COPY src/Dexicon.Core/Dexicon.Core.csproj src/Dexicon.Core/
 COPY src/Dexicon/Dexicon.csproj src/Dexicon/
-RUN dotnet restore src/Dexicon/Dexicon.csproj
+# TARGETARCH is amd64 or arm64. Naming the target keeps the publish to that platform's native
+# libraries (SQLite's); without it the output carries them for every platform the package has.
+ARG TARGETARCH
+RUN dotnet restore src/Dexicon/Dexicon.csproj --os linux-musl -a $TARGETARCH
 
 # For the notices step below. Installed here so a source change does not fetch it again. It stays in this stage.
 RUN apk add --no-cache python3
 
 COPY src/ src/
 COPY .editorconfig ./
+# No OpenAPI document here: generating it loads the built assembly, which fails when the target is not the
+# builder's architecture, and nothing in the image reads it (the UI stage builds from the committed client).
 RUN dotnet publish src/Dexicon/Dexicon.csproj \
     -c Release \
+    --os linux-musl -a $TARGETARCH \
+    --self-contained false \
+    /p:OpenApiGenerateDocumentsOnBuild=false \
     -o /app/publish \
     --no-restore \
     /p:UseAppHost=false \
@@ -98,8 +103,9 @@ COPY --from=ui /ui/dist ./wwwroot
 COPY LICENSE NOTICE ./
 COPY scripts/notices/image-licences/ ./third-party/licences/
 RUN { echo "Alpine packages in this image: name, version, declared licence, source package, build recipe commit, project."; \
-      echo "The recipe for a package is at https://gitlab.alpinelinux.org/alpine/aports/-/commit/<commit>."; \
-      echo "It names the source archive that was built and holds Alpine's patches."; \
+      echo "A package's build recipe and patches are in the folder named after its source package, under main/ or"; \
+      echo "community/ of https://gitlab.alpinelinux.org/alpine/aports at the commit listed. The source archives the recipes"; \
+      echo "name are at https://distfiles.alpinelinux.org/distfiles/v$(cut -d. -f1,2 /etc/alpine-release)/."; \
       echo; \
       awk -F: '/^P:/{p=$2} /^V:/{v=$2} /^L:/{l=$2} /^o:/{o=$2} /^c:/{c=$2} /^U:/{u=substr($0,3)} \
                /^$/{print p " | " v " | " l " | " o " | " c " | " u}' /lib/apk/db/installed; \
