@@ -62,6 +62,7 @@ public sealed class McpAddCommandTests
     [InlineData("https", "https://dexicon.example")]
     [InlineData("http", "http://dexicon.example")]
     [InlineData("ftp", "http://dexicon.example")]
+    [InlineData("https, http", "https://dexicon.example")] // two proxies
     public void AProxyThatEndsTlsRaisesTheAddressToHttps(string forwarded, string expected)
     {
         var request = new DefaultHttpContext().Request;

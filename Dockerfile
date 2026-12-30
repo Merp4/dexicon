@@ -25,7 +25,8 @@ COPY clients/web-ui/package.json clients/web-ui/package-lock.json* ./
 RUN npm ci --no-audit --no-fund
 
 COPY clients/web-ui/ ./
-RUN npm run build
+# Readable for the service user whatever umask the checkout had: the runtime stage leaves these owned by root.
+RUN npm run build && chmod -R a+rX dist
 
 # ── Server ────────────────────────────────────────────────────────────────────
 # `--platform=$BUILDPLATFORM`: this stage runs natively on the builder even when the
@@ -103,8 +104,8 @@ COPY --from=ui /ui/dist ./wwwroot
 
 # Dexicon's licence and notice, and the texts of the copyleft licences of the Alpine packages.
 # alpine-packages.txt is written from the installed package database, after the upgrades above.
-COPY LICENSE NOTICE ./
-COPY scripts/notices/image-licences/ ./third-party/licences/
+COPY --chmod=644 LICENSE NOTICE ./
+COPY --chmod=755 scripts/notices/image-licences/ ./third-party/licences/
 RUN { echo "Alpine packages in this image: name, version, declared licence, source package, build recipe commit, project."; \
       echo "A package's build recipe and patches are in the folder named after its source package, under main/ or"; \
       echo "community/ of https://gitlab.alpinelinux.org/alpine/aports at the commit listed. The source archives the recipes"; \

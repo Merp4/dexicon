@@ -31,7 +31,9 @@ public sealed partial class RequestContext
 
         // A script sends no Origin. Behind a proxy that ends TLS the request arrives as http, and a command with http
         // in it would send the key in clear. The header can only raise the scheme to https.
-        var https = request.Headers["X-Forwarded-Proto"].ToString().Equals("https", StringComparison.OrdinalIgnoreCase);
+        // With several proxies the header is a list, and the first entry is the one the caller reached.
+        var https = request.Headers["X-Forwarded-Proto"].ToString().Split(',')[0].Trim()
+            .Equals("https", StringComparison.OrdinalIgnoreCase);
         var host = $"{(https ? "https" : request.Scheme)}://{request.Host.Value}";
         return AddressPattern().IsMatch(host) ? host : null;
     }
