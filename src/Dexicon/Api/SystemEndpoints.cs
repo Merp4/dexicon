@@ -448,9 +448,17 @@ public static class SystemEndpoints
     /// Code keys its project and local scopes by the literal working-directory string, so a
     /// server added from one shell can be missing from a session started in another.
     /// </summary>
-    internal static string McpAddCommand(string key) =>
-        "claude mcp add --transport http dexicon http://localhost:8477/mcp \\\n" +
-        $"  --header \"Authorization: Bearer {key}\" --scope user";
+    /// <param name="address">The address the caller used (<see cref="RequestContext.Address"/>).</param>
+    internal static string McpAddCommand(string key, string? address = null)
+    {
+        var url = $"{address ?? "http://localhost:8477"}/mcp";
+
+        // An IPv6 address has square brackets, which a shell reads as a pattern in an unquoted word.
+        if (url.Contains('[', StringComparison.Ordinal)) url = $"\"{url}\"";
+
+        return $"claude mcp add --transport http dexicon {url} \\\n" +
+            $"  --header \"Authorization: Bearer {key}\" --scope user";
+    }
 
     /// <summary>
     /// The refs of the repository at <paramref name="path"/>, or that there is none.
@@ -725,7 +733,7 @@ public static class SystemEndpoints
         }
 
         // The highest-value thing on the page: the step between installed and working.
-        return Results.Ok(new CreatedTokenResponse(row.ToSummary(), issued.Presented, McpAddCommand(issued.Presented)));
+        return Results.Ok(new CreatedTokenResponse(row.ToSummary(), issued.Presented, McpAddCommand(issued.Presented, rc.Address)));
     }
 
     /// <summary>The handler of <c>PUT /api/tokens/{id}/corpora</c>, a method so a test can call it without a server.</summary>

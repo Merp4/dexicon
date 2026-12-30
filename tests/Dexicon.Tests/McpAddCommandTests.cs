@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using Dexicon.Api;
+using Dexicon.Infrastructure;
+using Microsoft.AspNetCore.Http;
 using Shouldly;
 
 namespace Dexicon.Tests;
@@ -20,6 +22,39 @@ public sealed class McpAddCommandTests
         command.ShouldContain("claude mcp add --transport http dexicon http://localhost:8477/mcp");
         command.ShouldContain("--header \"Authorization: Bearer dex_example\"");
         command.ShouldEndWith("--scope user");
+    }
+
+    [Fact]
+    public void TheCommandUsesTheAddressTheCallerReachedTheServerAt()
+    {
+        SystemEndpoints.McpAddCommand("dex_example", "https://dexicon.example:9443")
+            .ShouldContain("dexicon https://dexicon.example:9443/mcp ");
+
+        // Square brackets are a pattern to a shell, so an IPv6 address is quoted.
+        SystemEndpoints.McpAddCommand("dex_example", "http://[::1]:8477")
+            .ShouldContain("dexicon \"http://[::1]:8477/mcp\" ");
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:18494", "http", "127.0.0.1:18494", "http://127.0.0.1:18494")]
+    [InlineData("https://dexicon.example", "http", "dexicon:8477", "https://dexicon.example")] // TLS ends at a proxy
+    [InlineData(null, "http", "my_host:9000", "http://my_host:9000")]
+    [InlineData(null, "https", "[::1]:8477", "https://[::1]:8477")]
+    [InlineData("null", "http", "nas.local:8477", "http://nas.local:8477")]
+    [InlineData("http://a$(id).example", "http", "nas.local", "http://nas.local")]
+    [InlineData("http://a.example/path", "http", "nas.local", "http://nas.local")]
+    [InlineData("http://a.example\n", "http", "nas.local", "http://nas.local")]
+    [InlineData(null, "http", "a;rm -rf ~", null)]
+    [InlineData(null, "http", "a`id`", null)]
+    [InlineData(null, "http", "", null)]
+    public void OnlyAPlainAddressIsTakenFromTheRequest(string? origin, string scheme, string host, string? expected)
+    {
+        var request = new DefaultHttpContext().Request;
+        request.Scheme = scheme;
+        request.Host = new HostString(host);
+        if (origin is not null) request.Headers.Origin = origin;
+
+        RequestContext.AddressOf(request).ShouldBe(expected);
     }
 
     [Fact]

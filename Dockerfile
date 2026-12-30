@@ -114,7 +114,8 @@ RUN { echo "Alpine packages in this image: name, version, declared licence, sour
 
 # /data is the only writable mount: catalogue and uploaded blobs.
 # /workspaces is the read-only bind mount of the source to index.
-RUN mkdir -p /data /workspaces && chown -R dexicon:dexicon /data /app
+# /app stays root's: the service only reads it, and a chown here would store a second copy of it in this layer.
+RUN mkdir -p /data /workspaces && chown -R dexicon:dexicon /data
 
 USER dexicon:dexicon
 

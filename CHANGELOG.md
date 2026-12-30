@@ -61,7 +61,7 @@ Links to searches and files, themes, a list of the files a job could not index, 
 - **The Corpora list has a Sort by menu:** name, recently indexed, recently added, or most files, chunks, sources, chunk sets or failed files. The browser remembers the choice.
 - The text filter on the Corpora list puts matches in the name first, then matches in the description. It also finds a corpus by its source folders, and a corpus found only that way shows the folder on its card.
 - Settings has one **Configuration** panel, with an **Export** part and an **Import** part. They were two panels.
-- **`/app` in the container image is about 50 MB smaller.** It held SQLite's native library for every platform and now holds the one for the image's own architecture, as `/app/libe_sqlite3.so`. The `/app/runtimes` folder is gone.
+- **`/app` in the container image is about 50 MB smaller.** It held SQLite's native library for every platform and now holds the one for the image's own architecture, as `/app/libe_sqlite3.so`. The `/app/runtimes` folder is gone. The image also stored `/app` twice, because a later build step changed its owner; `/app` now belongs to root, and the service user only reads it.
 
 ### Fixed
 
@@ -77,6 +77,7 @@ Links to searches and files, themes, a list of the files a job could not index, 
 - **A refresh skips the folders that a source's exclude globs match, whatever `!` lines the `.gitignore` holds.** A pattern such as `!*.[Cc]ache/`, from the stock Visual Studio `.gitignore`, made the walk read every excluded folder, including `node_modules`, to find files to bring back. It now enters an excluded folder only for a `!` line that comes after the rule excluding it, and the exclude globs are the last rules. A folder excluded only by an earlier rule, such as the built-in exclusion of `bin`, is still read when a later `!` line could apply to a file inside it. A `.dexiconignore` inside a folder that is now skipped is no longer read, so files that its `!` lines brought back leave the index.
 - **UTF-16 files with a byte order mark in a folder are indexed.** A file with a UTF-16 byte order mark was skipped as binary. SQL Server writes its generated scripts this way. The next refresh picks such files up. The size cap counts bytes, which in UTF-16 are about two for each character. An upload beginning `FF FE 00 00`, the UTF-32 byte order mark, is now refused as binary.
 - A screen that fails to draw shows the error and a **Reload** button. Before, the whole app went blank.
+- **The `claude mcp add` command for a new key uses the address you opened Dexicon at.** It always said `http://localhost:8477`, so it did not connect when the port, host or scheme was different. `mcpAddCommand` from `POST /api/tokens` follows the request's `Origin` header, or its `Host` header.
 - Revoking, renaming or changing the scopes of a key no longer empties the server's cache of model details and query embeddings.
 
 ## 0.13.0 — 2026-12-26
