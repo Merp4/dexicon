@@ -34,5 +34,7 @@ export default defineConfig({
       // comes from sessionStorage, neither of which belongs in generated code.
       runtimeConfigPath: './src/api-config.ts',
     },
+    // A query options builder and a query key for each GET, for TanStack Query.
+    '@tanstack/react-query',
   ],
 });

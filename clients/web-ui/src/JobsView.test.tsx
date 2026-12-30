@@ -1,9 +1,12 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobsView } from './App';
 import { localTime } from './ui';
+import { api } from './api';
 import type { Corpus, Job, Progress } from './api';
+import { renderWithQuery } from './test/query';
 
 /**
  * The jobs list, and the runs that did nothing.
@@ -18,6 +21,13 @@ const listJobs = vi.fn();
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   api: { listJobs: (...a: unknown[]) => listJobs(...a) },
+}));
+
+// The screens read through the generated query options, which call the generated SDK, so the SDK is
+// pointed at the same answers as the `api` mock above.
+vi.mock('./generated/sdk.gen', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./generated/sdk.gen')>()),
+  getApiJobs: async (o: { query: { limit: number; activity?: boolean } }) => ({ data: await api.listJobs(o.query.limit, o.query.activity) }),
 }));
 
 const corpora = [{ id: 'c1', name: 'docs' }, { id: 'c2', name: 'books' }] as Corpus[];
@@ -75,7 +85,7 @@ describe("a run's time", () => {
     const finishedUtc = new Date(Date.now() - 3 * 3_600_000).toISOString();
     listJobs.mockResolvedValue([job({ filesDone: 8, chunksWritten: 51, finishedUtc })]);
 
-    render(<JobsView {...props} />);
+    renderWithQuery(<JobsView {...props} />);
 
     expect(await screen.findByText('finished 3h ago')).toHaveAttribute('title', localTime(finishedUtc));
   });
@@ -85,7 +95,7 @@ describe('runs that found nothing to do', () => {
   it('collapses a stretch of them into one line', async () => {
     listJobs.mockResolvedValue([job(), job(), job({ corpusId: 'c2' })]);
 
-    render(<JobsView {...props} />);
+    renderWithQuery(<JobsView {...props} />);
 
     expect(await screen.findByText(/3 scheduled refreshes found\s+nothing to do/)).toBeInTheDocument();
   });
@@ -93,7 +103,7 @@ describe('runs that found nothing to do', () => {
   it('names the corpora it covered, each once', async () => {
     listJobs.mockResolvedValue([job(), job({ corpusId: 'c2' }), job({ corpusId: 'c2' })]);
 
-    render(<JobsView {...props} />);
+    renderWithQuery(<JobsView {...props} />);
 
     expect(await screen.findByText('docs, books')).toBeInTheDocument();
   });
@@ -107,7 +117,7 @@ describe('runs that found nothing to do', () => {
       job(),
     ]);
 
-    render(<JobsView {...props} />);
+    renderWithQuery(<JobsView {...props} />);
 
     expect(await screen.findByText('8 indexed')).toBeInTheDocument();
     // Two stretches, either side of it, rather than one covering the lot.
@@ -119,7 +129,7 @@ describe('runs that found nothing to do', () => {
     // hide the counts that say which files were skipped.
     listJobs.mockResolvedValue([job({ filesDone: 8, chunksWritten: 51 }), job(), job({ filesDone: 4, chunksWritten: 9 })]);
 
-    render(<JobsView {...props} />);
+    renderWithQuery(<JobsView {...props} />);
 
     expect(await screen.findByText('0 indexed')).toBeInTheDocument();
     expect(screen.queryByText(/scheduled refresh/)).not.toBeInTheDocument();
@@ -138,7 +148,7 @@ describe('runs that found nothing to do', () => {
       job(),
     ]);
 
-    render(<JobsView {...props} />);
+    renderWithQuery(<JobsView {...props} />);
 
     expect(await screen.findByText(/Dexicon restarted/)).toBeInTheDocument();
     expect(screen.queryByText(/scheduled refresh/)).not.toBeInTheDocument();
@@ -152,7 +162,7 @@ describe('what it asks the server for', () => {
     // the last 200 jobs did real work and not one was in the most recent thirty.
     listJobs.mockResolvedValue([job({ filesDone: 8, chunksWritten: 51 })]);
 
-    render(<JobsView {...props} />);
+    renderWithQuery(<JobsView {...props} />);
 
     await screen.findByText('8 indexed');
     expect(listJobs).toHaveBeenCalledWith(30, true);
@@ -161,7 +171,7 @@ describe('what it asks the server for', () => {
   it('asks for everything once routine refreshes are wanted', async () => {
     listJobs.mockResolvedValue([job()]);
 
-    render(<JobsView {...props} />);
+    renderWithQuery(<JobsView {...props} />);
     await screen.findByText('0 indexed');
 
     await userEvent.click(screen.getByLabelText(/Show scheduled refreshes/));
@@ -181,7 +191,7 @@ describe('what it asks the server for', () => {
       .mockImplementationOnce(() => new Promise<Job[]>((res) => { releaseSlowReply = res; }))
       .mockResolvedValue([routineRun]);
 
-    render(<JobsView {...props} />);
+    renderWithQuery(<JobsView {...props} />);
     await userEvent.click(screen.getByLabelText(/Show scheduled refreshes/));
     await screen.findByText('0 indexed');
 
@@ -202,7 +212,7 @@ describe('what it asks the server for', () => {
     // "No jobs yet" under a hidden filter is the view lying about an empty database.
     listJobs.mockResolvedValue([]);
 
-    render(<JobsView {...props} />);
+    renderWithQuery(<JobsView {...props} />);
 
     expect(await screen.findByText('Nothing has happened yet')).toBeInTheDocument();
   });
@@ -214,7 +224,7 @@ describe('a card carrying a live event', () => {
     // job's counters never moved off whatever the last poll returned.
     listJobs.mockResolvedValue([job({ id: 'j-live', state: 'running', filesDone: 1 })]);
 
-    render(<JobsView {...props} live={{ c1: progress({ jobId: 'j-live', filesDone: 12 }) }} />);
+    renderWithQuery(<JobsView {...props} live={{ c1: progress({ jobId: 'j-live', filesDone: 12 }) }} />);
 
     expect(await screen.findByText('12 indexed')).toBeInTheDocument();
     expect(screen.queryByText('1 indexed')).toBeNull();
@@ -224,7 +234,7 @@ describe('a card carrying a live event', () => {
     const sets = [{ id: 'c1', name: 'docs', chunkSets: [{ id: 's1', name: 'fine' }] }] as unknown as Corpus[];
     listJobs.mockResolvedValue([job({ id: 'j-live', state: 'running', chunkSetId: 's1' }), job({ filesDone: 3 })]);
 
-    render(<JobsView {...props} corpora={sets} live={{ c1: progress({ jobId: 'j-live', phase: 'upsert' }) }} />);
+    renderWithQuery(<JobsView {...props} corpora={sets} live={{ c1: progress({ jobId: 'j-live', phase: 'upsert' }) }} />);
 
     expect(await screen.findByText(/^Saving · /)).toBeInTheDocument();
     expect(screen.getAllByText('chunk set fine')).toHaveLength(1);
@@ -235,7 +245,7 @@ describe('a card carrying a live event', () => {
     // but a bar for a run that has ended is a page that looks stuck.
     listJobs.mockResolvedValue([job({ id: 'j-live', state: 'succeeded', filesDone: 1 })]);
 
-    render(
+    renderWithQuery(
       <JobsView
         {...props}
         live={{ c1: progress({ jobId: 'j-live', phase: 'Succeeded', filesDone: 174 }) }}
@@ -244,6 +254,20 @@ describe('a card carrying a live event', () => {
 
     expect(await screen.findByText('174 indexed')).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+});
+
+// The API is the server that sent the page, so a browser with no internet connection can still reach it.
+describe('a browser that reports it is offline', () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  it('still asks', async () => {
+    onlineManager.setOnline(false);
+    listJobs.mockResolvedValue([job({ filesDone: 8, chunksWritten: 51 })]);
+
+    renderWithQuery(<JobsView {...props} />);
+
+    expect(await screen.findByText('8 indexed')).toBeInTheDocument();
   });
 });
 
@@ -260,7 +284,7 @@ describe('how often it asks', () => {
     // It polled every four seconds for as long as the tab was open, running or not.
     listJobs.mockResolvedValue([job({ filesDone: 8, chunksWritten: 51 })]);
 
-    render(<JobsView {...props} />);
+    renderWithQuery(<JobsView {...props} />);
     await vi.waitFor(() => expect(listJobs).toHaveBeenCalledTimes(1));
 
     await vi.advanceTimersByTimeAsync(4_000);
@@ -279,7 +303,7 @@ describe('how often it asks', () => {
     // passed while the code it was guarding could never have fired in production.
     listJobs.mockResolvedValue([job({ filesDone: 8, chunksWritten: 51 })]);
 
-    render(<JobsView {...props} live={{ c1: progress({ phase: 'extract' }) }} />);
+    renderWithQuery(<JobsView {...props} live={{ c1: progress({ phase: 'extract' }) }} />);
     await vi.waitFor(() => expect(listJobs).toHaveBeenCalledTimes(1));
 
     await vi.advanceTimersByTimeAsync(4_500);
@@ -292,7 +316,7 @@ describe('how often it asks', () => {
     // phase to go absent waits forever.
     listJobs.mockResolvedValue([job({ filesDone: 8, chunksWritten: 51 })]);
 
-    render(<JobsView {...props} live={{ c1: progress({ phase: 'Succeeded' }) }} />);
+    renderWithQuery(<JobsView {...props} live={{ c1: progress({ phase: 'Succeeded' }) }} />);
     await vi.waitFor(() => expect(listJobs).toHaveBeenCalledTimes(1));
 
     await vi.advanceTimersByTimeAsync(4_500);
@@ -304,7 +328,7 @@ describe('before the list has arrived', () => {
   it('says it is loading, and not that nothing has happened', async () => {
     listJobs.mockReturnValue(new Promise(() => {}));
 
-    render(<JobsView corpora={corpora} live={{}} onError={() => {}} />);
+    renderWithQuery(<JobsView corpora={corpora} live={{}} onError={() => {}} />);
 
     expect(await screen.findByText('Loading…')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Jobs' })).toBeInTheDocument();
@@ -314,7 +338,7 @@ describe('before the list has arrived', () => {
   it('says nothing has happened once the list has arrived empty', async () => {
     listJobs.mockResolvedValue([]);
 
-    render(<JobsView corpora={corpora} live={{}} onError={() => {}} />);
+    renderWithQuery(<JobsView corpora={corpora} live={{}} onError={() => {}} />);
 
     expect(await screen.findByText('Nothing has happened yet')).toBeInTheDocument();
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
@@ -326,7 +350,7 @@ describe('when the first list cannot be read', () => {
     const onError = vi.fn();
     listJobs.mockRejectedValue(new Error('refused'));
 
-    render(<JobsView corpora={corpora} live={{}} onError={onError} />);
+    renderWithQuery(<JobsView corpora={corpora} live={{}} onError={onError} />);
 
     await vi.waitFor(() => expect(onError).toHaveBeenCalled());
     await vi.waitFor(() => expect(screen.queryByText('Loading…')).not.toBeInTheDocument());

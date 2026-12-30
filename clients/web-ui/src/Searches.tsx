@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useInfiniteQuery, useQuery, useQueryClient, type QueryFunction } from '@tanstack/react-query';
 import { RefreshCw, Search } from 'lucide-react';
-import { api, type SearchLogItem, type SearchLogPage } from './api';
+import type { SearchLogItem, SearchLogPage } from './api';
+import {
+  getApiSearchesInfiniteOptions, getApiSearchesInfiniteQueryKey, getApiTokensOptions,
+} from './generated/@tanstack/react-query.gen';
 import {
   Badge, Button, Empty, Notice, MultiSelect, Segmented, Spinner, localTime, relativeTime,
 } from './ui';
@@ -77,73 +81,41 @@ export function SearchesView({
   const [keyDraft, setKeyDraft] = useState('');
   const [corpusDraft, setCorpusDraft] = useState('');
   const [text, setText] = useState({ key: '', corpus: '' });
-  const [keyNames, setKeyNames] = useState<string[]>([]);
 
   // Suggestions for the key filter. The filter takes any text, so a list that cannot be read leaves it as it was.
-  useEffect(() => {
-    let left = false;
-    void (async () => {
-      try {
-        const keys = await api.listTokens();
-        if (!left) setKeyNames([...new Set(keys.map((k) => k.name))].sort());
-      } catch {
-        // No suggestions.
-      }
-    })();
-    return () => { left = true; };
-  }, []);
+  const keyNames = useQuery({
+    ...getApiTokensOptions(),
+    select: (keys) => [...new Set(keys.map((k) => k.name))].sort(),
+  }).data ?? [];
 
-  const [first, setFirst] = useState<SearchLogPage | null>(null);
-  const [more, setMore] = useState<SearchLogItem[]>([]);
-  const [next, setNext] = useState<number | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [reload, setReload] = useState(0);
-
-  // Which answer the screen is waiting for. A page of older searches that arrives after the filters changed was asked
-  // under the old ones, and is dropped.
-  const generation = useRef(0);
-
-  const filters = useCallback(() => queryFor(which, surfaces, text), [which, surfaces, text]);
-
-  useEffect(() => {
-    let cancelled = false;
-    generation.current += 1;
-    setFirst(null);
-    setMore([]);
-    api.listSearches(filters())
-      .then((page) => {
-        if (cancelled) return;
-        setFirst(page);
-        setNext(page.nextBefore ?? null);
-      })
-      .catch((e) => { if (!cancelled) onError(e); });
-    // Closing the screen drops a page of older searches still on its way, as a changed filter does.
-    return () => { cancelled = true; generation.current += 1; };
-  }, [filters, reload, onError]);
-
-  async function loadMore() {
-    if (next == null) return;
-    setLoadingMore(true);
-    const asked = generation.current;
-    try {
-      const page = await api.listSearches({ ...filters(), before: next });
-      if (asked !== generation.current) return;
-      setMore((rows) => [...rows, ...page.items]);
-      setNext(page.nextBefore ?? null);
-    } catch (e) {
-      if (asked === generation.current) onError(e);
-    } finally {
-      setLoadingMore(false);
-    }
-  }
+  const queryClient = useQueryClient();
+  const options = { query: queryFor(which, surfaces, text) };
+  // The pages belong to their filters, so a page asked under the old ones is never added to the new list.
+  // The generated infinite options lose the page type, so the key and function are typed here.
+  const { queryKey, queryFn } = getApiSearchesInfiniteOptions(options);
+  type PageParam = number | Pick<(typeof queryKey)[0], 'body' | 'headers' | 'path' | 'query'>;
+  const log = useInfiniteQuery({
+    queryKey,
+    queryFn: queryFn as QueryFunction<SearchLogPage, typeof queryKey, PageParam>,
+    // An empty object asks for the newest page; a number is the `before` of an older one.
+    initialPageParam: {} as PageParam,
+    getNextPageParam: (page: SearchLogPage) => page.nextBefore ?? undefined,
+    // Dropped on leaving the screen, so coming back reads the newest page and not the pages loaded before.
+    gcTime: 0,
+    // A refetch reads every loaded page again, so it waits for Refresh.
+    refetchOnWindowFocus: false,
+  });
+  useEffect(() => { if (log.error) onError(log.error); }, [log.error, onError]);
+  const reload = () => queryClient.resetQueries({ queryKey: getApiSearchesInfiniteQueryKey(options), exact: true });
 
   function applyText(e: FormEvent) {
     e.preventDefault();
     setText({ key: keyDraft.trim(), corpus: corpusDraft.trim() });
   }
 
-  const rows = first ? [...first.items, ...more] : null;
-  const settings = first?.settings;
+  const rows = log.data ? log.data.pages.flatMap((page) => page.items) : null;
+  const newest = log.data?.pages[0];
+  const settings = newest?.settings;
   const filtered = which !== 'all' || surfaces.length > 0 || text.key !== '' || text.corpus !== '';
 
   return (
@@ -155,7 +127,7 @@ export function SearchesView({
             Recent searches, newest first. Choose No results to see only the searches that found nothing.
           </p>
         </div>
-        <Button onClick={() => setReload((n) => n + 1)}>
+        <Button onClick={() => void reload()}>
           <RefreshCw />
           Refresh
         </Button>
@@ -236,11 +208,11 @@ export function SearchesView({
             />
       )}
 
-      {rows !== null && rows.length > 0 && first && (
+      {rows !== null && rows.length > 0 && newest && (
         <>
           <p className="m-0 text-sm text-muted-foreground" aria-live="polite">
-            {count(first.matching, 'search', 'searches')} {filtered ? (first.matching === 1 ? 'matches' : 'match') : 'recorded'}.
-            {first.oldestUtc && <> The oldest was <time title={localTime(first.oldestUtc)}>{relativeTime(first.oldestUtc)}</time>.</>}
+            {count(newest.matching, 'search', 'searches')} {filtered ? (newest.matching === 1 ? 'matches' : 'match') : 'recorded'}.
+            {newest.oldestUtc && <> The oldest was <time title={localTime(newest.oldestUtc)}>{relativeTime(newest.oldestUtc)}</time>.</>}
           </p>
           <div className="overflow-x-auto rounded-lg border border-border bg-card">
             {/* Below 1024px each search is a block with the question first, since the nine columns need 900px. The roles are
@@ -319,10 +291,10 @@ export function SearchesView({
               </tbody>
             </table>
           </div>
-          {next != null && (
+          {log.hasNextPage && (
             <div className="flex justify-center">
-              <Button disabled={loadingMore} onClick={() => void loadMore()}>
-                {loadingMore ? 'Loading…' : 'Older searches'}
+              <Button disabled={log.isFetchingNextPage} onClick={() => void log.fetchNextPage()}>
+                {log.isFetchingNextPage ? 'Loading…' : 'Older searches'}
               </Button>
             </div>
           )}

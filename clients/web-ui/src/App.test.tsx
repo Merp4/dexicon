@@ -35,6 +35,18 @@ vi.mock('./api', async (importOriginal) => ({
   subscribeToProgress: (onEvent: (p: unknown) => void) => { progress = onEvent; return () => {}; },
 }));
 
+// The screens read through the generated query options, which call the generated SDK, so the SDK is
+// pointed at the same answers as the `api` mock above.
+vi.mock('./generated/sdk.gen', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./generated/sdk.gen')>()),
+  getHealthz: async () => ({ data: await api.health() }),
+  getApiCorpora: async () => ({ data: await api.listCorpora() }),
+  getApiJobs: async (o: { query: { limit: number; activity?: boolean } }) => ({ data: await api.listJobs(o.query.limit, o.query.activity) }),
+  getApiTokens: async () => ({ data: await api.listTokens() }),
+  getApiProposals: async (o: { query: { decided: boolean } }) => ({ data: await api.listProposals(o.query.decided) }),
+  getApiConfigRequests: async (o: { query: { decided: boolean } }) => ({ data: await api.listConfigRequests(o.query.decided) }),
+}));
+
 // The two screens that are not under test here, replaced by a line each so the section tabs can be told from them.
 vi.mock('./ChunkSets', () => ({ ChunkSetsPanel: () => null, ModelsView: () => <p>Models screen</p> }));
 vi.mock('./Searches', () => ({ SearchesView: () => <p>Search history screen</p> }));
@@ -395,7 +407,8 @@ describe('the corpus list during a job', () => {
     expect(screen.queryByText(/did not load/)).not.toBeInTheDocument();
 
     await act(async () => { second([]); });
-    expect(screen.getByText(/No corpora yet/)).toBeInTheDocument();
+    // The query cache tells the screen on a later task, so this waits rather than looking at once.
+    expect(await screen.findByText(/No corpora yet/)).toBeInTheDocument();
   });
 });
 
@@ -458,5 +471,44 @@ describe('going from one corpus page to another', () => {
     await act(async () => { fail(new Error('the first corpus could not be read')); });
 
     expect(screen.queryByText(/the first corpus could not be read/)).not.toBeInTheDocument();
+  });
+});
+
+/** The query cache belongs to one sign-in: what one session read is never drawn for the next. */
+describe('the query cache', () => {
+  it('starts empty for a new sign-in', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([{
+      id: 'c1', name: 'private-notes', state: 'ready', description: null, lastIndexedUtc: null, fileCount: 0, chunkCount: 0,
+      pendingCount: 0, skippedCount: 0, failedCount: 0, sources: [], chunkSets: [],
+    }] as never);
+    signIn.mockResolvedValue({ token: 'dxs_b' });
+    window.location.hash = '#/corpora';
+    render(<App />);
+    expect(await screen.findByText('private-notes')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /sign out/i }));
+    // The next session's read never answers, so anything listed now came from the last one.
+    vi.mocked(api.listCorpora).mockReturnValue(new Promise(() => {}));
+    await userEvent.type(await screen.findByLabelText('Admin password'), 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByText('private-notes')).not.toBeInTheDocument();
+  });
+
+  it('reads the job list again when a job starts and when it ends', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
+    window.location.hash = '#/jobs';
+    render(<App />);
+    expect(await screen.findByText('Nothing has happened yet')).toBeInTheDocument();
+    const reads = () => vi.mocked(api.listJobs).mock.calls.length;
+    const before = reads();
+
+    await act(async () => { progress({ jobId: 'j9', corpusId: 'c1', phase: 'discover' }); });
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    await act(async () => { progress({ jobId: 'j9', corpusId: 'c1', phase: 'Succeeded' }); });
+    await waitFor(() => expect(reads()).toBe(before + 2));
   });
 });

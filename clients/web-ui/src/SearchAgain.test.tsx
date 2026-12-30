@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,8 +6,10 @@ import { SearchView } from './App';
 import { SearchesView } from './Searches';
 import { useSearchStore } from './searchStore';
 import { canSearchAgain, draftFromLog, filterLabels, limitOptions, toRequest } from './searchState';
+import { api } from './api';
 import type { Corpus, SearchLogItem, SearchLogPage, SearchResult } from './api';
 import { pickScope, scopeControl } from './test/scope';
+import { renderWithQuery } from './test/query';
 
 /**
  * Searching again from the log: the row's text, scope, mode, limit and filters go into the form,
@@ -23,6 +25,14 @@ vi.mock('./api', async (importOriginal) => ({
     listSearches: (...a: unknown[]) => listSearches(...a),
     fileText: vi.fn(),
   },
+}));
+
+// The screens read through the generated query options, which call the generated SDK, so the SDK is
+// pointed at the same answers as the `api` mock above.
+vi.mock('./generated/sdk.gen', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./generated/sdk.gen')>()),
+  getApiSearches: async (o: { query: unknown }) => ({ data: await api.listSearches(o.query as never) }),
+  getApiTokens: async () => ({ data: await api.listTokens() }),
 }));
 
 const corpora = [
@@ -250,7 +260,7 @@ beforeEach(() => {
 describe('searching again', () => {
   it('opens Search with the row and runs it once', async () => {
     const user = userEvent.setup();
-    render(<Shell />);
+    renderWithQuery(<Shell />);
 
     await user.click(await screen.findByRole('button', { name: /^Search again/ }));
 
@@ -264,7 +274,7 @@ describe('searching again', () => {
   it('shows the filters under the query and searches with them', async () => {
     listed({ filters: { limit: 7, pathPrefix: 'src/Auth', distinctTitles: true, cut: false } });
     const user = userEvent.setup();
-    render(<Shell />);
+    renderWithQuery(<Shell />);
     expect(await screen.findByText('path: src/Auth')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^Search again/ }));
@@ -278,7 +288,7 @@ describe('searching again', () => {
 
   it('does not run again when the screen is left and opened by hand', async () => {
     const user = userEvent.setup();
-    render(<Shell />);
+    renderWithQuery(<Shell />);
     await user.click(await screen.findByRole('button', { name: /^Search again/ }));
     await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1));
 
@@ -290,7 +300,7 @@ describe('searching again', () => {
 
   it('runs it once under StrictMode, which repeats an effect when a screen opens in development', async () => {
     const user = userEvent.setup();
-    render(<StrictMode><Shell /></StrictMode>);
+    renderWithQuery(<StrictMode><Shell /></StrictMode>);
 
     await user.click(await screen.findByRole('button', { name: /^Search again/ }));
 
@@ -310,7 +320,7 @@ describe('searching again', () => {
   it('does not run a scope the log cut, and says what is missing', async () => {
     listed({ corpora: 'docs,notes,…' });
     const user = userEvent.setup();
-    render(<Shell />);
+    renderWithQuery(<Shell />);
 
     await user.click(await screen.findByRole('button', { name: /^Search again/ }));
 
@@ -324,7 +334,7 @@ describe('searching again', () => {
   it('does not run a scope that names a corpus no longer listed, and names it', async () => {
     listed({ corpora: 'docs,gone' });
     const user = userEvent.setup();
-    render(<Shell />);
+    renderWithQuery(<Shell />);
 
     await user.click(await screen.findByRole('button', { name: /^Search again/ }));
 
@@ -336,7 +346,7 @@ describe('searching again', () => {
   it('searches with the entries that matched once the person presses Search, and drops the notice', async () => {
     listed({ corpora: 'docs,gone' });
     const user = userEvent.setup();
-    render(<Shell />);
+    renderWithQuery(<Shell />);
     await user.click(await screen.findByRole('button', { name: /^Search again/ }));
     await screen.findByRole('status');
 
@@ -350,7 +360,7 @@ describe('searching again', () => {
   it('drops the notice when the person changes the scope', async () => {
     listed({ corpora: 'docs,gone' });
     const user = userEvent.setup();
-    render(<Shell />);
+    renderWithQuery(<Shell />);
     await user.click(await screen.findByRole('button', { name: /^Search again/ }));
     await screen.findByRole('status');
 
@@ -386,7 +396,7 @@ describe('searching again', () => {
       const first = held();
       search.mockReturnValueOnce(first.promise);
       const user = userEvent.setup();
-      render(<Shell />);
+      renderWithQuery(<Shell />);
 
       await user.click(await screen.findByRole('button', { name: 'Search again: how are keys stored' }));
       await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1));
@@ -408,7 +418,7 @@ describe('searching again', () => {
       const second = held();
       search.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
       const user = userEvent.setup();
-      render(<Shell />);
+      renderWithQuery(<Shell />);
       await user.click(await screen.findByRole('button', { name: 'To search' }));
 
       await user.type(screen.getByPlaceholderText(/Ask a question/), 'question{Enter}');

@@ -1,8 +1,10 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchesView, queryFor, score, whatWasAsked } from './Searches';
+import { api } from './api';
 import type { SearchLogItem, SearchLogPage } from './api';
+import { renderWithQuery } from './test/query';
 
 /**
  * The searches screen: what a row says, what the notice says about what is kept, and that every filter
@@ -16,6 +18,14 @@ const listTokens = vi.fn().mockResolvedValue([{ name: 'laptop' }, { name: 'hook'
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   api: { listSearches: (...a: unknown[]) => listSearches(...a), listTokens: () => listTokens() },
+}));
+
+// The screens read through the generated query options, which call the generated SDK, so the SDK is
+// pointed at the same answers as the `api` mock above.
+vi.mock('./generated/sdk.gen', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./generated/sdk.gen')>()),
+  getApiSearches: async (o: { query: unknown }) => ({ data: await api.listSearches(o.query as never) }),
+  getApiTokens: async () => ({ data: await api.listTokens() }),
 }));
 
 let seq = 0;
@@ -83,7 +93,7 @@ describe('the searches screen', () => {
       item({ keyName: 'agent', degraded: true, tookMs: 910 }),
     ]));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
@@ -98,7 +108,7 @@ describe('the searches screen', () => {
   it('keeps a table row with a cell for every column when a narrow screen lays it out as a block', async () => {
     listSearches.mockResolvedValue(page([item({ hits: 0, topScore: null })]));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     // jsdom applies no stylesheet, so this reads what the stylesheet acts on: the written roles, which stand in for the
     // ones a browser drops with the table layout, and the absence of a class that takes a cell out of the row.
@@ -113,7 +123,7 @@ describe('the searches screen', () => {
   it('flags a search that did not name its interface', async () => {
     listSearches.mockResolvedValue(page([item({ surface: 'Other' })]));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     expect(await screen.findByText('Unknown')).toBeInTheDocument();
   });
@@ -121,7 +131,7 @@ describe('the searches screen', () => {
   it('says how long the text is kept and that backups hold it', async () => {
     listSearches.mockResolvedValue(page([item()]));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     expect(await screen.findByText(/Kept for 30 days/)).toBeInTheDocument();
     expect(screen.getByText(/is included in backups of the catalogue/)).toBeInTheDocument();
@@ -132,7 +142,7 @@ describe('the searches screen', () => {
       settings: { enabled: true, storesQueryText: false, retentionDays: 7, dropped: 0 },
     }));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     expect(await screen.findByText(/Query and filter text is not stored/)).toBeInTheDocument();
     expect(screen.getByText(/Kept for 7 days/)).toBeInTheDocument();
@@ -143,7 +153,7 @@ describe('the searches screen', () => {
       settings: { enabled: false, storesQueryText: true, retentionDays: 30, dropped: 0 },
     }));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     const notice = (await screen.findByText(/DEXICON__SEARCHLOG__ENABLED/)).closest('[role="status"]') as HTMLElement;
     expect(notice).toHaveTextContent('The search log is switched off (DEXICON__SEARCHLOG__ENABLED), so new searches are not recorded.');
@@ -156,7 +166,7 @@ describe('the searches screen', () => {
       settings: { enabled: true, storesQueryText: true, retentionDays: 30, dropped: 3 },
     }));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     expect(await screen.findByText(/3 searches could not be recorded since the server started/)).toBeInTheDocument();
   });
@@ -164,7 +174,7 @@ describe('the searches screen', () => {
   it('asks the server for the searches that found nothing, not the rows already here', async () => {
     listSearches.mockResolvedValue(page([item()]));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
     await screen.findByRole('table');
 
     await user.click(screen.getByRole('radio', { name: 'No results' }));
@@ -175,7 +185,7 @@ describe('the searches screen', () => {
   it('sends a typed key and corpus filter when the form is submitted, not on each keystroke', async () => {
     listSearches.mockResolvedValue(page([item()]));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
     await screen.findByRole('table');
     listSearches.mockClear();
 
@@ -192,7 +202,7 @@ describe('the searches screen', () => {
     listSearches.mockResolvedValueOnce(page([item({ id: 900 })], { nextBefore: 900, matching: 2 }));
     listSearches.mockResolvedValueOnce(page([item({ id: 12, query: 'an older one', queryChars: 12 })], { nextBefore: null, matching: 2 }));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     await user.click(await screen.findByRole('button', { name: 'Older searches' }));
 
@@ -206,7 +216,7 @@ describe('the searches screen', () => {
     listSearches.mockRejectedValue(failure);
     const onError = vi.fn();
 
-    render(<SearchesView onError={onError} />);
+    renderWithQuery(<SearchesView onError={onError} />);
 
     await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(failure));
   });
@@ -227,7 +237,7 @@ describe('what a request for a page carries', () => {
 describe('the key and corpus filters', () => {
   it('suggest the names there are, and filter by the one chosen', async () => {
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} corpusNames={['docs', 'books']} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} corpusNames={['docs', 'books']} />);
 
     await user.click(screen.getByLabelText('Key name'));
     expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['hook', 'laptop']);
@@ -246,7 +256,7 @@ describe('choosing interfaces', () => {
   it('asks for every interface ticked, in the order the menu lists them, and keeps the menu open', async () => {
     listSearches.mockResolvedValue(page([item()]));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
     await screen.findByText('MCP tool');
 
     await user.click(control());
@@ -260,7 +270,7 @@ describe('choosing interfaces', () => {
   it('names one interface by its label, and asks for every interface again on Any interface', async () => {
     listSearches.mockResolvedValue(page([item()]));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
     await screen.findByText('MCP tool');
 
     await user.click(control());
@@ -277,7 +287,7 @@ describe('the searches screen, branch by branch', () => {
   it('stops asking for the empty searches when All is chosen again', async () => {
     listSearches.mockResolvedValue(page([item()]));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
     await screen.findByRole('table');
 
     await user.click(screen.getByRole('radio', { name: 'No results' }));
@@ -289,7 +299,7 @@ describe('the searches screen, branch by branch', () => {
   it('trims the key and the corpus before it asks', async () => {
     listSearches.mockResolvedValue(page([item()]));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
     await screen.findByRole('table');
 
     await user.type(screen.getByLabelText('Key name'), '  hook  ');
@@ -304,7 +314,7 @@ describe('the searches screen, branch by branch', () => {
       settings: { enabled: true, storesQueryText: true, retentionDays: 0, dropped: 0 },
     }));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     expect(await screen.findByText(/Kept indefinitely/)).toBeInTheDocument();
   });
@@ -313,7 +323,7 @@ describe('the searches screen, branch by branch', () => {
     listSearches.mockResolvedValueOnce(page([item()]));
     listSearches.mockResolvedValue(page([], { matching: 0 }));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
     await screen.findByRole('table');
 
     await user.click(screen.getByRole('radio', { name: 'No results' }));
@@ -325,7 +335,7 @@ describe('the searches screen, branch by branch', () => {
   it('counts the searches that match, not the rows on the page', async () => {
     listSearches.mockResolvedValue(page([item()], { matching: 7, nextBefore: 3 }));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     expect(await screen.findByText(/7 searches recorded/)).toBeInTheDocument();
   });
@@ -333,7 +343,7 @@ describe('the searches screen, branch by branch', () => {
   it('says how far back the log goes', async () => {
     listSearches.mockResolvedValue(page([item()], { oldestUtc: '2026-11-01T09:00:00Z' }));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     expect(await screen.findByText(/The oldest was/)).toBeInTheDocument();
   });
@@ -341,7 +351,7 @@ describe('the searches screen, branch by branch', () => {
   it('asks again when Refresh is pressed', async () => {
     listSearches.mockResolvedValue(page([item()]));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
     await screen.findByRole('table');
     listSearches.mockClear();
 
@@ -355,7 +365,7 @@ describe('the searches screen, branch by branch', () => {
     listSearches.mockResolvedValueOnce(page([item({ id: 12, query: 'an older one', queryChars: 12 })], { nextBefore: 12, matching: 3 }));
     listSearches.mockResolvedValueOnce(page([item({ id: 3, query: 'the oldest one', queryChars: 14 })], { matching: 3 }));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     await user.click(await screen.findByRole('button', { name: 'Older searches' }));
     expect(await screen.findByText('an older one')).toBeInTheDocument();
@@ -377,7 +387,7 @@ describe('the searches screen, branch by branch', () => {
     listSearches.mockResolvedValueOnce(page([item({ id: 7 })], { nextBefore: 7, matching: 2 }));
     listSearches.mockResolvedValueOnce(page([item({ id: 3 })], { matching: 2 }));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
     await screen.findByRole('table');
 
     await user.click(screen.getByRole('radio', { name: 'No results' }));
@@ -392,7 +402,7 @@ describe('the searches screen, branch by branch', () => {
     listSearches.mockReturnValueOnce(new Promise<SearchLogPage>((resolve) => { releaseOlder = resolve; }));
     listSearches.mockResolvedValue(page([item({ id: 950, query: 'under the new filter', queryChars: 20 })]));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     await user.click(await screen.findByRole('button', { name: 'Older searches' }));
     await user.click(screen.getByRole('radio', { name: 'No results' }));
@@ -407,7 +417,7 @@ describe('the searches screen, branch by branch', () => {
       settings: { enabled: true, storesQueryText: true, retentionDays: -1, dropped: 0 },
     }));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     expect(await screen.findByText(/Kept indefinitely/)).toBeInTheDocument();
   });
@@ -418,7 +428,7 @@ describe('the searches screen, branch by branch', () => {
     listSearches.mockRejectedValueOnce(failure);
     const onError = vi.fn();
     const user = userEvent.setup();
-    render(<SearchesView onError={onError} />);
+    renderWithQuery(<SearchesView onError={onError} />);
 
     await user.click(await screen.findByRole('button', { name: 'Older searches' }));
 
@@ -430,7 +440,7 @@ describe('the searches screen, branch by branch', () => {
     listSearches.mockReturnValueOnce(new Promise<SearchLogPage>((resolve) => { releaseFirst = resolve; }));
     listSearches.mockResolvedValue(page([item({ query: 'the filtered answer', queryChars: 19 })]));
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     await user.click(screen.getByRole('radio', { name: 'No results' }));
     expect(await screen.findByText('the filtered answer')).toBeInTheDocument();
@@ -444,7 +454,7 @@ describe('the searches screen, branch by branch', () => {
   it('marks a search that did not name its interface as a defect, and one that did as ordinary', async () => {
     listSearches.mockResolvedValue(page([item({ surface: 'Other' }), item({ surface: 'Mcp' })]));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
 
     expect((await screen.findByText('Unknown')).className).toMatch(/warn/);
     expect(screen.getByText('MCP tool').className).not.toMatch(/warn/);
@@ -455,7 +465,7 @@ describe('the count line under a filter', () => {
   it.each([[1, '1 search matches'], [2, '2 searches match']])('says %i of them as "%s"', async (n, said) => {
     listSearches.mockResolvedValue(page(Array.from({ length: n }, (_, i) => item({ id: i + 1 })), { matching: n }));
 
-    render(<SearchesView onError={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('radio', { name: 'No results' }));
 
@@ -469,7 +479,7 @@ describe('searching again from a row', () => {
     listSearches.mockResolvedValue(page([row]));
     const onSearchAgain = vi.fn();
     const user = userEvent.setup();
-    render(<SearchesView onError={vi.fn()} onSearchAgain={onSearchAgain} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} onSearchAgain={onSearchAgain} />);
 
     await user.click(await screen.findByRole('button', { name: 'Search again: how are keys stored' }));
 
@@ -479,7 +489,7 @@ describe('searching again from a row', () => {
   it('names the action with at most 80 characters of a long query', async () => {
     const query = 'x'.repeat(200);
     listSearches.mockResolvedValue(page([item({ query, queryChars: 200 })]));
-    render(<SearchesView onError={vi.fn()} onSearchAgain={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} onSearchAgain={vi.fn()} />);
 
     expect(await screen.findByRole('button', { name: `Search again: ${'x'.repeat(80)}…` })).toBeInTheDocument();
   });
@@ -489,7 +499,7 @@ describe('searching again from a row', () => {
       settings: { enabled: true, storesQueryText: false, retentionDays: 7, dropped: 0 },
     }));
 
-    render(<SearchesView onError={vi.fn()} onSearchAgain={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} onSearchAgain={vi.fn()} />);
 
     await screen.findByRole('table');
     expect(screen.queryByRole('button', { name: /Search again/ })).not.toBeInTheDocument();
@@ -498,7 +508,7 @@ describe('searching again from a row', () => {
   it('offers nothing on a row whose text was cut', async () => {
     listSearches.mockResolvedValue(page([item({ query: 'alpha', queryChars: 600 })]));
 
-    render(<SearchesView onError={vi.fn()} onSearchAgain={vi.fn()} />);
+    renderWithQuery(<SearchesView onError={vi.fn()} onSearchAgain={vi.fn()} />);
 
     await screen.findByRole('table');
     expect(screen.queryByRole('button', { name: /Search again/ })).not.toBeInTheDocument();

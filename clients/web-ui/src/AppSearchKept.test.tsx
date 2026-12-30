@@ -30,6 +30,16 @@ vi.mock('./api', async (importOriginal) => ({
   subscribeToProgress: () => () => {},
 }));
 
+// The screens read through the generated query options, which call the generated SDK, so the SDK is
+// pointed at the same answers as the `api` mock above.
+vi.mock('./generated/sdk.gen', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./generated/sdk.gen')>()),
+  getHealthz: async () => ({ data: await api.health() }),
+  getApiCorpora: async () => ({ data: await api.listCorpora() }),
+  getApiSearches: async (o: { query: unknown }) => ({ data: await api.listSearches(o.query as never) }),
+  getApiTokens: async () => ({ data: await api.listTokens() }),
+}));
+
 const healthy = {
   status: 'ok',
   qdrant: { endpoint: 'http://qdrant', reachable: true },
