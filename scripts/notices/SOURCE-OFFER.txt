@@ -15,7 +15,11 @@ the packages.
 libgcc and libstdc++
 
 These are GCC's runtime libraries, under GPL-3.0-or-later with the GCC Runtime Library Exception. Their source is
-also available now, at no charge: Alpine's build recipe and patches are at
-https://gitlab.alpinelinux.org/alpine/aports, at the commit alpine-packages.txt lists for them, and the source archive
-the recipe builds is at https://distfiles.alpinelinux.org/distfiles/ and https://gcc.gnu.org/pub/gcc/releases/. If you
-cannot get it there, ask as above.
+also available now, at no charge:
+
+- Alpine's build recipe and patches: the main/gcc folder of https://gitlab.alpinelinux.org/alpine/aports, at the
+  commit alpine-packages.txt lists for them.
+- The source archive the recipe builds: https://distfiles.alpinelinux.org/distfiles/, in the folder for the image's
+  Alpine release (v3.24 for alpine-release 3.24.4), or https://gcc.gnu.org/pub/gcc/releases/.
+
+If you cannot get it there, ask as above.

@@ -357,7 +357,7 @@ Images built from this review onwards also hold:
 | `/app/wwwroot/third-party-licenses-other.txt` | The notices for the CSS packages and the shadcn/ui components |
 | `/app/third-party/alpine-packages.txt` | Each Alpine package in that build, its version, declared licence and the commit of its build recipe |
 | `/app/third-party/licences/` | The GPL-2.0, GPL-3.0, LGPL-2.1, LGPL-3.0 and MPL-2.0 texts |
-| `/app/third-party/SOURCE-OFFER.txt` | The written offer of the source of the GPL, LGPL and MPL packages |
+| `/app/third-party/SOURCE-OFFER.txt` | The written offer of the source of the GPL, LGPL and MPL packages, and directions to the source of `libgcc` and `libstdc++` |
 
 The images up to and including 0.13.0 hold none of these. They carry the .NET runtime's notices and, at the top of the
 CSS file, a one-line Tailwind banner.
