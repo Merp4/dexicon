@@ -99,11 +99,11 @@ public sealed class DexiconAuthMiddleware(
         {
             // PBKDF2 at 600k iterations on every MCP call would dominate the cost of a
             // search, so verified principals are cached briefly. Revocation punches
-            // through by evicting the entry rather than waiting for the TTL.
+            // through by moving the generation rather than waiting for the TTL.
             //
             // Filed under the generation this request began in. A revocation or a scope
             // change can land while this reads the row and hashes, and the principal it read
-            // would then be written after the eviction cleared the cache. Under the old
+            // would then be written after the eviction. Under the old
             // generation it is never read again: every request that begins after the eviction
             // looks under the new one. A check before the write instead left the same gap
             // between the check and the write.

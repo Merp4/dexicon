@@ -383,7 +383,7 @@ public sealed class AdminPasswordTests : IAsyncLifetime
     public async Task APrincipalWrittenAfterAnEvictionIsNeverReadByALaterRequest()
     {
         // The race itself: a request that read the key's row before a scope change, and
-        // finished hashing after the eviction, writes the old principal into the cleared
+        // finished hashing after the eviction, writes the old principal into the
         // cache. Filed under the generation it began in, no later request reads it.
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var evictor = new PrincipalEvictor();

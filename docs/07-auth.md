@@ -124,9 +124,10 @@ the key.
   scopes and reach do not change. A name, new or changed, is at most 200 characters with no control
   character. A revoked key keeps its name.
 - A key may have an expiry, set with `expiresInDays` on `POST /api/tokens`. The value is 0 to
-  36,500, where 0 means no expiry, and anything else is `400`. The Access page does not offer it.
+  36,500, where 0 means no expiry, and anything else is `400`. The Access page offers no expiry, 7, 30 or 90
+  days, or one year when a key is created, and shows the date on the key. An expiry cannot be changed afterwards.
 - A key can be revoked, and revocation is effective immediately. The server caches each principal for
-  60 s, and revocation evicts the cache. A request that is already being verified when the key is
+  60 s, and revocation stops the cached entry being used. A request that is already being verified when the key is
   revoked, or its scopes are changed, still completes, but its result is not reused. While
   `DEXICON__BOOTSTRAP__TOKEN` is set, a revoked bootstrap key is restored at the next start, so remove
   the variable as well.

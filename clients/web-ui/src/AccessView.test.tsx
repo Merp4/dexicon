@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessView } from './App';
 import { api, ApiError, type TokenSummary } from './api';
+import { localTime } from './ui';
 import { renderWithQuery } from './test/query';
 import { focusManager } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -203,7 +204,35 @@ describe("a key's scopes", () => {
     await user.click(within(dialog).getByRole('button', { name: 'configure' }));
     await user.click(within(dialog).getByRole('button', { name: /Create/ }));
 
-    expect(createToken).toHaveBeenCalledWith('setup-agent', ['search', 'configure'], { all: true });
+    expect(createToken).toHaveBeenCalledWith('setup-agent', ['search', 'configure'], { all: true }, undefined);
+  });
+
+  it.each([
+    ['In 7 days', 7],
+    ['In 1 year', 365],
+  ])('are created to expire when %s is chosen', async (choice, days) => {
+    const user = userEvent.setup();
+    renderWithQuery(<AccessView onError={vi.fn()} />);
+
+    await user.click(await screen.findByRole('button', { name: /New key/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'New key' });
+    await user.type(within(dialog).getByPlaceholderText('claude-code'), 'short-lived');
+    await user.click(within(dialog).getByRole('combobox', { name: 'Expires' }));
+    await user.click(await screen.findByRole('option', { name: choice }));
+    await user.click(within(dialog).getByRole('button', { name: /Create/ }));
+
+    expect(createToken).toHaveBeenCalledWith('short-lived', ['search'], { all: true }, days);
+  });
+
+  it('show the date they expire, and nothing for a key that never does', async () => {
+    listTokens.mockResolvedValue([
+      token({ id: 't1', name: 'for-a-week', expiresUtc: '2031-03-04T12:00:00Z' }),
+      token({ id: 't2', name: 'for-ever' }),
+    ]);
+    renderWithQuery(<AccessView onError={vi.fn()} />);
+
+    expect(await screen.findByText(localTime('2031-03-04T12:00:00Z'))).toBeInTheDocument();
+    expect(screen.getAllByText('Expires')).toHaveLength(1);
   });
 
   it('hold one of configure and configure-with-approval, never both', async () => {
@@ -225,7 +254,7 @@ describe("a key's scopes", () => {
     await user.click(approval);
     await user.type(within(dialog).getByPlaceholderText('claude-code'), 'careful-agent');
     await user.click(within(dialog).getByRole('button', { name: /Create/ }));
-    expect(createToken).toHaveBeenCalledWith('careful-agent', ['search', 'configure-with-approval'], { all: true });
+    expect(createToken).toHaveBeenCalledWith('careful-agent', ['search', 'configure-with-approval'], { all: true }, undefined);
   });
 
   /**
@@ -248,7 +277,7 @@ describe("a key's scopes", () => {
     expect(configure).toHaveAttribute('aria-pressed', 'false');
     await user.click(within(dialog).getByRole('button', { name: /Create/ }));
 
-    expect(createToken).toHaveBeenCalledWith('reviewer', ['search', 'propose'], { all: true });
+    expect(createToken).toHaveBeenCalledWith('reviewer', ['search', 'propose'], { all: true }, undefined);
   });
 
   /**
@@ -274,7 +303,7 @@ describe("a key's scopes", () => {
     expect(within(dialog).getByText(/without asking you first\. .*A document that no other corpus uses\s+is then deleted/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: /Create/ }));
 
-    expect(createToken).toHaveBeenCalledWith('cleaner', ['search', 'destroy'], { all: true });
+    expect(createToken).toHaveBeenCalledWith('cleaner', ['search', 'destroy'], { all: true }, undefined);
   });
 
   it('can give an existing key destroy, and the key keeps what it held', async () => {
@@ -388,7 +417,7 @@ describe('what a key reaches', () => {
     await user.click(within(dialog).getByRole('button', { name: 'books' }));
     await user.click(within(dialog).getByRole('button', { name: /Create/ }));
 
-    expect(createToken).toHaveBeenCalledWith('project-agent', ['search'], { all: false, corpusIds: ['c1'] });
+    expect(createToken).toHaveBeenCalledWith('project-agent', ['search'], { all: false, corpusIds: ['c1'] }, undefined);
   });
 });
 
