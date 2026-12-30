@@ -7,9 +7,6 @@ import { count } from './lib/units';
 import { toPath } from './route';
 import { Spinner } from './ui';
 
-/** The most failures the server records for one job. */
-const LISTED_AT_MOST = 100;
-
 /** What a job did, in numbers, with the files it could not index listed on request. */
 export function JobCounts({ jobId, done, skipped, failed, chunks, running, corpus }: {
   jobId: string;
@@ -68,7 +65,7 @@ export function JobCounts({ jobId, done, skipped, failed, chunks, running, corpu
             <p className="dim m-0">No list of files was kept for this run.</p>
           ) : (
             <ul className="m-0 max-h-64 list-none overflow-y-auto p-0">
-              {/* Keyed by position: two sources can give equal rows, and the list only grows. */}
+              {/* Keyed by position: two sources can give equal rows, and a row holds no state. */}
               {rows.map((r, i) => (
                 <li key={i} className="border-t border-border py-1">
                   <span className="font-mono break-all">{r.path}</span>
@@ -78,8 +75,8 @@ export function JobCounts({ jobId, done, skipped, failed, chunks, running, corpu
               ))}
             </ul>
           )}
-          {rows.length >= LISTED_AT_MOST && failed > rows.length && (
-            <p className="dim m-0 mt-1">Only the first {LISTED_AT_MOST} failures are listed.</p>
+          {rows.length > 0 && failed > rows.length && (
+            <p className="dim m-0 mt-1">{rows.length} of {failed.toLocaleString()} failures are listed.</p>
           )}
           {corpus && (
             <p className="m-0 mt-1">

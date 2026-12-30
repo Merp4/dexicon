@@ -559,6 +559,8 @@ public sealed class CorpusIndexer(
         // What each document added to the job's counts. One that is detached after it was counted moves to
         // the skipped count, so the three still add up to the documents the pass read.
         var tallied = new Dictionary<string, Tally>(StringComparer.Ordinal);
+        // The record of each failed one, since another source can have a failure at the same path.
+        var recorded = new Dictionary<string, JobFailure>(StringComparer.Ordinal);
         void Count(IndexedFile counted, Tally outcome)
         {
             tallied[counted.Id] = outcome;
@@ -566,7 +568,10 @@ public sealed class CorpusIndexer(
             {
                 case Tally.Done: job.FilesDone++; break;
                 case Tally.Skipped: job.FilesSkipped++; break;
-                default: RecordFailure(job, set, counted.RelativePath, states[counted.Id].StatusDetail); break;
+                default:
+                    if (RecordFailure(job, set, counted.RelativePath, states[counted.Id].StatusDetail) is { } failure)
+                        recorded[counted.Id] = failure;
+                    break;
             }
         }
 
@@ -577,8 +582,7 @@ public sealed class CorpusIndexer(
             else if (was == Tally.Failed)
             {
                 job.FilesFailed--;
-                db.JobFailures.RemoveRange(db.ChangeTracker.Entries<JobFailure>().Select(e => e.Entity)
-                    .Where(f => f.ChunkSet == set.Name && f.Path == gone.RelativePath).ToList());
+                if (recorded.Remove(gone.Id, out var failure)) db.JobFailures.Remove(failure);
             }
             else return;
             job.FilesSkipped++;
@@ -2047,15 +2051,20 @@ public sealed class CorpusIndexer(
     public string ResolveWorkspacePath(string? relative) =>
         WorkspaceDiscovery.Resolve(_indexing.WorkspaceRoot, relative);
 
-    /// <summary>Counts a file the run could not index, and records which one while there is room.</summary>
-    private void RecordFailure(IndexJob job, ChunkSet set, string path, string? reason)
+    /// <summary>
+    /// Counts a file the run could not index, and records which one while there is room. Returns the record, or
+    /// null when there was no room for one.
+    /// </summary>
+    private JobFailure? RecordFailure(IndexJob job, ChunkSet set, string path, string? reason)
     {
         job.FilesFailed++;
-        if (job.FilesFailed > JobFailure.MaxPerJob) return;
+        if (job.FilesFailed > JobFailure.MaxPerJob) return null;
 
         var text = reason ?? "no reason was recorded";
         if (text.Length > JobFailure.MaxReasonLength) text = text[..JobFailure.MaxReasonLength] + "…";
-        db.JobFailures.Add(new JobFailure { JobId = job.Id, ChunkSet = set.Name, Path = path, Reason = text });
+        var failure = new JobFailure { JobId = job.Id, ChunkSet = set.Name, Path = path, Reason = text };
+        db.JobFailures.Add(failure);
+        return failure;
     }
 
     /// <summary>

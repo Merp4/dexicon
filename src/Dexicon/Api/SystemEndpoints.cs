@@ -184,17 +184,19 @@ public static class SystemEndpoints
             return job is null ? Results.NotFound() : Results.Ok(job.ToSummary());
         }).Produces<JobSummary>().WithGroupName(OpenApiDocuments.Integration);
 
-        g.MapGet("/{id}/failures", async (string id, RequestContext rc, ScopeResolver scopes, CatalogDbContext db,
-            CancellationToken ct) =>
-        {
-            if (rc.RequireScope(Scopes.Search) is { } denied) return denied;
-            if (await VisibleJobAsync(id, rc, scopes, db, ct) is null) return Results.NotFound();
+        g.MapGet("/{id}/failures", JobFailuresAsync).Produces<IReadOnlyList<JobFailureSummary>>();
+    }
 
-            // Two sources can each have a file at the same path, so equal rows are two files.
-            return Results.Ok(await db.JobFailures.Where(f => f.JobId == id).OrderBy(f => f.Id)
-                .Select(f => new JobFailureSummary(f.Path, f.ChunkSet, f.Reason))
-                .Take(JobFailure.MaxPerJob).ToListAsync(ct));
-        }).Produces<IReadOnlyList<JobFailureSummary>>();
+    internal static async Task<IResult> JobFailuresAsync(
+        string id, RequestContext rc, ScopeResolver scopes, CatalogDbContext db, CancellationToken ct)
+    {
+        if (rc.RequireScope(Scopes.Search) is { } denied) return denied;
+        if (await VisibleJobAsync(id, rc, scopes, db, ct) is null) return Results.NotFound();
+
+        // Two sources can each have a file at the same path, so equal rows are two files.
+        return Results.Ok(await db.JobFailures.Where(f => f.JobId == id).OrderBy(f => f.Id)
+            .Select(f => new JobFailureSummary(f.Path, f.ChunkSet, f.Reason))
+            .Take(JobFailure.MaxPerJob).ToListAsync(ct));
     }
 
     /// <summary>The job, when the caller can see its corpus.</summary>

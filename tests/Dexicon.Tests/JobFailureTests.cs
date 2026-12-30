@@ -1,6 +1,10 @@
+using Dexicon.Api;
+using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Embedding;
 using Dexicon.Core.Indexing;
+using Dexicon.Infrastructure;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Shouldly;
 
@@ -134,9 +138,65 @@ public sealed class JobFailureTests
         var job = await harness.RunIndexAsync(leases: harness.NewLeases(renew: TimeSpan.FromMilliseconds(50)),
             cancel: TestContext.Current.CancellationToken);
 
-        job.State.ShouldNotBe(JobState.Succeeded);
+        // Degraded, not failed, would mean the lease was never lost.
+        job.State.ShouldBe(JobState.Failed);
         job.FilesFailed.ShouldBe(1);
         (await FailuresAsync(harness, job.Id)).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task ADetachedUploadTakesNoOtherSourcesRecordAtItsPath()
+    {
+        await using var harness = await IndexingHarness.StartAsync("notes");
+        await harness.SeedCorpusAsync(SourceKind.Workspace);
+        await WriteAsync(harness, "one.txt");
+        // An upload source after the folder, holding a document at the folder file's path.
+        await using (var db = harness.NewContext())
+        {
+            db.Sources.Add(new Source { Id = "uploads", CorpusId = IndexingHarness.CorpusId, Kind = SourceKind.Upload });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var file = await AttachAsync(harness);
+        var calls = 0;
+        harness.Embedder = new FailingEmbedder(async _ =>
+        {
+            // The folder's file is embedded first, and the upload is detached while it is the one being embedded.
+            if (++calls != 2) return;
+            await using var other = harness.NewContext();
+            (await harness.NewDocumentService(other).DetachAsync(IndexingHarness.CorpusId, file.Id, CancellationToken.None))
+                .ShouldBeTrue();
+        });
+
+        var job = await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+
+        job.FilesSkipped.ShouldBe(1, "the upload failed and was then dropped");
+        job.FilesFailed.ShouldBe(1);
+        (await FailuresAsync(harness, job.Id)).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task TwoFailuresThatReadTheSameAreBothReturned()
+    {
+        var (harness, embedder) = await StartAsync();
+        await using var _ = harness;
+        await WriteAsync(harness, "note.md");
+        embedder.Down = true;
+        var job = await harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+        await using var db = harness.NewContext();
+        var first = await db.JobFailures.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+        // As a second source with a file at the same path records.
+        db.JobFailures.Add(new JobFailure { JobId = job.Id, ChunkSet = first.ChunkSet, Path = first.Path, Reason = first.Reason });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var admin = new RequestContext
+        {
+            Principal = new Principal("k", "admin", new HashSet<string>(StringComparer.Ordinal) { Scopes.Search, Scopes.Admin }),
+        };
+
+        var result = await SystemEndpoints.JobFailuresAsync(
+            job.Id, admin, new ScopeResolver(db), db, TestContext.Current.CancellationToken);
+
+        ((IValueHttpResult)result).Value.ShouldBeAssignableTo<IReadOnlyList<JobFailureSummary>>()!.Count.ShouldBe(2);
     }
 
     private static async Task<IndexedFile> AttachAsync(IndexingHarness harness)

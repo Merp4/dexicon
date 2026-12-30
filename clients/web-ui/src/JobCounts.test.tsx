@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
@@ -76,7 +76,7 @@ describe('the files a job could not index', () => {
 
     await user.click(screen.getByRole('button', { name: '250 failed' }));
 
-    expect(await screen.findByText('Only the first 100 failures are listed.')).toBeInTheDocument();
+    expect(await screen.findByText('100 of 250 failures are listed.')).toBeInTheDocument();
   });
 
   it('say when the list could not be loaded', async () => {
@@ -103,6 +103,8 @@ describe('the files a job could not index', () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(failures).toHaveBeenCalledTimes(2));
+    // The refused read reaches the screen a tick after the call.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
     expect(screen.getByText('a.pdf')).toBeInTheDocument();
     expect(screen.queryByText('The list of files could not be loaded.')).not.toBeInTheDocument();
