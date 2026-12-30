@@ -172,6 +172,7 @@ issue tracker.
 Dexicon is licensed under [Apache-2.0](LICENSE). Copyright 2026 Martyn Mcvay. The licence was
 chosen for its patent grant and trademark clause ([D-14](docs/decisions.md#d-14-licence)).
 
-No NuGet or npm dependency, direct or indirect, is under GPL, LGPL, AGPL or SSPL. The
-[licence review](docs/10-security-secrets.md#licence-review-of-the-dependency-tree) has the
-details, and `scripts/licence-review.py` runs it again.
+No NuGet or npm dependency, direct or indirect, is under GPL, LGPL, AGPL or SSPL. The container image also holds
+Alpine packages, including `git` and BusyBox under GPL-2.0. The default embedding model, `embeddinggemma`, is downloaded
+by Ollama under the [Gemma Terms of Use](https://ai.google.dev/gemma/terms). The
+[licence review](docs/10-security-secrets.md#licence-review-of-the-dependency-tree) has the details.

@@ -15,6 +15,7 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
+    license: { fileName: 'third-party-licenses.txt' },
   },
   test: {
     // jsdom rather than a real browser: these tests assert what the component renders,
