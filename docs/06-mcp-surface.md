@@ -188,17 +188,21 @@ Source folder repos/api:
   docs/auth.md
   src/Auth/TokenService.cs
   ...
+
 Source folder repos/api-contracts:
   openapi.yaml  (failed to index)
 
 For the next files, call again with offset: 100.
 ```
 
-The source folder is named only when the corpus has more than one source, and each path is
-the one `get_context` takes. Uploaded files are listed under `Uploaded files:`. A file that
-cannot be searched says why: `(not indexed yet)`, `(no text, not searchable)`,
-`(failed to index)` or `(skipped)`. It reads the catalogue, the same query as
-`GET /api/corpora/{name}/files`, and does not contact the vector store.
+Each path is written as `get_context` takes it. Where two sources of the corpus hold one path,
+`get_context` reads one of them ([below](#get_context)). With more than one source, each group
+of files has a heading with its source folder. The heading for uploads is `Uploaded files:`,
+and the heading of a git history source ends `(git history)`. A file that is not fully indexed
+is marked `(not indexed yet)`, `(no text, not searchable)`, `(failed to index)` or `(skipped)`.
+Search can still return an earlier version of a file marked failed or not indexed yet.
+`list_files` reads the catalogue, the same query as `GET /api/corpora/{name}/files`, and does
+not contact the vector store.
 
 ### `get_context`
 
@@ -521,13 +525,14 @@ section shows.
 
 | Condition | Message |
 |---|---|
-| Unknown corpus, `search_index`, `get_context`, `index_status`, resources | `Unknown corpus 'api'. Corpora this key can reach: api-repo, rfc-library.` |
+| Unknown corpus, `search_index`, `list_files`, `get_context`, `index_status`, resources | `Unknown corpus 'api'. Corpora this key can reach: api-repo, rfc-library.` |
 | Unknown corpus, `index_refresh`, `propose_removal`, configuration tools | `No corpus named 'api' is reachable by key 'claude-code'. Corpora this key can reach: api-repo, rfc-library.` |
 | No reachable corpora, `search_index` | `Key 'claude-code' can reach no corpora. Create one in the UI, or check which corpora this key is mapped to under Access.` |
 | Dimension mismatch | `Collection '<collection>' was indexed with 768-dimension vectors but the configured model produces 1024. A chunk set keeps the vector size that it was created with. Restore the original model, or add a chunk set that uses the current model and promote it. Keyword search still works.` |
 | Key lacks the scope | `This key has scopes [search] and needs 'ingest'. Whoever runs Dexicon can grant it on the Access page.` A `dexicon://` resource ends the message after `needs 'search'.` |
 | No principal on the request | `Not authenticated. Add an Authorization: Bearer dex_… header to the MCP server configuration.` |
 | No such file, `get_context` | `No indexed file 'src/Missing.cs' in corpus 'api-repo'. Check that the path is one that search_index or list_files returned, without the line range or anchor after it.` |
+| Listed file with nothing to read, `get_context` and the file resource | `'docs/scan.pdf' is in corpus 'api-repo' but failed to index: <reason>.` A skipped file says `was skipped`, a file that is waiting says `is not indexed yet`, and a file with no text says `is indexed in corpus 'api-repo' and has no text`. |
 | Line past the end, `get_context` | `'docs/auth.md' in corpus 'api-repo' has no line 900; it runs to line 120.` |
 | Argument of the wrong shape | `corpus takes a name or a list of names, not a number.` |
 

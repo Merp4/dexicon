@@ -296,17 +296,16 @@ public sealed class DexiconTools
         var total = await files.CountAsync(ct);
         var skip = Math.Max(0, offset);
 
-        // By source first, so that a page names each source folder once. The id ends the order, because two
-        // sources can hold one path and a page boundary between them has to fall in the same place each time.
+        // By folder, then source, then path, so that each source's files stay together. A source holds a path
+        // once, so the order is the same for every page.
         var rows = await files
             .OrderBy(x => x.File.Source!.RootPath).ThenBy(x => x.File.SourceId)
-            .ThenBy(x => x.File.RelativePath).ThenBy(x => x.File.Id)
+            .ThenBy(x => x.File.RelativePath)
             .Skip(skip).Take(Math.Clamp(limit, 1, MaxListedFiles))
             .Select(x => new ListedFile(x.File.SourceId, x.File.RelativePath, x.State == null ? null : x.State.Status))
             .ToListAsync(ct);
 
-        var name = target.Set.IsDefault ? target.Corpus.Name : $"{target.Corpus.Name}:{target.Set.Name}";
-        return RenderFiles(name, sources.Values.ToList(), rows, total, skip, contains);
+        return RenderFiles(OneLine(target.QualifiedName), sources.Values.ToList(), rows, total, skip, contains);
     }
 
     /// <summary>One file of a page of <c>list_files</c>. A null status is a file the chunk set has not reached.</summary>
@@ -314,14 +313,18 @@ public sealed class DexiconTools
 
     /// <summary>
     /// A page of a corpus's files as an agent reads it: each path as <c>get_context</c> takes it, under its source
-    /// folder where the corpus has more than one, and marked where the file cannot be searched.
+    /// folder where the corpus has more than one, and marked where the file is not fully indexed.
     /// </summary>
     internal static string RenderFiles(
         string corpus, IReadOnlyList<Source> sources, IReadOnlyList<ListedFile> rows, int total, int offset, string? contains)
     {
         var matching = string.IsNullOrEmpty(contains) ? string.Empty : $" with '{Echo(contains)}' in the path";
 
-        if (total == 0) return $"No files{matching} in '{OneLine(corpus)}'.";
+        if (total == 0)
+            return contains is { Length: > 0 }
+                ? $"No files{matching} in '{OneLine(corpus)}'."
+                : $"No files in '{OneLine(corpus)}'. If a source was just added, index_status({Quoted(corpus)}) " +
+                  "shows whether it is still being read.";
         if (rows.Count == 0)
             return $"No files at offset {offset:N0}: '{OneLine(corpus)}' has {total:N0}{matching}.";
 
@@ -352,6 +355,28 @@ public sealed class DexiconTools
 
         if (last < total) sb.Append($"\nFor the next files, call again with offset: {last}.\n");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Why a file the catalogue holds has no text to read, or null where there is nothing to add to "no such
+    /// file". For <c>get_context</c> and the file resource, after they have found no chunks.
+    /// </summary>
+    internal static string? Unreadable(string path, string corpus, (FileStatus Status, string? Detail)? state)
+    {
+        if (state is not { } file) return null;
+
+        var named = $"'{Echo(path)}' is in corpus '{Echo(corpus)}'";
+        var detail = Echo(file.Detail ?? "no reason was recorded", MessageMax);
+
+        return file.Status switch
+        {
+            FileStatus.Empty => $"'{Echo(path)}' is indexed in corpus '{Echo(corpus)}' and has no text: " +
+                                $"{Echo(file.Detail ?? "no extractable text content", MessageMax)}.",
+            FileStatus.Failed => $"{named} but failed to index: {detail}.",
+            FileStatus.Skipped => $"{named} but was skipped: {detail}.",
+            FileStatus.Pending => $"{named} but is not indexed yet.",
+            _ => null,
+        };
     }
 
     private static string SourceHeading(Source source)
@@ -436,6 +461,12 @@ public sealed class DexiconTools
         var pieces = chunks
             .Where(h => h.EndLine >= lo && h.StartLine <= hi)
             .ToList();
+
+        // list_files shows files that have nothing to read, so their paths are not reported as unknown.
+        if (chunks.Count == 0
+            && Unreadable(filePath, corpus, await documents.StatusAtAsync(target.Corpus.Id, target.Set.Id, filePath, ct))
+                is { } unreadable)
+            throw new McpException(unreadable);
 
         if (pieces.Count == 0)
             throw new McpException(chunks.Count == 0

@@ -141,7 +141,7 @@ public sealed class ListFilesToolTests : IAsyncLifetime
     [Fact]
     public async Task PagesNameTheNextOffsetAndCoverEveryFileOnce()
     {
-        // Two sources holding the same paths, so that only the end of the order keeps a page boundary still.
+        // Two sources, so that a page boundary falls inside one and the next page repeats its heading.
         await Source("s1", "one");
         await Source("s2", "two");
         foreach (var source in new[] { "s1", "s2" })
@@ -188,12 +188,27 @@ public sealed class ListFilesToolTests : IAsyncLifetime
     {
         await Source("s1", "library");
 
-        (await List()).ShouldBe("No files in 'books'.");
+        (await List()).ShouldStartWith("No files in 'books'. If a source was just added, index_status(");
 
         await File("s1", "a.pdf");
 
         (await List(pathContains: "zzz")).ShouldBe("No files with 'zzz' in the path in 'books'.");
         (await List(offset: 5)).ShouldBe("No files at offset 5: 'books' has 1.");
+    }
+
+    [Theory]
+    [InlineData(FileStatus.Empty, "scanned", "has no text: scanned.")]
+    [InlineData(FileStatus.Failed, "timed out", "failed to index: timed out.")]
+    [InlineData(FileStatus.Skipped, null, "was skipped: no reason was recorded.")]
+    [InlineData(FileStatus.Pending, null, "is not indexed yet.")]
+    public void AListedFileWithNoTextSaysWhy(FileStatus status, string? detail, string ending) =>
+        DexiconTools.Unreadable("a.pdf", "books", (status, detail))!.ShouldEndWith(ending);
+
+    [Fact]
+    public void AnUnknownPathHasNoSuchReason()
+    {
+        DexiconTools.Unreadable("a.pdf", "books", null).ShouldBeNull();
+        DexiconTools.Unreadable("a.pdf", "books", (FileStatus.Indexed, null)).ShouldBeNull();
     }
 
     [Fact]

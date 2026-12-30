@@ -20,9 +20,9 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Added
 
-- **Agents can list the files in a corpus** with the `list_files` MCP tool, which a key with the `search` scope is
-  shown. It lists each file's path, by source folder, and marks a file that cannot be searched. The `dexicon-search`
-  skill is at `dexicon-skill-version: 15`.
+- **Agents can list the files in a corpus** with the new `list_files` MCP tool. Keys with the `search` scope have it.
+  It lists each file's path, by source folder, and marks a file that is not fully indexed. The `dexicon-search` skill
+  is at `dexicon-skill-version: 15`.
 
 ### Fixed
 
@@ -38,6 +38,8 @@ with no section here fails its release rather than publishing an undescribed one
   text beside a checkbox.
 - **The error for an unknown file in a `dexicon://` resource no longer sends the agent to the corpus summary for a
   list of files.** The summary holds counts and sources.
+- **`get_context` on a file that has no text, failed, was skipped or is waiting to be indexed says so.** It used to
+  answer that there was no such file.
 
 ## 0.14.1 — 2026-12-31
 

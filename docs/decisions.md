@@ -3569,4 +3569,5 @@ from whichever files the searches happened to return.
 It reads the catalogue through the query the web UI's file list uses.
 
 **Rejected.** An argument on `list_corpora`, which would give one tool two replies of different
-shapes, one of them paged. The corpus resource, which not every client reads.
+shapes, one of them paged. Adding the file list to the corpus resource, because not every client reads
+resources.
