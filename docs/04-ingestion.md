@@ -63,7 +63,9 @@ Discovery walks the tree and applies, **in order**:
    `DEXICON__INDEXING__DOCUMENTMAXBYTES` (default 512 MB). A file over its cap is recorded as
    `skipped` with the reason, never dropped without record.
 7. **Binary sniff**: a NUL byte in the first 8 KB of a code or text file means binary,
-   whatever the extension. Document formats are not sniffed.
+   whatever the extension, unless the file begins with a UTF-16 byte order mark, in which
+   case it is read as UTF-16. `FF FE 00 00`, the UTF-32 mark, does not count as one. Document
+   formats are not sniffed.
 
 Within `2`, `3` and `4` the later file wins, which is git's precedence: a `!generated/` in
 `.gitignore` re-includes what `info/exclude` dropped, and a deeper file outranks a
@@ -82,7 +84,11 @@ looked at, so a `!keep.txt` in `vendor/.gitignore` does not bring `vendor/keep.t
 when `vendor/` was excluded above it. Git decides the same way and for the same reason: it
 does not read ignore files in a directory it has excluded. A negation that applies at every depth
 (`!.gitkeep`) or names a path below the directory (`!vendor/keep.txt`) makes the walk enter an
-ignored directory to look for what it re-includes. The `.gitignore` files there are not read, so a
+ignored directory to look for what it re-includes, when it comes after the rule that ignores the
+directory. An earlier negation cannot bring anything back from there, because the later rule matches
+every file beneath. `exclude_globs` are the last rules, so a negation in a `.gitignore` or a
+`.dexiconignore` does not make the walk enter a directory they exclude. The `.gitignore` files in a
+directory the walk does enter this way are not read, so a
 vendored `node_modules` does not use up the rule budget. A `.dexiconignore` there is read, because
 the files the negation brings back are indexed and the file is the operator's statement of what to
 leave out; an unusable line in it fails the walk, as it does anywhere. A directory that a negation
