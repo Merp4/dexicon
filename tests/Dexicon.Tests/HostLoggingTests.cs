@@ -106,6 +106,8 @@ public sealed class HostLoggingTests : IDisposable
         const string wrongPassword = "a-wrong-password-for-this-run";
         var ct = TestContext.Current.CancellationToken;
         Isolate();
+        // For the lines written through Serilog's static logger, which the host's own logger below does not replace.
+        Set("DEXICON__LOG__LEVEL", "Trace");
         var captured = new StringWriter();
         Console.SetOut(captured);
         string session, key, altered;
@@ -187,11 +189,13 @@ public sealed class HostLoggingTests : IDisposable
         log.ShouldContain("Rejected request to \"/api/corpora\"");
         log.ShouldContain("\"POST\" \"/api/search\"");
         log.ShouldContain("\"tools/call\"");
-        log.ShouldContain("Embedding unavailable");
+        (log.Split("Embedding unavailable").Length - 1).ShouldBe(2, "the REST search and the MCP search each say so");
         log.ShouldContain(" VRB] ", Case.Sensitive, "the most detailed level is in force");
 
-        // The start of each secret is checked too, for a value logged cut short.
-        foreach (var secret in (string[])[AdminPassword, wrongPassword, session, Secret(key), Secret(altered), Secret(key)[..12]])
+        // The start of the key's and the session's random parts is checked too, for a value logged cut short.
+        var sessionStart = session[AdminSessions.Prefix.Length..][..12];
+        foreach (var secret in (string[])
+            [AdminPassword, wrongPassword, session, sessionStart, Secret(key), Secret(altered), Secret(key)[..12]])
             log.ShouldNotContain(secret, Case.Sensitive);
 
         // dex_<id>_<secret>: the id has no underscore and the secret can.
