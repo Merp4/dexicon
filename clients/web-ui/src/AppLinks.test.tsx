@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { api, setToken, type Health, type SearchLogPage, type SearchResult } from './api';
+import { pickScope } from './test/scope';
 
 /**
  * What a link restores. Each test opens the app at an address, or checks the address the app wrote for what is on the screen.
@@ -17,6 +18,7 @@ const listDocuments = vi.fn();
 const documentText = vi.fn();
 const getCorpus = vi.fn();
 const listFiles = vi.fn();
+const createCorpus = vi.fn();
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
@@ -35,6 +37,9 @@ vi.mock('./api', async (importOriginal) => ({
     documentText: (...a: unknown[]) => documentText(...a),
     getCorpus: (...a: unknown[]) => getCorpus(...a),
     listFiles: (...a: unknown[]) => listFiles(...a),
+    createCorpus: (...a: unknown[]) => createCorpus(...a),
+    browse: vi.fn().mockResolvedValue({ path: '', entries: [], parent: null }),
+    listEmbeddingModels: vi.fn().mockResolvedValue([]),
     coverage: vi.fn().mockResolvedValue({ gaps: [] }),
     listTokens: vi.fn().mockResolvedValue([]),
   },
@@ -126,10 +131,53 @@ describe('a search link', () => {
     window.location.hash = '#/search?q=secrets&corpus=gone';
     render(<App />);
 
-    expect(await screen.findByText(/The search in this link did not run: no corpus or chunk set has the name gone/))
+    expect(await screen.findByText(/The search in this link did not run. The corpus list has no corpus or chunk set named gone/))
       .toBeInTheDocument();
     expect(await box()).toHaveValue('secrets');
     expect(search).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['diff', 'which applies only when the scope has a commit history'],
+    ['footnotes', 'which this form cannot set'],
+  ])('does not run without the section %s that it names', async (section, reason) => {
+    window.location.hash = `#/search?q=x&section=${section}`;
+    render(<App />);
+
+    expect(await screen.findByText(new RegExp(`did not run. It is limited to the section "${section}", ${reason}`)))
+      .toBeInTheDocument();
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('is written without a section that the search did not send', async () => {
+    vi.mocked(api.listCorpora).mockResolvedValue([
+      { ...corpus('c1', 'docs'), sources: [] },
+      { ...corpus('c2', 'log'), sources: [{ kind: 'githistory', rootPath: '' }] },
+    ] as never);
+    window.location.hash = '#/search?q=x&corpus=log&section=diff';
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('x.md:1-2');
+
+    await pickScope(user, 'log');
+    await pickScope(user, 'docs');
+    await user.type(await box(), '{Enter}');
+
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    expect(search.mock.calls[1][0]).not.toHaveProperty('section');
+    expect(window.location.hash).toBe('#/search?q=x&corpus=docs');
+  });
+
+  it('keeps a file open when the search it ran is rewritten in the address', async () => {
+    vi.mocked(api.listCorpora).mockResolvedValue([
+      { ...corpus('c1', 'docs'), chunkSets: [{ name: 'fine', isDefault: true }] },
+    ] as never);
+    window.location.hash = '#/search?q=x&corpus=docs%3Afine&file=a.md&in=c1';
+    render(<App />);
+
+    await waitFor(() => expect(window.location.hash).toBe('#/search?q=x&corpus=docs&file=a.md&in=c1'));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(search).toHaveBeenCalledTimes(1);
   });
 
   it('runs after signing in, when it was opened signed out', async () => {
@@ -264,6 +312,32 @@ describe('a link to what a screen shows', () => {
     await user.click(nav().getByRole('link', { name: 'Corpora' }));
 
     expect(window.location.hash).toBe('#/corpora?contains=book');
+  });
+
+  it('ignores a state that no corpus can be in', async () => {
+    window.location.hash = '#/corpora?state=&state=nonsense';
+    render(<App />);
+
+    expect(await screen.findByText('docs')).toBeInTheDocument();
+    expect(screen.getByText('books')).toBeInTheDocument();
+  });
+
+  it('stays on the screen the person went to when a corpus is created after they left the list', async () => {
+    let created!: (value: unknown) => void;
+    createCorpus.mockReturnValue(new Promise((resolve) => { created = resolve; }));
+    const user = userEvent.setup();
+    window.location.hash = '#/search';
+    render(<App />);
+    await user.click((await screen.findAllByRole('link', { name: 'Corpora' }))[0]);
+    await user.click(await screen.findByRole('button', { name: /new corpus/i }));
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: /name/i }), 'fresh');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /create/i }));
+
+    await back();
+    expect(window.location.hash).toBe('#/search');
+    await act(async () => { created(corpus('c3', 'fresh')); });
+
+    expect(window.location.hash).toBe('#/search');
   });
 
   it('restores the file list of a corpus page', async () => {

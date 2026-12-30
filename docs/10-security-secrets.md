@@ -396,7 +396,7 @@ indexed.
 
 The web UI keeps the search it shows in the address ([08](08-ui.md#shell)), so the browser's history holds the query and filter
 text of searches run there, whatever `DEXICON__SEARCHLOG__STOREQUERYTEXT` says. The text is in the URL's fragment, which the browser
-does not send to the server. Clearing the browser's history removes it.
+does not send to the server. Signing out leaves earlier history entries as they were; clearing the browser's history removes them.
 
 ## What the configuration file holds
 

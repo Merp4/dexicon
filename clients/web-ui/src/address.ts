@@ -1,10 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { Corpus } from './api';
-import type { CorporaFilter } from './corporaList';
+import { CORPUS_STATES, type CorporaFilter } from './corporaList';
 import { NO_LISTING, type FileListing, type Held, type OpenFile } from './held';
 import type { SearchesFilter } from './Searches';
-import { droppedScope, linkScopeNotice, searchFromParams, searchToParams } from './searchState';
+import { linkNotice, searchFromParams, searchToParams } from './searchState';
 import type { SearchStore } from './searchStore';
 
 /**
@@ -29,8 +29,12 @@ function putAll(params: URLSearchParams, name: string, values: string[]) {
 /** A change to filters or a tab. It replaces the history entry: Back leaves the screen and does not step through them. */
 function useChange() {
   const [params, setParams] = useSearchParams();
-  const { state } = useLocation();
+  const { pathname, state } = useLocation();
+  const at = useRef(pathname);
+  at.current = pathname;
   const change = (edit: (next: URLSearchParams) => void) => {
+    // A screen that waited for an answer before changing its filters may have been left: writing would bring it back.
+    if (at.current !== pathname) return;
     const next = new URLSearchParams(params);
     edit(next);
     setParams(next, { replace: true, state });
@@ -101,7 +105,7 @@ export function useTabInAddress<T extends string>(tabs: readonly [T, ...T[]]): H
 export function useCorporaFilterInAddress(): Held<CorporaFilter> {
   const { params, change } = useChange();
   return [
-    { text: params.get('contains') ?? '', states: params.getAll('state') },
+    { text: params.get('contains') ?? '', states: CORPUS_STATES.filter((s) => params.getAll('state').includes(s)) },
     (filter) => change((next) => {
       put(next, 'contains', filter.text);
       putAll(next, 'state', filter.states);
@@ -149,8 +153,8 @@ export function useSearchesFilterInAddress(): Held<SearchesFilter> {
 }
 
 /**
- * Keeps the Search screen and its address in step. An address with a search in it fills the form and runs it, unless a
- * corpus it names is not there. Returns what the screen calls with each search it runs, which writes it to the address.
+ * Keeps the Search screen and its address in step. An address with a search in it fills the form and runs it, unless the
+ * search could only run wider than it says. Returns what the screen calls with each search it runs, which writes it to the address.
  */
 export function useSearchAddress(
   search: SearchStore,
@@ -167,13 +171,17 @@ export function useSearchAddress(
     // The same search as the one on the screen, which keeps its answer: coming back to it does not run it again.
     if (!address || address === search.state.ran) return;
     const draft = searchFromParams(new URLSearchParams(address))!;
-    const dropped = droppedScope(draft.scope, corpora, listed);
-    search.searchAgain(draft, dropped.length > 0 ? linkScopeNotice(dropped) : null, address);
+    search.searchAgain(draft, linkNotice(params.get('section'), draft, corpora, listed), address);
   }, [address]);
 
   // A run adds a history entry, so Back returns to the search before. A run that the address or Search again asked for,
   // and the first one on a bare address, take the place of the entry there.
   return (ran, replace) => {
-    if (ran !== address) setParams(ran, { replace: replace || !address });
+    if (ran === address) return;
+    const next = new URLSearchParams(ran);
+    const inPlace = replace || !address;
+    // A file opened by the link that ran this search stays open over it.
+    if (inPlace) for (const name of OPEN_PARAMS) for (const value of params.getAll(name)) next.append(name, value);
+    setParams(next, { replace: inPlace });
   };
 }

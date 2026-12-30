@@ -3,6 +3,8 @@ import type { Corpus } from './api';
 
 /** What the Corpora list is filtered by: the text to look for, and the states to keep (none means any). */
 export interface CorporaFilter { text: string; states: string[] }
+/** The states a corpus can be in, which are the ones the list filters by. */
+export const CORPUS_STATES = ['ready', 'indexing', 'degraded', 'unavailable'];
 export const NO_CORPORA_FILTER: CorporaFilter = { text: '', states: [] };
 
 /** The orders of the Corpora list, as the Sort by menu shows them. */

@@ -66,7 +66,7 @@ import { Appearance } from './Appearance';
 import { ConfigDownload } from './ConfigDownload';
 import { ConfigUpload } from './ConfigUpload';
 import {
-  CORPORA_SORTS, corporaListed, NO_CORPORA_FILTER, useCorporaSort, type CorporaFilter, type CorporaSort,
+  CORPORA_SORTS, CORPUS_STATES, corporaListed, NO_CORPORA_FILTER, useCorporaSort, type CorporaFilter, type CorporaSort,
 } from './corporaList';
 
 // The list and the parsing live in route.ts, so the URL and the switch below cannot
@@ -452,8 +452,9 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
         <div className="ml-auto flex shrink-0 items-center gap-4">
           <HealthDots health={health} connected={connected} stale={healthStale} />
           {/* Wrapped: passed directly, the click event would arrive as `failed`. */}
-          {/* The parameters go with the session: left in the address, the next sign-in here would run the search in it.
-              A session that expires keeps them, so signing in again returns to the same place. */}
+          {/* The parameters leave the address with the session: left there, the next sign-in here would run the search in
+              it. Earlier history entries keep theirs. A session that expires keeps its parameters, so signing in again
+              returns to the same place. */}
           <Button onClick={() => { navigate(pathname, { replace: true }); onSignOut(); }}>
             <LogOut />
             Sign out
@@ -957,7 +958,8 @@ export function SearchView({
       setState((s) => ({ ...s, busy: false }));
       return;
     }
-    const ran = searchToParams({ ...draft, scope }).toString();
+    // The address names what was sent: a section chosen for a scope with no commit history is left out of both.
+    const ran = searchToParams({ ...draft, scope, section: hasHistory ? draft.section : ANY_SECTION }).toString();
     setState((s) => ({ ...s, busy: true, error: null, scopeNotice: null, ran }));
     onRan?.(ran, replace);
     try {
@@ -1219,8 +1221,6 @@ export function SearchView({
 // ── Corpora ─────────────────────────────────────────────────────────────────
 
 /** The corpus states, in the order the State filter lists them, as the API sends them. */
-const CORPUS_STATES = ['ready', 'indexing', 'degraded', 'unavailable'];
-
 export function CorporaView({
   corpora,
   listed = true,

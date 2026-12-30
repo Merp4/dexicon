@@ -85,7 +85,7 @@ export function searchFromParams(params: URLSearchParams): SearchDraft | null {
     query,
     phrase,
     mode: mode === 'semantic' || mode === 'keyword' ? mode : emptyDraft.mode,
-    scope: [...new Set(params.getAll('corpus'))],
+    scope: [...new Set(params.getAll('corpus'))].filter(Boolean),
     limit: Number.isInteger(limit) && limit > 0 ? limit : emptyDraft.limit,
     section: HISTORY_SECTIONS.includes(section) ? section : ANY_SECTION,
     pathPrefix: params.get('path') ?? '',
@@ -97,11 +97,24 @@ export function searchFromParams(params: URLSearchParams): SearchDraft | null {
   };
 }
 
-/** What the Search screen says when a link names a corpus or chunk set that is not there. The search is not run. */
-export function linkScopeNotice(dropped: string[]): string {
-  const one = dropped.length === 1;
-  return `The search in this link did not run: no corpus or chunk set has the ${one ? 'name' : 'names'} ${dropped.join(', ')}. `
-    + 'Check Corpus scope, then press Search.';
+/**
+ * Why the search of a link is not run, or null when it can be. Running it without a corpus or a section that it names
+ * would search more than the link says. `section` is the address's own text, which may name one the form cannot hold.
+ */
+export function linkNotice(section: string | null, draft: SearchDraft, corpora: Corpus[], listed = true): string | null {
+  if (!listed) return null;
+  const problems: string[] = [];
+  const dropped = droppedScope(draft.scope, corpora);
+  if (dropped.length > 0) {
+    problems.push(`The corpus list has no corpus or chunk set named ${dropped.join(', ')}. If it was added a moment ago, reload the page.`);
+  }
+  if (section) {
+    if (!HISTORY_SECTIONS.includes(section)) problems.push(`It is limited to the section "${section}", which this form cannot set.`);
+    else if (dropped.length === 0 && !scopeHasHistory(draft, corpora)) {
+      problems.push(`It is limited to the section "${section}", which applies only when the scope has a commit history.`);
+    }
+  }
+  return problems.length === 0 ? null : `The search in this link did not run. ${problems.join(' ')} Check Corpus scope, then press Search.`;
 }
 
 /** The languages a draft or a logged search names, each once. */
