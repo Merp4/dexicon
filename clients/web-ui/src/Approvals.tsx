@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Trash2, X } from 'lucide-react';
 import { api, type ConfigRequest, type Proposal } from './api';
 import {
@@ -6,6 +7,10 @@ import {
   type Tone,
 } from './ui';
 import { count } from './lib/units';
+import {
+  getApiConfigRequestsOptions, getApiConfigRequestsQueryKey, getApiProposalsOptions, getApiProposalsQueryKey,
+} from './generated/@tanstack/react-query.gen';
+import { useReportError } from './query';
 
 /**
  * What agents have asked for, to be decided here: removals from a key holding `propose`, and
@@ -166,33 +171,27 @@ export function ApprovalsView({ onError, onDecided }: {
   onDecided: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('waiting');
-  // The rows are kept with the tab they were read for: the other tab's rows are not these, and
-  // clearing them in an effect would draw them once under the wrong tab first.
-  const [loaded, setLoaded] = useState<{ tab: Tab; rows: Item[] } | null>(null);
-  const rows = loaded?.tab === tab ? loaded.rows : null;
+  const queryClient = useQueryClient();
+  // Each tab has its own query keys, so one tab's rows are never drawn under the other.
+  const query = { decided: tab === 'decided' };
+  const removals = useQuery({ ...getApiProposalsOptions({ query }), refetchInterval: POLL_MS });
+  const changes = useQuery({ ...getApiConfigRequestsOptions({ query }), refetchInterval: POLL_MS });
+  const rows = useMemo(
+    () => (removals.data && changes.data ? inOrder(tab, removals.data, changes.data) : null),
+    [tab, removals.data, changes.data],
+  );
+  useReportError(removals, onError);
+  useReportError(changes, onError);
   const [confirming, setConfirming] = useState<Item | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
   // A refusal belongs to the row it came from, not to a banner at the top of the page.
   const [refused, setRefused] = useState<Record<string, unknown>>({});
-  const [reload, setReload] = useState(0);
 
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const decided = tab === 'decided';
-        const [removals, changes] = await Promise.all([api.listProposals(decided), api.listConfigRequests(decided)]);
-        if (!cancelled) setLoaded({ tab, rows: inOrder(tab, removals, changes) });
-      } catch (e) {
-        if (!cancelled) onError(e);
-      }
-    };
-    void load();
-    const id = setInterval(load, POLL_MS);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [tab, reload, onError]);
-
-  const decided = () => { setReload((n) => n + 1); onDecided(); };
+  const decided = () => {
+    void queryClient.invalidateQueries({ queryKey: getApiProposalsQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getApiConfigRequestsQueryKey() });
+    onDecided();
+  };
 
   // The row as last read, so that a dialog left open names what approving would act on now: a corpus renamed
   // since it opened, for one. A row no longer listed is shown as it was.

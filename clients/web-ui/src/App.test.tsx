@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { focusManager } from '@tanstack/react-query';
 import { toHash } from './route';
 import { api, ApiError, getToken, setToken, type Health } from './api';
 
@@ -20,6 +21,8 @@ const getCorpus = vi.fn();
 let progress: (p: unknown) => void = () => {};
 
 const signIn = vi.fn();
+/** The signal the last health report was asked for with. */
+let healthSignal: AbortSignal | undefined;
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   api: {
@@ -33,6 +36,21 @@ vi.mock('./api', async (importOriginal) => ({
     listFiles: () => new Promise(() => {}),
   },
   subscribeToProgress: (onEvent: (p: unknown) => void) => { progress = onEvent; return () => {}; },
+}));
+
+// The screens read through the generated query options, which call the generated SDK, so the SDK is
+// pointed at the same answers as the `api` mock above.
+vi.mock('./generated/sdk.gen', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./generated/sdk.gen')>()),
+  getHealthz: async (o: { signal?: AbortSignal }) => {
+    healthSignal = o.signal;
+    return { data: await api.health() };
+  },
+  getApiCorpora: async () => ({ data: await api.listCorpora() }),
+  getApiJobs: async (o: { query: { limit: number; activity?: boolean } }) => ({ data: await api.listJobs(o.query.limit, o.query.activity) }),
+  getApiTokens: async () => ({ data: await api.listTokens() }),
+  getApiProposals: async (o: { query: { decided: boolean } }) => ({ data: await api.listProposals(o.query.decided) }),
+  getApiConfigRequests: async (o: { query: { decided: boolean } }) => ({ data: await api.listConfigRequests(o.query.decided) }),
 }));
 
 // The two screens that are not under test here, replaced by a line each so the section tabs can be told from them.
@@ -322,7 +340,9 @@ describe('the navigation', () => {
     health.mockResolvedValue(healthy);
     render(<App />);
 
-    await screen.findByRole('button', { name: /qdrant/ });
+    // The health panel is drawn before the report arrives, so this waits for what only the report puts there.
+    await userEvent.click(await screen.findByRole('button', { name: /qdrant/ }));
+    expect(await screen.findByText('http://qdrant')).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toHaveTextContent(/^Dexicon$/);
   });
 
@@ -395,7 +415,8 @@ describe('the corpus list during a job', () => {
     expect(screen.queryByText(/did not load/)).not.toBeInTheDocument();
 
     await act(async () => { second([]); });
-    expect(screen.getByText(/No corpora yet/)).toBeInTheDocument();
+    // The query cache tells the screen on a later task, so this waits rather than looking at once.
+    expect(await screen.findByText(/No corpora yet/)).toBeInTheDocument();
   });
 });
 
@@ -458,5 +479,104 @@ describe('going from one corpus page to another', () => {
     await act(async () => { fail(new Error('the first corpus could not be read')); });
 
     expect(screen.queryByText(/the first corpus could not be read/)).not.toBeInTheDocument();
+  });
+});
+
+/** The query cache belongs to one sign-in: what one session read is never drawn for the next. */
+describe('the query cache', () => {
+  it('starts empty for a new sign-in', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([{
+      id: 'c1', name: 'private-notes', state: 'ready', description: null, lastIndexedUtc: null, fileCount: 0, chunkCount: 0,
+      pendingCount: 0, skippedCount: 0, failedCount: 0, sources: [], chunkSets: [],
+    }] as never);
+    signIn.mockResolvedValue({ token: 'dxs_b' });
+    window.location.hash = '#/corpora';
+    render(<App />);
+    expect(await screen.findByText('private-notes')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /sign out/i }));
+    // The next session's read never answers, so anything listed now came from the last one.
+    vi.mocked(api.listCorpora).mockReturnValue(new Promise(() => {}));
+    await userEvent.type(await screen.findByLabelText('Admin password'), 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByText('private-notes')).not.toBeInTheDocument();
+  });
+
+  it('keeps the banner of a list that failed while the list is tried again', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockRejectedValue(new Error('the corpus list could not be read'));
+    window.location.hash = '#/corpora';
+    render(<App />);
+    expect(await screen.findByText(/the corpus list could not be read/)).toBeInTheDocument();
+
+    const before = vi.mocked(api.listCorpora).mock.calls.length;
+    vi.mocked(api.listCorpora).mockReturnValue(new Promise(() => {}));
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+    await waitFor(() => expect(vi.mocked(api.listCorpora).mock.calls.length).toBeGreaterThan(before));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+
+    expect(screen.getByText(/the corpus list could not be read/)).toBeInTheDocument();
+    focusManager.setFocused(undefined);
+  });
+
+  it('gives up on a health report that never answers, so that the next poll can ask', async () => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
+    health.mockReturnValue(new Promise(() => {}));
+    render(<App />);
+    await waitFor(() => expect(healthSignal).toBeDefined());
+
+    expect(timeout).toHaveBeenCalledWith(30000);
+    expect(healthSignal!.aborted).toBe(false);
+    limit.abort();
+    expect(healthSignal!.aborted).toBe(true);
+    timeout.mockRestore();
+  });
+
+  it('keeps a dismissed banner closed', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockRejectedValue(new Error('the corpus list could not be read'));
+    window.location.hash = '#/corpora';
+    render(<App />);
+    expect(await screen.findByText(/the corpus list could not be read/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /dismiss/i }));
+
+    expect(screen.queryByText(/the corpus list could not be read/)).not.toBeInTheDocument();
+  });
+
+  it('asks for the job list again when a job starts before the first list has answered', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
+    // The Jobs screen asks for 30. The shell's own read of the running jobs passes no limit.
+    const asked = () => vi.mocked(api.listJobs).mock.calls.filter(([limit]) => limit === 30).length;
+    vi.mocked(api.listJobs).mockImplementation((limit) => (limit === 30 ? new Promise(() => {}) : Promise.resolve([])));
+    window.location.hash = '#/jobs';
+    render(<App />);
+    await waitFor(() => expect(asked()).toBe(1));
+
+    await act(async () => { progress({ jobId: 'j9', corpusId: 'c1', phase: 'discover' }); });
+
+    await waitFor(() => expect(asked()).toBe(2));
+    vi.mocked(api.listJobs).mockReset().mockResolvedValue([]);
+  });
+
+  it('reads the job list again when a job starts and when it ends', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
+    window.location.hash = '#/jobs';
+    render(<App />);
+    expect(await screen.findByText('Nothing has happened yet')).toBeInTheDocument();
+    const reads = () => vi.mocked(api.listJobs).mock.calls.length;
+    const before = reads();
+
+    await act(async () => { progress({ jobId: 'j9', corpusId: 'c1', phase: 'discover' }); });
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    await act(async () => { progress({ jobId: 'j9', corpusId: 'c1', phase: 'Succeeded' }); });
+    await waitFor(() => expect(reads()).toBe(before + 2));
   });
 });

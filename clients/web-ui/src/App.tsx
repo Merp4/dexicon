@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  getApiCorporaOptions, getApiCorporaQueryKey, getApiJobsOptions, getApiJobsQueryKey, getApiTokensOptions,
+  getApiTokensQueryKey, getHealthzOptions,
+} from './generated/@tanstack/react-query.gen';
+import { createQueryClient, readAgain, signalWithTimeout, useLastError, useReportError } from './query';
 import {
   api,
   ApiError,
@@ -61,6 +67,14 @@ import {
 // drift apart.
 type View = RouteView;
 
+// One instance of each, so a list that has not arrived is the same value on every draw.
+const NO_CORPORA: Corpus[] = [];
+const NO_TOKENS: TokenSummary[] = [];
+// A button held back this way can still take the focus a closing dialog gives back, which a disabled one cannot.
+const HELD = 'aria-disabled:cursor-default aria-disabled:opacity-50';
+/** How long one health report is waited for. */
+const HEALTH_TIMEOUT_MS = 30000;
+
 /**
  * The UI exists to answer four questions and to do nothing else:
  *   1. What is indexed, and is it current?
@@ -86,7 +100,17 @@ export default function App() {
   };
 
   if (!token) return <SignInGate onToken={(t) => { setToken(t); setTok(t); }} />;
-  return <Shell onSignOut={signOut} />;
+  return <Session onSignOut={signOut} />;
+}
+
+/** The signed-in app with its query cache, which is made on sign-in and dropped on sign-out. */
+function Session({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
+  const [queryClient] = useState(createQueryClient);
+  return (
+    <QueryClientProvider client={queryClient}>
+      <Shell onSignOut={onSignOut} />
+    </QueryClientProvider>
+  );
 }
 
 /**
@@ -176,21 +200,26 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   // name. Before this, every reload landed on Search whatever you were reading.
   const initial = parseHash(window.location.hash);
   const [view, setView] = useState<View>(initial.view);
-  const [health, setHealth] = useState<Health | null>(null);
-  const [corpora, setCorpora] = useState<Corpus[]>([]);
+  const queryClient = useQueryClient();
+  const corporaQuery = useQuery(getApiCorporaOptions());
+  const corpora = corporaQuery.data ?? NO_CORPORA;
   // False until the first answer or failure, so a screen is not drawn from an empty list that only means "not loaded yet".
-  const [corporaLoaded, setCorporaLoaded] = useState(false);
+  const corporaLoaded = corporaQuery.isFetched;
   // True once a list has been read. A failed read leaves `corpora` empty, which means "unknown" and not "no corpora", so a
   // kept scope is not pruned against it.
-  const [corporaListed, setCorporaListed] = useState(false);
+  const corporaListed = corporaQuery.data !== undefined;
   // The search screen draws from this, so its query, filters and results outlive the screen (docs/08-ui.md, Search).
   const search = useSearchStore();
   const [live, setLive] = useState<Record<string, Progress>>({});
   const [connected, setConnected] = useState(true);
-  const [healthStale, setHealthStale] = useState(false);
   // What a screen reported. A failed read of the corpus list is held apart, because the list serves several screens.
   const [error, setError] = useState<unknown>(null);
-  const [listError, setListError] = useState<unknown>(null);
+  // A failed Search again read, and the failure of the shared list that the person has dismissed.
+  const [againError, setAgainError] = useState<unknown>(null);
+  const [dismissedError, setDismissedError] = useState<unknown>(null);
+  const corporaError = useLastError(corporaQuery);
+  const listError = againError ?? (corporaError !== dismissedError ? corporaError : null);
+  useEffect(() => { setAgainError(null); }, [corporaQuery.dataUpdatedAt]);
   const [selected, setSelected] = useState<string | null>(initial.corpus ?? null);
   // Kept here, not in CorporaView, so the list's filters survive opening a corpus and coming back.
   const [corporaFilter, setCorporaFilter] = useState<CorporaFilter>(NO_CORPORA_FILTER);
@@ -216,35 +245,10 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // Reads of the corpus list can overlap (sign-in, opening a screen, a finished job, an approval, Search again), and only
-  // the one started last is applied, so an older answer cannot bring back a corpus that a newer one no longer lists.
-  const listRead = useRef(0);
-  const readCorpora = useCallback(async (): Promise<Corpus[] | null> => {
-    const mine = ++listRead.current;
-    let list: Corpus[];
-    try {
-      list = await api.listCorpora();
-    } catch (e) {
-      if (mine !== listRead.current) return null;
-      setCorporaLoaded(true);
-      throw e;
-    }
-    if (mine !== listRead.current) return null;
-    setCorpora(list);
-    setCorporaListed(true);
-    // Not when the answer is dropped: the screens keep waiting for the read that replaced it.
-    setCorporaLoaded(true);
-    setListError(null);
-    return list;
-  }, []);
-
-  const refreshCorpora = useCallback(async () => {
-    try {
-      await readCorpora();
-    } catch (e) {
-      setListError(e);
-    }
-  }, [readCorpora]);
+  // A read still on its way is cancelled first, so an older answer cannot bring back a corpus that a newer one no
+  // longer lists.
+  const refreshCorpora = useCallback(
+    () => readAgain(queryClient, getApiCorporaQueryKey()), [queryClient]);
 
   // Search again decides the scope from a list read at the click, so a corpus deleted elsewhere since the screen opened
   // is not searched. A failed read restores no scope and says so. Only the last click is acted on, and only while Search
@@ -255,62 +259,65 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   viewNow.current = view;
   const searchAgain = useCallback(async (row: LoggedSearch) => {
     const mine = ++againClick.current;
+    // Its own read, not the shared one, which a job's refresh may cancel while this waits.
     let list: Corpus[] = [];
     let listed = true;
-    const read = ++listRead.current;
+    const seen = queryClient.getQueryState(getApiCorporaQueryKey())?.dataUpdatedAt;
     try {
-      // Its own answer decides, even when a later read of the list is applied to the shell instead.
       list = await api.listCorpora();
-      if (read === listRead.current) { setCorpora(list); setCorporaListed(true); setListError(null); }
+      // Kept for the other screens unless a newer read has answered meanwhile.
+      if (queryClient.getQueryState(getApiCorporaQueryKey())?.dataUpdatedAt === seen) {
+        queryClient.setQueryData(getApiCorporaQueryKey(), list);
+        setAgainError(null);
+      }
     } catch (e) {
       listed = false;
-      if (read === listRead.current) setListError(e);
+      setAgainError(e);
     }
     if (mine !== againClick.current || viewNow.current !== 'searches') return;
     const { draft, scopeNotice } = draftFromLog(row, list, listed);
     search.searchAgain(draft, scopeNotice);
     setView('search');
     setSelected(null);
-  }, [search]);
+  }, [search, queryClient]);
 
   // An error belongs to the screen it happened on. A failed read of the corpus list stays until a read succeeds, and a
   // failed search is kept with the search.
   useEffect(() => { setError(null); }, [view, selected]);
 
-  // Its own callback, so a decision on the Approvals screen can refresh the count it moved
-  // without waiting for the next poll.
-  const refreshHealth = useCallback(async () => {
-    // The session this poll is sent with, so a 401 names the one it was refused for.
-    const sent = getToken();
-    try {
-      setHealth(await api.health());
-      setHealthStale(false);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { onSignOut(sent); return; }
-      // A failed poll is NOT an outage. /healthz can be slow while indexing
-      // saturates Ollama, and blanking the state would paint both dots red during
-      // perfectly normal work, and a false alarm is as bad as a missed one. Keep the
-      // last known state and say that it is stale.
-      setHealthStale(true);
-    }
-  }, [onSignOut]);
+  const healthOptions = getHealthzOptions();
+  const healthQuery = useQuery({
+    ...healthOptions,
+    queryFn: async (context) => {
+      // The session this poll is sent with, so a 401 names the one it was refused for.
+      const sent = getToken();
+      // No new poll starts while one is waiting, so a request that never answers is given up on.
+      const signal = signalWithTimeout(context.signal, HEALTH_TIMEOUT_MS);
+      try {
+        return await healthOptions.queryFn!({ ...context, signal });
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) onSignOut(sent);
+        throw e;
+      }
+    },
+    refetchInterval: 15000,
+  });
+  const health = healthQuery.data ?? null;
+  // A failed poll is NOT an outage. /healthz can be slow while indexing saturates Ollama, and blanking the state
+  // would paint both dots red during perfectly normal work. The last answer is kept and marked as stale.
+  const healthStale = useLastError(healthQuery) !== null;
+  // So a decision on the Approvals screen can refresh the count it moved without waiting for the next poll.
+  const { refetch: refreshHealth } = healthQuery;
 
   // Search and Search history decide a scope against the corpus list: Search again checks the logged names and the kept
   // scope drops deleted corpora. A corpus deleted elsewhere (an MCP client, the API, another tab) reaches this list only by a
-  // read, so opening either screen reads it again. The first render is left to the load below.
+  // read, so opening either screen reads it again. The query above makes the first read.
   const viewSeen = useRef(view);
   useEffect(() => {
     if (viewSeen.current === view) return;
     viewSeen.current = view;
     if (view === 'search' || view === 'searches') void refreshCorpora();
   }, [view, refreshCorpora]);
-
-  useEffect(() => {
-    void refreshCorpora();
-    void refreshHealth();
-    const id = setInterval(refreshHealth, 15000);
-    return () => clearInterval(id);
-  }, [refreshCorpora, refreshHealth]);
 
   // Seed from the jobs listing, because the stream only carries what happens NEXT.
   // Opening the page during an index showed the corpus badge saying "indexing" with no
@@ -350,12 +357,15 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           // job is first heard of and when it ends.
           const started = !jobsHeard.current.has(p.jobId);
           jobsHeard.current.add(p.jobId);
-          if (started || !isRunning(p)) void refreshCorpora();
+          if (started || !isRunning(p)) {
+            void refreshCorpora();
+            void readAgain(queryClient, getApiJobsQueryKey());
+          }
         },
         () => setConnected(false),
         () => setConnected(true),
       ),
-    [refreshCorpora],
+    [refreshCorpora, queryClient],
   );
 
   // The screens that read the corpus list wait for it. Approvals, Access (which loads its own) and the Settings tabs do not.
@@ -435,7 +445,10 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
       <main className="mx-auto w-full max-w-[1180px] flex-1 p-4">
         {listError != null && (
           <div className="mb-4">
-            <ErrorBanner error={listError} onDismiss={() => setListError(null)} />
+            <ErrorBanner
+              error={listError}
+              onDismiss={() => { setAgainError(null); setDismissedError(corporaError); }}
+            />
           </div>
         )}
         {error != null && (
@@ -2858,7 +2871,6 @@ function groupRuns(jobs: Job[]): ({ kind: 'job'; job: Job } | { kind: 'quiet'; j
 }
 
 export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: Record<string, Progress>; onError: (e: unknown) => void }) {
-  const [jobs, setJobs] = useState<Job[] | null>(null);
   const names = useMemo(() => Object.fromEntries(corpora.map((c) => [c.id, c.name])), [corpora]);
   /** The chunk set a job is limited to, or undefined for a job over every set of its corpus. */
   const setOf = (job: Job) =>
@@ -2874,38 +2886,21 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
   // nothing over the top of everything that mattered.
   const [routine, setRoutine] = useState(false);
 
-  // Fast only while there is something to watch.
-  //
-  // This polled every four seconds for as long as the tab was open, whether or not
-  // anything was running — and the progress STREAM already pushes a running job's
-  // counters, which is what `live` holds. So the poll's job is to notice a run starting
-  // or finishing, and `live` notices the start first: a job appearing there flips this
-  // and the effect re-arms at the fast interval on the same tick.
-  const busy =
-    (jobs ?? []).some((j) => j.state === 'running' || j.state === 'queued')
-    || Object.values(live).some(isRunning);
-
-  useEffect(() => {
-    // Ignored after cleanup, results AND errors. This effect re-runs whenever the toggle
-    // moves or `busy` changes, and the request it started is still in flight: without
-    // this, an older reply lands after the newer one and paints the list it was NOT
-    // asked for — tick the box and the routine runs appear, then vanish when the
-    // activity-only reply arrives behind them, then come back on the next poll.
-    let cancelled = false;
-
-    const load = () => api.listJobs(routine ? 200 : 30, routine ? undefined : true)
-      .then((next) => { if (!cancelled) setJobs(next); })
-      .catch((e) => {
-        if (cancelled) return;
-        // A failed first load ends the wait, with the error above; a later one leaves the list that is there.
-        setJobs((current) => current ?? []);
-        onError(e);
-      });
-
-    void load();
-    const id = setInterval(load, busy ? 4000 : 30000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [onError, routine, busy]);
+  // Fast only while there is something to watch. The progress stream already pushes a running job's counters, which
+  // is what `live` holds, so the poll is there to notice a run starting or finishing.
+  const busyLive = Object.values(live).some(isRunning);
+  const jobsQuery = useQuery({
+    ...getApiJobsOptions({ query: routine ? { limit: 200 } : { limit: 30, activity: true } }),
+    refetchInterval: (query) =>
+      busyLive || (query.state.data ?? []).some((j) => j.state === 'running' || j.state === 'queued') ? 4000 : 30000,
+  });
+  // The last list that answered stays on screen while the other mode's loads, and when a read fails.
+  const [shown, setShown] = useState(jobsQuery.data);
+  if (jobsQuery.data && jobsQuery.data !== shown) setShown(jobsQuery.data);
+  // A failed first load ends the wait, with the error above, and it stays ended while this visit tries the load again.
+  const failed = jobsQuery.errorUpdateCount > 0 && jobsQuery.isFetchedAfterMount;
+  const jobs = jobsQuery.data ?? shown ?? (failed ? [] : null);
+  useReportError(jobsQuery, onError);
 
   // The heading stays whichever way this goes: every other view keeps its title over an
   // empty state, and a screen that loses its name is a screen you cannot tell you are on.
@@ -3044,9 +3039,24 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
 // ── Access ──────────────────────────────────────────────────────────────────
 
 export function AccessView({ onError }: { onError: (e: unknown) => void }) {
-  const [tokens, setTokens] = useState<Awaited<ReturnType<typeof api.listTokens>>>([]);
-  const [corpora, setCorpora] = useState<Corpus[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const queryClient = useQueryClient();
+  const tokensQuery = useQuery(getApiTokensOptions());
+  // Needed to render a mapping as names rather than ids, and to offer the ticks.
+  const corporaQuery = useQuery(getApiCorporaOptions());
+  const tokens = tokensQuery.data ?? NO_TOKENS;
+  const corpora = corporaQuery.data ?? NO_CORPORA;
+  // Both, so a key is not drawn with an id where its corpus's name is about to arrive. A failed first load ends the
+  // wait too, with the error above.
+  // The corpus list only supplies names, so a retry of one that failed leaves the keys on screen.
+  const loaded = (tokensQuery.data !== undefined || tokensQuery.isError)
+    && (corporaQuery.data !== undefined || corporaQuery.errorUpdateCount > 0);
+  // The scope and corpus dialogs copy a key's values and save them whole, so they open only from a list that has
+  // been read since this screen was opened and is not being read again.
+  const current = tokensQuery.isFetchedAfterMount && !tokensQuery.isFetching && !tokensQuery.isError;
+  // The corpus dialog's ticks come from the corpus list.
+  const canMap = current && corporaQuery.data !== undefined;
+  // A failed corpus list is reported by the shell's banner.
+  useReportError(tokensQuery, onError);
   const [creating, setCreating] = useState(false);
   const [mapping, setMapping] = useState<TokenSummary | null>(null);
   const [scoping, setScoping] = useState<TokenSummary | null>(null);
@@ -3055,26 +3065,16 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
   const [issued, setIssued] = useState<Awaited<ReturnType<typeof api.createToken>> | null>(null);
 
   const load = useCallback(async () => {
-    try {
-      // Needed to render a mapping as names rather than ids, and to offer the ticks. Set together, so a key is not
-      // drawn with an id where its corpus's name is about to arrive.
-      const [keys, all] = await Promise.all([api.listTokens(), api.listCorpora()]);
-      setTokens(keys);
-      setCorpora(all);
-    } catch (e) {
-      onError(e);
-    } finally {
-      // A failed first load ends the wait too, with the error above and the list it could not fill left empty.
-      setLoaded(true);
-    }
-  }, [onError]);
+    await Promise.all([
+      readAgain(queryClient, getApiTokensQueryKey()),
+      readAgain(queryClient, getApiCorporaQueryKey()),
+    ]);
+  }, [queryClient]);
 
   const nameOf = useCallback(
     (id: string) => corpora.find((c) => c.id === id)?.name ?? id,
     [corpora],
   );
-
-  useEffect(() => { void load(); }, [load]);
 
   const active = tokens.filter((t) => !t.revokedUtc);
   const revoked = tokens.filter((t) => t.revokedUtc);
@@ -3110,10 +3110,12 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
                         <Button size="xs" aria-label={`Rename the key ${t.name}`} onClick={() => setRenamingKey(t)}>
                           Rename
                         </Button>
-                        <Button size="xs" aria-label={`Edit scopes of ${t.name}`} onClick={() => setScoping(t)}>
+                        <Button size="xs" className={HELD} aria-label={`Edit scopes of ${t.name}`} aria-disabled={!current || undefined}
+                          onClick={() => { if (current) setScoping(t); }}>
                           Edit scopes
                         </Button>
-                        <Button size="xs" aria-label={`Edit corpora of ${t.name}`} onClick={() => setMapping(t)}>
+                        <Button size="xs" className={HELD} aria-label={`Edit corpora of ${t.name}`} aria-disabled={!canMap || undefined}
+                          onClick={() => { if (canMap) setMapping(t); }}>
                           Edit corpora
                         </Button>
                         {/* Outlined here and solid in the dialog that confirms it. */}

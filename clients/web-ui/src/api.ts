@@ -119,6 +119,14 @@ client.interceptors.request.use((request) => {
   return request;
 });
 
+/**
+ * Every failure from the generated client arrives as an `ApiError`, so a screen that reads through
+ * the generated query options shows the same message as a call through `api`. A cancelled request
+ * is left as it is.
+ */
+client.interceptors.error.use((error, response) =>
+  (error as Error | null)?.name === 'AbortError' ? error : toApiError(error, response?.status));
+
 export { getToken, setToken } from './token';
 
 // ── Types ───────────────────────────────────────────────────────────────────

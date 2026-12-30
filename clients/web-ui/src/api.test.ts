@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import optionsSource from '../../../src/Dexicon.Core/Configuration/DexiconOptions.cs?raw';
 import { ApiError, UPLOAD_BATCH_FILES, api, setToken } from './api';
+import { getApiCorporaOptions } from './generated/@tanstack/react-query.gen';
 import { client } from './generated/client.gen';
 
 /**
@@ -517,5 +518,17 @@ describe("a key's reach on the wire", () => {
     await api.setTokenCorpora('t1', { all: true });
 
     expect(await sentBody()).toEqual({ allCorpora: true });
+  });
+});
+/** A screen that reads through the generated query options fails with the same error as a call through `api`. */
+describe('a failure from the generated query options', () => {
+  it('is an ApiError carrying the server\'s own message', async () => {
+    fetchMock.mockImplementation(async () => problem(404, 'Not found', "Unknown corpus 'api'."));
+    const options = getApiCorporaOptions();
+
+    const read = options.queryFn!({ queryKey: options.queryKey, signal: new AbortController().signal } as never);
+
+    await expect(read).rejects.toBeInstanceOf(ApiError);
+    await expect(read).rejects.toMatchObject({ status: 404, title: 'Not found', detail: "Unknown corpus 'api'." });
   });
 });

@@ -25,6 +25,7 @@ with no section here fails its release rather than publishing an undescribed one
 ### Changed
 
 - The sign-in page shows where to find the password behind **Where do I find the password?**, and after a wrong password.
+- **Returning to the browser tab reloads health, corpora, jobs, approvals and keys**, and the health, Jobs and Approvals polls stop while the tab is hidden. Going back to Jobs, Approvals or Access within five minutes shows what it last loaded while it reloads. On Access, **Edit scopes** and **Edit corpora** wait for the reload. Search history still waits for **Refresh**.
 - The current section in the top bar is underlined instead of filled with the accent colour.
 - Times such as **finished 3h ago** on jobs, sources and the revoke dialog show the date and time when you hover over them.
 - **Access shows each key as a card and puts revoked keys under Revoked keys**, closed until you open it. **Rename**, **Edit scopes**, **Edit corpora** and **Revoke** are in the same place on every card.
