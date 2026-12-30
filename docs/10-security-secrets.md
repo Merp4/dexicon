@@ -364,10 +364,17 @@ CSS file, a one-line Tailwind banner.
 
 GPL-2.0 section 3 asks a distributor of binaries to supply the source with them, or to make a written offer, valid for
 at least three years, to supply it. `SOURCE-OFFER.txt` is that offer, and every image built from this repository carries
-it. A request arrives as an issue naming an image and some packages. To answer it, read each package's build recipe
-commit from that image's `alpine-packages.txt`, take the recipe and its patches from Alpine's
+it. `libidn2` and `libunistring` are taken under GPL-2.0, so the offer serves them.
+
+`libgcc` and `libstdc++` need something else. GCC distributes them under GPL-3.0-or-later with the Runtime Library
+Exception, and for a download GPL-3.0 section 6(d) asks for directions to source that can be fetched now, where a
+written offer is not enough. `SOURCE-OFFER.txt` gives those directions.
+
+A request arrives as an issue naming an image and some packages. To answer it, read each package's source package and
+build recipe commit from that image's `alpine-packages.txt`, take the recipe and its patches from Alpine's
 [aports](https://gitlab.alpinelinux.org/alpine/aports) at that commit, download the source archives the recipe names,
-and send all of it.
+and send all of it. The project keeps no copy of the sources, so this depends on aports and the upstream archives still
+being available.
 
 Two things are not done:
 
