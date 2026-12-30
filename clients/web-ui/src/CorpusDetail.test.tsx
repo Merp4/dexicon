@@ -1934,6 +1934,22 @@ describe('choosing what a history source follows', () => {
     expect(within(dialog).queryByText(/both a tag and a branch/)).not.toBeInTheDocument();
   });
 
+  it('keeps the Ref box while what is typed in it names a listed branch', async () => {
+    repositoryRefs.mockImplementation(async (_path: string, ref?: string) => refsFor(ref, ['refs/tags/v1.2.0']));
+    const user = userEvent.setup();
+    getCorpus.mockResolvedValue(historyAt('v1.2.0'));
+    render(<CorpusDetail {...props} />);
+    await user.click(await screen.findByRole('button', { name: 'Edit source api-repo' }));
+    const dialog = await screen.findByRole('dialog');
+    const ref = await within(dialog).findByDisplayValue('v1.2.0');
+    await within(dialog).findByRole('radio', { name: 'A branch' });
+
+    await user.clear(ref);
+    await user.type(ref, 'refs/heads/main-old');
+
+    expect(within(dialog).getByLabelText('Ref')).toHaveValue('refs/heads/main-old');
+  });
+
   it('keeps a tag as Other ref, with no note when it hides nothing', async () => {
     repositoryRefs.mockImplementation(async (_path: string, ref?: string) => refsFor(ref, ['refs/tags/v1.2.0']));
     const user = userEvent.setup();

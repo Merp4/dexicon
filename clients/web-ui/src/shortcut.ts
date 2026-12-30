@@ -1,8 +1,11 @@
 /** Elements that take typed characters, so a "/" aimed at them is text. */
 const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
-/** A choice list, or a dialog, that was opened over the page. Radix draws both outside the screen that opened them. */
-const OVERLAY = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]';
+/**
+ * A choice list, or a dialog, that was opened over the page. Radix draws both outside the screen that opened them. A
+ * panel marked `data-non-modal` leaves the page in use, so it does not count.
+ */
+const OVERLAY = '[role="dialog"]:not([data-non-modal]), [role="alertdialog"], [role="listbox"], [role="menu"]';
 
 /**
  * Whether a "/" should move focus to the query box.

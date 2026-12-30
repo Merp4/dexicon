@@ -2,7 +2,7 @@ import { createContext, type ReactNode, useContext, useEffect, useId, useRef, us
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
 import { Check, ChevronDown, CircleAlert, CircleCheck, Copy, Info, Loader2, TriangleAlert, X } from 'lucide-react';
-import { DropdownMenu } from 'radix-ui';
+import { DropdownMenu, RadioGroup } from 'radix-ui';
 
 import { Button as ShadButton } from '@/components/ui/button';
 import { Input as ShadInput } from '@/components/ui/input';
@@ -109,10 +109,7 @@ export function Chip({
  * and at small sizes the gap looks like a rendering fault. A segmented control says
  * "pick one of these" in its shape: one border around the set, one raised item inside it.
  *
- * It is also the accessible answer. A radio group is ONE tab stop with arrow keys moving
- * between the options; a row of buttons is N tab stops and no arrow keys. That is the
- * roving tabindex below, and it is the reason this is a component rather than a class
- * name: the behaviour has to travel with the appearance or it gets left out.
+ * It is a radio group, so it is one tab stop and the arrow keys move between the options.
  */
 export function Segmented<T extends string>({
   value,
@@ -128,17 +125,10 @@ export function Segmented<T extends string>({
   label: string;
   className?: string;
 }) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  function move(from: number, delta: number) {
-    const next = (from + delta + options.length) % options.length;
-    onChange(options[next].value);
-    refs.current[next]?.focus();
-  }
-
   return (
-    <div
-      role="radiogroup"
+    <RadioGroup.Root
+      value={value}
+      onValueChange={(v) => onChange(v as T)}
       aria-label={label}
       className={cn(
         // h-9 matches Input and Select. The pills were 30px against their 36px, which is
@@ -149,45 +139,24 @@ export function Segmented<T extends string>({
         className,
       )}
     >
-      {options.map((option, i) => {
-        const selected = option.value === value;
-        return (
-          <button
-            key={option.value}
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            title={option.title}
-            // Roving: only the selected option is in the tab order, so the group is one
-            // stop and the arrow keys do the rest.
-            tabIndex={selected ? 0 : -1}
-            onClick={() => onChange(option.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-                e.preventDefault();
-                move(i, 1);
-              } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-                e.preventDefault();
-                move(i, -1);
-              }
-            }}
-            className={cn(
-              'flex h-full min-h-[24px] items-center rounded-[0.3rem] px-2.5 text-xs font-medium whitespace-nowrap',
-              'transition-colors outline-none',
-              'focus-visible:ring-[3px] focus-visible:ring-ring/50',
-              selected
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-xs'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
+      {options.map((option) => (
+        <RadioGroup.Item
+          key={option.value}
+          value={option.value}
+          title={option.title}
+          className={cn(
+            'flex h-full min-h-[24px] items-center rounded-[0.3rem] px-2.5 text-xs font-medium whitespace-nowrap',
+            'transition-colors outline-none',
+            'focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            option.value === value
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-xs'
+              : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {option.label}
+        </RadioGroup.Item>
+      ))}
+    </RadioGroup.Root>
   );
 }
 
