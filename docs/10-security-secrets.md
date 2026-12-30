@@ -123,6 +123,7 @@ as the rule it protects.
 | `.env.example` stays complete | `EnvExampleDocumentsEveryVariableComposeUses` asserts every variable `docker-compose.yml` references appears in `.env.example`, `EveryDocumentedEnvironmentVariableBindsToARealOption` asserts every `DEXICON__` variable compose sets binds to an option, and `EverySettingComposePassesIsInTheDeploymentGuide` asserts each one appears in [09](09-deployment.md#configuration). A variable newly forwarded by `docker-compose.yml` without an entry in `.env.example` or the guide fails CI, and so does one that binds to no option. An option never wired into compose is invisible to these three tests. |
 | Every option is read | `EveryOptionPropertyIsReadSomewhere` asserts every property of the options classes is read by code under `src`. |
 | No credential in a derived key or digest, no forged log line | `PrincipalCacheKeyNeverContainsTheToken` asserts the principal cache key does not contain the token's secret; `CallerDigestNeverContainsTheCredential` asserts the caller digest holds neither the secret nor the id and is hex; `LogForgingTests` asserts a request path carrying a newline cannot start a log line; `ExceptionLogForgingTests` asserts the same for an exception (message, inner exception, aggregate member, stack frame, `ToString`) and for a logged value, through the console sink; `McpEchoTests` and `EchoSiteTests` assert a tool error repeats a hostile value on one line and cut, at each site they can drive, and `EchoSiteTests` reads the source of the tools to hold the rest. No test scans log calls for credentials. |
+| Every endpoint checks a scope | `EveryEndpointRefusesAKeyWithNoScope` calls each mapped endpoint that needs authentication with a key that holds no scope and expects a 403. The routes that need no scope are listed in the test with the reason. |
 | No unfiltered vector query | `VectorStoreRefusesAQueryWithNoCorpusFilter` asserts that `SearchAsync` throws on an empty scope. The other read methods take a chunk set and are reached from a request only after scope resolution; the indexer and the start-up passes (`PurgeUnsetChunksAsync`, the path-prefix backfill) also read without a corpus filter and answer no request. |
 | Key scoping | `KeyScopingTests` and `AdminPasswordTests`; see [07](07-auth.md). |
 
@@ -459,6 +460,10 @@ fewer keeps them without limit). `DEXICON__SEARCHLOG__STOREQUERYTEXT=false` keep
 `DEXICON__SEARCHLOG__ENABLED=false` records nothing. Neither removes rows already written: those leave with retention, or
 by deleting rows from `search_log`. Scrub a backup before it leaves this machine, as for any file that holds what was
 indexed.
+
+The web UI keeps the search it shows in the address ([08](08-ui.md#shell)), so the browser's history holds the query and filter
+text of searches run there, whatever `DEXICON__SEARCHLOG__STOREQUERYTEXT` says. The text is in the URL's fragment, which the browser
+does not send to the server. Signing out leaves earlier history entries as they were; clearing the browser's history removes them.
 
 ## What the configuration file holds
 

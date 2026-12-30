@@ -18,13 +18,8 @@ namespace Dexicon.Core.Auth;
 public sealed class AdminSessions(TimeProvider clock) : IDisposable
 {
     /// <summary>
-    /// Its own store, not the shared <see cref="IMemoryCache"/>.
-    ///
-    /// Revoking a key calls <c>IMemoryCacheEvictor.EvictPrincipals</c>, which clears the
-    /// shared cache outright because MemoryCache has no prefix scan. That was harmless
-    /// while the cache held nothing but 60-second principals. With sessions in it, revoking
-    /// any key signed the operator out of the UI mid-action, and the browser reported
-    /// "Invalid credentials" for something it had just done successfully.
+    /// Its own store, not the shared <see cref="IMemoryCache"/>, so that nothing done to that cache can sign the
+    /// operator out.
     /// </summary>
     private readonly MemoryCache _cache = new(new MemoryCacheOptions());
 
@@ -109,9 +104,8 @@ public sealed class LoginThrottle(TimeProvider clock, IOptions<DexiconOptions> o
     private const string CacheKey = "admin-login-failures";
 
     /// <summary>
-    /// Its own store, for the same reason as <see cref="AdminSessions"/>, and one of its
-    /// own: a failed-sign-in counter that an unrelated admin action resets is a counter an
-    /// attacker can have cleared for them.
+    /// Its own store: a failed-sign-in counter that something else can reset is a counter an attacker can have
+    /// cleared for them.
     /// </summary>
     private readonly MemoryCache _cache = new(new MemoryCacheOptions());
 

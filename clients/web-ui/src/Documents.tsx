@@ -8,6 +8,7 @@ import {
 } from './ui';
 import { cn } from 'cn';
 import { count } from './lib/units';
+import { useHeld, type Held } from './held';
 
 /** How often the list is read again while an attachment is still pending. */
 const PENDING_REFRESH_MS = 3000;
@@ -48,17 +49,23 @@ export function DocumentsView({
   corpora,
   onError,
   onRefresh,
+  openDocument,
 }: {
   corpora: Corpus[];
   onError: (e: unknown) => void;
   onRefresh: () => Promise<void>;
+  /** The hash of the document whose text is open, where the shell keeps it in the address. */
+  openDocument?: Held<string | null>;
 }) {
   const [docs, setDocs] = useState<LibraryDocument[]>([]);
   const [loading, setLoading] = useState(true);
+  // Whether the list has been read, so that a document missing from it is known to be missing.
+  const [listed, setListed] = useState(false);
   const [uploadTo, setUploadTo] = useState<string>('');
   const [staged, setStaged] = useState<File[]>([]);
   const [attaching, setAttaching] = useState<LibraryDocument | null>(null);
-  const [inspecting, setInspecting] = useState<LibraryDocument | null>(null);
+  const [inspected, setInspected] = useHeld<string | null>(openDocument, null);
+  const inspecting = docs.find((d) => d.sha256 === inspected) ?? null;
   const [detaching, setDetaching] = useState<{ document: LibraryDocument; attachment: LibraryAttachment } | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -81,6 +88,7 @@ export function DocumentsView({
   const load = useCallback(async () => {
     try {
       setDocs(await api.listDocuments());
+      setListed(true);
     } catch (e) {
       onError(e);
     } finally {
@@ -183,6 +191,10 @@ export function DocumentsView({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="m-0 text-lg">Documents</h1>
       </div>
+
+      {inspected && !inspecting && listed && (
+        <Notice tone="warn">No document matches this link. It may have been detached from every corpus. Choose a document below.</Notice>
+      )}
 
       {/* Drop zone */}
       <div
@@ -368,7 +380,7 @@ export function DocumentsView({
                 <Button onClick={() => setAttaching(d)} disabled={writable.length === 0}>
                   Attach to another corpus…
                 </Button>
-                <Button onClick={() => setInspecting(d)}>View extracted text</Button>
+                <Button onClick={() => setInspected(d.sha256)}>View extracted text</Button>
                 <CopyButton text={d.sha256} label="Copy hash" />
               </div>
             </article>
@@ -385,7 +397,7 @@ export function DocumentsView({
         />
       )}
 
-      {inspecting && <ExtractedTextModal document={inspecting} onClose={() => setInspecting(null)} />}
+      {inspecting && <ExtractedTextModal document={inspecting} onClose={() => setInspected(null)} />}
 
       {detaching && (
         <DetachModal

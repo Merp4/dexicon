@@ -20,13 +20,18 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Added
 
+- **Links to searches, files and filtered lists.** The address now holds the search on screen with its filters, an open file or document, the filters of the Corpora list, of a corpus's file list and of Search history, and the Approvals tab. Reloading, bookmarking or sending the address shows the same thing, and Back returns to the search before or closes the open file. Search text is therefore kept in the browser's history, also when `DEXICON_SEARCHLOG_STOREQUERYTEXT=false`. The web UI now routes with react-router, and existing addresses are unchanged.
+- **A new key can be given an expiry on the Access page:** 7, 30 or 90 days, or one year. A key with an expiry shows the date.
 - **The container image carries licence notices.** `/app/LICENSE` and `/app/NOTICE`, the NuGet notices and the GPL, LGPL and MPL texts under `/app/third-party`, and the web UI's notices at `/third-party-licenses.txt`. The images up to 0.13.0 have none of them. The [licence review](docs/10-security-secrets.md#licence-review-of-the-dependency-tree) is redone, and now describes the Alpine packages in the image and the embedding model terms.
 - **Settings, General has a theme, an accent colour and a density choice.** The themes are default, slate, midnight, blue, teal, green, red, plum, sepia and contrast, each with a light and a dark form. The eight accent colours (blue, indigo, violet, pink, teal, brown, slate and ink) colour buttons and selections. Compact density puts less space between and inside controls. The light or dark choice is now labelled Mode, and all four are remembered in the browser.
 
 ### Changed
 
 - The sign-in page shows where to find the password behind **Where do I find the password?**, and after a wrong password.
+- **Returning to the browser tab reloads health, corpora, jobs, approvals and keys**, and the health, Jobs and Approvals polls stop while the tab is hidden. Going back to Jobs, Approvals or Access within five minutes shows what it last loaded while it reloads. On Access, **Edit scopes** and **Edit corpora** wait for the reload. Search history still waits for **Refresh**.
 - The current section in the top bar is underlined instead of filled with the accent colour.
+- The top bar stays on one row in a window 1,024 pixels wide.
+- The warning for fewer results than asked for no longer names the `distinctTitles` parameter. It says to turn off "one hit per title".
 - Times such as **finished 3h ago** on jobs, sources and the revoke dialog show the date and time when you hover over them.
 - **Access shows each key as a card and puts revoked keys under Revoked keys**, closed until you open it. **Rename**, **Edit scopes**, **Edit corpora** and **Revoke** are in the same place on every card.
 - **A search refuses a language that it does not know.** `language` in `POST /api/search`, `POST /api/context` and `search_index` returned no results for an unknown name, such as `C#`. It now answers with an error and the list of names (a 400 over REST). The argument also ignores case and takes several names separated by commas, such as `csharp,typescript`.
@@ -46,6 +51,13 @@ with no section here fails its release rather than publishing an undescribed one
 - **The Corpora list has a Sort by menu:** name, recently indexed, recently added, or most files, chunks, sources, chunk sets or failed files. The browser remembers the choice.
 - The text filter on the Corpora list puts matches in the name first, then matches in the description. It also finds a corpus by its source folders, and a corpus found only that way shows the folder on its card.
 - Settings has one **Configuration** panel, with an **Export** part and an **Import** part. They were two panels.
+
+### Fixed
+
+- **A refresh skips the folders that a source's exclude globs match, whatever `!` lines the `.gitignore` holds.** A pattern such as `!*.[Cc]ache/`, from the stock Visual Studio `.gitignore`, made the walk read every excluded folder, including `node_modules`, to find files to bring back. It now enters an excluded folder only for a `!` line that comes after the rule excluding it, and the exclude globs are the last rules. A folder excluded only by an earlier rule, such as the built-in exclusion of `bin`, is still read when a later `!` line could apply to a file inside it. A `.dexiconignore` inside a folder that is now skipped is no longer read, so files that its `!` lines brought back leave the index.
+- **UTF-16 files with a byte order mark in a folder are indexed.** A file with a UTF-16 byte order mark was skipped as binary. SQL Server writes its generated scripts this way. The next refresh picks such files up. The size cap counts bytes, which in UTF-16 are about two for each character. An upload beginning `FF FE 00 00`, the UTF-32 byte order mark, is now refused as binary.
+- A screen that fails to draw shows the error and a **Reload** button. Before, the whole app went blank.
+- Revoking, renaming or changing the scopes of a key no longer empties the server's cache of model details and query embeddings.
 
 ## 0.13.0 — 2026-12-26
 

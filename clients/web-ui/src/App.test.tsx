@@ -2,7 +2,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { toHash } from './route';
+import { focusManager } from '@tanstack/react-query';
+import { toPath } from './route';
 import { api, ApiError, getToken, setToken, type Health } from './api';
 
 /**
@@ -20,6 +21,8 @@ const getCorpus = vi.fn();
 let progress: (p: unknown) => void = () => {};
 
 const signIn = vi.fn();
+/** The signal the last health report was asked for with. */
+let healthSignal: AbortSignal | undefined;
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   api: {
@@ -33,6 +36,21 @@ vi.mock('./api', async (importOriginal) => ({
     listFiles: () => new Promise(() => {}),
   },
   subscribeToProgress: (onEvent: (p: unknown) => void) => { progress = onEvent; return () => {}; },
+}));
+
+// The screens read through the generated query options, which call the generated SDK, so the SDK is
+// pointed at the same answers as the `api` mock above.
+vi.mock('./generated/sdk.gen', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./generated/sdk.gen')>()),
+  getHealthz: async (o: { signal?: AbortSignal }) => {
+    healthSignal = o.signal;
+    return { data: await api.health() };
+  },
+  getApiCorpora: async () => ({ data: await api.listCorpora() }),
+  getApiJobs: async (o: { query: { limit: number; activity?: boolean } }) => ({ data: await api.listJobs(o.query.limit, o.query.activity) }),
+  getApiTokens: async () => ({ data: await api.listTokens() }),
+  getApiProposals: async (o: { query: { decided: boolean } }) => ({ data: await api.listProposals(o.query.decided) }),
+  getApiConfigRequests: async (o: { query: { decided: boolean } }) => ({ data: await api.listConfigRequests(o.query.decided) }),
 }));
 
 // The two screens that are not under test here, replaced by a line each so the section tabs can be told from them.
@@ -70,7 +88,7 @@ describe('the Approvals link', () => {
     health.mockResolvedValue({ ...healthy, pendingProposals: 3 });
     render(<App />);
 
-    const link = await screen.findByRole('button', { name: /^Approvals/ });
+    const link = await screen.findByRole('link', { name: /^Approvals/ });
     await waitFor(() => expect(link).toHaveAccessibleName('Approvals, 3 waiting'));
     expect(within(link).getByText('3')).toBeInTheDocument();
   });
@@ -80,7 +98,7 @@ describe('the Approvals link', () => {
       health.mockResolvedValue({ ...healthy, pendingProposals });
       const { unmount } = render(<App />);
 
-      const link = await screen.findByRole('button', { name: /^Approvals/ });
+      const link = await screen.findByRole('link', { name: /^Approvals/ });
       await waitFor(() => expect(health).toHaveBeenCalled());
       expect(link).toHaveAccessibleName('Approvals');
       unmount();
@@ -169,8 +187,8 @@ describe('the navigation', () => {
     health.mockResolvedValue(healthy);
     render(<App />);
 
-    await within(nav()).findByRole('button', { name: 'Activity' });
-    const names = within(nav()).getAllByRole('button').map((b) => b.textContent);
+    await within(nav()).findByRole('link', { name: 'Activity' });
+    const names = within(nav()).getAllByRole('link').map((b) => b.textContent);
     expect(names).toEqual(['Search', 'Corpora', 'Documents', 'Activity', 'Approvals', 'Access', 'Settings']);
   });
 
@@ -179,17 +197,17 @@ describe('the navigation', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await within(nav()).findByRole('button', { name: 'Activity' }));
+    await user.click(await within(nav()).findByRole('link', { name: 'Activity' }));
 
     expect(window.location.hash).toBe('#/jobs');
-    expect(within(nav()).getByRole('button', { name: 'Activity' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav()).getByRole('link', { name: 'Activity' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('tab', { name: 'Jobs' })).toHaveAttribute('aria-selected', 'true');
 
     await user.click(screen.getByRole('tab', { name: 'Search history' }));
 
     expect(window.location.hash).toBe('#/searches');
     expect(screen.getByText('Search history screen')).toBeInTheDocument();
-    expect(within(nav()).getByRole('button', { name: 'Activity' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav()).getByRole('link', { name: 'Activity' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('tab', { name: 'Search history' })).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -198,7 +216,7 @@ describe('the navigation', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await within(nav()).findByRole('button', { name: 'Settings' }));
+    await user.click(await within(nav()).findByRole('link', { name: 'Settings' }));
 
     expect(window.location.hash).toBe('#/settings');
     expect(screen.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
@@ -210,13 +228,13 @@ describe('the navigation', () => {
     expect(window.location.hash).toBe('#/dependencies');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Dependencies');
     expect(screen.getByRole('button', { name: 'Check connectivity' })).toBeInTheDocument();
-    expect(within(nav()).getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav()).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
 
     await user.click(screen.getByRole('tab', { name: 'Embedding models' }));
 
     expect(window.location.hash).toBe('#/models');
     expect(screen.getByText('Models screen')).toBeInTheDocument();
-    expect(within(nav()).getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav()).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
   });
 
   it.each([
@@ -230,7 +248,7 @@ describe('the navigation', () => {
     render(<App />);
 
     expect(await screen.findByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
-    expect(within(nav()).getByRole('button', { name: section })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav()).getByRole('link', { name: section })).toHaveAttribute('aria-current', 'page');
   });
 
   it('leaves a corpus page for Activity by its chip', async () => {
@@ -239,7 +257,7 @@ describe('the navigation', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await within(nav()).findByRole('button', { name: 'Activity' }));
+    await user.click(await within(nav()).findByRole('link', { name: 'Activity' }));
 
     expect(window.location.hash).toBe('#/jobs');
   });
@@ -259,7 +277,7 @@ describe('the navigation', () => {
 
       await user.type(await screen.findByRole('searchbox', { name: 'Name, description or source folder contains' }), 'boo');
       await user.click(screen.getByText('books'));
-      await user.click(within(nav()).getByRole('button', { name: 'Corpora' }));
+      await user.click(within(nav()).getByRole('link', { name: 'Corpora' }));
 
       expect(await screen.findByRole('searchbox', { name: 'Name, description or source folder contains' })).toHaveValue('boo');
       expect(screen.queryByText('docs')).not.toBeInTheDocument();
@@ -289,7 +307,7 @@ describe('the navigation', () => {
       expect(blocked).toHaveBeenCalledWith('dexicon.corporaSort', 'chunks');
 
       await user.click(screen.getByText('books'));
-      await user.click(within(nav()).getByRole('button', { name: 'Corpora' }));
+      await user.click(within(nav()).getByRole('link', { name: 'Corpora' }));
       expect(await screen.findByRole('combobox', { name: 'Sort by' })).toHaveTextContent('Most chunks');
       expect(names()).toEqual(['docs', 'books']);
     } finally {
@@ -322,7 +340,9 @@ describe('the navigation', () => {
     health.mockResolvedValue(healthy);
     render(<App />);
 
-    await screen.findByRole('button', { name: /qdrant/ });
+    // The health panel is drawn before the report arrives, so this waits for what only the report puts there.
+    await userEvent.click(await screen.findByRole('button', { name: /qdrant/ }));
+    expect(await screen.findByText('http://qdrant')).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toHaveTextContent(/^Dexicon$/);
   });
 
@@ -331,7 +351,7 @@ describe('the navigation', () => {
     window.location.hash = '#/access';
     render(<App />);
 
-    await within(nav()).findByRole('button', { name: 'Access' });
+    await within(nav()).findByRole('link', { name: 'Access' });
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
   });
 });
@@ -395,7 +415,8 @@ describe('the corpus list during a job', () => {
     expect(screen.queryByText(/did not load/)).not.toBeInTheDocument();
 
     await act(async () => { second([]); });
-    expect(screen.getByText(/No corpora yet/)).toBeInTheDocument();
+    // The query cache tells the screen on a later task, so this waits rather than looking at once.
+    expect(await screen.findByText(/No corpora yet/)).toBeInTheDocument();
   });
 });
 
@@ -434,11 +455,11 @@ describe('going from one corpus page to another', () => {
         fileCount: 0, chunkCount: 0, skippedCount: 0, failedCount: 0,
       })
       : new Promise(() => {})));
-    window.location.hash = toHash({ view: 'corpora', corpus: 'docs' });
+    window.location.hash = `#${toPath({ view: 'corpora', corpus: 'docs' })}`;
     render(<App />);
     await screen.findByRole('button', { name: 'Rename corpus' });
 
-    window.location.hash = toHash({ view: 'corpora', corpus: 'handbook' });
+    window.location.hash = `#${toPath({ view: 'corpora', corpus: 'handbook' })}`;
 
     await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('handbook'));
     expect(screen.queryByRole('button', { name: 'Rename corpus' })).not.toBeInTheDocument();
@@ -449,14 +470,113 @@ describe('going from one corpus page to another', () => {
     health.mockResolvedValue(healthy);
     let fail: (reason: Error) => void = () => {};
     getCorpus.mockImplementation((name: string) => new Promise((_, reject) => { if (name === 'docs') fail = reject; }));
-    window.location.hash = toHash({ view: 'corpora', corpus: 'docs' });
+    window.location.hash = `#${toPath({ view: 'corpora', corpus: 'docs' })}`;
     render(<App />);
     await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('docs'));
 
-    window.location.hash = toHash({ view: 'corpora', corpus: 'handbook' });
+    window.location.hash = `#${toPath({ view: 'corpora', corpus: 'handbook' })}`;
     await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('handbook'));
     await act(async () => { fail(new Error('the first corpus could not be read')); });
 
     expect(screen.queryByText(/the first corpus could not be read/)).not.toBeInTheDocument();
+  });
+});
+
+/** The query cache belongs to one sign-in: what one session read is never drawn for the next. */
+describe('the query cache', () => {
+  it('starts empty for a new sign-in', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([{
+      id: 'c1', name: 'private-notes', state: 'ready', description: null, lastIndexedUtc: null, fileCount: 0, chunkCount: 0,
+      pendingCount: 0, skippedCount: 0, failedCount: 0, sources: [], chunkSets: [],
+    }] as never);
+    signIn.mockResolvedValue({ token: 'dxs_b' });
+    window.location.hash = '#/corpora';
+    render(<App />);
+    expect(await screen.findByText('private-notes')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /sign out/i }));
+    // The next session's read never answers, so anything listed now came from the last one.
+    vi.mocked(api.listCorpora).mockReturnValue(new Promise(() => {}));
+    await userEvent.type(await screen.findByLabelText('Admin password'), 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByText('private-notes')).not.toBeInTheDocument();
+  });
+
+  it('keeps the banner of a list that failed while the list is tried again', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockRejectedValue(new Error('the corpus list could not be read'));
+    window.location.hash = '#/corpora';
+    render(<App />);
+    expect(await screen.findByText(/the corpus list could not be read/)).toBeInTheDocument();
+
+    const before = vi.mocked(api.listCorpora).mock.calls.length;
+    vi.mocked(api.listCorpora).mockReturnValue(new Promise(() => {}));
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+    await waitFor(() => expect(vi.mocked(api.listCorpora).mock.calls.length).toBeGreaterThan(before));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+
+    expect(screen.getByText(/the corpus list could not be read/)).toBeInTheDocument();
+    focusManager.setFocused(undefined);
+  });
+
+  it('gives up on a health report that never answers, so that the next poll can ask', async () => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
+    health.mockReturnValue(new Promise(() => {}));
+    render(<App />);
+    await waitFor(() => expect(healthSignal).toBeDefined());
+
+    expect(timeout).toHaveBeenCalledWith(30000);
+    expect(healthSignal!.aborted).toBe(false);
+    limit.abort();
+    expect(healthSignal!.aborted).toBe(true);
+    timeout.mockRestore();
+  });
+
+  it('keeps a dismissed banner closed', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockRejectedValue(new Error('the corpus list could not be read'));
+    window.location.hash = '#/corpora';
+    render(<App />);
+    expect(await screen.findByText(/the corpus list could not be read/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /dismiss/i }));
+
+    expect(screen.queryByText(/the corpus list could not be read/)).not.toBeInTheDocument();
+  });
+
+  it('asks for the job list again when a job starts before the first list has answered', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
+    // The Jobs screen asks for 30. The shell's own read of the running jobs passes no limit.
+    const asked = () => vi.mocked(api.listJobs).mock.calls.filter(([limit]) => limit === 30).length;
+    vi.mocked(api.listJobs).mockImplementation((limit) => (limit === 30 ? new Promise(() => {}) : Promise.resolve([])));
+    window.location.hash = '#/jobs';
+    render(<App />);
+    await waitFor(() => expect(asked()).toBe(1));
+
+    await act(async () => { progress({ jobId: 'j9', corpusId: 'c1', phase: 'discover' }); });
+
+    await waitFor(() => expect(asked()).toBe(2));
+    vi.mocked(api.listJobs).mockReset().mockResolvedValue([]);
+  });
+
+  it('reads the job list again when a job starts and when it ends', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockResolvedValue([]);
+    window.location.hash = '#/jobs';
+    render(<App />);
+    expect(await screen.findByText('Nothing has happened yet')).toBeInTheDocument();
+    const reads = () => vi.mocked(api.listJobs).mock.calls.length;
+    const before = reads();
+
+    await act(async () => { progress({ jobId: 'j9', corpusId: 'c1', phase: 'discover' }); });
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    await act(async () => { progress({ jobId: 'j9', corpusId: 'c1', phase: 'Succeeded' }); });
+    await waitFor(() => expect(reads()).toBe(before + 2));
   });
 });

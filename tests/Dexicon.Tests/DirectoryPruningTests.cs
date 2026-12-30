@@ -125,6 +125,42 @@ public sealed class DirectoryPruningTests : IDisposable
         rules.MayReincludeBeneath("anything/at/all").ShouldBeFalse();
     }
 
+    [Theory]
+    // A negation before the rule that ignores the directory cannot bring back anything beneath it, because that
+    // rule matches every file there and comes later.
+    [InlineData(new[] { "!*.md", "node_modules/" }, "node_modules", false)]
+    [InlineData(new[] { "!*.[Cc]ache/", "node_modules/" }, "a/node_modules", false)]
+    [InlineData(new[] { "!.claude/worktrees/x/keep.txt", "**/.claude/worktrees/" }, ".claude/worktrees", false)]
+    [InlineData(new[] { "!data/sessions/", "data" }, "data", false)]
+    // A negation after it can.
+    [InlineData(new[] { "node_modules/", "!*.md" }, "node_modules", true)]
+    [InlineData(new[] { "!*.md", "node_modules/", "!keep.txt" }, "node_modules", true)]
+    public void OnlyANegationAfterTheIgnoringRuleCountsForAnIgnoredDirectory(
+        string[] patterns, string directory, bool expected)
+    {
+        var rules = new IgnoreRuleSet();
+        rules.AddPatterns(patterns, "test");
+        rules.IsIgnored(directory, isDirectory: true).ShouldBeTrue("the case is about an ignored directory");
+
+        rules.MayReincludeBeneath(directory).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void ADirectoryExcludedByTheSourceIsNotEnteredForAGitignoreNegation()
+    {
+        // `!*.[Cc]ache/` is in the stock Visual Studio .gitignore. The unreadable line is a probe: the walk reads a
+        // .dexiconignore in every directory it enters, ignored or not, and warns about a line it cannot use.
+        Write(".gitignore", "!*.[Cc]ache/\n");
+        Write(".claude/worktrees/one/node_modules/.dexiconignore", "[z-a]\n");
+        Write("src/app.cs");
+
+        var result = WorkspaceWalker.Walk(_root, true, null, ["**/.claude/worktrees/", "node_modules/"], 1_000_000,
+            ct: TestContext.Current.CancellationToken);
+
+        result.Files.Select(f => f.RelativePath).Order(StringComparer.Ordinal).ShouldBe([".gitignore", "src/app.cs"]);
+        result.Warnings.ShouldBeEmpty();
+    }
+
     [Fact]
     public void ANegationOfADirectoryUnderACaseVariantOfItsNameStopsItBeingPruned()
     {

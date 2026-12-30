@@ -6,9 +6,8 @@ import { emptyDraft, type SearchDraft } from './searchState';
  * What the Search screen shows, held by the shell so that it outlives the screen.
  *
  * The screen is unmounted when another one opens, and its own state went with it: the query, the filters and the results
- * were gone on return. The address does not carry them (docs/08-ui.md, Shell), and the browser's storage is not used, so
- * a deployment that stores no query text keeps none in the browser either. The store lasts until the shell does, which a
- * sign-out ends.
+ * were gone on return. The address names the search that ran (address.ts), not the answer or the edits made to the form
+ * since. The browser's storage is not used. The store lasts until the shell does, which a sign-out ends.
  */
 export interface SearchState {
   draft: SearchDraft;
@@ -23,10 +22,12 @@ export interface SearchState {
   scopeNotice: string | null;
   /** Set by another screen to have the Search screen run the form as it stands. The Search screen clears it as it runs. */
   pendingRun: boolean;
+  /** The parameters of the latest search run or opened, which the address holds while that search is the one shown. */
+  ran: string | null;
 }
 
 export const emptySearch: SearchState = {
-  draft: emptyDraft, result: null, error: null, explain: false, filtersOpen: false, busy: false, scopeNotice: null, pendingRun: false,
+  draft: emptyDraft, result: null, error: null, explain: false, filtersOpen: false, busy: false, scopeNotice: null, pendingRun: false, ran: null,
 };
 
 export interface SearchStore {
@@ -38,9 +39,10 @@ export interface SearchStore {
   isLatest: (n: number) => boolean;
   /**
    * Replaces the form with this one and drops the answer to the old one, including one still on its way. The Search screen is
-   * asked to run it unless `scopeNotice` says the scope needs checking first.
+   * asked to run it unless `scopeNotice` says the scope needs checking first. `ran` is the address's parameters when the
+   * form came from the address.
    */
-  searchAgain: (draft: SearchDraft, scopeNotice: string | null) => void;
+  searchAgain: (draft: SearchDraft, scopeNotice: string | null, ran?: string) => void;
 }
 
 export function useSearchStore(): SearchStore {
@@ -52,9 +54,11 @@ export function useSearchStore(): SearchStore {
     setState,
     begin: () => ++started.current,
     isLatest: (n: number) => n === started.current,
-    searchAgain: (draft: SearchDraft, scopeNotice: string | null) => {
+    searchAgain: (draft: SearchDraft, scopeNotice: string | null, ran?: string) => {
       ++started.current;
-      setState((s) => ({ ...s, draft, result: null, error: null, busy: false, scopeNotice, pendingRun: scopeNotice === null }));
+      setState((s) => ({
+        ...s, draft, result: null, error: null, busy: false, scopeNotice, pendingRun: scopeNotice === null, ran: ran ?? null,
+      }));
     },
   }), [state]);
 }

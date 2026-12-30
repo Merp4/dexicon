@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalsView, changeHeadline, headline, takes } from './Approvals';
-import { ApiError, type ConfigRequest, type Proposal } from './api';
+import { api, ApiError, type ConfigRequest, type Proposal } from './api';
+import { renderWithQuery } from './test/query';
 
 /**
  * Removals agents have asked for, decided by a person.
@@ -31,6 +32,14 @@ vi.mock('./api', async (importOriginal) => ({
   },
 }));
 
+// The screens read through the generated query options, which call the generated SDK, so the SDK is
+// pointed at the same answers as the `api` mock above.
+vi.mock('./generated/sdk.gen', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./generated/sdk.gen')>()),
+  getApiProposals: async (o: { query: { decided: boolean } }) => ({ data: await api.listProposals(o.query.decided) }),
+  getApiConfigRequests: async (o: { query: { decided: boolean } }) => ({ data: await api.listConfigRequests(o.query.decided) }),
+}));
+
 function proposal(over: Partial<Proposal> = {}): Proposal {
   return {
     id: 'p1',
@@ -53,7 +62,7 @@ const onError = vi.fn();
 const onDecided = vi.fn();
 
 function show() {
-  return render(<ApprovalsView onError={onError} onDecided={onDecided} />);
+  return renderWithQuery(<ApprovalsView onError={onError} onDecided={onDecided} />);
 }
 
 beforeEach(() => {
@@ -146,6 +155,18 @@ describe('approving', () => {
     await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Nothing is waiting')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('reads the configuration requests again too once a removal is approved', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole('button', { name: /Approve: Remove the source/ }));
+    const dialog = await screen.findByRole('dialog');
+    const reads = listConfigRequests.mock.calls.length;
+
+    await user.click(within(dialog).getByRole('button', { name: 'Approve and remove' }));
+
+    await waitFor(() => expect(listConfigRequests.mock.calls.length).toBeGreaterThan(reads));
   });
 
   it('says an uploaded document is deleted with its last attachment, not that it is indexed again', async () => {

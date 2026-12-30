@@ -1,4 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
+import { HashRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router';
+import {
+  getApiCorporaOptions, getApiCorporaQueryKey, getApiJobsOptions, getApiJobsQueryKey, getApiTokensOptions,
+  getApiTokensQueryKey, getHealthzOptions,
+} from './generated/@tanstack/react-query.gen';
+import { createQueryClient, readAgain, signalWithTimeout, useLastError, useReportError } from './query';
 import {
   api,
   ApiError,
@@ -32,7 +39,7 @@ import { distance, isStale, refLabel } from './lib/refs';
 import { count, unitFor, unitOf } from './lib/units';
 import { splitOnTerms } from './lib/terms';
 import { sameModelName } from './lib/modelNames';
-import { parseHash, toHash, type View as RouteView } from './route';
+import { parsePath, toPath, type View as RouteView } from './route';
 import { WorkspacePicker } from './WorkspacePicker';
 import { AddSourceModal, CorpusDefaultsModal, EditHistorySourceModal, EditSourceModal } from './SourceDialogs';
 
@@ -45,21 +52,35 @@ import { citationOf, contextBlock } from './hitContext';
 import { slashFocusesSearch } from './shortcut';
 import { useSearchStore, type SearchStore } from './searchStore';
 import {
-  ANY_SECTION, HISTORY_SECTIONS, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, limitOptions, scopeHasHistory, scopeOptions,
+  ANY_SECTION, HISTORY_SECTIONS, canSearch, draftFromLog, droppedScope, droppedScopeNotice, knownScope, limitOptions, missingFromList, scopeHasHistory, scopeOptions, searchToParams,
   sourceSuggestions, toggleScope, toRequest,
   type LoggedSearch, type SearchDraft,
 } from './searchState';
+import { useHeld, NO_LISTING, type FileListing, type Held, type OpenFile } from './held';
+import {
+  OPEN_PARAMS, useCorporaFilterInAddress, useDocumentInAddress, useFileInAddress, useFileListingInAddress,
+  useSearchAddress, useSearchesFilterInAddress, useTabInAddress,
+} from './address';
 import { SearchesView } from './Searches';
 import { Appearance } from './Appearance';
+import { ErrorBoundary } from './ErrorBoundary';
 import { ConfigDownload } from './ConfigDownload';
 import { ConfigUpload } from './ConfigUpload';
 import {
-  CORPORA_SORTS, corporaListed, NO_CORPORA_FILTER, useCorporaSort, type CorporaFilter, type CorporaSort,
+  CORPORA_SORTS, CORPUS_STATES, corporaListed, NO_CORPORA_FILTER, useCorporaSort, type CorporaFilter, type CorporaSort,
 } from './corporaList';
 
 // The list and the parsing live in route.ts, so the URL and the switch below cannot
 // drift apart.
 type View = RouteView;
+
+// One instance of each, so a list that has not arrived is the same value on every draw.
+const NO_CORPORA: Corpus[] = [];
+const NO_TOKENS: TokenSummary[] = [];
+// A button held back this way can still take the focus a closing dialog gives back, which a disabled one cannot.
+const HELD = 'aria-disabled:cursor-default aria-disabled:opacity-50';
+/** How long one health report is waited for. */
+const HEALTH_TIMEOUT_MS = 30000;
 
 /**
  * The UI exists to answer four questions and to do nothing else:
@@ -86,7 +107,23 @@ export default function App() {
   };
 
   if (!token) return <SignInGate onToken={(t) => { setToken(t); setTok(t); }} />;
-  return <Shell onSignOut={signOut} />;
+  return (
+    // Changes are applied at once, not in a transition: text boxes show what the address holds, and the query cache
+    // cannot be read in a transition.
+    <HashRouter useTransitions={false}>
+      <Session onSignOut={signOut} />
+    </HashRouter>
+  );
+}
+
+/** The signed-in app with its query cache, which is made on sign-in and dropped on sign-out. */
+function Session({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
+  const [queryClient] = useState(createQueryClient);
+  return (
+    <QueryClientProvider client={queryClient}>
+      <Shell onSignOut={onSignOut} />
+    </QueryClientProvider>
+  );
 }
 
 /**
@@ -172,79 +209,63 @@ function SignInGate({ onToken }: { onToken: (t: string) => void }) {
 }
 
 function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
-  // Seeded from the URL, so a reload, a bookmark and a shared link all open the screen they
-  // name. Before this, every reload landed on Search whatever you were reading.
-  const initial = parseHash(window.location.hash);
-  const [view, setView] = useState<View>(initial.view);
-  const [health, setHealth] = useState<Health | null>(null);
-  const [corpora, setCorpora] = useState<Corpus[]>([]);
+  // The screen, and the corpus open on it, as the address names them.
+  const location = useLocation();
+  // The key alone is the same for two addresses the router did not write, such as one typed by hand.
+  const shownAddress = `${location.key} ${location.pathname}${location.search}`;
+  const { pathname } = location;
+  const navigate = useNavigate();
+  const { view, corpus } = parsePath(pathname);
+  const selected = corpus ?? null;
+  const queryClient = useQueryClient();
+  const corporaQuery = useQuery(getApiCorporaOptions());
+  const corpora = corporaQuery.data ?? NO_CORPORA;
   // False until the first answer or failure, so a screen is not drawn from an empty list that only means "not loaded yet".
-  const [corporaLoaded, setCorporaLoaded] = useState(false);
+  const corporaLoaded = corporaQuery.isFetched;
   // True once a list has been read. A failed read leaves `corpora` empty, which means "unknown" and not "no corpora", so a
   // kept scope is not pruned against it.
-  const [corporaListed, setCorporaListed] = useState(false);
+  const corporaListed = corporaQuery.data !== undefined;
   // The search screen draws from this, so its query, filters and results outlive the screen (docs/08-ui.md, Search).
   const search = useSearchStore();
   const [live, setLive] = useState<Record<string, Progress>>({});
   const [connected, setConnected] = useState(true);
-  const [healthStale, setHealthStale] = useState(false);
   // What a screen reported. A failed read of the corpus list is held apart, because the list serves several screens.
   const [error, setError] = useState<unknown>(null);
-  const [listError, setListError] = useState<unknown>(null);
-  const [selected, setSelected] = useState<string | null>(initial.corpus ?? null);
-  // Kept here, not in CorporaView, so the list's filters survive opening a corpus and coming back.
-  const [corporaFilter, setCorporaFilter] = useState<CorporaFilter>(NO_CORPORA_FILTER);
+  // A failed Search again read, and the failure of the shared list that the person has dismissed.
+  const [againError, setAgainError] = useState<unknown>(null);
+  const [dismissedError, setDismissedError] = useState<unknown>(null);
+  const corporaError = useLastError(corporaQuery);
+  const listError = againError ?? (corporaError !== dismissedError ? corporaError : null);
+  useEffect(() => { setAgainError(null); }, [corporaQuery.dataUpdatedAt]);
+  // What the screens show of the address's parameters.
+  const [corporaFilter, setCorporaFilter] = useCorporaFilterInAddress();
+  const searchFile = useFileInAddress();
+  const corpusFile = useFileInAddress(selected ?? undefined);
+  const fileListing = useFileListingInAddress();
+  const openDocument = useDocumentInAddress();
+  const approvalsTab = useTabInAddress<'waiting' | 'decided'>(['waiting', 'decided']);
+  const searchesFilter = useSearchesFilterInAddress();
   const [corporaSort, setCorporaSort] = useCorporaSort();
 
-  // State to URL. Assigning only when it differs is what stops this and the listener below
-  // from handing the same value back and forth; assigning at all is what puts an entry in
-  // history, which is what makes the back button work.
-  useEffect(() => {
-    const want = toHash({ view, corpus: selected ?? undefined });
-    if (window.location.hash !== want) window.location.hash = want;
-  }, [view, selected]);
+  const openView = useCallback((to: View) => navigate(toPath({ view: to })), [navigate]);
+  const openCorpus = (name: string) => navigate(toPath({ view: 'corpora', corpus: name }));
 
-  // URL to state, for the back and forward buttons and for a hand-edited address.
-  useEffect(() => {
-    const onHashChange = () => {
-      const route = parseHash(window.location.hash);
-      setView(route.view);
-      setSelected(route.corpus ?? null);
-    };
+  // The navigation returns to the search, and to the filtered Corpora list, that was last shown: both are in the address,
+  // which a bare link would drop. Set while drawing, as React has it for state that follows other state.
+  const [left, setLeft] = useState<Partial<Record<View, string>>>({});
+  if (view === 'search' || (view === 'corpora' && !selected)) {
+    const kept = new URLSearchParams(location.search);
+    for (const name of OPEN_PARAMS) kept.delete(name);
+    const query = kept.toString();
+    const last = query === '' ? '' : `?${query}`;
+    if ((left[view] ?? '') !== last) setLeft({ ...left, [view]: last });
+  }
+  const addressOf = (to: View) => toPath({ view: to }) + (left[to] ?? '');
 
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
-
-  // Reads of the corpus list can overlap (sign-in, opening a screen, a finished job, an approval, Search again), and only
-  // the one started last is applied, so an older answer cannot bring back a corpus that a newer one no longer lists.
-  const listRead = useRef(0);
-  const readCorpora = useCallback(async (): Promise<Corpus[] | null> => {
-    const mine = ++listRead.current;
-    let list: Corpus[];
-    try {
-      list = await api.listCorpora();
-    } catch (e) {
-      if (mine !== listRead.current) return null;
-      setCorporaLoaded(true);
-      throw e;
-    }
-    if (mine !== listRead.current) return null;
-    setCorpora(list);
-    setCorporaListed(true);
-    // Not when the answer is dropped: the screens keep waiting for the read that replaced it.
-    setCorporaLoaded(true);
-    setListError(null);
-    return list;
-  }, []);
-
-  const refreshCorpora = useCallback(async () => {
-    try {
-      await readCorpora();
-    } catch (e) {
-      setListError(e);
-    }
-  }, [readCorpora]);
+  // A read still on its way is cancelled first, so an older answer cannot bring back a corpus that a newer one no
+  // longer lists.
+  const refreshCorpora = useCallback(
+    () => readAgain(queryClient, getApiCorporaQueryKey()), [queryClient]);
 
   // Search again decides the scope from a list read at the click, so a corpus deleted elsewhere since the screen opened
   // is not searched. A failed read restores no scope and says so. Only the last click is acted on, and only while Search
@@ -255,62 +276,64 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
   viewNow.current = view;
   const searchAgain = useCallback(async (row: LoggedSearch) => {
     const mine = ++againClick.current;
+    // Its own read, not the shared one, which a job's refresh may cancel while this waits.
     let list: Corpus[] = [];
     let listed = true;
-    const read = ++listRead.current;
+    const seen = queryClient.getQueryState(getApiCorporaQueryKey())?.dataUpdatedAt;
     try {
-      // Its own answer decides, even when a later read of the list is applied to the shell instead.
       list = await api.listCorpora();
-      if (read === listRead.current) { setCorpora(list); setCorporaListed(true); setListError(null); }
+      // Kept for the other screens unless a newer read has answered meanwhile.
+      if (queryClient.getQueryState(getApiCorporaQueryKey())?.dataUpdatedAt === seen) {
+        queryClient.setQueryData(getApiCorporaQueryKey(), list);
+        setAgainError(null);
+      }
     } catch (e) {
       listed = false;
-      if (read === listRead.current) setListError(e);
+      setAgainError(e);
     }
     if (mine !== againClick.current || viewNow.current !== 'searches') return;
     const { draft, scopeNotice } = draftFromLog(row, list, listed);
     search.searchAgain(draft, scopeNotice);
-    setView('search');
-    setSelected(null);
-  }, [search]);
+    openView('search');
+  }, [search, queryClient, openView]);
 
   // An error belongs to the screen it happened on. A failed read of the corpus list stays until a read succeeds, and a
   // failed search is kept with the search.
   useEffect(() => { setError(null); }, [view, selected]);
 
-  // Its own callback, so a decision on the Approvals screen can refresh the count it moved
-  // without waiting for the next poll.
-  const refreshHealth = useCallback(async () => {
-    // The session this poll is sent with, so a 401 names the one it was refused for.
-    const sent = getToken();
-    try {
-      setHealth(await api.health());
-      setHealthStale(false);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { onSignOut(sent); return; }
-      // A failed poll is NOT an outage. /healthz can be slow while indexing
-      // saturates Ollama, and blanking the state would paint both dots red during
-      // perfectly normal work, and a false alarm is as bad as a missed one. Keep the
-      // last known state and say that it is stale.
-      setHealthStale(true);
-    }
-  }, [onSignOut]);
+  const healthOptions = getHealthzOptions();
+  const healthQuery = useQuery({
+    ...healthOptions,
+    queryFn: async (context) => {
+      // The session this poll is sent with, so a 401 names the one it was refused for.
+      const sent = getToken();
+      // No new poll starts while one is waiting, so a request that never answers is given up on.
+      const signal = signalWithTimeout(context.signal, HEALTH_TIMEOUT_MS);
+      try {
+        return await healthOptions.queryFn!({ ...context, signal });
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) onSignOut(sent);
+        throw e;
+      }
+    },
+    refetchInterval: 15000,
+  });
+  const health = healthQuery.data ?? null;
+  // A failed poll is NOT an outage. /healthz can be slow while indexing saturates Ollama, and blanking the state
+  // would paint both dots red during perfectly normal work. The last answer is kept and marked as stale.
+  const healthStale = useLastError(healthQuery) !== null;
+  // So a decision on the Approvals screen can refresh the count it moved without waiting for the next poll.
+  const { refetch: refreshHealth } = healthQuery;
 
   // Search and Search history decide a scope against the corpus list: Search again checks the logged names and the kept
   // scope drops deleted corpora. A corpus deleted elsewhere (an MCP client, the API, another tab) reaches this list only by a
-  // read, so opening either screen reads it again. The first render is left to the load below.
+  // read, so opening either screen reads it again. The query above makes the first read.
   const viewSeen = useRef(view);
   useEffect(() => {
     if (viewSeen.current === view) return;
     viewSeen.current = view;
     if (view === 'search' || view === 'searches') void refreshCorpora();
   }, [view, refreshCorpora]);
-
-  useEffect(() => {
-    void refreshCorpora();
-    void refreshHealth();
-    const id = setInterval(refreshHealth, 15000);
-    return () => clearInterval(id);
-  }, [refreshCorpora, refreshHealth]);
 
   // Seed from the jobs listing, because the stream only carries what happens NEXT.
   // Opening the page during an index showed the corpus badge saying "indexing" with no
@@ -350,17 +373,21 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           // job is first heard of and when it ends.
           const started = !jobsHeard.current.has(p.jobId);
           jobsHeard.current.add(p.jobId);
-          if (started || !isRunning(p)) void refreshCorpora();
+          if (started || !isRunning(p)) {
+            void refreshCorpora();
+            void readAgain(queryClient, getApiJobsQueryKey());
+          }
         },
         () => setConnected(false),
         () => setConnected(true),
       ),
-    [refreshCorpora],
+    [refreshCorpora, queryClient],
   );
 
   // The screens that read the corpus list wait for it. Approvals, Access (which loads its own) and the Settings tabs do not.
   const needsCorpora = view === 'search' || view === 'corpora' || view === 'documents' || view === 'jobs' || view === 'searches';
   const ready = corporaLoaded || !needsCorpora;
+  const onRan = useSearchAddress(search, ready && view === 'search', corpora, corporaListed);
 
   // Present for an administrator and absent for a key, which cannot decide anything.
   const waiting = health?.pendingProposals ?? 0;
@@ -382,7 +409,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
       {/* `relative`: below the sm breakpoint the health panel is positioned against the bar, not
           against its button, which is wherever the wrapping put it. */}
       <header
-        className="relative flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2.5"
+        className="relative flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-card px-4 py-2.5"
       >
         {/* Its own width, never shrunk. As a shrinking flex-1 item the chips wrapped inside
             the bar into two ragged rows whenever the bar was narrower than about 1,016px,
@@ -394,12 +421,14 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           {nav.map((n) => (
             <Chip
               key={n.id}
+              // A link, so that a screen can be opened in another tab or copied.
+              asChild
               active={n.views.includes(view)}
               flat
               // Underlined like the tabs inside a section, in place of the fill that a chosen Chip has.
-              className={n.views.includes(view)
-                ? 'rounded-b-none border-b-2 border-transparent border-b-[var(--accent)] bg-transparent dark:border-transparent dark:border-b-[var(--accent)] dark:bg-transparent'
-                : undefined}
+              // Narrower than other chips, so the bar stays on one row at 1,024px with a scrollbar.
+              className={cn('px-2 has-[>svg]:px-2', n.views.includes(view)
+                && 'rounded-b-none border-b-2 border-transparent border-b-[var(--accent)] bg-transparent dark:border-transparent dark:border-b-[var(--accent)] dark:bg-transparent')}
               // `false`, not undefined, on the others: it is a valid aria-current value that
               // screen readers treat as absent, and it keeps every item in the bar
               // declaring the same kind of thing. Leaving it off made Chip fall back to
@@ -409,23 +438,27 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
               // Said whole, because the label and the count are separate elements and a screen
               // reader would join them as "Approvals3".
               aria-label={n.id === 'approvals' && waiting > 0 ? `Approvals, ${waiting} waiting` : undefined}
-              onClick={() => { setView(n.open); setSelected(null); }}
             >
-              <n.Icon />
-              {n.label}
-              {/* Only where something is waiting for the person at the screen: a count that
-                  reads zero all week is noise, and a dot that never goes away is ignored. */}
-              {n.id === 'approvals' && waiting > 0 && (
-                <Badge tone="warn" className="ml-0.5">{waiting}</Badge>
-              )}
+              <Link to={addressOf(n.open)}>
+                <n.Icon />
+                {n.label}
+                {/* Only where something is waiting for the person at the screen: a count that
+                    reads zero all week is noise, and a dot that never goes away is ignored. */}
+                {n.id === 'approvals' && waiting > 0 && (
+                  <Badge tone="warn" className="ml-0.5">{waiting}</Badge>
+                )}
+              </Link>
             </Chip>
           ))}
         </nav>
 
-        <div className="ml-auto flex shrink-0 items-center gap-4">
+        <div className="ml-auto flex shrink-0 items-center gap-3">
           <HealthDots health={health} connected={connected} stale={healthStale} />
           {/* Wrapped: passed directly, the click event would arrive as `failed`. */}
-          <Button onClick={() => onSignOut()}>
+          {/* The parameters leave the address with the session: left there, the next sign-in here would run the search in
+              it. Earlier history entries keep theirs. A session that expires keeps its parameters, so signing in again
+              returns to the same place. */}
+          <Button onClick={() => { navigate(pathname, { replace: true }); onSignOut(); }}>
             <LogOut />
             Sign out
           </Button>
@@ -435,7 +468,10 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
       <main className="mx-auto w-full max-w-[1180px] flex-1 p-4">
         {listError != null && (
           <div className="mb-4">
-            <ErrorBanner error={listError} onDismiss={() => setListError(null)} />
+            <ErrorBanner
+              error={listError}
+              onDismiss={() => { setAgainError(null); setDismissedError(corporaError); }}
+            />
           </div>
         )}
         {error != null && (
@@ -444,81 +480,99 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
           </div>
         )}
 
-        {!ready && (
+        {!ready ? (
           <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
+        ) : (
+          // One route to a view. Which view an address names is `parsePath`'s to say, so an unknown one, which it reads
+          // as Search, has no route of its own and is sent to Search.
+          <ErrorBoundary resetKey={shownAddress}>
+            <Routes>
+              {/* While the list has not loaded the scope is empty (nothing can be selected and Search again leaves it open), so `corporaListed` changes only the hint of the empty screen. */}
+              <Route caseSensitive path="search/*" element={(
+                <SearchView corpora={corpora} corporaListed={corporaListed} store={search} openFile={searchFile} onRan={onRan} />
+              )} />
+              <Route caseSensitive path="corpora/*" element={selected ? (
+                <CorpusDetail
+                  // One instance to a name: no rows, dialog or loaded id carries from one corpus to another.
+                  key={selected}
+                  name={selected}
+                  live={live}
+                  onBack={() => navigate(addressOf('corpora'))}
+                  openFile={corpusFile}
+                  shownListing={fileListing}
+                  // In place of the old address, which would answer Back with a corpus that is not there.
+                  onRenamed={(to) => navigate({ pathname: toPath({ view: 'corpora', corpus: to }), search: location.search }, { replace: true })}
+                  onRefresh={refreshCorpora}
+                  onError={setError}
+                />
+              ) : (
+                <CorporaView
+                  corpora={corpora}
+                  listed={corporaListed}
+                  live={live}
+                  onRefresh={refreshCorpora}
+                  onOpen={openCorpus}
+                  filter={corporaFilter}
+                  onFilter={setCorporaFilter}
+                  sort={corporaSort}
+                  onSort={setCorporaSort}
+                />
+              )} />
+              <Route caseSensitive path="documents/*" element={(
+                <DocumentsView corpora={corpora} onError={setError} onRefresh={refreshCorpora} openDocument={openDocument} />
+              )} />
+              <Route element={(
+                <>
+                  <Tabs
+                    label="Activity"
+                    value={view}
+                    onChange={openView}
+                    tabs={[{ value: 'jobs', label: 'Jobs' }, { value: 'searches', label: 'Search history' }]}
+                  />
+                  <Outlet />
+                </>
+              )}>
+                <Route caseSensitive path="jobs/*" element={<JobsView corpora={corpora} live={live} onError={setError} />} />
+                <Route caseSensitive path="searches/*" element={(
+                  <SearchesView
+                    corpusNames={corpora.map((c) => c.name)}
+                    onError={setError}
+                    onSearchAgain={(row) => { void searchAgain(row); }}
+                    shownFilter={searchesFilter}
+                  />
+                )} />
+              </Route>
+              <Route caseSensitive path="approvals/*" element={(
+                <ApprovalsView
+                  onError={setError}
+                  onDecided={() => { void refreshCorpora(); void refreshHealth(); }}
+                  shownTab={approvalsTab}
+                />
+              )} />
+              <Route caseSensitive path="access/*" element={<AccessView onError={setError} />} />
+              <Route element={(
+                <>
+                  <Tabs
+                    label="Settings"
+                    value={view}
+                    onChange={openView}
+                    tabs={[
+                      { value: 'settings', label: 'General' },
+                      { value: 'dependencies', label: 'Dependencies' },
+                      { value: 'models', label: 'Embedding models' },
+                    ]}
+                  />
+                  <Outlet />
+                </>
+              )}>
+                <Route caseSensitive path="models/*" element={<ModelsView />} />
+                <Route caseSensitive path="dependencies/*" element={<DependenciesView health={health} />} />
+                <Route caseSensitive path="settings/*" element={<SettingsView />} />
+              </Route>
+              <Route path="*" element={<Navigate to={toPath({ view: 'search' })} replace />} />
+            </Routes>
+          </ErrorBoundary>
         )}
-        {/* While the list has not loaded the scope is empty (nothing can be selected and Search again leaves it open), so `corporaListed` changes only the hint of the empty screen. */}
-        {ready && view === 'search' && <SearchView corpora={corpora} corporaListed={corporaListed} store={search} />}
-        {ready && view === 'corpora' && !selected && (
-          <CorporaView
-            corpora={corpora}
-            listed={corporaListed}
-            live={live}
-            onRefresh={refreshCorpora}
-            onOpen={setSelected}
-            filter={corporaFilter}
-            onFilter={setCorporaFilter}
-            sort={corporaSort}
-            onSort={setCorporaSort}
-          />
-        )}
-        {ready && view === 'corpora' && selected && (
-          <CorpusDetail
-            // One instance to a name: no rows, dialog or loaded id carries from one corpus to another.
-            key={selected}
-            name={selected}
-            live={live}
-            onBack={() => setSelected(null)}
-            onRenamed={(to) => {
-              // In place of the old address, which would answer Back with a corpus that is not there.
-              window.history.replaceState(null, '', toHash({ view: 'corpora', corpus: to }));
-              setSelected(to);
-            }}
-            onRefresh={refreshCorpora}
-            onError={setError}
-          />
-        )}
-        {ready && view === 'documents' && (
-          <DocumentsView corpora={corpora} onError={setError} onRefresh={refreshCorpora} />
-        )}
-        {ready && (view === 'jobs' || view === 'searches') && (
-          <Tabs
-            label="Activity"
-            value={view}
-            onChange={setView}
-            tabs={[{ value: 'jobs', label: 'Jobs' }, { value: 'searches', label: 'Search history' }]}
-          />
-        )}
-        {ready && view === 'jobs' && <JobsView corpora={corpora} live={live} onError={setError} />}
-        {ready && view === 'searches' && (
-          <SearchesView
-            corpusNames={corpora.map((c) => c.name)}
-            onError={setError}
-            onSearchAgain={(row) => { void searchAgain(row); }}
-          />
-        )}
-        {view === 'approvals' && (
-          <ApprovalsView
-            onError={setError}
-            onDecided={() => { void refreshCorpora(); void refreshHealth(); }}
-          />
-        )}
-        {view === 'access' && <AccessView onError={setError} />}
-        {(view === 'settings' || view === 'dependencies' || view === 'models') && (
-          <Tabs
-            label="Settings"
-            value={view}
-            onChange={setView}
-            tabs={[
-              { value: 'settings', label: 'General' },
-              { value: 'dependencies', label: 'Dependencies' },
-              { value: 'models', label: 'Embedding models' },
-            ]}
-          />
-        )}
-        {view === 'models' && <ModelsView />}
-        {view === 'dependencies' && <DependenciesView health={health} />}
-        {view === 'settings' && <SettingsView />}
       </main>
       {/* The version is absent until the first health answer, and from a server older than the field. */}
       <footer className="dim px-4 py-3 text-center text-xs">
@@ -713,7 +767,7 @@ export function HealthDots({ health, connected, stale }: { health: Health | null
             </p>
           )}
           <p className="mt-3 mx-0 mb-0">
-            <a className="underline underline-offset-2" href={toHash({ view: 'dependencies' })} onClick={() => setOpen(false)}>Open Dependencies</a>
+            <Link className="underline underline-offset-2" to={toPath({ view: 'dependencies' })} onClick={() => setOpen(false)}>Open Dependencies</Link>
           </p>
         </div>
       )}
@@ -842,8 +896,14 @@ export function SearchView({
   corpora,
   corporaListed = true,
   store,
+  openFile,
+  onRan,
 }: {
   corpora: Corpus[];
+  /** The file open over the screen, where the shell keeps it in the address. */
+  openFile?: Held<OpenFile | null>;
+  /** Called with the parameters that name each search run, and whether they take the place of the entry there. */
+  onRan?: (ran: string, replace: boolean) => void;
   /** Whether `corpora` was read from the server. A scope is checked against the list only when it was. */
   corporaListed?: boolean;
   /** The shell's store, which keeps the form and the results across screens. A screen without one keeps its own. */
@@ -852,7 +912,7 @@ export function SearchView({
   const own = useSearchStore();
   const { state, setState, begin, isLatest } = store ?? own;
   const { draft, result, error, explain, filtersOpen, busy, scopeNotice, pendingRun } = state;
-  const [viewing, setViewing] = useState<{ corpus: string; path: string; line?: number; through?: number } | null>(null);
+  const [viewing, setViewing] = useHeld<OpenFile | null>(openFile, null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const { query, mode, limit, section } = draft;
@@ -879,7 +939,7 @@ export function SearchView({
     if (taken.current) return;
     taken.current = true;
     setState((s) => ({ ...s, pendingRun: false }));
-    void run();
+    void run(undefined, true);
   }, [pendingRun]);
 
   useEffect(() => {
@@ -893,7 +953,7 @@ export function SearchView({
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  async function run(e?: React.FormEvent) {
+  async function run(e?: React.FormEvent, replace = false) {
     e?.preventDefault();
     // Enter submits while a search is running, and a search can finish after the screen was left and come back to. An
     // answer is kept only if no later search has started, so the screen shows the answer to what was asked last. Starting
@@ -903,7 +963,10 @@ export function SearchView({
       setState((s) => ({ ...s, busy: false }));
       return;
     }
-    setState((s) => ({ ...s, busy: true, error: null, scopeNotice: null }));
+    // The address names what was sent: a section chosen for a scope with no commit history is left out of both.
+    const ran = searchToParams({ ...draft, scope, section: hasHistory ? draft.section : ANY_SECTION }).toString();
+    setState((s) => ({ ...s, busy: true, error: null, scopeNotice: null, ran }));
+    onRan?.(ran, replace);
     try {
       const answer = await api.search(toRequest(draft, corpora, corporaListed));
       if (isLatest(mine)) setState((s) => ({ ...s, result: answer }));
@@ -1010,7 +1073,10 @@ export function SearchView({
 
       <ErrorBanner error={error} onDismiss={() => setState((s) => ({ ...s, error: null }))} />
       {scopeNotice && <Notice tone="warn">{scopeNotice}</Notice>}
-      {dropped.length > 0 && <Notice tone="warn">{droppedScopeNotice(dropped, scope.length)}</Notice>}
+      {/* The notice about a link that did not run already names what is missing. */}
+      {dropped.length > 0 && !scopeNotice?.includes(missingFromList(dropped)) && (
+        <Notice tone="warn">{droppedScopeNotice(dropped, scope.length)}</Notice>
+      )}
 
       {result?.degraded && (
         <Notice tone="warn">
@@ -1163,8 +1229,6 @@ export function SearchView({
 // ── Corpora ─────────────────────────────────────────────────────────────────
 
 /** The corpus states, in the order the State filter lists them, as the API sends them. */
-const CORPUS_STATES = ['ready', 'indexing', 'degraded', 'unavailable'];
-
 export function CorporaView({
   corpora,
   listed = true,
@@ -1516,8 +1580,13 @@ export function CorpusDetail({
   onRenamed,
   onRefresh,
   onError,
+  openFile,
+  shownListing,
 }: {
   name: string;
+  /** The file open over the page, and what the file list is narrowed by, where the shell keeps them in the address. */
+  openFile?: Held<OpenFile | null>;
+  shownListing?: Held<FileListing>;
   live: Record<string, Progress>;
   /** The corpus has a new name, which is its address on this page. */
   onRenamed: (name: string) => void;
@@ -1533,13 +1602,15 @@ export function CorpusDetail({
   // corpus's file count: with a name filter those are different numbers.
   const [totalFiles, setTotalFiles] = useState(0);
   const [offset, setOffset] = useState(0);
-  const [sort, setSort] = useState('path');
+  const [listing, setListing] = useHeld(shownListing, NO_LISTING);
+  const { name: nameFilter, status: filter, sort } = listing;
+  const setSort = (sort: string) => setListing({ ...listing, sort });
+  const setFilter = (status: string) => setListing({ ...listing, status });
+  const setNameFilter = (name: string) => setListing({ ...listing, name });
 
   // Debounced, because this now costs a round trip per change rather than a filter over
   // an array. 250ms is below the point a keystroke feels unacknowledged.
-  const [nameQuery, setNameQuery] = useState('');
-  const [filter, setFilter] = useState<string>('');
-  const [nameFilter, setNameFilter] = useState('');
+  const [nameQuery, setNameQuery] = useState(() => nameFilter.trim());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmFullReindex, setConfirmFullReindex] = useState(false);
 
@@ -1558,7 +1629,7 @@ export function CorpusDetail({
   // A null path is the form opened with nothing chosen; '' is the workspace root, which the
   // coverage notice passes for a gap there.
   const [addingSource, setAddingSource] = useState<{ path: string | null } | null>(null);
-  const [viewing, setViewing] = useState<{ path: string; line?: number } | null>(null);
+  const [viewing, setViewing] = useHeld<OpenFile | null>(openFile, null);
   const [gaps, setGaps] = useState<CoverageGap[]>([]);
   const [editingSource, setEditingSource] = useState<Corpus['sources'][number] | null>(null);
   const [editingDefaults, setEditingDefaults] = useState(false);
@@ -2032,7 +2103,7 @@ export function CorpusDetail({
                     // to wrap, and wrong for a title, where it breaks mid-word.
                     isDocumentName(f.relativePath) ? 'text-sm break-words' : 'mono text-xs break-all',
                   )}
-                  onClick={() => setViewing({ path: f.relativePath })}
+                  onClick={() => setViewing({ corpus: name, path: f.relativePath })}
                 >
                   {f.relativePath}
                 </button>
@@ -2080,6 +2151,7 @@ export function CorpusDetail({
           corpus={corpus.id}
           path={viewing.path}
           aroundLine={viewing.line}
+          throughLine={viewing.through}
           onClose={() => setViewing(null)}
         />
       )}
@@ -2858,7 +2930,6 @@ function groupRuns(jobs: Job[]): ({ kind: 'job'; job: Job } | { kind: 'quiet'; j
 }
 
 export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: Record<string, Progress>; onError: (e: unknown) => void }) {
-  const [jobs, setJobs] = useState<Job[] | null>(null);
   const names = useMemo(() => Object.fromEntries(corpora.map((c) => [c.id, c.name])), [corpora]);
   /** The chunk set a job is limited to, or undefined for a job over every set of its corpus. */
   const setOf = (job: Job) =>
@@ -2874,38 +2945,21 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
   // nothing over the top of everything that mattered.
   const [routine, setRoutine] = useState(false);
 
-  // Fast only while there is something to watch.
-  //
-  // This polled every four seconds for as long as the tab was open, whether or not
-  // anything was running — and the progress STREAM already pushes a running job's
-  // counters, which is what `live` holds. So the poll's job is to notice a run starting
-  // or finishing, and `live` notices the start first: a job appearing there flips this
-  // and the effect re-arms at the fast interval on the same tick.
-  const busy =
-    (jobs ?? []).some((j) => j.state === 'running' || j.state === 'queued')
-    || Object.values(live).some(isRunning);
-
-  useEffect(() => {
-    // Ignored after cleanup, results AND errors. This effect re-runs whenever the toggle
-    // moves or `busy` changes, and the request it started is still in flight: without
-    // this, an older reply lands after the newer one and paints the list it was NOT
-    // asked for — tick the box and the routine runs appear, then vanish when the
-    // activity-only reply arrives behind them, then come back on the next poll.
-    let cancelled = false;
-
-    const load = () => api.listJobs(routine ? 200 : 30, routine ? undefined : true)
-      .then((next) => { if (!cancelled) setJobs(next); })
-      .catch((e) => {
-        if (cancelled) return;
-        // A failed first load ends the wait, with the error above; a later one leaves the list that is there.
-        setJobs((current) => current ?? []);
-        onError(e);
-      });
-
-    void load();
-    const id = setInterval(load, busy ? 4000 : 30000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [onError, routine, busy]);
+  // Fast only while there is something to watch. The progress stream already pushes a running job's counters, which
+  // is what `live` holds, so the poll is there to notice a run starting or finishing.
+  const busyLive = Object.values(live).some(isRunning);
+  const jobsQuery = useQuery({
+    ...getApiJobsOptions({ query: routine ? { limit: 200 } : { limit: 30, activity: true } }),
+    refetchInterval: (query) =>
+      busyLive || (query.state.data ?? []).some((j) => j.state === 'running' || j.state === 'queued') ? 4000 : 30000,
+  });
+  // The last list that answered stays on screen while the other mode's loads, and when a read fails.
+  const [shown, setShown] = useState(jobsQuery.data);
+  if (jobsQuery.data && jobsQuery.data !== shown) setShown(jobsQuery.data);
+  // A failed first load ends the wait, with the error above, and it stays ended while this visit tries the load again.
+  const failed = jobsQuery.errorUpdateCount > 0 && jobsQuery.isFetchedAfterMount;
+  const jobs = jobsQuery.data ?? shown ?? (failed ? [] : null);
+  useReportError(jobsQuery, onError);
 
   // The heading stays whichever way this goes: every other view keeps its title over an
   // empty state, and a screen that loses its name is a screen you cannot tell you are on.
@@ -3044,9 +3098,24 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
 // ── Access ──────────────────────────────────────────────────────────────────
 
 export function AccessView({ onError }: { onError: (e: unknown) => void }) {
-  const [tokens, setTokens] = useState<Awaited<ReturnType<typeof api.listTokens>>>([]);
-  const [corpora, setCorpora] = useState<Corpus[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const queryClient = useQueryClient();
+  const tokensQuery = useQuery(getApiTokensOptions());
+  // Needed to render a mapping as names rather than ids, and to offer the ticks.
+  const corporaQuery = useQuery(getApiCorporaOptions());
+  const tokens = tokensQuery.data ?? NO_TOKENS;
+  const corpora = corporaQuery.data ?? NO_CORPORA;
+  // Both, so a key is not drawn with an id where its corpus's name is about to arrive. A failed first load ends the
+  // wait too, with the error above.
+  // The corpus list only supplies names, so a retry of one that failed leaves the keys on screen.
+  const loaded = (tokensQuery.data !== undefined || tokensQuery.isError)
+    && (corporaQuery.data !== undefined || corporaQuery.errorUpdateCount > 0);
+  // The scope and corpus dialogs copy a key's values and save them whole, so they open only from a list that has
+  // been read since this screen was opened and is not being read again.
+  const current = tokensQuery.isFetchedAfterMount && !tokensQuery.isFetching && !tokensQuery.isError;
+  // The corpus dialog's ticks come from the corpus list.
+  const canMap = current && corporaQuery.data !== undefined;
+  // A failed corpus list is reported by the shell's banner.
+  useReportError(tokensQuery, onError);
   const [creating, setCreating] = useState(false);
   const [mapping, setMapping] = useState<TokenSummary | null>(null);
   const [scoping, setScoping] = useState<TokenSummary | null>(null);
@@ -3055,26 +3124,16 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
   const [issued, setIssued] = useState<Awaited<ReturnType<typeof api.createToken>> | null>(null);
 
   const load = useCallback(async () => {
-    try {
-      // Needed to render a mapping as names rather than ids, and to offer the ticks. Set together, so a key is not
-      // drawn with an id where its corpus's name is about to arrive.
-      const [keys, all] = await Promise.all([api.listTokens(), api.listCorpora()]);
-      setTokens(keys);
-      setCorpora(all);
-    } catch (e) {
-      onError(e);
-    } finally {
-      // A failed first load ends the wait too, with the error above and the list it could not fill left empty.
-      setLoaded(true);
-    }
-  }, [onError]);
+    await Promise.all([
+      readAgain(queryClient, getApiTokensQueryKey()),
+      readAgain(queryClient, getApiCorporaQueryKey()),
+    ]);
+  }, [queryClient]);
 
   const nameOf = useCallback(
     (id: string) => corpora.find((c) => c.id === id)?.name ?? id,
     [corpora],
   );
-
-  useEffect(() => { void load(); }, [load]);
 
   const active = tokens.filter((t) => !t.revokedUtc);
   const revoked = tokens.filter((t) => t.revokedUtc);
@@ -3110,10 +3169,12 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
                         <Button size="xs" aria-label={`Rename the key ${t.name}`} onClick={() => setRenamingKey(t)}>
                           Rename
                         </Button>
-                        <Button size="xs" aria-label={`Edit scopes of ${t.name}`} onClick={() => setScoping(t)}>
+                        <Button size="xs" className={HELD} aria-label={`Edit scopes of ${t.name}`} aria-disabled={!current || undefined}
+                          onClick={() => { if (current) setScoping(t); }}>
                           Edit scopes
                         </Button>
-                        <Button size="xs" aria-label={`Edit corpora of ${t.name}`} onClick={() => setMapping(t)}>
+                        <Button size="xs" className={HELD} aria-label={`Edit corpora of ${t.name}`} aria-disabled={!canMap || undefined}
+                          onClick={() => { if (canMap) setMapping(t); }}>
                           Edit corpora
                         </Button>
                         {/* Outlined here and solid in the dialog that confirms it. */}
@@ -3254,6 +3315,12 @@ function KeyFacts({ token, nameOf }: { token: TokenSummary; nameOf: (id: string)
             ? <Badge tone="warn">no corpus</Badge>
             : token.corpusIds.map((id) => <Badge key={id}>{nameOf(id)}</Badge>)}
       </dd>
+      {token.expiresUtc && !token.revokedUtc && (
+        <>
+          <dt className="dim">Expires</dt>
+          <dd className="m-0 flex min-h-[24px] items-center">{localTime(token.expiresUtc)}</dd>
+        </>
+      )}
     </dl>
   );
 }
@@ -3495,6 +3562,7 @@ function CreateTokenModal({ onClose, onCreated, corpora }: {
   const [scopes, setScopes] = useState<string[]>(['search']);
   const [all, setAll] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
+  const [expiresInDays, setExpiresInDays] = useState('0');
   const [busy, setBusy] = useState(false);
 
   // Restricted to nothing is a state a key reaches when its corpus is removed. Issuing one that
@@ -3509,7 +3577,8 @@ function CreateTokenModal({ onClose, onCreated, corpora }: {
           e.preventDefault();
           setBusy(true);
           setError(null);
-          try { await onCreated(await api.createToken(name, scopes, reachOf(all, picked))); }
+          // 0, the choice of no expiry, is left out of the request.
+          try { await onCreated(await api.createToken(name, scopes, reachOf(all, picked), Number(expiresInDays) || undefined)); }
           catch (err) { setError(err); setBusy(false); }
         }}
       >
@@ -3526,6 +3595,15 @@ function CreateTokenModal({ onClose, onCreated, corpora }: {
           ) : (
             <CorpusReachField corpora={corpora} all={all} picked={picked} onAll={setAll} onPicked={setPicked} />
           )}
+        </Field>
+        <Field label="Expires" hint="The key stops working after this time. You cannot change it later.">
+          <Select className="w-auto" value={expiresInDays} onValueChange={setExpiresInDays} aria-label="Expires">
+            <SelectItem value="0">Never</SelectItem>
+            <SelectItem value="7">In 7 days</SelectItem>
+            <SelectItem value="30">In 30 days</SelectItem>
+            <SelectItem value="90">In 90 days</SelectItem>
+            <SelectItem value="365">In 1 year</SelectItem>
+          </Select>
         </Field>
         <div className="flex gap-2 justify-end mt-4">
           <Button type="button" onClick={onClose}>Cancel</Button>

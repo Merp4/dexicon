@@ -235,9 +235,14 @@ public sealed class IgnoreRuleSet
     ///
     /// Conservative on purpose: it answers "possibly" wherever it cannot be sure, because
     /// being wrong means silently not indexing a file that is indexed today. `!*.md`
-    /// applies at every depth and stops all pruning; `!.vscode/launch.json` stops `.vscode`
-    /// from being pruned and nothing else, which is the case that prompted this, since
-    /// `.vscode/` is always excluded and that one file is deliberately kept.
+    /// applies at every depth; `!.vscode/launch.json` stops `.vscode` from being pruned
+    /// and nothing else, which is the case that prompted this, since `.vscode/` is always
+    /// excluded and that one file is deliberately kept.
+    ///
+    /// Only a negation after the last rule that ignores the directory counts. That rule
+    /// matches every path beneath the directory too, and a later rule wins, so it outranks
+    /// every negation before it. A source's exclude globs are the last rules, so no
+    /// negation in an ignore file makes the walk enter a directory they exclude.
     ///
     /// It answers about the rules this set holds, which during a walk is the rules in scope
     /// where the question is asked: the root's, plus those of every directory already
@@ -251,19 +256,38 @@ public sealed class IgnoreRuleSet
     public bool MayReincludeBeneath(string relativeDirectory)
     {
         var directory = relativeDirectory.AsSpan();
-        foreach (var rule in _rules)
+        long steps = 0;
+        var masks = PathMasks.Rent();
+        try
         {
-            if (!rule.Negated) continue;
-            if (rule.MatchesAnyDepth || rule.LiteralPrefix.Length == 0) return true;
-
-            // The negation sits under this directory, or this directory sits under it.
-            var prefix = rule.LiteralPrefix.AsSpan();
-            if (Fold.Equal(prefix, directory)) return true;
-            if (IsBeneath(prefix, directory)) return true;
-            if (IsBeneath(directory, prefix)) return true;
+            for (var i = _rules.Count - 1; i >= 0; i--)
+            {
+                var rule = _rules[i];
+                if (rule.Negated)
+                {
+                    if (CouldReachBeneath(rule, directory)) return true;
+                }
+                else if (rule.Pattern.Match(directory, beneath: false, masks, ref steps))
+                {
+                    return false;
+                }
+            }
+        }
+        finally
+        {
+            masks.Return();
         }
 
         return false;
+    }
+
+    private static bool CouldReachBeneath(Rule rule, ReadOnlySpan<char> directory)
+    {
+        if (rule.MatchesAnyDepth || rule.LiteralPrefix.Length == 0) return true;
+
+        // The negation sits under this directory, or this directory sits under it.
+        var prefix = rule.LiteralPrefix.AsSpan();
+        return Fold.Equal(prefix, directory) || IsBeneath(prefix, directory) || IsBeneath(directory, prefix);
     }
 
     /// <summary>Whether <paramref name="path"/> is inside <paramref name="directory"/>, on a slash.</summary>
@@ -1040,9 +1064,11 @@ public sealed class WorkspaceWalker
     }
 
     /// <summary>
-    /// A NUL byte in the first <see cref="BinarySniffBytes"/> bytes. The walker skips such a file, and an upload
-    /// with no document extractor is refused by the same test (DocumentService.ExtractAsync).
+    /// A NUL byte in the first <see cref="BinarySniffBytes"/> bytes of a file with no UTF-16 byte order mark: UTF-16
+    /// text has a NUL in every other byte. The walker skips such a file, and an upload with no document extractor is
+    /// refused by the same test (DocumentService.ExtractAsync).
     /// </summary>
     internal static bool LooksBinary(ReadOnlySpan<byte> bytes) =>
-        bytes[..Math.Min(bytes.Length, BinarySniffBytes)].IndexOf((byte)0) >= 0;
+        Extraction.TextFileEncoding.Utf16Bom(bytes) is null
+        && bytes[..Math.Min(bytes.Length, BinarySniffBytes)].IndexOf((byte)0) >= 0;
 }

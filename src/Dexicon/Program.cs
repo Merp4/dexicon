@@ -96,7 +96,7 @@ builder.Services.AddScoped<IModelCatalog, ModelCatalog>();
 builder.Services.AddScoped<ModelProbe>();
 builder.Services.AddSingleton<IVectorStore, QdrantVectorStore>();
 builder.Services.AddSingleton<IndexProgressBroadcaster>();
-builder.Services.AddSingleton<IMemoryCacheEvictor, MemoryCacheEvictor>();
+builder.Services.AddSingleton<IPrincipalEvictor, PrincipalEvictor>();
 
 builder.Services.AddSingleton<AdminSessions>();
 builder.Services.AddSingleton<LoginThrottle>();
@@ -323,28 +323,18 @@ finally
     await Log.CloseAndFlushAsync();
 }
 
-/// <summary>Evicts cached principals so a revoked token stops working immediately.</summary>
-internal sealed class MemoryCacheEvictor(IMemoryCache cache) : IMemoryCacheEvictor
+/// <summary>
+/// Stops a cached principal being used after its key is revoked, renamed or given other scopes. The generation is part
+/// of the key a principal is cached under, so entries from an earlier one are never read again and expire on their own.
+/// The cache is shared with model and query-embedding entries, which this leaves in place.
+/// </summary>
+internal sealed class PrincipalEvictor : IPrincipalEvictor
 {
     private long _generation;
 
     public long Generation => Interlocked.Read(ref _generation);
 
-    public void EvictPrincipals()
-    {
-        // Before the clear. From here every request looks under the new generation, so the
-        // clear only frees memory: an entry written late under the old one is never read.
-        Interlocked.Increment(ref _generation);
-
-        // MemoryCache has no prefix-scan, and the principal TTL is 60s, so the blunt
-        // instrument is the correct one: revocation is rare and correctness beats a few
-        // re-verifications.
-        //
-        // It is only correct while this cache holds nothing but principals. Admin sessions
-        // and the sign-in throttle each keep their own store for exactly that reason;
-        // putting them here signed the operator out whenever they revoked a key.
-        if (cache is MemoryCache mc) mc.Clear();
-    }
+    public void EvictPrincipals() => Interlocked.Increment(ref _generation);
 }
 
 /// <summary>
