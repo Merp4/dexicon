@@ -24,11 +24,11 @@ const DOCUMENT_FORMAT = /(?<=[^/])\.(pdf|docx|pptx|epub|html?)$/i;
  * document, and with the PDF and the EPUB of one book in a corpus, each set may answer with a different one.
  */
 export function documentOf(hit: SearchHit): string {
-  const path = hit.filePath.replace(DOCUMENT_FORMAT, '');
+  const path = hit.filePath.replaceAll('\\', '/').replace(DOCUMENT_FORMAT, '');
   if (hit.sourceRoot == null) return `${hit.sourceId ?? ''}\0${path}`.toLowerCase();
 
   // The path from the workspace root, so that one file indexed through two overlapping sources is one document.
-  const folder = hit.sourceRoot.replace(/^\/+|\/+$/g, '');
+  const folder = hit.sourceRoot.replaceAll('\\', '/').replace(/^\/+|\/+$/g, '');
   return (folder ? `${folder}/${path}` : path).toLowerCase();
 }
 

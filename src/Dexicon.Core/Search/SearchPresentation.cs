@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using Dexicon.Core.Extraction;
-using Dexicon.Core.Indexing;
 
 namespace Dexicon.Core.Search;
 
@@ -238,8 +237,7 @@ public static class SearchPresentation
     /// </summary>
     internal static string TitleKey(SearchHit hit)
     {
-        // Forward converts the operating system's separator only: on Linux a backslash is part of a name.
-        var name = WorkspaceDiscovery.Forward(hit.FilePath);
+        var name = hit.FilePath.Replace('\\', '/');
         var slash = name.LastIndexOf('/');
         var dir = slash < 0 ? string.Empty : name[..(slash + 1)];
         var file = slash < 0 ? name : name[(slash + 1)..];
@@ -250,7 +248,7 @@ public static class SearchPresentation
         if (hit.SourceRoot is not { } root) return $"{hit.SourceId}\0{dir}{file}";
 
         // The path from the workspace root, so that one file indexed through two overlapping sources has one key.
-        var folder = WorkspaceDiscovery.Forward(root).Trim('/');
+        var folder = root.Replace('\\', '/').Trim('/');
         return folder.Length == 0 ? $"{dir}{file}" : $"{folder}/{dir}{file}";
     }
 }

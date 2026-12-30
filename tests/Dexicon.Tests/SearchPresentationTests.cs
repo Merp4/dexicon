@@ -152,6 +152,8 @@ public sealed class SearchPresentationDistinctTests
     [Theory]
     [InlineData("books", "ai/Handbook.pdf", "books/ai", "Handbook.pdf")]
     [InlineData("", "books/Handbook.pdf", "books", "Handbook.pdf")]
+    [InlineData("books", "ai/Handbook.pdf", "books\\ai", "Handbook.pdf")]
+    [InlineData("books", "ai\\Handbook.pdf", "books/ai", "Handbook.pdf")]
     public void AFileReachedThroughTwoOverlappingSourcesIsOneResult(string outerRoot, string outerPath, string innerRoot, string innerPath)
     {
         var hits = new[] { Hit(outerPath, 0.9f, outerRoot), Hit(innerPath, 0.8f, innerRoot) };
@@ -169,14 +171,6 @@ public sealed class SearchPresentationDistinctTests
         };
 
         SearchPresentation.DistinctByTitle(hits, 5).Count.ShouldBe(2);
-    }
-
-    [Fact]
-    public void ABackslashInAFolderNameIsASeparatorOnlyOnWindows()
-    {
-        var hits = new[] { Hit("Handbook.pdf", 0.9f, "books\\ai"), Hit("ai/Handbook.pdf", 0.8f, "books") };
-
-        SearchPresentation.DistinctByTitle(hits, 5).Count.ShouldBe(OperatingSystem.IsWindows() ? 1 : 2);
     }
 
     [Fact]
