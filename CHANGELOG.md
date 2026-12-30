@@ -16,14 +16,22 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
-## Unreleased
+## 0.14.0 — 2026-12-30
+
+Links to searches and files, themes, a list of the files a job could not index, licence notices in the container image, and fixes to how folders are walked.
+
+### ⚠️ Upgrading
+
+- **One migration.** `RecordJobFileFailures` adds a `job_failures` table. No key's scopes or reach change, and nothing is re-chunked. On a copy of a catalogue that 0.14.0 had upgraded and written to, 0.13.0 signed in, listed the corpora and keys, and searched without errors.
+- **The next refresh can change what is indexed.** UTF-16 files with a byte order mark are now indexed, which embeds them. A `.dexiconignore` inside a folder that a refresh now skips is no longer read, so files that its `!` lines brought back leave the index.
+- **A search with an unknown `language` is now refused.** It used to return no results. Check any script or agent instructions that pass one.
 
 ### Added
 
 - **Links to searches, files and filtered lists.** The address now holds the search on screen with its filters, an open file or document, the filters of the Corpora list, of a corpus's file list and of Search history, and the Approvals tab. Reloading, bookmarking or sending the address shows the same thing, and Back returns to the search before or closes the open file. Search text is therefore kept in the browser's history, also when `DEXICON_SEARCHLOG_STOREQUERYTEXT=false`. The web UI now routes with react-router, and existing addresses are unchanged.
-- **Each job on the Jobs tab lists the files it could not index**, with the reason for each, when you choose its failed count. A job records at most 100. A job that indexed nothing and failed a file is listed only with "Show routine refreshes". `GET /api/jobs/{id}/failures` returns the same list. Upgrading adds a `job_failures` table, and earlier jobs have no list.
+- **Each job on the Jobs tab lists the files it could not index**, with the reason for each, when you choose its failed count. A job records at most 100. A job that succeeded, indexed nothing and failed a file is listed only with "Show routine refreshes", and is deleted with its list after seven days unless it is the newest job of its corpus. `GET /api/jobs/{id}/failures` returns the same list. Upgrading adds a `job_failures` table, and earlier jobs have no list.
 - **A new key can be given an expiry on the Access page:** 7, 30 or 90 days, or one year. A key with an expiry shows the date.
-- **The container image carries licence notices.** `/app/LICENSE` and `/app/NOTICE`, the NuGet notices and the GPL, LGPL and MPL texts under `/app/third-party`, and the web UI's notices at `/third-party-licenses.txt`. `alpine-packages.txt` there lists each Alpine package and where to find its source. The images up to 0.13.0 have none of them. The [licence review](docs/10-security-secrets.md#licence-review-of-the-dependency-tree) is redone, and now describes the Alpine packages in the image and the embedding model terms.
+- **The container image carries licence notices.** `/app/LICENSE` and `/app/NOTICE`, the NuGet notices and the GPL, LGPL and MPL texts under `/app/third-party`, and the web UI's notices at `/third-party-licenses.txt`. `/app/third-party/alpine-packages.txt` lists each Alpine package and where to find its source. The images up to 0.13.0 have none of them. The [licence review](docs/10-security-secrets.md#licence-review-of-the-dependency-tree) is redone, and now describes the Alpine packages in the image and the embedding model terms.
 - **Settings, General has a theme, an accent colour and a density choice.** The themes are default, slate, midnight, blue, teal, green, red, plum, sepia and contrast, each with a light and a dark form. The eight accent colours (blue, indigo, violet, pink, teal, brown, slate and ink) colour buttons and selections. Compact density puts less space between and inside controls. The light or dark choice is now labelled Mode, and all four are remembered in the browser.
 
 ### Changed
@@ -31,6 +39,7 @@ with no section here fails its release rather than publishing an undescribed one
 - The sign-in page shows where to find the password behind **Where do I find the password?**, and after a wrong password.
 - **Returning to the browser tab reloads health, corpora, jobs, approvals and keys**, and the health, Jobs and Approvals polls stop while the tab is hidden. Going back to Jobs, Approvals or Access within five minutes shows what it last loaded while it reloads. On Access, **Edit scopes** and **Edit corpora** wait for the reload. Search history still waits for **Refresh**.
 - The current section in the top bar is underlined instead of filled with the accent colour.
+- The dependency health panel scrolls when it is taller than the room below its button, and closes when focus moves elsewhere.
 - The top bar stays on one row in a window 1,024 pixels wide.
 - The warning for fewer results than asked for no longer names the `distinctTitles` parameter. It says to turn off "one hit per title".
 - Times such as **finished 3h ago** on jobs, sources and the revoke dialog show the date and time when you hover over them.
@@ -42,7 +51,7 @@ with no section here fails its release rather than publishing an undescribed one
 - A corpus that is unavailable or degraded says what that means and where to find the reason.
 - Approvals name each setting in words, for example **Size limit (KB)** in place of `maxFileKb`.
 - Search history suggests key and corpus names in its filters. The Jobs tab names the chunk set that a job is limited to, and describes its phase in words.
-- **The MCP tool descriptions, the server's error messages and the `dexicon-search` skill are rewritten in plain words.** No argument, default or limit changed. The reason in a `! DEGRADED:` line is now `the embedding service is unavailable, so only keyword results are shown`, and the title of the 503 that a git failure returns is `Could not run git`. A client that compares these texts exactly needs the new ones.
+- **The MCP tool descriptions, the server's error messages and the `dexicon-search` skill are rewritten in plain words.** No argument, default or limit changed. The degraded reason (`degradedReason` over REST, the `! DEGRADED:` line over MCP) is now `the embedding service is unavailable, so only keyword results are shown`, and the title of the 503 that a git failure returns is `Could not run git`. A client that compares these texts exactly needs the new ones.
 - The error for a `source` that matches nothing lists a source at the workspace root as `/`. It was listed as an empty name.
 - In MCP search results and in context passages, a source at the workspace root is labelled `in /` when the results come from several source folders. It had no label, and results from that source and one other folder had no labels at all. The **Source** filter on the Search screen suggests it as `/ (source at the workspace root)`.
 - **The skill is at `dexicon-skill-version: 14` and `dexicon-corpora.py` at `dexicon-hook-version: 3`**, with wording changes only, so updating is optional. To update, run `scripts/install-mcp.ps1 -What skill` and `scripts/install-mcp.ps1 -What hooks`.
