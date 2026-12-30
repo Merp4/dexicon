@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState, type ComponentProps } from 'react';
 import { CorporaView } from './CorporaView';
 import { NO_CORPORA_FILTER, useCorporaSort, type CorporaFilter } from './corporaList';
 import { ApiError, type Corpus, type EmbeddingModelInfo } from './api';
+import { renderWithQuery as render } from './test/query';
 
 /**
  * Creating a corpus, and choosing what will embed it.

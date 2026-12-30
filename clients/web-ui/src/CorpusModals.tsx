@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { api, ApiError, type Corpus } from './api';
 import { Badge, Button, ErrorBanner, Field, Input, Modal, Notice, Spinner } from './ui';
 import { RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
@@ -15,13 +16,14 @@ export function DescriptionModal({ corpus, onClose, onSaved }: {
   // comparing with the newer value would send the older text back over it on a Save with nothing typed.
   const [stored] = useState(corpus.description ?? '');
   const [description, setDescription] = useState(stored);
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
+  // An empty string clears it. A field left out would leave it as it is.
+  const save = useMutation({ mutationFn: async () => { await api.updateCorpus(corpus.id, { description }); await onSaved(); } });
+  const busy = save.isPending;
 
   // Only a description stored through the API can be over the limit: the input stops typing at it.
   const tooLong = description !== stored && description.length > DESCRIPTION_MAX;
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
     // Nothing typed, nothing sent: the input drops line breaks from a stored value, and saving what it
     // shows would rewrite a description nobody edited.
@@ -29,21 +31,12 @@ export function DescriptionModal({ corpus, onClose, onSaved }: {
       onClose();
       return;
     }
-    setBusy(true);
-    setError(null);
-    try {
-      // An empty string clears it. A field left out would leave it as it is.
-      await api.updateCorpus(corpus.id, { description });
-      await onSaved();
-    } catch (err) {
-      setError(err);
-      setBusy(false);
-    }
+    save.mutate();
   }
 
   return (
     <Modal title={`Description of ${corpus.name}`} onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={save.error} onDismiss={save.reset} />
       <form onSubmit={submit}>
         <Field label="Description" hint={DESCRIPTION_HINT}>
           <Input
@@ -75,15 +68,22 @@ export function RemoveSourceModal({ corpus, source, onClose, onRemoved }: {
   onClose: () => void;
   onRemoved: () => Promise<void>;
 }) {
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
+  const remove = useMutation({
+    mutationFn: async () => {
+      // Gone already, removed by another request, is what was asked for. The list is read again either way.
+      try { await api.removeSource(corpus.id, source.id); }
+      catch (e) { if (!(e instanceof ApiError && e.status === 404)) throw e; }
+      await onRemoved();
+    },
+  });
+  const busy = remove.isPending;
   const where = sourceName(source);
   // An upload source holds documents, not files in a folder.
   const unit = (n: number) => source.kind === 'upload' ? (n === 1 ? 'document' : 'documents') : unitOf(source, n);
 
   return (
     <Modal title={`Remove ${where}?`} onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={remove.error} onDismiss={remove.reset} />
       {/* No typed confirmation, unlike deleting a corpus: a folder is recoverable by adding
           it back, and the cost of getting it wrong is a reindex rather than an index that no
           longer exists. Uploaded documents are not: they are deleted unless another corpus
@@ -103,18 +103,7 @@ export function RemoveSourceModal({ corpus, source, onClose, onRemoved }: {
         <Button
           variant="danger"
           disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try { await api.removeSource(corpus.id, source.id); await onRemoved(); }
-            catch (e) {
-              // Gone already, removed by another request. The list is read again, which is what the
-              // person wanted to see.
-              if (e instanceof ApiError && e.status === 404) { await onRemoved(); return; }
-              setError(e);
-              setBusy(false);
-            }
-          }}
+          onClick={() => remove.mutate()}
         >
           <Trash2 />
           {busy ? 'Removing…' : 'Remove source'}
@@ -125,8 +114,8 @@ export function RemoveSourceModal({ corpus, source, onClose, onRemoved }: {
 }
 
 export function DeleteCorpusModal({ corpus, onClose, onDeleted }: { corpus: Corpus; onClose: () => void; onDeleted: () => Promise<void> }) {
-  const [error, setError] = useState<unknown>(null);
   const [typed, setTyped] = useState('');
+  const remove = useMutation({ mutationFn: async () => { await api.deleteCorpus(corpus.id); await onDeleted(); } });
 
   // Every set's, because deleting the corpus deletes all of them. `corpus.chunkCount` is
   // the default set's alone, so a corpus cut two ways under-stated what this destroys.
@@ -135,7 +124,7 @@ export function DeleteCorpusModal({ corpus, onClose, onDeleted }: { corpus: Corp
 
   return (
     <Modal title={`Delete ${corpus.name}?`} onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={remove.error} onDismiss={remove.reset} />
       <p className="mt-0 text-sm">
         This deletes {count(chunks, 'chunk')}
         {sets.length > 1 && ` across its ${sets.length} chunk sets`} from the vector store and removes the corpus from
@@ -150,11 +139,8 @@ export function DeleteCorpusModal({ corpus, onClose, onDeleted }: { corpus: Corp
       <div className="flex gap-2 justify-end">
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="danger"
-          disabled={typed !== corpus.name}
-          onClick={async () => {
-            setError(null);
-            try { await api.deleteCorpus(corpus.id); await onDeleted(); } catch (e) { setError(e); }
-          }}
+          disabled={typed !== corpus.name || remove.isPending}
+          onClick={() => remove.mutate()}
         >
           <Trash2 />
           Delete permanently
@@ -189,8 +175,8 @@ export function FullReindexModal({
   /** Where focus goes when this closes; see Modal. */
   finalFocus: () => HTMLElement | null;
 }) {
-  const [error, setError] = useState<unknown>(null);
-  const [queueing, setQueueing] = useState(false);
+  const reindex = useMutation({ mutationFn: async (full: boolean) => { await api.reindex(corpus.id, full); onClose(); } });
+  const queueing = reindex.isPending;
 
   // Every set, because the job names no chunk set and the indexer then runs each of them.
   // A corpus cut two ways costs both, which is not visible anywhere else on this screen.
@@ -216,21 +202,9 @@ export function FullReindexModal({
   // it.
   const unit = unitFor(corpus.sources, failed);
 
-  const run = async (full: boolean) => {
-    setQueueing(true);
-    setError(null);
-    try {
-      await api.reindex(corpus.id, full);
-      onClose();
-    } catch (e) {
-      setError(e);
-      setQueueing(false);
-    }
-  };
-
   return (
     <Modal title={`Full reindex of ${corpus.name}?`} onClose={onClose} width={560} finalFocus={finalFocus}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={reindex.error} onDismiss={reindex.reset} />
       <p className="mt-0 text-sm">
         Every {unitFor(corpus.sources, 1)} is read again, even if it has not changed, and embedded again if its text
         can be read, in{' '}
@@ -296,11 +270,11 @@ export function FullReindexModal({
 
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <Button onClick={onClose} autoFocus>Cancel</Button>
-        <Button disabled={queueing} onClick={() => void run(false)}>
+        <Button disabled={queueing} onClick={() => reindex.mutate(false)}>
           <RefreshCw />
           Refresh instead
         </Button>
-        <Button variant="danger" disabled={queueing} onClick={() => void run(true)}>
+        <Button variant="danger" disabled={queueing} onClick={() => reindex.mutate(true)}>
           {queueing ? <Spinner /> : <RotateCcw />}
           Reindex everything
         </Button>

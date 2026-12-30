@@ -1,4 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { Upload } from 'lucide-react';
 import { api, type ConfigExport, type ConfigImportResult, type ImportItem } from './api';
 import { Badge, Button, ErrorBanner, Modal, Notice, Spinner, type Tone } from './ui';
@@ -30,15 +31,22 @@ export function summary(counts: Record<string, number>): string {
 export function ConfigUpload() {
   const [loaded, setLoaded] = useState<{ name: string; body: ConfigExport } | null>(null);
   const [result, setResult] = useState<ConfigImportResult | null>(null);
-  const [busy, setBusy] = useState<'check' | 'apply' | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  // Why the chosen file could not be read.
+  const [unreadable, setUnreadable] = useState<Error | null>(null);
   const [confirming, setConfirming] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+
+  const importing = useMutation({
+    mutationFn: ({ body, apply }: { body: ConfigExport; apply: boolean }) => api.importConfig(body, apply),
+    onSuccess: setResult,
+  });
+  const busy = !importing.isPending ? null : importing.variables.apply ? 'apply' : 'check';
 
   async function choose(e: ChangeEvent<HTMLInputElement>) {
     const picked = e.target.files?.[0];
     setResult(null);
-    setError(null);
+    setUnreadable(null);
+    importing.reset();
     setLoaded(null);
     if (!picked) return;
 
@@ -47,21 +55,14 @@ export function ConfigUpload() {
       if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Error('not an object');
       setLoaded({ name: picked.name, body: body as ConfigExport });
     } catch {
-      setError(new Error(`${picked.name} is not a JSON configuration file.`));
+      setUnreadable(new Error(`${picked.name} is not a JSON configuration file.`));
     }
   }
 
-  async function run(apply: boolean) {
+  function run(apply: boolean) {
     if (!loaded) return;
-    setBusy(apply ? 'apply' : 'check');
-    setError(null);
-    try {
-      setResult(await api.importConfig(loaded.body, apply));
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(null);
-    }
+    setUnreadable(null);
+    importing.mutate({ body: loaded.body, apply });
   }
 
   const checked = result !== null && !result.applied;
@@ -92,7 +93,7 @@ export function ConfigUpload() {
       />
 
       <div className="flex flex-wrap gap-2">
-        <Button disabled={!loaded || busy !== null} onClick={() => void run(false)}>
+        <Button disabled={!loaded || busy !== null} onClick={() => run(false)}>
           {busy === 'check' ? <Spinner /> : <Upload />}
           {busy === 'check' ? 'Checking…' : 'Check the file'}
         </Button>
@@ -101,7 +102,7 @@ export function ConfigUpload() {
         </Button>
       </div>
 
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={importing.error ?? unreadable} onDismiss={() => { importing.reset(); setUnreadable(null); }} />
 
       {result && (
         <div className="mt-3 grid gap-2">
@@ -139,7 +140,7 @@ export function ConfigUpload() {
           </p>
           <div className="flex justify-end gap-2">
             <Button onClick={() => setConfirming(false)}>Cancel</Button>
-            <Button variant="danger" onClick={() => { setConfirming(false); void run(true); }}>Apply</Button>
+            <Button variant="danger" onClick={() => { setConfirming(false); run(true); }}>Apply</Button>
           </div>
         </Modal>
       )}

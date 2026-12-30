@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { SettingsView } from './SettingsView';
+import { renderWithQuery as render } from './test/query';
 
 it('has the configuration export and import in one panel', () => {
   render(<SettingsView />);

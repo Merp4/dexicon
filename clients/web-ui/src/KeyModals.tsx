@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { api, type Corpus, type TokenSummary, type CorpusReach } from './api';
 import {
   Button,
@@ -27,11 +28,11 @@ export function RevokeTokenModal({ token, onClose, onRevoked }: {
   onClose: () => void;
   onRevoked: () => Promise<void>;
 }) {
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
+  const revoke = useMutation({ mutationFn: async () => { await api.revokeToken(token.id); await onRevoked(); } });
+  const busy = revoke.isPending;
   return (
     <Modal title={`Revoke ${token.name}?`} onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={revoke.error} onDismiss={revoke.reset} />
       <p className="mt-0 text-sm">
         {token.lastUsedUtc
           ? <span title={localTime(token.lastUsedUtc)}>{`It was last used ${relativeTime(token.lastUsedUtc)}. `}</span>
@@ -44,12 +45,7 @@ export function RevokeTokenModal({ token, onClose, onRevoked }: {
         <Button
           variant="danger"
           disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try { await api.revokeToken(token.id); await onRevoked(); }
-            catch (e) { setError(e); setBusy(false); }
-          }}
+          onClick={() => revoke.mutate()}
         >
           {busy ? 'Revoking…' : 'Revoke key'}
         </Button>
@@ -147,20 +143,17 @@ export function ScopesModal({ token, onClose, onSaved }: {
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const [error, setError] = useState<unknown>(null);
   const [scopes, setScopes] = useState<string[]>(() => scopesOf(token));
-  const [busy, setBusy] = useState(false);
+  const save = useMutation({ mutationFn: async () => { await api.setTokenScopes(token.id, scopes); await onSaved(); } });
+  const busy = save.isPending;
 
   return (
     <Modal title={`What ${token.name} can do`} onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={save.error} onDismiss={save.reset} />
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          setBusy(true);
-          setError(null);
-          try { await api.setTokenScopes(token.id, scopes); await onSaved(); }
-          catch (err) { setError(err); setBusy(false); }
+          save.mutate();
         }}
       >
         <ScopeField value={scopes} onChange={setScopes} />
@@ -254,21 +247,18 @@ export function CorpusMappingModal({ token, corpora, onClose, onSaved }: {
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const [error, setError] = useState<unknown>(null);
   const [all, setAll] = useState(token.allCorpora);
   const [picked, setPicked] = useState<string[]>(token.corpusIds);
-  const [busy, setBusy] = useState(false);
+  const save = useMutation({ mutationFn: async () => { await api.setTokenCorpora(token.id, reachOf(all, picked)); await onSaved(); } });
+  const busy = save.isPending;
 
   return (
     <Modal title={`What ${token.name} can reach`} onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={save.error} onDismiss={save.reset} />
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          setBusy(true);
-          setError(null);
-          try { await api.setTokenCorpora(token.id, reachOf(all, picked)); await onSaved(); }
-          catch (err) { setError(err); setBusy(false); }
+          save.mutate();
         }}
       >
         <CorpusReachField corpora={corpora} all={all} picked={picked} onAll={setAll} onPicked={setPicked} />
@@ -290,13 +280,18 @@ export function CreateTokenModal({ onClose, onCreated, corpora }: {
   onCreated: (t: Awaited<ReturnType<typeof api.createToken>>) => Promise<void>;
   corpora: Corpus[];
 }) {
-  const [error, setError] = useState<unknown>(null);
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState<string[]>(['search']);
   const [all, setAll] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
   const [expiresInDays, setExpiresInDays] = useState('0');
-  const [busy, setBusy] = useState(false);
+  // 0, the choice of no expiry, is left out of the request.
+  const create = useMutation({
+    mutationFn: async () => {
+      await onCreated(await api.createToken(name, scopes, reachOf(all, picked), Number(expiresInDays) || undefined));
+    },
+  });
+  const busy = create.isPending;
 
   // Restricted to nothing is a state a key reaches when its corpus is removed. Issuing one that
   // way is a key that cannot do anything, so it is not offered.
@@ -304,15 +299,11 @@ export function CreateTokenModal({ onClose, onCreated, corpora }: {
 
   return (
     <Modal title="New key" onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={create.error} onDismiss={create.reset} />
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          setBusy(true);
-          setError(null);
-          // 0, the choice of no expiry, is left out of the request.
-          try { await onCreated(await api.createToken(name, scopes, reachOf(all, picked), Number(expiresInDays) || undefined)); }
-          catch (err) { setError(err); setBusy(false); }
+          create.mutate();
         }}
       >
         <Field label="Name" hint="Which agent this is for. It appears in Search history and in the server log.">

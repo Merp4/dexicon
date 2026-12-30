@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { api, type EmbeddingModelInfo } from './api';
 import { Button, ErrorBanner, Field, Input, Modal, Select, SelectItem, Spinner, formatBytes } from './ui';
 import { sameModelName } from './lib/modelNames';
@@ -8,12 +9,11 @@ import { DESCRIPTION_HINT, DESCRIPTION_MAX } from './description';
 
 export function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => Promise<void> }) {
   const [name, setName] = useState('');
-  const [error, setError] = useState<unknown>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [description, setDescription] = useState('');
   const [path, setPath] = useState('');
   const [models, setModels] = useState<EmbeddingModelInfo[]>([]);
   const [model, setModel] = useState('');
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     // The model belongs here, not only on the chunk set form. A corpus is born with a
@@ -33,18 +33,15 @@ export function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void;
         // Said, rather than an empty picker that reads as a provider with no models. The
         // corpus can still be created, on the server's configured default.
         setModels([]);
-        setError(e);
+        setLoadError(e);
       });
   }, []);
 
   const chosen = models.find((m) => m.name === model);
   const measured = chosen?.measured ?? null;
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
+  const create = useMutation({
+    mutationFn: async () => {
       await api.createCorpus({
         name,
         description: description || undefined,
@@ -56,15 +53,19 @@ export function CreateCorpusModal({ onClose, onCreated }: { onClose: () => void;
         chunkOverlap: measured ? suggestedOverlap(usableChunkTokens(measured.recommendedChunkTokens)) : undefined,
       });
       await onCreated();
-    } catch (err) {
-      setError(err);
-      setBusy(false);
-    }
+    },
+  });
+  const busy = create.isPending;
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoadError(null);
+    create.mutate();
   }
 
   return (
     <Modal title="New corpus" onClose={onClose}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={create.error ?? loadError} onDismiss={() => { create.reset(); setLoadError(null); }} />
       <form onSubmit={submit}>
         <Field label="Name" hint="Agents pass this to search_index, so keep it short and memorable. No colons.">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="api-repo" autoFocus />

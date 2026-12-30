@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentsView, extractorLabel, uploadSummary } from './Documents';
 import { ApiError, type Corpus, type LibraryDocument } from './api';
+import { renderWithQuery as render } from './test/query';
 
 /**
  * The document library.

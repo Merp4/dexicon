@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Trash2, X } from 'lucide-react';
 import { api, type ConfigRequest, type Proposal } from './api';
 import {
@@ -186,7 +186,6 @@ export function ApprovalsView({ onError, onDecided, shownTab }: {
   useReportError(removals, onError);
   useReportError(changes, onError);
   const [confirming, setConfirming] = useState<Item | null>(null);
-  const [rejecting, setRejecting] = useState<string | null>(null);
   // A refusal belongs to the row it came from, not to a banner at the top of the page.
   const [refused, setRefused] = useState<Record<string, unknown>>({});
 
@@ -201,18 +200,14 @@ export function ApprovalsView({ onError, onDecided, shownTab }: {
   const idOf = (i: Item) => (i.removal ?? i.change).id;
   const shownInDialog = confirming && (rows?.find((i) => idOf(i) === idOf(confirming)) ?? confirming);
 
-  async function reject(id: string, send: (id: string) => Promise<unknown>) {
-    setRejecting(id);
-    setRefused(({ [id]: _gone, ...rest }) => rest);
-    try {
-      await send(id);
-      decided();
-    } catch (e) {
-      setRefused((prev) => ({ ...prev, [id]: e }));
-    } finally {
-      setRejecting(null);
-    }
-  }
+  const rejection = useMutation({
+    mutationFn: ({ id, send }: { id: string; send: (id: string) => Promise<unknown> }) => send(id),
+    onMutate: ({ id }) => setRefused(({ [id]: _gone, ...rest }) => rest),
+    onSuccess: () => decided(),
+    onError: (e, { id }) => setRefused((prev) => ({ ...prev, [id]: e })),
+  });
+  const rejecting = rejection.isPending ? rejection.variables.id : null;
+  const reject = (id: string, send: (id: string) => Promise<unknown>) => rejection.mutate({ id, send });
 
   return (
     <div className="flex flex-col gap-4">
@@ -304,7 +299,7 @@ export function ApprovalsView({ onError, onDecided, shownTab }: {
                   <Button
                     aria-label={`Reject: ${changeHeadline(c)}`}
                     disabled={rejecting === c.id}
-                    onClick={() => void reject(c.id, api.rejectConfigRequest)}
+                    onClick={() => reject(c.id, api.rejectConfigRequest)}
                   >
                     <X />
                     {rejecting === c.id ? 'Rejecting…' : 'Reject'}
@@ -376,7 +371,7 @@ export function ApprovalsView({ onError, onDecided, shownTab }: {
                   <Button
                     aria-label={`Reject: ${headline(p)}`}
                     disabled={rejecting === p.id}
-                    onClick={() => void reject(p.id, api.rejectProposal)}
+                    onClick={() => reject(p.id, api.rejectProposal)}
                   >
                     <X />
                     {rejecting === p.id ? 'Rejecting…' : 'Reject'}
@@ -421,9 +416,16 @@ function ApproveChangeModal({ change: c, onClose, onApproved }: {
   onClose: () => void;
   onApproved: () => void;
 }) {
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<string | null>(null);
+  const approve = useMutation({
+    mutationFn: () => api.approveConfigRequest(c.id),
+    onSuccess: (done) => {
+      const note = toShow(done, c.gone);
+      if (note === null) onApproved();
+      else setOutcome(note);
+    },
+  });
+  const busy = approve.isPending;
 
   return (
     <Modal
@@ -431,7 +433,7 @@ function ApproveChangeModal({ change: c, onClose, onApproved }: {
       // Not while the approval is in flight: its answer has to have somewhere to be shown.
       onClose={outcome !== null ? onApproved : busy ? () => {} : onClose}
     >
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={approve.error} onDismiss={approve.reset} />
       {outcome !== null && <Notice tone="warn">{outcome}</Notice>}
       {c.gone
         ? <p className="mt-0 text-sm">This request is for something that no longer exists, so nothing will change.</p>
@@ -446,15 +448,7 @@ function ApproveChangeModal({ change: c, onClose, onApproved }: {
           <Button
             variant="primary"
             disabled={busy || Boolean(c.blocker)}
-            onClick={async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                const note = toShow(await api.approveConfigRequest(c.id), c.gone);
-                if (note === null) onApproved();
-                else setOutcome(note);
-              } catch (e) { setError(e); setBusy(false); }
-            }}
+            onClick={() => approve.mutate()}
           >
             <Check />
             {busy ? 'Approving…' : c.gone ? 'Record as failed' : 'Approve and apply'}
@@ -475,9 +469,16 @@ function ApproveModal({ proposal: p, onClose, onApproved }: {
   onClose: () => void;
   onApproved: () => void;
 }) {
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<string | null>(null);
+  const approve = useMutation({
+    mutationFn: () => api.approveProposal(p.id),
+    onSuccess: (done) => {
+      const note = toShow(done, p.gone);
+      if (note === null) onApproved();
+      else setOutcome(note);
+    },
+  });
+  const busy = approve.isPending;
   const amount = takes(p);
 
   return (
@@ -485,7 +486,7 @@ function ApproveModal({ proposal: p, onClose, onApproved }: {
       title={p.gone ? 'Record this request as failed?' : `${headline(p)}?`}
       onClose={outcome !== null ? onApproved : busy ? () => {} : onClose}
     >
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={approve.error} onDismiss={approve.reset} />
       {outcome !== null && <Notice tone="warn">{outcome}</Notice>}
       <p className="mt-0 text-sm">
         {p.gone
@@ -509,15 +510,7 @@ function ApproveModal({ proposal: p, onClose, onApproved }: {
           <Button
             variant="danger"
             disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                const note = toShow(await api.approveProposal(p.id), p.gone);
-                if (note === null) onApproved();
-                else setOutcome(note);
-              } catch (e) { setError(e); setBusy(false); }
-            }}
+            onClick={() => approve.mutate()}
           >
             <Trash2 />
             {busy ? 'Approving…' : p.gone ? 'Record as failed' : 'Approve and remove'}

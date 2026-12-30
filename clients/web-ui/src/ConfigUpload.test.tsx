@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigUpload, summary } from './ConfigUpload';
 import type { ConfigImportResult } from './api';
+import { renderWithQuery as render } from './test/query';
 
 /**
  * Reading a configuration file into the instance: the file is checked before it is applied, applying asks first, and what each
