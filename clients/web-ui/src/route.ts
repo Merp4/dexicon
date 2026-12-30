@@ -1,5 +1,5 @@
 /**
- * Which screen the URL is pointing at.
+ * The addresses of the screens, which react-router reads from the URL's fragment (`HashRouter`).
  *
  * In the hash, not the path. The app is served by the same origin that serves the API, and
  * every path but `/` and the static files on the anonymous list needs a token: a real path
@@ -7,9 +7,7 @@
  * to cover the SPA's routes would trade a security surface for a prettier URL, and the
  * browser never asks the server for a fragment.
  *
- * Reload, bookmark, and the back button all work from this. Nothing else is kept: a search
- * query or a scroll position in the URL is a promise to restore state that is not actually
- * restored.
+ * Reload, bookmark, and the back button all work from this.
  */
 
 export const VIEWS = [
@@ -36,11 +34,11 @@ function decode(segment: string): string {
 }
 
 /**
- * Parse a location hash. Anything unrecognised is the default screen rather than an error:
+ * Read the router's path. Anything unrecognised is the default screen rather than an error:
  * a hand-edited or stale URL should land somewhere useful, not on a blank page.
  */
-export function parseHash(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decode);
+export function parsePath(pathname: string): Route {
+  const parts = pathname.split('/').filter(Boolean).map(decode);
   const [view, ...rest] = parts;
 
   if (!view || !(VIEWS as readonly string[]).includes(view)) return DEFAULT;
@@ -53,12 +51,12 @@ export function parseHash(hash: string): Route {
 }
 
 /**
- * The hash for a route. Encoded per segment, so a corpus with a slash or a space in its
+ * The path for a route. Encoded per segment, so a corpus with a slash or a space in its
  * name survives the round trip.
  */
-export function toHash(route: Route): string {
+export function toPath(route: Route): string {
   const parts: string[] = [route.view];
   if (route.view === 'corpora' && route.corpus) parts.push(route.corpus);
 
-  return `#/${parts.map(encodeURIComponent).join('/')}`;
+  return `/${parts.map(encodeURIComponent).join('/')}`;
 }

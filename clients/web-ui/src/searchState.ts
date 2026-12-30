@@ -50,6 +50,88 @@ export const emptyDraft: SearchDraft = {
   maxChars: '',
 };
 
+/**
+ * The parameters that name a search in the address. A field at its default is left out, so the address of a plain search
+ * holds the query alone, and a default that the server changes is not pinned by an old link.
+ */
+export function searchToParams(draft: SearchDraft): URLSearchParams {
+  const params = new URLSearchParams();
+  const set = (name: string, value: string) => { if (value.trim() !== '') params.set(name, value); };
+  set('q', draft.query);
+  set('phrase', draft.phrase);
+  if (draft.mode !== emptyDraft.mode) params.set('mode', draft.mode);
+  for (const entry of draft.scope) params.append('corpus', entry);
+  if (draft.limit !== emptyDraft.limit) params.set('limit', String(draft.limit));
+  if (draft.section !== ANY_SECTION) params.set('section', draft.section);
+  set('path', draft.pathPrefix);
+  set('source', draft.source);
+  set('language', draft.language);
+  set('symbol', draft.symbol);
+  if (draft.distinctTitles === false) params.set('copies', 'all');
+  set('chars', draft.maxChars);
+  return params;
+}
+
+/**
+ * The form an address stands for, or null when it has neither a query nor a phrase. An unknown mode, limit or section is
+ * left at the form's default, and `linkNotice` stops the search of a link whose section was left out.
+ */
+export function searchFromParams(params: URLSearchParams): SearchDraft | null {
+  const query = params.get('q') ?? '';
+  const phrase = params.get('phrase') ?? '';
+  if (query.trim() === '' && phrase.trim() === '') return null;
+
+  const mode = params.get('mode');
+  const limit = Number(params.get('limit'));
+  const section = params.get('section') ?? '';
+  return {
+    query,
+    phrase,
+    mode: mode === 'semantic' || mode === 'keyword' ? mode : emptyDraft.mode,
+    scope: [...new Set(params.getAll('corpus'))].filter(Boolean),
+    limit: Number.isInteger(limit) && limit > 0 ? limit : emptyDraft.limit,
+    section: HISTORY_SECTIONS.includes(section) ? section : ANY_SECTION,
+    pathPrefix: params.get('path') ?? '',
+    source: params.get('source') ?? '',
+    language: params.get('language') ?? '',
+    symbol: params.get('symbol') ?? '',
+    distinctTitles: params.get('copies') === 'all' ? false : null,
+    maxChars: params.get('chars') ?? '',
+  };
+}
+
+/** The part of a link's notice that names the corpora it could not find. */
+export function missingFromList(dropped: string[]): string {
+  return `The corpus list has no corpus or chunk set named ${dropped.join(', ')}.`;
+}
+
+/**
+ * Why the search of a link is not run, or null when it can be. Running it without a corpus or a section that it names
+ * would search more than the link says. `section` is the address's own text, which may name one the form cannot hold.
+ */
+export function linkNotice(section: string | null, draft: SearchDraft, corpora: Corpus[], listed = true): string | null {
+  const problems: string[] = [];
+  // Without the list no name can be checked; the server refuses a corpus it does not have.
+  const dropped = droppedScope(draft.scope, corpora, listed);
+  if (dropped.length > 0) problems.push(`${missingFromList(dropped)} If it was added a moment ago, reload the page.`);
+  let unlimited = false;
+  if (section) {
+    const why = !HISTORY_SECTIONS.includes(section) ? 'which this form cannot set'
+      : !listed ? 'which cannot be applied because the corpus list did not load'
+      : !scopeHasHistory(draft, corpora) ? 'which applies only when the scope has a commit history'
+      : null;
+    if (why) {
+      problems.push(`It is limited to the section "${section}", ${why}.`);
+      unlimited = true;
+    }
+  }
+  if (problems.length === 0) return null;
+  const all = dropped.length > 0 && dropped.length === draft.scope.length;
+  const what = dropped.length === 0 ? '' : all ? ' all corpora' : ' the rest of the scope';
+  return `The search in this link did not run. ${problems.join(' ')} `
+    + `Press Search to search${what}${unlimited ? ' without that limit' : ''}, or ${all ? 'choose a' : 'change'} Corpus scope first.`;
+}
+
 /** The languages a draft or a logged search names, each once. */
 export function languagesOf(value: string): string[] {
   return [...new Set(value.split(',').map((name) => name.trim()).filter(Boolean))];

@@ -394,6 +394,10 @@ fewer keeps them without limit). `DEXICON__SEARCHLOG__STOREQUERYTEXT=false` keep
 by deleting rows from `search_log`. Scrub a backup before it leaves this machine, as for any file that holds what was
 indexed.
 
+The web UI keeps the search it shows in the address ([08](08-ui.md#shell)), so the browser's history holds the query and filter
+text of searches run there, whatever `DEXICON__SEARCHLOG__STOREQUERYTEXT` says. The text is in the URL's fragment, which the browser
+does not send to the server. Signing out leaves earlier history entries as they were; clearing the browser's history removes them.
+
 ## What the configuration file holds
 
 `GET /api/config/export` and the Settings button write the configuration as one JSON file

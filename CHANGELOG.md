@@ -20,6 +20,7 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Added
 
+- **Links to searches, files and filtered lists.** The address now holds the search on screen with its filters, an open file or document, the filters of the Corpora list, of a corpus's file list and of Search history, and the Approvals tab. Reloading, bookmarking or sending the address shows the same thing, and Back returns to the search before or closes the open file. Search text is therefore kept in the browser's history, also when `DEXICON_SEARCHLOG_STOREQUERYTEXT=false`. The web UI now routes with react-router, and existing addresses are unchanged.
 - **Settings, General has a theme, an accent colour and a density choice.** The themes are default, slate, midnight, blue, teal, green, red, plum, sepia and contrast, each with a light and a dark form. The eight accent colours (blue, indigo, violet, pink, teal, brown, slate and ink) colour buttons and selections. Compact density puts less space between and inside controls. The light or dark choice is now labelled Mode, and all four are remembered in the browser.
 
 ### Changed

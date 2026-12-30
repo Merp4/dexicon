@@ -1,8 +1,12 @@
-import { render, screen, within } from '@testing-library/react';
+import { render as bare, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { MemoryRouter } from 'react-router';
 import { HealthDots } from './App';
 import type { Health } from './api';
+
+// The panel links to another screen, so it is drawn inside a router.
+const render = (ui: React.ReactElement) => bare(ui, { wrapper: MemoryRouter });
 
 /**
  * The dependency panel behind the status dots.

@@ -6,6 +6,7 @@ import {
   Badge, Button, Empty, ErrorBanner, Modal, Notice, Segmented, Spinner, localTime, relativeTime,
   type Tone,
 } from './ui';
+import { useHeld, type Held } from './held';
 import { count } from './lib/units';
 import {
   getApiConfigRequestsOptions, getApiConfigRequestsQueryKey, getApiProposalsOptions, getApiProposalsQueryKey,
@@ -165,12 +166,14 @@ function toShow(done: { status: string; error?: string | null }, gone: boolean):
 
 const OUTCOME_TONE: Record<string, Tone> = { approved: 'ok', rejected: 'neutral', failed: 'warn' };
 
-export function ApprovalsView({ onError, onDecided }: {
+export function ApprovalsView({ onError, onDecided, shownTab }: {
   onError: (e: unknown) => void;
   /** After a request is approved or rejected: what was removed changes the corpora and the count. */
   onDecided: () => void;
+  /** The tab to show, where the shell keeps it in the address. */
+  shownTab?: Held<Tab>;
 }) {
-  const [tab, setTab] = useState<Tab>('waiting');
+  const [tab, setTab] = useHeld<Tab>(shownTab, 'waiting');
   const queryClient = useQueryClient();
   // Each tab has its own query keys, so one tab's rows are never drawn under the other.
   const query = { decided: tab === 'decided' };

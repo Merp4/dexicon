@@ -92,9 +92,9 @@ describe('the search screen inside the app', () => {
     expect(await screen.findByText('a.md:1-2')).toBeInTheDocument();
 
     const nav = () => within(screen.getByRole('navigation'));
-    await user.click(nav().getByRole('button', { name: 'Activity' }));
+    await user.click(nav().getByRole('link', { name: 'Activity' }));
     await waitFor(() => expect(screen.queryByPlaceholderText(/Ask a question/)).not.toBeInTheDocument());
-    await user.click(nav().getByRole('button', { name: 'Search' }));
+    await user.click(nav().getByRole('link', { name: 'Search' }));
 
     expect(await screen.findByPlaceholderText(/Ask a question/)).toHaveValue('kept query');
     expect(screen.getByText('a.md:1-2')).toBeInTheDocument();
@@ -121,12 +121,12 @@ describe('the search screen inside the app', () => {
     await user.type(await screen.findByPlaceholderText(/Ask a question/), 'query{Enter}');
     expect(await screen.findByText(/first search failed/)).toBeInTheDocument();
 
-    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Activity' }));
+    await user.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Activity' }));
 
     expect(await screen.findByRole('heading', { name: 'Jobs' })).toBeInTheDocument();
     expect(screen.queryByText(/first search failed/)).not.toBeInTheDocument();
 
-    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Search' }));
+    await user.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Search' }));
     expect(await screen.findByText(/first search failed/)).toBeInTheDocument();
   });
 
@@ -134,7 +134,7 @@ describe('the search screen inside the app', () => {
     listSearches.mockRejectedValue(new Error('history failed'));
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('link', { name: 'Activity' }));
     await user.click(await screen.findByRole('tab', { name: 'Search history' }));
     expect(await screen.findByText(/history failed/)).toBeInTheDocument();
 
@@ -149,17 +149,18 @@ describe('the search screen inside the app', () => {
     const user = userEvent.setup();
     render(<App />);
     expect(await screen.findByText(/list failed/)).toBeInTheDocument();
-    await user.type(screen.getByPlaceholderText(/Ask a question/), 'query{Enter}');
+    // Found, not read at once: a bare address is redirected to Search, which draws the screen on a later task.
+    await user.type(await screen.findByPlaceholderText(/Ask a question/), 'query{Enter}');
     expect(await screen.findByText('a.md:1-2')).toBeInTheDocument();
     expect(screen.getByText(/list failed/)).toBeInTheDocument();
     const nav = within(screen.getByRole('navigation'));
 
-    await user.click(nav.getByRole('button', { name: 'Corpora' }));
+    await user.click(nav.getByRole('link', { name: 'Corpora' }));
     expect(await screen.findByRole('heading', { name: 'Corpora' })).toBeInTheDocument();
     expect(screen.getByText(/list failed/)).toBeInTheDocument();
 
     // Search reads the list on opening, and this read succeeds.
-    await user.click(nav.getByRole('button', { name: 'Search' }));
+    await user.click(nav.getByRole('link', { name: 'Search' }));
     await waitFor(() => expect(screen.queryByText(/list failed/)).not.toBeInTheDocument());
   });
 
@@ -170,7 +171,7 @@ describe('the search screen inside the app', () => {
     expect(await screen.findByText(/list failed/)).toBeInTheDocument();
     expect(screen.queryByText(/No corpora yet/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Dismiss error' }));
-    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Corpora' }));
+    await user.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Corpora' }));
 
     expect(await screen.findByText('The corpus list did not load')).toBeInTheDocument();
     expect(screen.queryByText('No corpora yet')).not.toBeInTheDocument();
@@ -187,7 +188,7 @@ describe('the search screen inside the app', () => {
       .mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('link', { name: 'Activity' }));
     await user.click(await screen.findByRole('tab', { name: 'Search history' }));
     await user.click(await screen.findByRole('button', { name: 'Older searches' }));
     expect(listSearches).toHaveBeenCalledTimes(2);
@@ -202,7 +203,7 @@ describe('the search screen inside the app', () => {
   it('runs a history row from Search again in the screen it opens', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('link', { name: 'Activity' }));
     await user.click(await screen.findByRole('tab', { name: 'Search history' }));
 
     await user.click(await screen.findByRole('button', { name: 'Search again: from the log' }));
@@ -211,7 +212,8 @@ describe('the search screen inside the app', () => {
     expect(await screen.findByText('a.md:1-2')).toBeInTheDocument();
     expect(search).toHaveBeenCalledTimes(1);
     expect(search).toHaveBeenCalledWith({ query: 'from the log', mode: 'keyword', limit: 10, corpus: ['docs'] });
-    expect(window.location.hash).toBe('#/search');
+    // The search that ran is in the address, and writing it there did not run it again.
+    expect(window.location.hash).toBe('#/search?q=from+the+log&mode=keyword&corpus=docs');
   });
 
   it('does not run a history row when the corpus list did not load, and says so', async () => {
@@ -220,7 +222,7 @@ describe('the search screen inside the app', () => {
     vi.mocked(api.listCorpora).mockRejectedValueOnce(failed).mockRejectedValueOnce(failed).mockRejectedValueOnce(failed);
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('link', { name: 'Activity' }));
     await user.click(await screen.findByRole('tab', { name: 'Search history' }));
 
     await user.click(await screen.findByRole('button', { name: 'Search again: from the log' }));
@@ -239,7 +241,7 @@ describe('the search screen inside the app', () => {
       .mockResolvedValueOnce([both[1]] as never);
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('link', { name: 'Activity' }));
     await user.click(await screen.findByRole('tab', { name: 'Search history' }));
 
     await user.click(await screen.findByRole('button', { name: 'Search again: from the log' }));
@@ -256,7 +258,7 @@ describe('the search screen inside the app', () => {
       .mockRejectedValueOnce(new Error('listing failed'));
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('link', { name: 'Activity' }));
     await user.click(await screen.findByRole('tab', { name: 'Search history' }));
 
     await user.click(await screen.findByRole('button', { name: 'Search again: from the log' }));
@@ -274,10 +276,10 @@ describe('the search screen inside the app', () => {
       .mockImplementationOnce(() => new Promise((resolve) => { answerClick = resolve; }) as never);
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Activity' }));
+    await user.click(await screen.findByRole('link', { name: 'Activity' }));
     await user.click(await screen.findByRole('tab', { name: 'Search history' }));
     await user.click(await screen.findByRole('button', { name: 'Search again: from the log' }));
-    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Activity' }));
+    await user.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Activity' }));
     await user.click(await screen.findByRole('tab', { name: 'Jobs' }));
     await waitFor(() => expect(window.location.hash).toBe('#/jobs'));
 
@@ -305,7 +307,7 @@ describe('the search screen inside the app', () => {
     answerFirst(both);
     await new Promise((resolve) => setTimeout(resolve, 50));
 
-    await user.click(nav().getByRole('button', { name: 'Search' }));
+    await user.click(nav().getByRole('link', { name: 'Search' }));
     await user.click(await screen.findByRole('button', { name: /^Corpus scope:/ }));
 
     expect(await screen.findByRole('menuitemcheckbox', { name: 'books' })).toBeInTheDocument();
@@ -321,8 +323,8 @@ describe('the search screen inside the app', () => {
     await pickScope(user, 'docs');
 
     const nav = () => within(screen.getByRole('navigation'));
-    await user.click(nav().getByRole('button', { name: 'Activity' }));
-    await user.click(nav().getByRole('button', { name: 'Search' }));
+    await user.click(nav().getByRole('link', { name: 'Activity' }));
+    await user.click(nav().getByRole('link', { name: 'Search' }));
 
     expect(await screen.findByText('docs was removed from the scope: no corpus or chunk set has that name now. The scope is now All corpora.')).toBeInTheDocument();
     expect(api.listCorpora).toHaveBeenCalledTimes(2);
@@ -332,7 +334,7 @@ describe('the search screen inside the app', () => {
     const user = userEvent.setup();
     render(<App />);
     const box = await screen.findByPlaceholderText(/Ask a question/);
-    within(screen.getByRole('navigation')).getByRole('button', { name: 'Activity' }).focus();
+    within(screen.getByRole('navigation')).getByRole('link', { name: 'Activity' }).focus();
     expect(box).not.toHaveFocus();
 
     await user.keyboard('/');

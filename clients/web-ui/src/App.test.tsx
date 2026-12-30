@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { focusManager } from '@tanstack/react-query';
-import { toHash } from './route';
+import { toPath } from './route';
 import { api, ApiError, getToken, setToken, type Health } from './api';
 
 /**
@@ -88,7 +88,7 @@ describe('the Approvals link', () => {
     health.mockResolvedValue({ ...healthy, pendingProposals: 3 });
     render(<App />);
 
-    const link = await screen.findByRole('button', { name: /^Approvals/ });
+    const link = await screen.findByRole('link', { name: /^Approvals/ });
     await waitFor(() => expect(link).toHaveAccessibleName('Approvals, 3 waiting'));
     expect(within(link).getByText('3')).toBeInTheDocument();
   });
@@ -98,7 +98,7 @@ describe('the Approvals link', () => {
       health.mockResolvedValue({ ...healthy, pendingProposals });
       const { unmount } = render(<App />);
 
-      const link = await screen.findByRole('button', { name: /^Approvals/ });
+      const link = await screen.findByRole('link', { name: /^Approvals/ });
       await waitFor(() => expect(health).toHaveBeenCalled());
       expect(link).toHaveAccessibleName('Approvals');
       unmount();
@@ -187,8 +187,8 @@ describe('the navigation', () => {
     health.mockResolvedValue(healthy);
     render(<App />);
 
-    await within(nav()).findByRole('button', { name: 'Activity' });
-    const names = within(nav()).getAllByRole('button').map((b) => b.textContent);
+    await within(nav()).findByRole('link', { name: 'Activity' });
+    const names = within(nav()).getAllByRole('link').map((b) => b.textContent);
     expect(names).toEqual(['Search', 'Corpora', 'Documents', 'Activity', 'Approvals', 'Access', 'Settings']);
   });
 
@@ -197,17 +197,17 @@ describe('the navigation', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await within(nav()).findByRole('button', { name: 'Activity' }));
+    await user.click(await within(nav()).findByRole('link', { name: 'Activity' }));
 
     expect(window.location.hash).toBe('#/jobs');
-    expect(within(nav()).getByRole('button', { name: 'Activity' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav()).getByRole('link', { name: 'Activity' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('tab', { name: 'Jobs' })).toHaveAttribute('aria-selected', 'true');
 
     await user.click(screen.getByRole('tab', { name: 'Search history' }));
 
     expect(window.location.hash).toBe('#/searches');
     expect(screen.getByText('Search history screen')).toBeInTheDocument();
-    expect(within(nav()).getByRole('button', { name: 'Activity' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav()).getByRole('link', { name: 'Activity' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('tab', { name: 'Search history' })).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -216,7 +216,7 @@ describe('the navigation', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await within(nav()).findByRole('button', { name: 'Settings' }));
+    await user.click(await within(nav()).findByRole('link', { name: 'Settings' }));
 
     expect(window.location.hash).toBe('#/settings');
     expect(screen.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
@@ -228,13 +228,13 @@ describe('the navigation', () => {
     expect(window.location.hash).toBe('#/dependencies');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Dependencies');
     expect(screen.getByRole('button', { name: 'Check connectivity' })).toBeInTheDocument();
-    expect(within(nav()).getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav()).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
 
     await user.click(screen.getByRole('tab', { name: 'Embedding models' }));
 
     expect(window.location.hash).toBe('#/models');
     expect(screen.getByText('Models screen')).toBeInTheDocument();
-    expect(within(nav()).getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav()).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
   });
 
   it.each([
@@ -248,7 +248,7 @@ describe('the navigation', () => {
     render(<App />);
 
     expect(await screen.findByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
-    expect(within(nav()).getByRole('button', { name: section })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav()).getByRole('link', { name: section })).toHaveAttribute('aria-current', 'page');
   });
 
   it('leaves a corpus page for Activity by its chip', async () => {
@@ -257,7 +257,7 @@ describe('the navigation', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await within(nav()).findByRole('button', { name: 'Activity' }));
+    await user.click(await within(nav()).findByRole('link', { name: 'Activity' }));
 
     expect(window.location.hash).toBe('#/jobs');
   });
@@ -277,7 +277,7 @@ describe('the navigation', () => {
 
       await user.type(await screen.findByRole('searchbox', { name: 'Name, description or source folder contains' }), 'boo');
       await user.click(screen.getByText('books'));
-      await user.click(within(nav()).getByRole('button', { name: 'Corpora' }));
+      await user.click(within(nav()).getByRole('link', { name: 'Corpora' }));
 
       expect(await screen.findByRole('searchbox', { name: 'Name, description or source folder contains' })).toHaveValue('boo');
       expect(screen.queryByText('docs')).not.toBeInTheDocument();
@@ -307,7 +307,7 @@ describe('the navigation', () => {
       expect(blocked).toHaveBeenCalledWith('dexicon.corporaSort', 'chunks');
 
       await user.click(screen.getByText('books'));
-      await user.click(within(nav()).getByRole('button', { name: 'Corpora' }));
+      await user.click(within(nav()).getByRole('link', { name: 'Corpora' }));
       expect(await screen.findByRole('combobox', { name: 'Sort by' })).toHaveTextContent('Most chunks');
       expect(names()).toEqual(['docs', 'books']);
     } finally {
@@ -351,7 +351,7 @@ describe('the navigation', () => {
     window.location.hash = '#/access';
     render(<App />);
 
-    await within(nav()).findByRole('button', { name: 'Access' });
+    await within(nav()).findByRole('link', { name: 'Access' });
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
   });
 });
@@ -455,11 +455,11 @@ describe('going from one corpus page to another', () => {
         fileCount: 0, chunkCount: 0, skippedCount: 0, failedCount: 0,
       })
       : new Promise(() => {})));
-    window.location.hash = toHash({ view: 'corpora', corpus: 'docs' });
+    window.location.hash = `#${toPath({ view: 'corpora', corpus: 'docs' })}`;
     render(<App />);
     await screen.findByRole('button', { name: 'Rename corpus' });
 
-    window.location.hash = toHash({ view: 'corpora', corpus: 'handbook' });
+    window.location.hash = `#${toPath({ view: 'corpora', corpus: 'handbook' })}`;
 
     await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('handbook'));
     expect(screen.queryByRole('button', { name: 'Rename corpus' })).not.toBeInTheDocument();
@@ -470,11 +470,11 @@ describe('going from one corpus page to another', () => {
     health.mockResolvedValue(healthy);
     let fail: (reason: Error) => void = () => {};
     getCorpus.mockImplementation((name: string) => new Promise((_, reject) => { if (name === 'docs') fail = reject; }));
-    window.location.hash = toHash({ view: 'corpora', corpus: 'docs' });
+    window.location.hash = `#${toPath({ view: 'corpora', corpus: 'docs' })}`;
     render(<App />);
     await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('docs'));
 
-    window.location.hash = toHash({ view: 'corpora', corpus: 'handbook' });
+    window.location.hash = `#${toPath({ view: 'corpora', corpus: 'handbook' })}`;
     await waitFor(() => expect(getCorpus).toHaveBeenLastCalledWith('handbook'));
     await act(async () => { fail(new Error('the first corpus could not be read')); });
 
