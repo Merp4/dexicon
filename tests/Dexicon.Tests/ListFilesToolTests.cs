@@ -1,5 +1,6 @@
 using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
+using Dexicon.Core.Documents;
 using Dexicon.Infrastructure;
 using Dexicon.Mcp;
 using Microsoft.Data.Sqlite;
@@ -189,6 +190,7 @@ public sealed class ListFilesToolTests : IAsyncLifetime
         await Source("s1", "library");
 
         (await List()).ShouldStartWith("No files in 'books'. If a source was just added, index_status(");
+        (await List(pathContains: "zzz")).ShouldStartWith("No files in 'books'. If a source was just added, index_status(");
 
         await File("s1", "a.pdf");
 
@@ -209,6 +211,22 @@ public sealed class ListFilesToolTests : IAsyncLifetime
     {
         DexiconTools.Unreadable("a.pdf", "books", null).ShouldBeNull();
         DexiconTools.Unreadable("a.pdf", "books", (FileStatus.Indexed, null)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task APathWithNoRecordInTheSetIsPendingAndOneInTwoSourcesStillHasAStatus()
+    {
+        await Source("s1", "one");
+        await Source("s2", "two");
+        await File("s1", "new.md", status: null);
+        await File("s2", "both.pdf", FileStatus.Failed);
+        await File("s1", "both.pdf", FileStatus.Empty);
+        var reader = new DocumentReader(_db);
+        var ct = TestContext.Current.CancellationToken;
+
+        (await reader.StatusAtAsync("c", "set1", "new.md", ct))!.Value.Status.ShouldBe(FileStatus.Pending);
+        (await reader.StatusAtAsync("c", "set1", "both.pdf", ct))!.Value.Status.ShouldBe(FileStatus.Empty);
+        (await reader.StatusAtAsync("c", "set1", "nosuch.md", ct)).ShouldBeNull();
     }
 
     [Fact]

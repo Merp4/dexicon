@@ -305,6 +305,10 @@ public sealed class DexiconTools
             .Select(x => new ListedFile(x.File.SourceId, x.File.RelativePath, x.State == null ? null : x.State.Status))
             .ToListAsync(ct);
 
+        // A filter that matches nothing in a corpus with nothing catalogued is answered as an empty corpus, which
+        // says where to look while the sources are still being read.
+        if (total == 0 && !await db.Files.AnyAsync(f => f.Source!.CorpusId == target.Corpus.Id, ct)) contains = null;
+
         return RenderFiles(OneLine(target.QualifiedName), sources.Values.ToList(), rows, total, skip, contains);
     }
 
