@@ -2,7 +2,7 @@ import { render as bare, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { MemoryRouter } from 'react-router';
-import { HealthDots } from './App';
+import { HealthDots } from './HealthDots';
 import type { Health } from './api';
 
 // The panel links to another screen, so it is drawn inside a router.

@@ -2,7 +2,7 @@ import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SearchView } from './App';
+import { SearchView } from './SearchView';
 import { SearchesView } from './Searches';
 import { useSearchStore } from './searchStore';
 import { canSearchAgain, draftFromLog, filterLabels, limitOptions, toRequest } from './searchState';

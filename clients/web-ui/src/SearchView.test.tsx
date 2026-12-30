@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SearchView } from './App';
+import { SearchView } from './SearchView';
 import { ApiError } from './api';
 import type { Corpus, SearchResult } from './api';
 import { pickScope } from './test/scope';

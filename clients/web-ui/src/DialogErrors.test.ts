@@ -26,7 +26,7 @@ const files = import.meta.glob<string>(['./**/*.tsx', '!./**/*.test.tsx'], {
  * naming convention, so a dialog called anything at all is still found.
  */
 const pages: Record<string, string> = {
-  './App.tsx: AccessView':
+  './AccessView.tsx: AccessView':
     'The keys page. Its inline modal only displays a key just created and makes no request; '
     + 'its own actions report to the page banner, which is visible when no dialog is open.',
 };
@@ -95,8 +95,8 @@ describe('dialogs', () => {
   const all = found.filter((d) => !(d.id in pages));
 
   it('were found, so a clean result means something', () => {
-    // App.tsx alone would pass a count; the glob has to have reached the other files.
-    expect(Object.keys(files)).toEqual(expect.arrayContaining(['./App.tsx', './ChunkSets.tsx', './Documents.tsx']));
+    // One screen's file alone would pass a count; the glob has to have reached the others.
+    expect(Object.keys(files)).toEqual(expect.arrayContaining(['./CorpusModals.tsx', './ChunkSets.tsx', './Documents.tsx']));
     // Sixteen dialogs and one page as this is written.
     expect(all.length).toBeGreaterThanOrEqual(16);
     expect(Object.keys(pages).filter((id) => !found.some((d) => d.id === id))).toEqual([]);

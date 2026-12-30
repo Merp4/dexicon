@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AccessView } from './App';
+import { AccessView } from './AccessView';
 import { api, ApiError, type TokenSummary } from './api';
 import { localTime } from './ui';
 import { renderWithQuery } from './test/query';
