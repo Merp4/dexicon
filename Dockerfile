@@ -98,8 +98,9 @@ COPY --from=ui /ui/dist ./wwwroot
 COPY LICENSE NOTICE ./
 COPY scripts/notices/image-licences/ ./third-party/licences/
 RUN { echo "Alpine packages in this image: name, version, declared licence, source package, build recipe commit, project."; \
-      echo "The recipe for a package is at https://gitlab.alpinelinux.org/alpine/aports/-/commit/<commit>."; \
-      echo "It names the source archive that was built and holds Alpine's patches."; \
+      echo "A package's build recipe and patches are in the folder named after its source package, under main/ or"; \
+      echo "community/ of https://gitlab.alpinelinux.org/alpine/aports at the commit listed. The source archives the recipes"; \
+      echo "name are at https://distfiles.alpinelinux.org/distfiles/v$(cut -d. -f1,2 /etc/alpine-release)/."; \
       echo; \
       awk -F: '/^P:/{p=$2} /^V:/{v=$2} /^L:/{l=$2} /^o:/{o=$2} /^c:/{c=$2} /^U:/{u=substr($0,3)} \
                /^$/{print p " | " v " | " l " | " o " | " c " | " u}' /lib/apk/db/installed; \
