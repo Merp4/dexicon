@@ -456,8 +456,8 @@ public static class SystemEndpoints
         // An IPv6 address has square brackets, which a shell reads as a pattern in an unquoted word.
         if (url.Contains('[', StringComparison.Ordinal)) url = $"\"{url}\"";
 
-        return $"claude mcp add --transport http dexicon {url} \\\n" +
-            $"  --header \"Authorization: Bearer {key}\" --scope user";
+        // One line: PowerShell does not continue a line at a backslash.
+        return $"claude mcp add --transport http dexicon {url} --header \"Authorization: Bearer {key}\" --scope user";
     }
 
     /// <summary>

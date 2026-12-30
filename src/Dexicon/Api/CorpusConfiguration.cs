@@ -729,9 +729,17 @@ public sealed class CorpusConfiguration(
 
         // A pass that was working during the removal can have written points for the source. The next pass deletes
         // them, so one is queued: scheduled refresh is off unless configured. Not cancellable: the removal is saved.
-        if (busy || (await IndexingActivity.ReadAsync(db, [corpus.Id], CancellationToken.None)).Of(corpus)
-                == CorpusState.Indexing)
-            await queue.EnqueueAsync(corpus.Id, JobKind.Refresh, ct: CancellationToken.None);
+        try
+        {
+            if (busy || (await IndexingActivity.ReadAsync(db, [corpus.Id], CancellationToken.None)).Of(corpus)
+                    == CorpusState.Indexing)
+                await queue.EnqueueAsync(corpus.Id, JobKind.Refresh, ct: CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning(ex, "Source {Source} was removed, and the refresh that follows could not be queued; "
+                               + "the next pass over {Corpus} does the same", source.Id, corpus.Name);
+        }
 
         return true;
     }

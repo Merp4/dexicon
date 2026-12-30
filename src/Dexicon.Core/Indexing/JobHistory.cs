@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using Dexicon.Core.Catalog;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -43,7 +44,12 @@ public sealed class JobHistory(
         CancellationToken ct)
     {
         var newest = await NewestPerCorpusAsync(db, ct);
-        return jobs.Where(DidSomething).Union(jobs.Where(j => j.FilesFailed > 0 && newest.Contains(j.Id)));
+        Expression<Func<IndexJob, bool>> newestWithFailures = j => j.FilesFailed > 0 && newest.Contains(j.Id);
+
+        // One WHERE rather than a UNION, so the database can still stop at the caller's limit.
+        var either = Expression.OrElse(DidSomething.Body,
+            ReplacingExpressionVisitor.Replace(newestWithFailures.Parameters[0], DidSomething.Parameters[0], newestWithFailures.Body));
+        return jobs.Where(Expression.Lambda<Func<IndexJob, bool>>(either, DidSomething.Parameters));
     }
 
     private static Task<List<string?>> NewestPerCorpusAsync(CatalogDbContext db, CancellationToken ct) =>

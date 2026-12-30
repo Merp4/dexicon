@@ -66,8 +66,7 @@ whether each change waits for your approval. [Key scopes](docs/12-clients.md#key
 For Claude Code:
 
 ```bash
-claude mcp add --transport http dexicon http://localhost:8477/mcp \
-  --header "Authorization: Bearer dex_…" --scope user
+claude mcp add --transport http dexicon http://localhost:8477/mcp --header "Authorization: Bearer dex_…" --scope user
 ```
 
 [Connecting an agent](docs/12-clients.md) covers Cursor, VS Code, Windsurf, Cline, Claude

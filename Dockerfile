@@ -77,6 +77,9 @@ COPY scripts/third-party-notices.py scripts/
 COPY scripts/notices/ scripts/notices/
 RUN python3 scripts/third-party-notices.py /app/publish/Dexicon.deps.json /app/publish/third-party/nuget.txt
 
+# The runtime stage leaves /app owned by root, so the service user needs the read bit whatever umask the checkout had.
+RUN chmod -R a+rX /app/publish
+
 # ── Runtime ───────────────────────────────────────────────────────────────────
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine@sha256:2ed709f1f77e0d3fd033bbf28d8b183ad636e0fe7aae11eb6a58c78b5d5ea11c AS runtime
 

@@ -775,7 +775,7 @@ public sealed class DocumentService(
 
             // An upload of the same bytes stores no file when the bytes are in place (StoreAsync takes no lock),
             // and saves a new blob row. The bytes are then that blob's. One that has not saved its row yet holds
-            // the file in InUse, which the delete below checks.
+            // the file in InUse.
             bool stored;
             try
             {
@@ -792,12 +792,17 @@ public sealed class DocumentService(
             var path = Path.Combine(blobRoot, sha[..2], sha);
             try
             {
-                // One lock over the check and the delete: an upload that marks the file after them finds no
-                // bytes and writes them again.
+                // Checked again under the lock an upload takes to hold a file: one can have saved its row and ended
+                // its hold since the check above. With neither a hold nor a row the bytes belong to nobody, and an
+                // upload that holds the file afterwards finds none and writes them again.
                 lock (InUse)
                 {
-                    if (!InUse.ContainsKey(path)) File.Delete(path);
+                    if (!InUse.ContainsKey(path) && !db.Blobs.AsNoTracking().Any(b => b.Sha256 == sha)) File.Delete(path);
                 }
+            }
+            catch (DbException ex)
+            {
+                log?.LogWarning(ex, "Could not check whether document {Sha} was stored again; its bytes are left", sha[..12]);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

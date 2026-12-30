@@ -22,6 +22,7 @@ public sealed class McpAddCommandTests
         command.ShouldContain("claude mcp add --transport http dexicon http://localhost:8477/mcp");
         command.ShouldContain("--header \"Authorization: Bearer dex_example\"");
         command.ShouldEndWith("--scope user");
+        command.ShouldNotContain("\n", customMessage: "PowerShell would run the first line alone");
     }
 
     [Fact]
@@ -53,6 +54,20 @@ public sealed class McpAddCommandTests
         request.Scheme = scheme;
         request.Host = new HostString(host);
         if (origin is not null) request.Headers.Origin = origin;
+
+        RequestContext.AddressOf(request).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("https", "https://dexicon.example")]
+    [InlineData("http", "http://dexicon.example")]
+    [InlineData("ftp", "http://dexicon.example")]
+    public void AProxyThatEndsTlsRaisesTheAddressToHttps(string forwarded, string expected)
+    {
+        var request = new DefaultHttpContext().Request;
+        request.Scheme = "http";
+        request.Host = new HostString("dexicon.example");
+        request.Headers["X-Forwarded-Proto"] = forwarded;
 
         RequestContext.AddressOf(request).ShouldBe(expected);
     }
