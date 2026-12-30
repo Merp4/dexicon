@@ -38,6 +38,7 @@ vi.mock('./generated/sdk.gen', async (importOriginal) => ({
   getApiCorpora: async () => ({ data: await api.listCorpora() }),
   getApiSearches: async (o: { query: unknown }) => ({ data: await api.listSearches(o.query as never) }),
   getApiTokens: async () => ({ data: await api.listTokens() }),
+  getApiJobs: async () => ({ data: [] }),
 }));
 
 const healthy = {

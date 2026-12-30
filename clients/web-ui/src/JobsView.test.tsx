@@ -388,3 +388,16 @@ describe('a job list that cannot be read', () => {
     focusManager.setFocused(undefined);
   });
 });
+
+describe('switching between the two job lists', () => {
+  it('keeps the list on screen until the other one arrives', async () => {
+    listJobs.mockResolvedValueOnce([job({ filesDone: 7 })]).mockReturnValue(new Promise(() => {}));
+    renderWithQuery(<JobsView corpora={corpora} live={{}} onError={vi.fn()} />);
+    expect(await screen.findByText(/7 indexed/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /scheduled refreshes that found nothing/i }));
+
+    expect(listJobs).toHaveBeenLastCalledWith(200, undefined);
+    expect(screen.getByText(/7 indexed/)).toBeInTheDocument();
+  });
+});

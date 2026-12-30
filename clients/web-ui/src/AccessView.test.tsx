@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessView } from './App';
@@ -400,6 +400,8 @@ describe('before the keys and the corpora have arrived', () => {
     renderWithQuery(<AccessView onError={() => {}} />);
 
     expect(await screen.findByText('Loading…')).toBeInTheDocument();
+    // The keys have answered by now and the corpora have not.
+    await act(async () => {});
     expect(screen.queryByText('No keys')).not.toBeInTheDocument();
     expect(screen.queryByText('c1')).not.toBeInTheDocument();
 

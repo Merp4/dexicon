@@ -157,6 +157,18 @@ describe('approving', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('reads the configuration requests again too once a removal is approved', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole('button', { name: /Approve: Remove the source/ }));
+    const dialog = await screen.findByRole('dialog');
+    const reads = listConfigRequests.mock.calls.length;
+
+    await user.click(within(dialog).getByRole('button', { name: 'Approve and remove' }));
+
+    await waitFor(() => expect(listConfigRequests.mock.calls.length).toBeGreaterThan(reads));
+  });
+
   it('says an uploaded document is deleted with its last attachment, not that it is indexed again', async () => {
     listProposals.mockResolvedValue([
       proposal({ kind: 'document', target: 'paper.md', facts: { sources: 1, files: 1, chunks: 12, chunkSets: 2, blocker: null } }),

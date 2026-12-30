@@ -1,6 +1,8 @@
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { focusManager } from '@tanstack/react-query';
 import { SearchesView, queryFor, score, whatWasAsked } from './Searches';
 import { api } from './api';
 import type { SearchLogItem, SearchLogPage } from './api';
@@ -515,3 +517,43 @@ describe('searching again from a row', () => {
   });
 });
 
+describe('the pages a visit loaded', () => {
+  function Reopened() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen((o) => !o)}>leave or return</button>
+        {open && <SearchesView onError={() => {}} />}
+      </>
+    );
+  }
+
+  it('are dropped on leaving, so that coming back starts from the newest page', async () => {
+    listSearches.mockResolvedValueOnce(page([item({ id: 900 })], { nextBefore: 900, matching: 2 }));
+    listSearches.mockResolvedValueOnce(page([item({ id: 12, query: 'an older one', queryChars: 12 })], { matching: 2 }));
+    listSearches.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    renderWithQuery(<Reopened />);
+    await user.click(await screen.findByRole('button', { name: 'Older searches' }));
+    expect(await screen.findByText('an older one')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'leave or return' }));
+    await act(() => new Promise<void>((r) => setTimeout(r, 5)));
+    await user.click(screen.getByRole('button', { name: 'leave or return' }));
+
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByText('an older one')).not.toBeInTheDocument();
+  });
+
+  it('are not read again when the tab is returned to', async () => {
+    listSearches.mockResolvedValue(page([item()]));
+    renderWithQuery(<SearchesView onError={() => {}} />);
+    await screen.findByText(/1 search recorded/);
+    const reads = listSearches.mock.calls.length;
+
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+
+    expect(listSearches).toHaveBeenCalledTimes(reads);
+    focusManager.setFocused(undefined);
+  });
+});

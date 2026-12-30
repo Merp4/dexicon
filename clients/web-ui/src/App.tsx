@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { keepPreviousData, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getApiCorporaOptions, getApiCorporaQueryKey, getApiJobsOptions, getApiJobsQueryKey, getApiTokensOptions,
   getApiTokensQueryKey, getHealthzOptions,
@@ -67,6 +67,12 @@ import {
 // drift apart.
 type View = RouteView;
 
+// One instance of each, so a list that has not arrived is the same value on every draw.
+const NO_CORPORA: Corpus[] = [];
+const NO_TOKENS: TokenSummary[] = [];
+/** How long one health report is waited for. */
+const HEALTH_TIMEOUT_MS = 30000;
+
 /**
  * The UI exists to answer four questions and to do nothing else:
  *   1. What is indexed, and is it current?
@@ -74,12 +80,6 @@ type View = RouteView;
  *   3. Does search return what I expect?
  *   4. Who can see what?
  */
-// One instance of each, so a list that has not arrived is the same value on every draw.
-/** How long one health report is waited for. */
-const HEALTH_TIMEOUT_MS = 30000;
-const NO_CORPORA: Corpus[] = [];
-const NO_TOKENS: TokenSummary[] = [];
-
 export default function App() {
   const [token, setTok] = useState<string | null>(getToken());
 
@@ -309,7 +309,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
 
   // Search and Search history decide a scope against the corpus list: Search again checks the logged names and the kept
   // scope drops deleted corpora. A corpus deleted elsewhere (an MCP client, the API, another tab) reaches this list only by a
-  // read, so opening either screen reads it again. The first render is left to the load below.
+  // read, so opening either screen reads it again. The query above makes the first read.
   const viewSeen = useRef(view);
   useEffect(() => {
     if (viewSeen.current === view) return;
@@ -2891,10 +2891,8 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
     ...getApiJobsOptions({ query: routine ? { limit: 200 } : { limit: 30, activity: true } }),
     refetchInterval: (query) =>
       busyLive || (query.state.data ?? []).some((j) => j.state === 'running' || j.state === 'queued') ? 4000 : 30000,
-    // The other mode's list stays on screen until this one arrives.
-    placeholderData: keepPreviousData,
   });
-  // A failed read leaves the last list that answered on screen, the other mode's included.
+  // The last list that answered stays on screen while the other mode's loads, and when a read fails.
   const [shown, setShown] = useState(jobsQuery.data);
   if (jobsQuery.data && jobsQuery.data !== shown) setShown(jobsQuery.data);
   // A failed first load ends the wait, with the error above, and it stays ended while the load is tried again.

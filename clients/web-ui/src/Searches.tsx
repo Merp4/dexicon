@@ -90,7 +90,7 @@ export function SearchesView({
 
   const queryClient = useQueryClient();
   const options = { query: queryFor(which, surfaces, text) };
-  // The pages belong to their filters, so a page asked under the old ones is never added to the new list.
+  // Each set of filters has its own cached pages, so a page asked for under the old filters is not added to the new list.
   // The generated infinite options lose the page type, so the key and function are typed here.
   const { queryKey, queryFn } = getApiSearchesInfiniteOptions(options);
   type PageParam = number | Pick<(typeof queryKey)[0], 'body' | 'headers' | 'path' | 'query'>;

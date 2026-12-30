@@ -2,8 +2,8 @@ import { QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useState } from 'react';
 
 /**
- * The query cache for one signed-in session. Each sign-in gets a new one, so what one key read is
- * never drawn for the next.
+ * The query cache for one signed-in session. Each sign-in gets a new one, so data loaded with one sign-in is not
+ * shown after the next.
  *
  * `retry` is off so that a refusal is shown at once. `networkMode` is `always` because the API is
  * the server that sent this page: the default pauses every request while the browser reports that

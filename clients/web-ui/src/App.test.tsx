@@ -340,7 +340,9 @@ describe('the navigation', () => {
     health.mockResolvedValue(healthy);
     render(<App />);
 
-    await screen.findByRole('button', { name: /qdrant/ });
+    // The health panel is drawn before the report arrives, so this waits for what only the report puts there.
+    await userEvent.click(await screen.findByRole('button', { name: /qdrant/ }));
+    expect(await screen.findByText('http://qdrant')).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toHaveTextContent(/^Dexicon$/);
   });
 
@@ -533,6 +535,18 @@ describe('the query cache', () => {
     limit.abort();
     expect(healthSignal!.aborted).toBe(true);
     timeout.mockRestore();
+  });
+
+  it('keeps a dismissed banner closed', async () => {
+    health.mockResolvedValue(healthy);
+    vi.mocked(api.listCorpora).mockReset().mockRejectedValue(new Error('the corpus list could not be read'));
+    window.location.hash = '#/corpora';
+    render(<App />);
+    expect(await screen.findByText(/the corpus list could not be read/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /dismiss/i }));
+
+    expect(screen.queryByText(/the corpus list could not be read/)).not.toBeInTheDocument();
   });
 
   it('reads the job list again when a job starts and when it ends', async () => {
