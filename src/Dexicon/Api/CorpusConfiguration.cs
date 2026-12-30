@@ -525,6 +525,35 @@ public sealed class CorpusConfiguration(
         Corpus corpus, AddSourceRequest body, CancellationToken ct, Action<Source>? committed = null,
         bool checkOnly = false)
     {
+        if (await UnusableSourceAsync(body, ct) is { } unusable) return unusable;
+
+        if (checkOnly) return new ConfigOutcome<SourceAdded>(null, null);
+
+        var source = NewSource(corpus, body, Ulid.NewUlid().ToString());
+        db.Sources.Add(source);
+        await db.SaveChangesAsync(ct);
+        committed?.Invoke(source);
+
+        // Same reason as creation: adding a folder is asking for it to be read. A
+        // Refresh rather than a Full, because the corpus's other sources are already
+        // indexed and re-embedding them costs real money on a hosted provider.
+        //
+        // Not cancellable, as in UpdateCorpusAsync: the source is saved, and a cancel before
+        // the job leaves a source nothing reads until the next scheduled refresh.
+        var job = await queue.EnqueueAsync(corpus.Id, JobKind.Refresh, ct: CancellationToken.None);
+
+        // And a sweep, on its own lane. The job above answers "what is in this folder"
+        // as well, but only once it reaches the front of a queue that may be hours
+        // deep; the sweep answers it in seconds. Adding a folder and being told the
+        // corpus holds nothing is the case D-32 exists for.
+        sweeps.Enqueue(corpus.Id);
+
+        return new SourceAdded(source.ToSummary(corpus, Indexing), job.ToSummary());
+    }
+
+    /// <summary>Why a source cannot be added as asked, or null when it can. Reads and writes nothing in the catalogue.</summary>
+    public async Task<ConfigRefusal?> UnusableSourceAsync(AddSourceRequest body, CancellationToken ct)
+    {
         // A path left out is refused, not read as the root: the root is the empty string, and a
         // request that misspells the field would index everything mounted.
         if (body.WorkspacePath is null)
@@ -591,28 +620,7 @@ public sealed class CorpusConfiguration(
             return new ConfigRefusal("Invalid workspace path", ex.Message, 400, AgentDetail: WorkspacePathAgentDetail);
         }
 
-        if (checkOnly) return new ConfigOutcome<SourceAdded>(null, null);
-
-        var source = NewSource(corpus, body, Ulid.NewUlid().ToString());
-        db.Sources.Add(source);
-        await db.SaveChangesAsync(ct);
-        committed?.Invoke(source);
-
-        // Same reason as creation: adding a folder is asking for it to be read. A
-        // Refresh rather than a Full, because the corpus's other sources are already
-        // indexed and re-embedding them costs real money on a hosted provider.
-        //
-        // Not cancellable, as in UpdateCorpusAsync: the source is saved, and a cancel before
-        // the job leaves a source nothing reads until the next scheduled refresh.
-        var job = await queue.EnqueueAsync(corpus.Id, JobKind.Refresh, ct: CancellationToken.None);
-
-        // And a sweep, on its own lane. The job above answers "what is in this folder"
-        // as well, but only once it reaches the front of a queue that may be hours
-        // deep; the sweep answers it in seconds. Adding a folder and being told the
-        // corpus holds nothing is the case D-32 exists for.
-        sweeps.Enqueue(corpus.Id);
-
-        return new SourceAdded(source.ToSummary(corpus, Indexing), job.ToSummary());
+        return null;
     }
 
     /// <param name="committed">Called after a change is saved and before its refresh is queued, as for AddSourceAsync.</param>

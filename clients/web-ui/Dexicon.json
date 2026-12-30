@@ -5204,7 +5204,8 @@
           "skippedCount",
           "skipped",
           "ownedElsewhereCount",
-          "warnings"
+          "warnings",
+          "changes"
         ],
         "type": "object",
         "properties": {
@@ -5255,14 +5256,7 @@
             }
           },
           "changes": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PreviewChanges"
-              }
-            ]
+            "$ref": "#/components/schemas/PreviewChanges"
           }
         }
       },

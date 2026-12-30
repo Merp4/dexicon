@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, type SourcePreview } from './api';
@@ -23,7 +23,7 @@ const preview = (over: Partial<SourcePreview> = {}): SourcePreview => ({
   skipped: [],
   ownedElsewhereCount: 0,
   warnings: [],
-  changes: null,
+  changes: { addedCount: 2, added: ['a.md', 'docs/b.md'], removedCount: 0, removed: [] },
   ...over,
 });
 
@@ -42,13 +42,15 @@ describe('the source preview', () => {
     await userEvent.click(button());
 
     expect(await screen.findByText('2 files (2.0 KB) would be indexed.')).toBeInTheDocument();
-    expect(previewSource).toHaveBeenCalledWith('c1', request);
+    expect(previewSource).toHaveBeenCalledWith('c1', request, expect.any(AbortSignal));
+    // Nothing is indexed there yet, so there is nothing to compare with.
+    expect(screen.queryByText(/Compared with/)).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('File types: .md (2)');
     expect(screen.getByRole('status')).toHaveTextContent('Folders: not in a subfolder (1), docs (1)');
     expect(screen.getByText('docs/b.md')).toBeInTheDocument();
   });
 
-  it('says what saving an edit would change, and which files it would remove', async () => {
+  it('says what would change against the index, and which files would be removed', async () => {
     previewSource.mockResolvedValue(preview({
       skippedCount: 1,
       skipped: [{ path: 'big.md', reason: 'over the cap' }],
@@ -58,12 +60,37 @@ describe('the source preview', () => {
 
     await userEvent.click(button());
 
-    expect(await screen.findByText('Saving would add 0 files to the index and remove 120.')).toBeInTheDocument();
+    expect(await screen.findByText('Compared with the files indexed now, 0 files would be added and 120 removed.'))
+      .toBeInTheDocument();
     expect(screen.getByText('Files that would be removed (120)')).toBeInTheDocument();
     expect(screen.getByText('old.txt')).toBeInTheDocument();
     expect(screen.getByText('The first 1 are listed.')).toBeInTheDocument();
     expect(screen.getByText('big.md: over the cap')).toBeInTheDocument();
     expect(screen.queryByText(/would be added \(/)).not.toBeInTheDocument();
+  });
+
+  it('counts the file types and folders the server left out', async () => {
+    previewSource.mockResolvedValue(preview({ fileCount: 7 }));
+    render(<SourcePreviewPanel corpusId="c1" request={request} disabled={false} />);
+
+    await userEvent.click(button());
+
+    await screen.findByText('7 files (2.0 KB) would be indexed.');
+    expect(screen.getByRole('status')).toHaveTextContent('File types: .md (2), other types (5)');
+    expect(screen.getByRole('status')).toHaveTextContent('docs (1), other folders (5)');
+  });
+
+  it('stops a running preview when the settings change', async () => {
+    previewSource.mockReturnValue(new Promise(() => {}));
+    const view = render(<SourcePreviewPanel corpusId="c1" request={request} disabled={false} />);
+    await userEvent.click(button());
+    const signal = previewSource.mock.calls[0]![2] as AbortSignal;
+
+    view.rerender(<SourcePreviewPanel corpusId="c1" disabled={false}
+      request={{ source: { workspacePath: 'lib', includeGlobs: ['*.txt'] } }} />);
+
+    expect(signal.aborted).toBe(true);
+    await waitFor(() => expect(button()).toBeEnabled());
   });
 
   it('drops the result once the settings differ from the ones it was asked with', async () => {

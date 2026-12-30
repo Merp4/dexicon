@@ -332,8 +332,8 @@ export const api = {
     call(() => postApiCorporaByNameOrIdSources({ path: { nameOrId }, body })),
 
   /** What a source would index. Saves nothing. */
-  previewSource: (nameOrId: string, body: PreviewSourceRequest) =>
-    call(() => postApiCorporaByNameOrIdSourcesPreview({ path: { nameOrId }, body })),
+  previewSource: (nameOrId: string, body: PreviewSourceRequest, signal?: AbortSignal) =>
+    call(() => postApiCorporaByNameOrIdSourcesPreview({ path: { nameOrId }, body, signal })),
 
   /** Change one source's filters. Omitted fields are left alone; names in `clear`
    *  return that field to the corpus default. */

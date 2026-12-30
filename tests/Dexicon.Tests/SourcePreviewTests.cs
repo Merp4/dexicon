@@ -50,7 +50,7 @@ public sealed class SourcePreviewTests : IAsyncLifetime
         preview.TotalBytes.ShouldBe(20);
         preview.FileTypes.ShouldBe([new PreviewGroup(".md", 2)]);
         preview.Folders.ShouldBe([new PreviewGroup("", 1), new PreviewGroup("sub", 1)]);
-        preview.Changes.ShouldBeNull();
+        (preview.Changes.AddedCount, preview.Changes.RemovedCount).ShouldBe((2, 0));
 
         await using var db = _harness.NewContext();
         (await db.Sources.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
@@ -118,28 +118,79 @@ public sealed class SourcePreviewTests : IAsyncLifetime
         Write("notes/a.md");
         Write("notes/b.txt");
         Write("notes/new.md");
-        await using (var db = _harness.NewContext())
-        {
-            foreach (var (id, path, status) in new[]
-                     {
-                         ("f1", "a.md", FileStatus.Indexed), ("f2", "b.txt", FileStatus.Indexed),
-                         ("f3", "too-big.txt", FileStatus.Skipped),
-                     })
-            {
-                db.Files.Add(new IndexedFile { Id = id, SourceId = IndexingHarness.SourceIdFor(0), RelativePath = path });
-                db.FileChunkStates.Add(new FileChunkState { FileId = id, ChunkSetId = "set-1", Status = status });
-            }
-
-            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
+        await IndexedAsync(
+            ("a.md", FileStatus.Indexed, 1), ("b.txt", FileStatus.Indexed, 1),
+            // None of these is searchable, so none is listed as removed. A pending file is still to be added.
+            ("too-big.txt", FileStatus.Skipped, 0), ("scan.txt", FileStatus.Empty, 0), ("new.md", FileStatus.Pending, 0));
 
         var preview = (await PreviewAsync(new AddSourceRequest("notes", IncludeGlobs: ["*.md"]),
             replaces: IndexingHarness.SourceIdFor(0))).Value!;
 
         preview.Files.ShouldBe(["a.md", "new.md"]);
-        preview.Changes!.Added.ShouldBe(["new.md"]);
+        preview.Changes.Added.ShouldBe(["new.md"]);
         preview.Changes.Removed.ShouldBe(["b.txt"]);
         (preview.Changes.AddedCount, preview.Changes.RemovedCount).ShouldBe((1, 1));
+    }
+
+    [Fact]
+    public async Task AFolderInsideAnotherSourceSaysWhichOfItsFilesWouldLeaveTheIndex()
+    {
+        Write("notes/sub/a.md");
+        Write("notes/sub/b.cs");
+        await IndexedAsync(
+            ("sub/a.md", FileStatus.Indexed, 1), ("sub/b.cs", FileStatus.Indexed, 1),
+            ("subsidiary.cs", FileStatus.Indexed, 1));
+
+        var preview = (await PreviewAsync(new AddSourceRequest("notes/sub", IncludeGlobs: ["*.md"]))).Value!;
+
+        preview.Changes.Added.ShouldBeEmpty();
+        preview.Changes.Removed.ShouldBe(["b.cs"]);
+    }
+
+    [Fact]
+    public async Task AnEditCannotPreviewAnotherFolder()
+    {
+        Write("lib/a.md");
+
+        (await PreviewAsync(new AddSourceRequest("lib"), replaces: IndexingHarness.SourceIdFor(0)))
+            .Refusal!.Title.ShouldBe("Not this source's folder");
+    }
+
+    [UnprivilegedLinuxFact]
+    public async Task AFolderThatCannotBeListedIsRefusedRatherThanPreviewedAsEmpty()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Write("lib/a.md");
+        var folder = Path.Combine(_harness.Settings.Value.Indexing.WorkspaceRoot, "lib");
+        File.SetUnixFileMode(folder, UnixFileMode.None);
+        try
+        {
+            (await PreviewAsync(new AddSourceRequest("lib"))).Refusal!.Title.ShouldBe("Folder could not be read");
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    /// <summary>Catalogue rows for the seeded source, as an indexing run would leave them.</summary>
+    private async Task IndexedAsync(params (string Path, FileStatus Status, int Chunks)[] files)
+    {
+        await using var db = _harness.NewContext();
+        foreach (var (path, status, chunks) in files)
+        {
+            var id = Ulid.NewUlid().ToString();
+            db.Files.Add(new IndexedFile { Id = id, SourceId = IndexingHarness.SourceIdFor(0), RelativePath = path });
+            db.FileChunkStates.Add(new FileChunkState
+            {
+                FileId = id,
+                ChunkSetId = "set-1",
+                Status = status,
+                ChunkCount = chunks,
+            });
+        }
+
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]

@@ -326,12 +326,13 @@ public sealed record AddSourceRequest(string WorkspacePath, bool? UseGitignore =
 public sealed record PreviewSourceRequest(AddSourceRequest Source, string? ReplacesSourceId = null);
 
 /// <summary>The files a source would index, from the same walk an indexing run makes.</summary>
+/// <remarks>The request holds the source's full settings: a filter left out follows the corpus.</remarks>
 /// <param name="FileCount">How many files would be indexed. The lists below can hold fewer.</param>
 /// <param name="FileTypes">File counts by extension, largest first. An empty name is a file with none.</param>
 /// <param name="Folders">File counts by first folder, largest first. An empty name is the source folder itself.</param>
 /// <param name="Files">The first paths in order, relative to the source folder.</param>
 /// <param name="Skipped">The first files the walk would skip, with the reason.</param>
-/// <param name="OwnedElsewhereCount">Files left to another source of the corpus on a folder inside this one.</param>
+/// <param name="OwnedElsewhereCount">Files left to another source of the corpus, on the same folder or a folder inside it.</param>
 /// <param name="Warnings">Ignore files and lines that could not be used.</param>
 public sealed record SourcePreview(
     int FileCount,
@@ -343,13 +344,13 @@ public sealed record SourcePreview(
     IReadOnlyList<PreviewSkipped> Skipped,
     int OwnedElsewhereCount,
     IReadOnlyList<string> Warnings,
-    PreviewChanges? Changes = null);
+    PreviewChanges Changes);
 
 public sealed record PreviewGroup(string Name, int Files);
 
 public sealed record PreviewSkipped(string Path, string Reason);
 
-/// <summary>How an edit would change what is indexed, compared with the files the index holds now.</summary>
+/// <summary>What indexing these settings would add to and remove from the files indexed now.</summary>
 public sealed record PreviewChanges(int AddedCount, IReadOnlyList<string> Added, int RemovedCount, IReadOnlyList<string> Removed);
 
 /// <summary>

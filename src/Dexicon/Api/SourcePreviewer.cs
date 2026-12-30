@@ -19,7 +19,7 @@ public sealed class SourcePreviewer(
     /// <summary>The most skipped files, and the most added or removed paths, a reply lists.</summary>
     internal const int MaxListed = 100;
 
-    /// <summary>The most file types or folders a reply counts separately.</summary>
+    /// <summary>The most file types, and the most folders, a reply lists. The rest are left out.</summary>
     internal const int MaxGroups = 12;
 
     /// <summary>How long a folder may take to read before the preview gives up.</summary>
@@ -34,8 +34,7 @@ public sealed class SourcePreviewer(
         if (body.GitHistory)
             return Refuse("Not a file source", "A preview lists files. A commit history source has none to list.");
 
-        var checkedOnly = await config.AddSourceAsync(corpus, body, ct, checkOnly: true);
-        if (checkedOnly.Refusal is { } refused) return refused;
+        if (await config.UnusableSourceAsync(body, ct) is { } refused) return refused;
 
         var root = opts.Value.Indexing.WorkspaceRoot;
         if (WorkspaceDiscovery.ResolveExisting(root, body.WorkspacePath) is not { } folder)
@@ -53,11 +52,18 @@ public sealed class SourcePreviewer(
 
         // An edit keeps the source's id, which decides between two sources on one folder.
         var proposed = config.NewSource(corpus, body, replaced?.Id ?? Ulid.NewUlid().ToString());
+        if (replaced is not null && proposed.RootPath != replaced.RootPath)
+            return Refuse("Not this source's folder", "A source's folder cannot be changed. Send the folder it has.");
+
+        // The walk reads a folder it cannot list as an empty one, which would preview as "no files".
+        if (!CanList(folder))
+            return Refuse("Folder could not be read",
+                "The server could not list this folder. Check its permissions and that it is still mounted.");
 
         WorkspaceDiscovery.Result walk;
-        using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        using (var timeout = new CancellationTokenSource(timeLimit ?? TimeLimit))
+        using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token))
         {
-            limit.CancelAfter(timeLimit ?? TimeLimit);
             try
             {
                 var siblings = sources.Where(s => s.Id != replaced?.Id).ToList();
@@ -69,7 +75,13 @@ public sealed class SourcePreviewer(
             {
                 return new ConfigRefusal("Preview did not finish",
                     $"Reading the folder took more than {(timeLimit ?? TimeLimit).TotalSeconds:0} seconds. "
-                    + "Choose a folder further down, or add the source and follow the job.", 422);
+                    + "You can save without a preview, and check the file list when the job finishes.", 422);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The exception names a path on the server, so its message is not passed on.
+                return new ConfigRefusal("Folder could not be read",
+                    "A file or folder changed, or could not be read, while the preview ran. Try again.", 422);
             }
             catch (IgnorePatternException ex)
             {
@@ -77,35 +89,75 @@ public sealed class SourcePreviewer(
             }
         }
 
-        var changes = replaced is null ? null : await ChangesAsync(replaced.Id, walk, ct);
+        var changes = await ChangesAsync(sources, replaced, proposed, walk, ct);
         return new ConfigOutcome<SourcePreview>(Summarise(walk, changes), null);
     }
 
     private static ConfigRefusal Refuse(string title, string detail) => new(title, detail, 400);
 
-    /// <summary>
-    /// Compared with the catalogue, not with a second walk: the question is what saving would do to what can be
-    /// searched now.
-    /// </summary>
-    private async Task<PreviewChanges> ChangesAsync(string sourceId, WorkspaceDiscovery.Result walk, CancellationToken ct)
+    private static bool CanList(string folder)
     {
-        // A file the walk or a pass skipped has a row too, and is not in the index.
-        var indexed = await db.Files
-            .Where(f => f.SourceId == sourceId
-                        && db.FileChunkStates.Any(s => s.FileId == f.Id && s.Status != FileStatus.Skipped))
-            .Select(f => f.RelativePath)
-            .ToListAsync(ct);
+        try
+        {
+            using var entries = Directory.EnumerateFileSystemEntries(folder).GetEnumerator();
+            entries.MoveNext();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
-        var before = indexed.ToHashSet(StringComparer.Ordinal);
+    /// <summary>
+    /// What indexing these settings would add to and remove from the files indexed now, read from the catalogue. The
+    /// files compared are those of the source being edited, and those a source higher up has under this folder, which
+    /// it hands to this one.
+    /// </summary>
+    private async Task<PreviewChanges> ChangesAsync(
+        List<Source> sources, Source? replaced, Source proposed, WorkspaceDiscovery.Result walk, CancellationToken ct)
+    {
+        var searchable = new HashSet<string>(StringComparer.Ordinal);
+        // Searchable, or read and found to hold no text: indexing again would not add it.
+        var known = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var source in sources.Where(s => s.Kind == SourceKind.Workspace))
+        {
+            // Empty for the edited source itself. For another, the part of its folder this source takes over.
+            IReadOnlyList<string> taken = source.Id == replaced?.Id
+                ? [string.Empty]
+                : SourceScope.ShadowedPrefixes([source, proposed], source);
+            if (taken.Count == 0) continue;
+
+            var rows = await db.Files
+                .Where(f => f.SourceId == source.Id)
+                .Select(f => new
+                {
+                    f.RelativePath,
+                    Searchable = db.FileChunkStates.Any(s => s.FileId == f.Id && s.ChunkCount > 0),
+                    Read = db.FileChunkStates.Any(s => s.FileId == f.Id
+                        && s.Status != FileStatus.Skipped && s.Status != FileStatus.Pending),
+                })
+                .ToListAsync(ct);
+
+            var skip = taken[0].Length == 0 ? 0 : taken[0].Length + 1;
+            foreach (var row in rows.Where(r => SourceScope.IsShadowed(r.RelativePath, taken)))
+            {
+                var path = row.RelativePath[skip..];
+                if (row.Searchable) searchable.Add(path);
+                if (row.Searchable || row.Read) known.Add(path);
+            }
+        }
+
         var after = walk.Owned.Select(f => f.RelativePath).ToHashSet(StringComparer.Ordinal);
-        var added = after.Where(p => !before.Contains(p)).Order(StringComparer.Ordinal).ToList();
-        var removed = before.Where(p => !after.Contains(p)).Order(StringComparer.Ordinal).ToList();
+        var added = after.Where(p => !known.Contains(p)).Order(StringComparer.Ordinal).ToList();
+        var removed = searchable.Where(p => !after.Contains(p)).Order(StringComparer.Ordinal).ToList();
 
         return new PreviewChanges(added.Count, added.Take(MaxListed).ToList(),
             removed.Count, removed.Take(MaxListed).ToList());
     }
 
-    internal static SourcePreview Summarise(WorkspaceDiscovery.Result walk, PreviewChanges? changes = null) => new(
+    internal static SourcePreview Summarise(WorkspaceDiscovery.Result walk, PreviewChanges changes) => new(
         walk.Owned.Count,
         walk.Owned.Sum(f => f.SizeBytes),
         Groups(walk.Owned.Select(f => Path.GetExtension(f.RelativePath).ToLowerInvariant())),
@@ -115,7 +167,9 @@ public sealed class SourcePreviewer(
         walk.Skipped.OrderBy(s => s.RelativePath, StringComparer.Ordinal).Take(MaxListed)
             .Select(s => new PreviewSkipped(s.RelativePath, s.Reason)).ToList(),
         walk.ShadowedCount,
-        walk.Warnings,
+        walk.WarningsOmitted == 0
+            ? walk.Warnings
+            : [.. walk.Warnings, $"{walk.WarningsOmitted:N0} more warnings are not listed."],
         changes);
 
     private static string FirstFolder(string path) =>
