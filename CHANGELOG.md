@@ -16,6 +16,14 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## Unreleased
+
+### Added
+
+- **Instructions for running without Docker**, from source with a native Qdrant, in `docs/09-deployment.md`.
+
+---
+
 ## 0.16.0 — 2026-12-31
 
 Jupyter notebook indexing, OpenAI-compatible embedding servers, a **More like this** search and file previews on the

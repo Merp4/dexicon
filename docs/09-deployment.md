@@ -167,6 +167,63 @@ The setting reaches the in-stack Ollama only: with `docker-compose.external.yml`
 `OLLAMA_KEEP_ALIVE` on your own instance. Compose takes a value exported in the shell over
 the one in `.env`, which applies if you have one set for a native Ollama.
 
+## Running without Docker
+
+Dexicon can run from source, with Qdrant as a native program and embeddings from a server you
+already have or from OpenAI. Compose remains the recommended setup: it pins versions, provisions
+the model, restarts services and confines the process. These steps have been run on Windows only.
+
+You need the .NET 11 SDK, Node 26, `git`, and Qdrant v1.21.0 from
+[its releases](https://github.com/qdrant/qdrant/releases/tag/v1.21.0).
+
+Build once, from the repository root:
+
+```powershell
+cd clients/web-ui
+npm ci
+npm run build
+cd ../..
+dotnet publish src/Dexicon -c Release -o publish /p:OpenApiGenerateDocumentsOnBuild=false
+Copy-Item clients/web-ui/dist/* publish/wwwroot -Recurse -Force
+```
+
+Start Qdrant in its own terminal. It keeps its data in `storage` under the folder it is started
+from. Bind it to loopback and give it a key:
+
+```powershell
+$env:QDRANT__SERVICE__HOST = '127.0.0.1'
+$env:QDRANT__SERVICE__API_KEY = '<a long random value>'
+./qdrant.exe
+```
+
+Start Dexicon in a second terminal, from the `publish` folder:
+
+```powershell
+$env:ASPNETCORE_URLS = 'http://127.0.0.1:8477'
+$env:DEXICON__QDRANT__ENDPOINT = 'http://127.0.0.1:6334'
+$env:DEXICON__QDRANT__APIKEY = '<the same value>'
+$env:DEXICON__STORAGE__DATAPATH = 'C:/dexicon/data'
+$env:DEXICON__INDEXING__WORKSPACEROOT = 'C:/dexicon/workspaces'
+$env:DEXICON__EMBEDDING__PROVIDER = 'external'
+$env:DEXICON__EMBEDDING__MODEL = '<model name>'
+$env:DEXICON__EMBEDDING__PROVIDERS__external__KIND = 'OpenAI'
+$env:DEXICON__EMBEDDING__PROVIDERS__external__ENDPOINT = 'http://127.0.0.1:8080/v1'
+$env:DEXICON__EMBEDDING__PROVIDERS__external__MODELS__0 = '<model name>'
+./Dexicon.exe
+```
+
+- For OpenAI, leave `ENDPOINT` unset and set
+  `DEXICON__EMBEDDING__PROVIDERS__external__APIKEY`.
+- For an Ollama you run yourself, leave out the five `EMBEDDING` lines, set
+  `DEXICON__OLLAMA__ENDPOINT` to it, and pull `embeddinggemma`.
+- The admin password is printed once on first run. Set `DEXICON__ADMIN__PASSWORD` to choose it.
+- Folders are not re-read on a timer unless `DEXICON__INDEXING__REFRESHMINUTES` is set.
+- Compose reads `.env`; a native run does not. Set each setting as an environment variable, using
+  the `DEXICON__` names under [Configuration](#configuration).
+
+To upgrade, stop Dexicon, back up the data folder and Qdrant's `storage`, pull, delete `publish`
+and build again.
+
 ## Exposure
 
 **`dexicon` is the only service that publishes a port, and it binds to `127.0.0.1` by
