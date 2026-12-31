@@ -229,7 +229,8 @@ public sealed class DexiconTools
         var passage = result.Passage;
         // The passage's corpus need not be among those searched, and a result from another one must say so.
         var severalCorpora = result.Scope.Count > 1
-            || result.Hits.Any(h => !string.Equals(h.CorpusName, passage.CorpusName, StringComparison.Ordinal));
+            || result.Hits.Any(h => !string.Equals(h.CorpusName, passage.CorpusName, StringComparison.Ordinal))
+            || passage.SameTextAt?.Any(c => !string.Equals(c.CorpusName, passage.CorpusName, StringComparison.Ordinal)) == true;
         var all = result.Hits.Prepend(passage).ToList();
         var spansSources = SearchHit.SpanSources(all)
             || all.Any(h => h.SameTextAt?.Any(c => !string.Equals(c.SourceRoot, h.SourceRoot, StringComparison.Ordinal)) == true);

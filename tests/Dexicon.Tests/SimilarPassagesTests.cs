@@ -232,6 +232,15 @@ public sealed class SimilarPassagesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ACopyInAnotherCorpusIsNamedWithIt()
+    {
+        var result = await SimilarAsync(OfRunbook);
+        result.Passage.SameTextAt = [result.Passage.SameTextAt!.Single() with { CorpusName = "papers" }];
+
+        DexiconTools.Render(result with { Hits = [] }).ShouldContain("Same text also in: runbook-copy.md:1 [papers]");
+    }
+
+    [Fact]
     public async Task TheAgentToolNamesThePassageItsCopiesAndEachSimilarity()
     {
         var text = DexiconTools.Render(await SimilarAsync(OfRunbook));

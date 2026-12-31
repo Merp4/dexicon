@@ -538,7 +538,7 @@ function MoreLikeThis({ hit, corpora, onOpen, onClose }: {
         <SameText places={found.passage.sameTextAt} beside={hit} onOpen={onOpen} />
       )}
       {found && found.hits.length === 0 && (
-        <p className="dim text-xs">No other file in the corpora searched has a passage to show.</p>
+        <p className="dim text-xs">No passage from another file to show.</p>
       )}
       {found?.hits.map((like) => (
         <div key={`${like.corpusId}-${like.sourceId}-${like.filePath}`} className="min-w-0">
