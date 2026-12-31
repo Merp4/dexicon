@@ -17,7 +17,7 @@ Discovery walks the tree and applies, **in order**:
    negation wins: a root `.gitignore` containing `!.vscode/launch.json` brings that one file
    back from the excluded `.vscode` directory (`DirectoryPruningTests`):
    - Directories: `.git`, `.hg`, `.svn`, `node_modules`, `bin`, `obj`, `.vs`, `.idea`,
-     `.vscode`, `target`, `dist`, `build`, `__pycache__`, `.venv`, `venv`.
+     `.vscode`, `target`, `dist`, `build`, `__pycache__`, `.venv`, `venv`, `.ipynb_checkpoints`.
    - Extensions: `exe dll pdb so dylib o obj a lib zip tar gz 7z rar jar nupkg woff woff2
      ttf eot otf ico png jpg jpeg gif bmp webp svg mp3 mp4 avi mov wav flac db sqlite
      sqlite3 safetensors gguf bin pt pth pkl npy npz lock`.
@@ -1158,7 +1158,7 @@ server's own process.
 | PPTX | `.pptx` | DocumentFormat.OpenXml | MIT | **slide** | Slide notes included |
 | EPUB | `.epub` | VersOne.Epub | Unlicense | **chapter** | Reading order from `content.opf`; chapter HTML walked block by block |
 | JSON/YAML/TOML | `.json`, `.yaml`, `.yml`, `.toml` | — | — | line | Treated as text; structure-aware chunking is not attempted |
-| Jupyter notebook | `.ipynb` (format 4) | `System.Text.Json` | MIT | **cell** | Markdown, code and raw cell sources. Outputs and metadata are left out. A workspace notebook indexed as text by an earlier release is read again at the next refresh; an uploaded one keeps its earlier text. `.ipynb_checkpoints` folders are excluded |
+| Jupyter notebook | `.ipynb` (format 4) | `System.Text.Json` | MIT | **cell** | Markdown, code and raw cell sources. Outputs and metadata are left out. A workspace notebook indexed as text by an earlier release is read again at the next refresh; an uploaded one is embedded again from the text it was stored with. `.ipynb_checkpoints` folders are excluded |
 | Claude Code transcript | `.jsonl`, when the first records have the transcript shape | `System.Text.Json` | MIT | none | The conversation: each user and assistant message under a time and speaker line, and one line per tool call. Tool results, thinking and bookkeeping records are left out. Any other `.jsonl` file is text |
 
 Every extractor returns an `ExtractedText`: the text, its unit markers (a page, slide, chapter or cell number with the character
