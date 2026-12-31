@@ -2519,6 +2519,12 @@
               "null",
               "string"
             ]
+          },
+          "previewKey": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

@@ -134,6 +134,7 @@ public sealed class ConfigRequestHostTests : IDisposable
         var after = await admin.GetFromJsonAsync<JsonElement>("/api/config-requests", Ct);
         after.GetArrayLength().ShouldBe(1);
 
+
         (await admin.PostAsync($"/api/config-requests/{id}/reject", null, Ct)).EnsureSuccessStatusCode();
         (await admin.PostAsync($"/api/config-requests/{id}/preview", null, Ct))
             .StatusCode.ShouldBe(HttpStatusCode.BadRequest);

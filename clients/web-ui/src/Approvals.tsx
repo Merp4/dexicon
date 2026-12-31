@@ -282,9 +282,9 @@ export function ApprovalsView({ onError, onDecided, shownTab }: {
               <Changes lines={c.changes} />
 
               {tab === 'waiting' && addsFiles(c) && !c.gone && !c.blocker && (
-                // A decision on any request can change what this one would index, so it clears the list.
+                // The key changes when the corpus's filters or sources do, which clears a list made before.
                 <PreviewPanel disabled={false}
-                  settings={JSON.stringify([rows.map((r) => r.change?.id ?? r.removal?.id), c.changes])}
+                  settings={c.previewKey ?? ''}
                   load={(signal) => api.previewConfigRequest(c.id, signal)}
                   hint="See which files approving this would index. Nothing is approved." />
               )}
