@@ -395,7 +395,7 @@ A file that cannot be opened is not skipped as binary. What was indexed from it 
 again the failure is recorded on the job with its reason.
 
 A `.gitignore` that cannot be opened is skipped with a warning, and the refresh applies the rules without it. Files that
-only its `!` lines brought back are then removed from the index.
+only it excluded are then indexed, and files that only its `!` lines brought back are removed from the index.
 
 ### One file, one source
 
@@ -1206,7 +1206,7 @@ A `.jsonl` file that is a Claude Code transcript is read as the conversation it 
 for each session at `~/.claude/projects/<project>/<session>.jsonl` and one for each subagent at
 `<session>/subagents/agent-<id>.jsonl`; a workspace source whose root holds that folder indexes them. An uploaded
 `.jsonl` is recognised the same way, by its first records. One uploaded to 0.14.0 or earlier keeps the text it was stored
-with; delete the document and upload it again to have it read as a conversation. What the mount exposes, and who can read it afterwards, is covered in [09](09-deployment.md#indexing-claude-code-transcripts)
+with; delete the document from every corpus that holds it and upload it again to have it read as a conversation. What the mount exposes, and who can read it afterwards, is covered in [09](09-deployment.md#indexing-claude-code-transcripts)
 and [10](10-security-secrets.md#what-a-transcript-corpus-holds).
 
 **Why it is an extractor.** Measured on one installation on 2026-11-12: 1,066 transcripts, 4.95 GB, of which 99 are
