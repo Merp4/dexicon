@@ -3,7 +3,8 @@
 
 Starts a native Qdrant and a published Dexicon (see "Running without Docker" in docs/09-deployment.md)
 on ports 8497, 16533 and 16534, using fresh data folders under --work. The documents are generated,
-so nothing of yours is sent to the provider.
+so nothing of yours is sent to the provider. Exits with an error if indexing or search fails, if
+Dexicon logs an error, or if the key appears in its log.
 
   python scripts/provider-test.py --publish publish --qdrant path/to/qdrant.exe \\
       --model text-embedding-3-small --big-chunk 4000
@@ -11,7 +12,7 @@ so nothing of yours is sent to the provider.
   python scripts/provider-test.py --publish publish --qdrant path/to/qdrant.exe \\
       --endpoint http://127.0.0.1:8601/v1 --model nomic-embed-text --big-chunk 2000
 
-Providers it has been run against:
+How to name a provider:
 
   OpenAI                      --model text-embedding-3-small (no --endpoint)
   llama.cpp server            --endpoint http://HOST:PORT/v1, started with --embedding
@@ -26,10 +27,10 @@ args.add_argument("--publish", required=True, help="folder holding the published
 args.add_argument("--qdrant", required=True, help="the qdrant executable")
 args.add_argument("--model", required=True)
 args.add_argument("--endpoint", help="an OpenAI-compatible /v1 address; leave out for OpenAI")
-args.add_argument("--big-chunk", type=int, default=2000, help="chunk size, in tokens, for the oversized-input check")
+args.add_argument("--big-chunk", type=int, default=2000, help="chunk size, in tokens, for a second corpus that tries long inputs")
 args.add_argument("--key-file", help="read the API key from this file instead of OPENAI_API_KEY")
 args.add_argument("--work", default=os.path.join(tempfile.gettempdir(), "dxpt"),
-                  help="scratch folder, deleted and recreated; keep it short, Qdrant's paths are long")
+                  help="scratch folder, empty or made by this script; keep it short, Qdrant's paths are long")
 a = args.parse_args()
 
 # A key is only read for OpenAI or when a file is named, so it is never sent to another server by accident.
@@ -46,15 +47,22 @@ for port in (8497, 16533, 16534):
         if s.connect_ex(("127.0.0.1", port)) == 0:
             sys.exit(f"port {port} is in use")
 
+# Only the folders this script makes are deleted, and only under a folder that holds its marker.
+if not a.work.strip():
+    sys.exit("--work is empty")
 R = os.path.abspath(a.work)
-MARK = f"{R}/.provider-test"
-if os.path.isdir(R) and os.listdir(R) and not os.path.exists(MARK):
+MARK, MAGIC = f"{R}/.provider-test", "made by scripts/provider-test.py\n"
+ours = os.path.isfile(MARK) and open(MARK).read() == MAGIC
+if os.path.isdir(R) and os.listdir(R) and not ours:
     sys.exit(f"{R} is not empty and was not made by this script")
-if os.path.exists(R):
-    shutil.rmtree(R)
+os.makedirs(R, exist_ok=True)
+with open(MARK, "w") as f:
+    f.write(MAGIC)
+for d in ("q", "data", "ws"):
+    if os.path.exists(f"{R}/{d}"):
+        shutil.rmtree(f"{R}/{d}")
 for d in ("q", "data", "ws/manual", "ws/big"):
     os.makedirs(f"{R}/{d}")
-open(MARK, "w").close()
 
 # Made-up text only: this is what a hosted provider receives.
 random.seed(1)
@@ -151,27 +159,33 @@ try:
         for f in (call("GET", f"/api/corpora/{corpus}/files?status=failed")[1] or {}).get("files", [])[:2]:
             print("  failed:", clean(str(f.get("statusDetail")))[:300])
     index("manual")
-    status, r = call("POST", "/api/search", {"query": "how do I prime the pump", "corpora": ["manual"], "limit": 1})
-    hit = (r.get("hits") or [{}])[0]
-    found = "bleed valve" in hit.get("content", "")
-    print("search:", status, "degraded", r.get("degraded"), "found bleed section:", found)
+    # Semantic only, and in none of the section's words, so that only the vectors can find it.
+    status, r = call("POST", "/api/search", {"query": "removing trapped air from a water circulator prior to powering up",
+                                             "corpus": ["manual"], "mode": "semantic", "limit": 3})
+    found = any("bleed valve" in h.get("content", "") for h in r.get("hits") or [])
+    print("semantic search:", status, "degraded", r.get("degraded"), "found bleed section:", found)
     check(status == 200 and not r.get("degraded") and found, "search")
     index("big", a.big_chunk)
-    status, r = call("POST", "/api/search", {"query": "gasket " * 3000, "corpora": ["manual"], "limit": 1})
+    status, r = call("POST", "/api/search", {"query": "gasket " * 3000, "corpus": ["manual"], "limit": 1})
     # Keyword-only is an acceptable answer to a query longer than the model takes; an error is not.
     print("very long query:", status, "degraded", r.get("degraded"),
           clean(str(r.get("degradedReason") or r.get("detail") or ""))[:200])
     check(status == 200, "very long query")
 finally:
-    for p in (d, q):
-        if p is not None:
-            p.terminate()
+    running = [p for p in (d, q) if p is not None]
+    for p in running:
+        p.terminate()
+    for p in running:
+        try:
             p.wait(30)
+        except subprocess.TimeoutExpired:
+            p.kill()
     qlog.close(); dlog.close()
     seen = {}
     for line in clean(open(f"{R}/dexicon.log", errors="replace").read()).splitlines():
         m = re.match(r"\[[^ ]+ (WRN|ERR|FTL)\] (.*)", line)
         if m and "migration" not in line.lower() and "rebuild of table" not in line:
+            check(m.group(1) == "WRN", "Dexicon logged an error")
             k = re.sub(r"\d+|'[^']*'|\"[^\"]*\"", "#", m.group(2))[:120]
             seen.setdefault(k, [0, f"{m.group(1)} {m.group(2)[:260]}"])[0] += 1
     for count, sample in list(seen.values())[:6]:
