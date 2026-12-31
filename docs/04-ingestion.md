@@ -1702,6 +1702,12 @@ and the provider reports no key, set `DEXICON_EMBEDDING_APIKEY`.
 Existing corpora stay on the `ollama` provider when you add the file. If Ollama is stopped, their
 searches match keywords only and indexing fails. No data is deleted.
 
+`DEXICON_EMBEDDING_MODEL` in `.env` now names the external model. If your corpora used an Ollama
+model other than `embeddinggemma`, set `DEXICON_OLLAMA_MODEL` to it. The commands below name two
+files: add every other `-f` file you use, with `docker-compose.override.yml` before
+`docker-compose.no-ollama.yml`. Keep the same files on every later `up`, or the `external` provider
+is removed.
+
 1. Start with the file and keep Ollama running:
    `docker compose -f docker-compose.yml -f docker-compose.no-ollama.yml --profile in-stack up -d`.
 2. For each corpus, add a chunk set on the `external` provider, wait for it to finish embedding,

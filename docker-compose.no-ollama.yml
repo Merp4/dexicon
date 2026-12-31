@@ -34,3 +34,8 @@ services:
   # Not started. `--profile in-stack` starts it again.
   dexicon-ollama:
     profiles: ["in-stack"]
+    # DEXICON_EMBEDDING_MODEL now names the external model, which Ollama may not have.
+    environment:
+      DEXICON_EMBEDDING_MODEL: ${DEXICON_OLLAMA_MODEL:-embeddinggemma}
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list | grep -q \"${DEXICON_OLLAMA_MODEL:-embeddinggemma}\" || exit 1"]
