@@ -24,7 +24,8 @@ OpenAI-compatible server for embeddings instead, if you configure one;
 
 ## Quickstart
 
-You need Docker.
+You need Docker. To run from source without it, see
+[Running without Docker](docs/09-deployment.md#running-without-docker).
 
 ```bash
 git clone https://github.com/Merp4/dexicon.git && cd dexicon
