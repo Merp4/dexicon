@@ -1,6 +1,9 @@
-/* Copied from the shared design system, css/tokens.css at 398ed775b4. Edit it there and run scripts/copies.py sync; do not edit this copy. */
+/* Copied from the shared design system, css/tokens.css at b9d31ba051. Change it in the design system repository, whose scripts/copies.py copies it here; do not edit this copy. */
 /* The palette. Tokens on :root, redefined for dark mode, so every surface
-   stays consistent and nothing hardcodes a colour. */
+   stays consistent and nothing hardcodes a colour.
+
+   Every dark-mode rule here, and the `dark:` variant at the end, applies on screen only. A printed page therefore uses
+   the light value of every token for the chosen theme and accent, and base.css's print rule makes the page white. */
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
@@ -133,14 +136,16 @@
   forced-color-adjust: none;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .swatch {
     background: oklch(var(--accent-l-dark) calc(0.14 * var(--accent-k-dark)) var(--accent-h));
   }
 }
 
-:root[data-theme='dark'] .swatch {
-  background: oklch(var(--accent-l-dark) calc(0.14 * var(--accent-k-dark)) var(--accent-h));
+@media screen {
+  :root[data-theme='dark'] .swatch {
+    background: oklch(var(--accent-l-dark) calc(0.14 * var(--accent-k-dark)) var(--accent-h));
+  }
 }
 
 /* The themes in Settings. Blue, teal, green, red and plum tint the page, panel and border colours; slate, midnight,
@@ -191,7 +196,7 @@
   --text-dim: oklch(43% 0.035 255);
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root[data-palette='slate']:not([data-theme='light']) {
     --bg: oklch(25% 0.022 255);
     --surface: oklch(29% 0.025 255);
@@ -202,13 +207,15 @@
   }
 }
 
-:root[data-palette='slate'][data-theme='dark'] {
-  --bg: oklch(25% 0.022 255);
-  --surface: oklch(29% 0.025 255);
-  --surface-2: oklch(33% 0.028 255);
-  --border: oklch(44% 0.032 255);
-  --text: oklch(94% 0.01 250);
-  --text-dim: oklch(77% 0.025 250);
+@media screen {
+  :root[data-palette='slate'][data-theme='dark'] {
+    --bg: oklch(25% 0.022 255);
+    --surface: oklch(29% 0.025 255);
+    --surface-2: oklch(33% 0.028 255);
+    --border: oklch(44% 0.032 255);
+    --text: oklch(94% 0.01 250);
+    --text-dim: oklch(77% 0.025 250);
+  }
 }
 
 :root[data-palette='midnight'] {
@@ -220,7 +227,7 @@
   --text-dim: oklch(43% 0.07 268);
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root[data-palette='midnight']:not([data-theme='light']) {
     --bg: oklch(14% 0.045 268);
     --surface: oklch(18% 0.055 268);
@@ -231,13 +238,15 @@
   }
 }
 
-:root[data-palette='midnight'][data-theme='dark'] {
-  --bg: oklch(14% 0.045 268);
-  --surface: oklch(18% 0.055 268);
-  --surface-2: oklch(22% 0.062 268);
-  --border: oklch(33% 0.08 268);
-  --text: oklch(92% 0.018 255);
-  --text-dim: oklch(70% 0.045 262);
+@media screen {
+  :root[data-palette='midnight'][data-theme='dark'] {
+    --bg: oklch(14% 0.045 268);
+    --surface: oklch(18% 0.055 268);
+    --surface-2: oklch(22% 0.062 268);
+    --border: oklch(33% 0.08 268);
+    --text: oklch(92% 0.018 255);
+    --text-dim: oklch(70% 0.045 262);
+  }
 }
 
 :root[data-palette='sepia'] {
@@ -249,7 +258,7 @@
   --text-dim: oklch(45% 0.05 55);
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root[data-palette='sepia']:not([data-theme='light']) {
     --bg: oklch(19% 0.022 60);
     --surface: oklch(23% 0.026 62);
@@ -260,13 +269,15 @@
   }
 }
 
-:root[data-palette='sepia'][data-theme='dark'] {
-  --bg: oklch(19% 0.022 60);
-  --surface: oklch(23% 0.026 62);
-  --surface-2: oklch(27% 0.03 62);
-  --border: oklch(36% 0.038 65);
-  --text: oklch(91% 0.035 82);
-  --text-dim: oklch(71% 0.04 75);
+@media screen {
+  :root[data-palette='sepia'][data-theme='dark'] {
+    --bg: oklch(19% 0.022 60);
+    --surface: oklch(23% 0.026 62);
+    --surface-2: oklch(27% 0.03 62);
+    --border: oklch(36% 0.038 65);
+    --text: oklch(91% 0.035 82);
+    --text-dim: oklch(71% 0.04 75);
+  }
 }
 
 :root[data-palette='contrast'] {
@@ -278,7 +289,7 @@
   --text-dim: oklch(35% 0 0);
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root[data-palette='contrast']:not([data-theme='light']) {
     --bg: oklch(0% 0 0);
     --surface: oklch(12% 0 0);
@@ -289,13 +300,15 @@
   }
 }
 
-:root[data-palette='contrast'][data-theme='dark'] {
-  --bg: oklch(0% 0 0);
-  --surface: oklch(12% 0 0);
-  --surface-2: oklch(19% 0 0);
-  --border: oklch(58% 0 0);
-  --text: oklch(100% 0 0);
-  --text-dim: oklch(84% 0 0);
+@media screen {
+  :root[data-palette='contrast'][data-theme='dark'] {
+    --bg: oklch(0% 0 0);
+    --surface: oklch(12% 0 0);
+    --surface-2: oklch(19% 0 0);
+    --border: oklch(58% 0 0);
+    --text: oklch(100% 0 0);
+    --text-dim: oklch(84% 0 0);
+  }
 }
 
 /* Compact density. Tailwind's padding, gaps and control sizes are multiples of --spacing (0.25rem by default). */
@@ -303,7 +316,7 @@
   --spacing: 0.22rem;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --bg: color-mix(in oklab, oklch(17% 0.008 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
     --surface: color-mix(in oklab, oklch(21% 0.01 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
@@ -326,25 +339,27 @@
   }
 }
 
-:root[data-theme='dark'] {
-  --bg: color-mix(in oklab, oklch(17% 0.008 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
-  --surface: color-mix(in oklab, oklch(21% 0.01 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
-  --surface-2: color-mix(in oklab, oklch(25% 0.012 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
-  --border: color-mix(in oklab, oklch(31% 0.014 260), oklch(40% 0.13 var(--tint-h)) calc(35% * var(--tint-on)));
-  --text: oklch(93% 0.006 260);
-  --text-dim: oklch(68% 0.012 260);
-  --accent: oklch(var(--accent-l-dark) calc(0.14 * var(--accent-k-dark)) var(--accent-h));
-  --accent-soft: oklch(28% calc(0.05 * var(--accent-soft-k)) var(--accent-h));
-  --ok: oklch(72% 0.15 155);
-  --warn: oklch(78% 0.15 75);
-  --danger: oklch(68% 0.18 25);
-  --on-accent: oklch(17% 0.008 260);
-  --ok-text: oklch(80% 0.14 155);
-  --warn-text: oklch(84% 0.13 75);
-  --danger-text: oklch(76% 0.15 25);
-  --accent-text: oklch(80% calc(0.12 * var(--accent-k-dark)) var(--accent-h));
-  --mark-bg: oklch(47% 0.12 95);
-  --mark-text: oklch(96% 0.03 95);
+@media screen {
+  :root[data-theme='dark'] {
+    --bg: color-mix(in oklab, oklch(17% 0.008 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
+    --surface: color-mix(in oklab, oklch(21% 0.01 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
+    --surface-2: color-mix(in oklab, oklch(25% 0.012 260), oklch(40% 0.13 var(--tint-h)) calc(20% * var(--tint-on)));
+    --border: color-mix(in oklab, oklch(31% 0.014 260), oklch(40% 0.13 var(--tint-h)) calc(35% * var(--tint-on)));
+    --text: oklch(93% 0.006 260);
+    --text-dim: oklch(68% 0.012 260);
+    --accent: oklch(var(--accent-l-dark) calc(0.14 * var(--accent-k-dark)) var(--accent-h));
+    --accent-soft: oklch(28% calc(0.05 * var(--accent-soft-k)) var(--accent-h));
+    --ok: oklch(72% 0.15 155);
+    --warn: oklch(78% 0.15 75);
+    --danger: oklch(68% 0.18 25);
+    --on-accent: oklch(17% 0.008 260);
+    --ok-text: oklch(80% 0.14 155);
+    --warn-text: oklch(84% 0.13 75);
+    --danger-text: oklch(76% 0.15 25);
+    --accent-text: oklch(80% calc(0.12 * var(--accent-k-dark)) var(--accent-h));
+    --mark-bg: oklch(47% 0.12 95);
+    --mark-text: oklch(96% 0.03 95);
+  }
 }
 
 /* ── shadcn's colour names, mapped onto these tokens ─────────────────────────────
@@ -406,12 +421,14 @@
    conditions already used above: the OS preference unless overridden, or an explicit
    choice. */
 @custom-variant dark {
-  @media (prefers-color-scheme: dark) {
+  @media screen and (prefers-color-scheme: dark) {
     &:where(:root:not([data-theme='light']), :root:not([data-theme='light']) *) {
       @slot;
     }
   }
-  &:where(:root[data-theme='dark'], :root[data-theme='dark'] *) {
-    @slot;
+  @media screen {
+    &:where(:root[data-theme='dark'], :root[data-theme='dark'] *) {
+      @slot;
+    }
   }
 }

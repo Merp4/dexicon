@@ -280,6 +280,6 @@ outside `components/ui` and `test/`, excluding test files. There are 42 non-test
 The tokens, themes, accents, density, dark mode, the shadcn colour mapping and the base rules (color-scheme, reduced
 motion, pointer cursors, focus outlines and print colours) are shared with other applications. `design-system/tokens.css`
 and `design-system/base.css` are copies, each with a first line naming the commit it was copied from; they are changed
-at their source and copied in again, not edited here. `index.css` imports them and keeps Dexicon's own `.card`, `.dim`
+at their source and copied in again, not edited here. To ask for a change, open an issue in this repository. `index.css` imports them and keeps Dexicon's own `.card`, `.dim`
 and `.mono`. The components, `lib/appearance.ts`, the state-to-tone table, the patterns and the rules for on-screen text
 stay in this repository.

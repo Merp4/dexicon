@@ -1,4 +1,4 @@
-/* Copied from the shared design system, css/base.css at 398ed775b4. Edit it there and run scripts/copies.py sync; do not edit this copy. */
+/* Copied from the shared design system, css/base.css at b9d31ba051. Change it in the design system repository, whose scripts/copies.py copies it here; do not edit this copy. */
 /* Base rules every app shares. Import after tokens.css. */
 
 body {
@@ -23,8 +23,10 @@ body {
   color-scheme: light;
 }
 
-:root[data-theme='dark'] {
-  color-scheme: dark;
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+  }
 }
 
 /* Reduced motion.
@@ -45,8 +47,9 @@ body {
 /* Pointer cursors.
  *
  * Tailwind v4's preflight leaves buttons and other controls with the arrow cursor, and the component library does not
- * set one. Set here once so a control added later gets it too. Disabled controls keep `not-allowed`, which the
- * component library also sets on its own inputs. */
+ * set one. Set here once so a control added later gets it too. A disabled plain button shows `not-allowed`. The
+ * component library's checkbox and select trigger set `not-allowed` themselves; its Button and Input ignore the pointer
+ * when disabled, and a disabled plain input keeps the arrow. */
 @layer base {
   button:not(:disabled),
   select:not(:disabled),
@@ -66,8 +69,8 @@ body {
 
 /* Visible focus for elements that do not draw their own.
  *
- * Every shadcn component carries `data-slot` and its own ring, so it is excluded. Links and hand-written controls get
- * this outline. It is in the base layer so that an element's `outline-none` or `outline-hidden` and its `rounded-*`
+ * Every shadcn component carries `data-slot` and styles its own focus (most draw a ring; a select item uses a
+ * background), so it is excluded. Links and hand-written controls that set no outline utility get this outline. It is in the base layer so that an element's `outline-none` or `outline-hidden` and its `rounded-*`
  * class override it: an element that draws its own ring then shows only the ring. */
 @layer base {
   :focus-visible:not([data-slot]) {
@@ -87,7 +90,9 @@ body {
   }
 }
 
-/* A printed page is black on white whatever theme is on screen. */
+/* A printed page is black on white whatever theme is on screen. Dark mode applies on screen only (tokens.css), so the
+ * accent, status and highlight tokens print with their light values; this rule whitens the page and panels, which a
+ * tinted or replacing theme would otherwise print in colour. */
 @media print {
   :root {
     --bg: white !important;
