@@ -39,6 +39,17 @@ public static class WorkspaceDiscovery
         IReadOnlyList<WorkspaceWalker.UnreadFolder> AllUnread)
     {
         /// <summary>
+        /// What could not be read, quoted and safe to show: a folder, or the ignore file that could not be opened.
+        /// A folder that has gone is not named.
+        /// </summary>
+        public IReadOnlyList<string> UnreadFolderNames() => Unread
+            .Where(folder => !folder.Gone)
+            .Select(folder => (folder.IgnoreFile ?? folder.RelativePath) is { Length: > 0 } path
+                ? $"'{IgnorePatternException.Clean(path)}'"
+                : "the source folder")
+            .ToList();
+
+        /// <summary>
         /// Whether a file is under a folder this walk could not read, so that its absence from <see cref="Owned"/> and
         /// <see cref="Skipped"/> says nothing about whether it is still there. A more specific source's folders count:
         /// that source may not have been able to look either, as when a folder above its root can be listed and not
@@ -50,14 +61,22 @@ public static class WorkspaceDiscovery
 
     /// <param name="ct">Stops the walk, which polls it for each directory and every 256 files.</param>
     public static Result Walk(Corpus corpus, Source source, string root, IndexingOptions indexing,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        Walk(corpus, source, corpus.Sources, root, indexing, ct);
+
+    /// <summary>
+    /// The same walk, for a source that is not yet among the corpus's: <paramref name="siblings"/> are the sources
+    /// it would share the corpus with. A preview of an edit leaves out the source that is being edited.
+    /// </summary>
+    public static Result Walk(Corpus corpus, Source source, IEnumerable<Source> siblings, string root,
+        IndexingOptions indexing, CancellationToken ct = default)
     {
         // Through SourceFilters, not off the source: a null field there means the source
         // has no opinion and the corpus default applies. Reading the columns directly
         // indexed a source by its own emptiness.
         var filters = SourceFilters.Resolve(corpus, source, indexing);
 
-        var shadowed = SourceScope.ShadowedPrefixes(corpus.Sources, source);
+        var shadowed = SourceScope.ShadowedPrefixes(siblings, source);
 
         // A list the source does not hold is the corpus's default, and a message about an entry of it says so.
         var walk = WorkspaceWalker.Walk(root, filters.UseGitignore,

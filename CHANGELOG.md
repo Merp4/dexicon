@@ -24,6 +24,7 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Added
 
+- **Preview files before saving a source.** The **Add source** and **Edit source** dialogs have a **Preview files** button that lists what the settings would index, and what is skipped and why. It also says which files would be added to and removed from the ones indexed now. Nothing is saved. The button calls `POST /api/corpora/{name}/sources/preview`, which needs an administrator.
 - **Agents can list the files in a corpus** with the new `list_files` MCP tool. Keys with the `search` scope have it.
   It lists each file's path, by source folder, and marks a file that is not fully indexed. The `dexicon-search` skill
   is at `dexicon-skill-version: 15`.
@@ -47,6 +48,7 @@ with no section here fails its release rather than publishing an undescribed one
 - **`get_context` and the `dexicon://` file resource say when a file has no text, failed, was skipped or is waiting to
   be indexed.** They used to answer that there was no such file, except that the resource already reported a file with
   no text.
+- **The notice about adding a folder twice.** The **Add source** dialog said that a second source on an indexed folder would index everything twice. It indexes no files, and the dialog now says so.
 
 ## 0.14.1 — 2026-12-31
 

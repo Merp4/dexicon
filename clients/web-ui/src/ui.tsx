@@ -612,7 +612,8 @@ export function ErrorBanner({ error, onDismiss }: { error: unknown; onDismiss?: 
       {/* The server's own message, verbatim. "Something went wrong" helps nobody. */}
       <span className="text-sm">{message}</span>
       {onDismiss && (
-        <Button variant="ghost" size="icon-xs" aria-label="Dismiss error" onClick={onDismiss}>
+        /* Typed, because a button with no type submits a form it is drawn inside. */
+        <Button type="button" variant="ghost" size="icon-xs" aria-label="Dismiss error" onClick={onDismiss}>
           <X />
         </Button>
       )}

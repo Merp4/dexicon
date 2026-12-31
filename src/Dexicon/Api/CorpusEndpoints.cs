@@ -73,6 +73,17 @@ public static class CorpusEndpoints
             return added.Refusal is { } refused ? refused.ToResult() : Results.Ok(added.Value);
         }).Produces<SourceAdded>();
 
+        // A POST because it takes the body of an add. It saves and queues nothing.
+        g.MapPost("/{nameOrId}/sources/preview", async (string nameOrId, PreviewSourceRequest body, RequestContext rc,
+            ScopeResolver scopes, SourcePreviewer previewer, CancellationToken ct) =>
+        {
+            if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
+            var corpus = await scopes.ResolveWritableAsync(rc.RequirePrincipal(), nameOrId, ct);
+
+            var preview = await previewer.PreviewAsync(corpus, body, ct);
+            return preview.Refusal is { } refused ? refused.ToResult() : Results.Ok(preview.Value);
+        }).Produces<SourcePreview>();
+
         // Adding a folder was one call; removing one was deleting the whole corpus and
         // building it again, losing its chunk sets, its history and every other source
         // with it. A path typed wrong is not a reason to lose all of that.

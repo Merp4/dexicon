@@ -118,6 +118,7 @@ builder.Services.AddScoped<SearchService>();
 builder.Services.AddScoped<ContextService>();
 builder.Services.AddScoped<CorpusIndexer>();
 builder.Services.AddScoped<CorpusConfiguration>();
+builder.Services.AddScoped<SourcePreviewer>();
 builder.Services.AddScoped<ConfigImporter>();
 builder.Services.AddScoped<ProposalService>();
 builder.Services.AddScoped<ConfigRequestService>();
