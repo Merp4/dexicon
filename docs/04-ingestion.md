@@ -1693,6 +1693,9 @@ container can reach, and list the model under the name the server expects:
       DEXICON__EMBEDDING__PROVIDERS__local__MODELS__0: nomic-embed-text-v1.5
 ```
 
+To run without the bundled Ollama, add `docker-compose.no-ollama.yml`, which configures one such
+provider from three settings in `.env` (they are listed at the top of that file).
+
 A key is optional here. If the server requires one, name its variable in `APIKEYENVVAR`. The
 model has no task templates until you set them on the Embedding models screen, unless its name
 matches a built-in one. Each request is given `DEXICON__OLLAMA__TIMEOUT` to answer.

@@ -17,7 +17,8 @@ get_context("docs", "04-ingestion.md", 246)  → the passage around it, with lin
 It runs on your own machine. By default a local Ollama instance turns your text into
 embeddings (the numbers that make search by meaning possible), a local Qdrant instance
 stores them, and no data leaves the machine. You can use OpenAI, Azure OpenAI or an
-OpenAI-compatible server for embeddings instead, if you configure one.
+OpenAI-compatible server for embeddings instead, if you configure one;
+[`docker-compose.no-ollama.yml`](docker-compose.no-ollama.yml) starts Dexicon without Ollama.
 
 ![The Dexicon search screen: a natural-language question answered from the project's own documentation, each result cited by file and line range.](docs/images/search.png)
 
