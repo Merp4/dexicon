@@ -16,7 +16,28 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
-## Unreleased
+## 0.16.0 — 2026-12-31
+
+Jupyter notebook indexing, OpenAI-compatible embedding servers, a **More like this** search and file previews on the
+Approvals screen. Search results show copied text once.
+
+### ⚠️ Upgrading
+
+- **No database migrations.** No key's scopes or corpora change.
+- **Check this if an `OpenAI` provider has an `ENDPOINT` set.** Earlier releases ignored it. Text and the API key now go
+  to that address.
+- **Jupyter notebooks already indexed are embedded again** at the next refresh. A workspace notebook is read from disk
+  again, and an uploaded one is embedded from the text it was stored with. A workspace or newly uploaded notebook in
+  format 3 or earlier now fails with a message to save it as format 4. `.ipynb_checkpoints` folders are now excluded, so
+  a refresh removes any that were indexed. Nothing else is re-chunked or embedded again.
+- **Notebooks have the document size limit.** `DEXICON__INDEXING__DOCUMENTMAXBYTES` (512 MB) applies to them in place of
+  the source's file size limit, so notebooks skipped as too large are indexed at the next refresh.
+- **Search returns identical text once.** A caller that relied on getting each copy as its own result can turn off
+  `distinctTitles`, which also allows several results from one file. With it on, a notebook and another document of the
+  same name in one folder, such as `analysis.ipynb` and `analysis.pdf`, now return one result.
+- **The skill is at `dexicon-skill-version: 16`.** It describes `find_similar`, which every key with the `search` scope
+  gets on upgrade. To update the skill, run `scripts/install-mcp.ps1 -What skill`, adding `-Scope project -Project <dir>`
+  for a project install. `dexicon-corpora.py` stays at `dexicon-hook-version: 3`.
 
 ### Added
 
@@ -25,26 +46,20 @@ with no section here fails its release rather than publishing an undescribed one
 - **OpenAI-compatible embedding servers.** An `OpenAI` provider now uses its `ENDPOINT`. With one set, it needs no key
   unless one is named, and is given `DEXICON__OLLAMA__TIMEOUT` to answer. `docker-compose.no-ollama.yml` starts the stack
   without Ollama.
-- **File preview on the Approvals screen.** A waiting request that adds a folder of files has a **Preview files**
-  button, which lists what approving it would index.
-- **More like this.** A search result in the web UI has a **More like this** button that lists up to five passages of other
-  files closest in meaning to it, from the corpora the search looked in. Agents get the same with a new `find_similar`
-  MCP tool, listed for keys with the `search` scope. The web UI uses `POST /api/similar`, which is not part of the
-  integration API. It compares stored vectors, so
-  nothing is embedded or indexed again. It does not search corpora on a different embedding model, and it is not recorded
-  in the search history. The `dexicon-search` skill is version 16.
+- **More like this.** A search result in the web UI has a **More like this** button that lists up to five passages of
+  other files closest in meaning to it, from the corpora the search looked in. It compares stored vectors, so nothing is
+  embedded or indexed again. It does not search corpora on a different embedding model, and it is not recorded in the
+  search history. The web UI uses `POST /api/similar`, which is not part of the integration API.
+- **A `find_similar` MCP tool**, listed for keys with the `search` scope. It looks in every corpus the key can read
+  unless it is given `searchCorpora`.
+- **File preview on the Approvals screen.** A waiting request that adds a folder of files has a **Preview files** button,
+  which lists what approving it would index.
 
 ### Changed
 
 - **New installs refresh every ten minutes.** `.env.example` sets `DEXICON_INDEXING_REFRESHMINUTES=10`. An existing
   `.env` keeps its value, and an install without the setting stays manual. No file watcher was added. A file whose
   extraction times out is tried again on every refresh, once for each chunk set.
-- A workspace notebook that was indexed as raw JSON is embedded again at the next refresh. An uploaded one is also
-  embedded again, from the text it was stored with. A notebook in format 3 or earlier now fails with a message to save
-  it as format 4.
-- `.ipynb_checkpoints` folders are excluded by default, so a refresh removes any that were indexed.
-- **Check this when upgrading:** earlier releases ignored `ENDPOINT` on an `OpenAI` provider. If yours has one set,
-  text and the API key now go to that address.
 - **Search returns identical text once.** When a file has been copied into other folders, search returns one result for
   its text and names the other files: `sameTextAt` in the API, a `Same text also in:` line in `search_index`, and a list
   on the result in the web UI. The same applies to a passage that different files share, such as a licence header. The
