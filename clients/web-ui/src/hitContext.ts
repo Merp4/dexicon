@@ -1,4 +1,4 @@
-import type { SearchHit } from './api';
+import type { SearchHit, TextLocation } from './api';
 
 /** The name of the unit a document's page number counts, chosen from the file's extension as `SearchHit.UnitAnchor` does. */
 function unitOf(filePath: string): string {
@@ -23,6 +23,20 @@ export function citationOf(hit: Pick<SearchHit, 'location' | 'filePath' | 'start
 /** A language name is put in a Markdown info string, so a name with anything but these characters is left out. */
 const INFO_STRING = /^[\w+#.-]+$/;
 
+/** A copy's path or location, with its source folder ("/" for the workspace root) and corpus where they differ from the hit's. */
+export function copyLabel(copy: TextLocation, hit: SearchHit, path: string): string {
+  const folder = copy.sourceRoot == null || copy.sourceRoot === hit.sourceRoot ? ''
+    : copy.sourceRoot === '' ? '/' : `${copy.sourceRoot}/`;
+  const corpus = copy.corpusName && copy.corpusName !== hit.corpusName ? `[${copy.corpusName}] ` : '';
+  return `${corpus}${folder}${path}`;
+}
+
+/** The files a hit names as having its text, as a line under its heading. */
+function sameTextLine(hit: SearchHit): string {
+  if (!hit.sameTextAt?.length) return '';
+  return `Same text also in: ${hit.sameTextAt.map((copy) => copyLabel(copy, hit, copy.location)).join(', ')}\n\n`;
+}
+
 /**
  * The shown hits as one Markdown block, to paste into a conversation: a heading with the citation and the section, then the
  * text in a fenced block. The fence is one backtick longer than the longest run in the text, so a hit that contains a fence
@@ -34,6 +48,6 @@ export function contextBlock(hits: SearchHit[]): string {
     const fence = '`'.repeat(Math.max(3, longest + 1));
     const info = h.language && INFO_STRING.test(h.language) ? h.language : '';
     const heading = `### ${citationOf(h)}${h.section ? ` (${h.section})` : ''}`;
-    return `${heading}\n\n${fence}${info}\n${h.content}\n${fence}\n`;
+    return `${heading}\n\n${sameTextLine(h)}${fence}${info}\n${h.content}\n${fence}\n`;
   }).join('\n');
 }

@@ -140,12 +140,13 @@ public sealed class SearchPresentationWindowTests
 /// </summary>
 public sealed class SearchPresentationDistinctTests
 {
-    private static SearchHit Hit(string path, float score, string? sourceRoot = "manuals/AI") => new()
+    /// <summary>A hit with text of its own unless <paramref name="text"/> is given, so only the tests of copies share it.</summary>
+    private static SearchHit Hit(string path, float score, string? sourceRoot = "manuals/AI", string? text = null) => new()
     {
         CorpusId = "c",
         FilePath = path,
         SourceRoot = sourceRoot,
-        Content = "text",
+        Content = text ?? $"the text of {path} at {score}",
         Score = score,
     };
 
@@ -309,6 +310,128 @@ public sealed class SearchPresentationDistinctTests
         var hits = new[] { Hit("LICENSE", 0.9f), Hit("README.md", 0.8f) };
 
         SearchPresentation.DistinctByTitle(hits, 5).Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void CopiesOfAFileInOtherFoldersAreOneResultThatNamesThem()
+    {
+        var hits = new[]
+        {
+            Hit("notes.md", 0.9f, text: "the notes"),
+            Hit("a/notes.md", 0.9f, text: "the notes"),
+            Hit("a/b/notes.md", 0.9f, text: "the notes"),
+            Hit("other.md", 0.5f),
+        };
+
+        var kept = SearchPresentation.DistinctByTitle(hits, 5);
+
+        kept.Select(h => h.FilePath).ShouldBe(["notes.md", "other.md"]);
+        kept[0].SameTextAt.ShouldNotBeNull().Select(c => c.FilePath).ShouldBe(["a/notes.md", "a/b/notes.md"]);
+        kept[1].SameTextAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ACopysSecondPassageTakesNoPlaceEvenWhenItRanksAheadOfTheOriginals()
+    {
+        // Two copies score the same, so nothing fixes which of their second passages comes first.
+        var hits = new[]
+        {
+            Hit("notes.md", 0.9f, text: "first"),
+            Hit("a/notes.md", 0.9f, text: "first"),
+            Hit("a/notes.md", 0.8f, text: "second"),
+            Hit("notes.md", 0.8f, text: "second"),
+        };
+
+        var kept = SearchPresentation.DistinctByTitle(hits, 5);
+
+        kept.Single().SameTextAt.ShouldNotBeNull().Single().FilePath.ShouldBe("a/notes.md");
+    }
+
+    [Fact]
+    public void AFileSharingOnePassageIsStillReturnedForItsOwn()
+    {
+        var hits = new[]
+        {
+            Hit("one.cs", 0.9f, text: "// licence header"),
+            Hit("two.cs", 0.9f, text: "// licence header"),
+            Hit("two.cs", 0.7f, text: "class Two"),
+        };
+
+        var kept = SearchPresentation.DistinctByTitle(hits, 5);
+
+        kept.Select(h => h.FilePath).ShouldBe(["one.cs", "two.cs"]);
+        kept[0].SameTextAt.ShouldNotBeNull().Single().FilePath.ShouldBe("two.cs");
+        kept[1].Content.ShouldBe("class Two");
+    }
+
+    [Fact]
+    public void APassageThatAKeptFileHasButDoesNotShowDoesNotRemoveAnotherFile()
+    {
+        var hits = new[]
+        {
+            Hit("guide.md", 0.9f, text: "intro"),
+            Hit("client.md", 0.8f, text: "retry policy"),
+            Hit("guide.md", 0.1f, text: "retry policy"),
+        };
+
+        var kept = SearchPresentation.DistinctByTitle(hits, 5);
+
+        kept.Select(h => h.FilePath).ShouldBe(["guide.md", "client.md"]);
+        kept[1].Content.ShouldBe("retry policy");
+    }
+
+    [Fact]
+    public void AHeaderSharedWithOneFileDoesNotRemoveAPassageThatAnotherHasUnshown()
+    {
+        var hits = new[]
+        {
+            Hit("guide.md", 0.9f, text: "intro"),
+            Hit("lib.cs", 0.8f, text: "licence"),
+            Hit("client.md", 0.7f, text: "retry policy"),
+            Hit("client.md", 0.6f, text: "licence"),
+            Hit("guide.md", 0.5f, text: "retry policy"),
+        };
+
+        var kept = SearchPresentation.DistinctByTitle(hits, 5);
+
+        kept.Select(h => h.FilePath).ShouldBe(["guide.md", "lib.cs", "client.md"]);
+        kept[2].Content.ShouldBe("retry policy");
+    }
+
+    [Fact]
+    public void ADifferenceOfLineEndingsIsStillACopy()
+    {
+        var hits = new[] { Hit("notes.md", 0.9f, text: "one\ntwo"), Hit("a/notes.md", 0.9f, text: "one\r\ntwo") };
+
+        SearchPresentation.DistinctByTitle(hits, 5).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void CopiesAreListedForAResultAtTheLimit()
+    {
+        var hits = new[]
+        {
+            Hit("one.md", 0.9f, text: "one"),
+            Hit("two.md", 0.8f),
+            Hit("a/one.md", 0.7f, text: "one"),
+        };
+
+        var kept = SearchPresentation.DistinctByTitle(hits, 1);
+
+        kept.Single().SameTextAt.ShouldNotBeNull().Single().FilePath.ShouldBe("a/one.md");
+    }
+
+    [Fact]
+    public void ACopyThatRepeatsThePassageIsNamedOnce()
+    {
+        var hits = new[]
+        {
+            Hit("one.md", 0.9f, text: "one"),
+            Hit("a/one.md", 0.9f, text: "one"),
+            Hit("a/one.md", 0.8f, text: "one"),
+        };
+
+        SearchPresentation.DistinctByTitle(hits, 5).Single().SameTextAt.ShouldNotBeNull().Count.ShouldBe(1);
     }
 
     [Fact]

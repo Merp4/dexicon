@@ -77,6 +77,40 @@ describe('a hit card', () => {
     expect(within(card).getByText('RefreshAsync')).toBeInTheDocument();
   });
 
+  it('lists the other files that hold the text of a hit, and opens one', async () => {
+    fileText.mockReturnValue(new Promise(() => {}));
+    const place = (filePath: string, sourceRoot: string) => ({
+      corpusId: 'c1', corpusName: 'docs', sourceId: 's', sourceRoot, filePath, location: `${filePath}:1-4`, startLine: 1, endLine: 4,
+    });
+    const user = await show([hit({
+      sourceRoot: 'repos/api',
+      sameTextAt: [place('a/copy.cs', 'repos/api'), place('copy.cs', 'repos/old'), place('b/copy.cs', 'repos/api'), place('c/copy.cs', 'repos/api')],
+    })]);
+
+    const copies = screen.getByRole('list', { name: 'Same text also in' });
+    expect(within(copies).getAllByRole('button').map((b) => b.textContent)).toEqual(['a/copy.cs', 'repos/old/copy.cs', 'b/copy.cs']);
+
+    await user.click(screen.getByRole('button', { name: '1 more' }));
+    expect(within(copies).getAllByRole('button')).toHaveLength(4);
+
+    await user.click(within(copies).getByRole('button', { name: 'a/copy.cs' }));
+    expect(fileText).toHaveBeenCalledWith('c1', 'a/copy.cs');
+  });
+
+  it('labels a copy at the workspace root or in another corpus', async () => {
+    const copy = { corpusId: 'c1', corpusName: 'docs', sourceId: 's', sourceRoot: '', filePath: 'a.md', location: 'a.md:1', startLine: 1, endLine: 1 };
+    await show([hit({ sourceRoot: 'repos/api', sameTextAt: [copy, { ...copy, corpusId: 'c2', corpusName: 'old', sourceRoot: 'repos/api' }] })]);
+
+    const copies = screen.getByRole('list', { name: 'Same text also in' });
+    expect(within(copies).getAllByRole('button').map((b) => b.textContent)).toEqual(['/a.md', '[old] a.md']);
+  });
+
+  it('says nothing about copies for a hit that has none', async () => {
+    await show([hit({ sameTextAt: null })]);
+
+    expect(screen.queryByText('Same text also in')).not.toBeInTheDocument();
+  });
+
   it('shows no symbol row when the list is empty', async () => {
     await show([hit({ symbols: [] })]);
 
@@ -85,6 +119,21 @@ describe('a hit card', () => {
 });
 
 describe('Copy all as context', () => {
+  it('names the other files that have a passage', () => {
+    const block = contextBlock([hit({
+      content: 'x = 1',
+      sameTextAt: [{ corpusId: 'c1', filePath: 'a.cs', location: 'a.cs:1', startLine: 1, endLine: 1 }],
+    })]);
+
+    expect(block).toContain('\n\nSame text also in: a.cs:1\n\n```');
+  });
+
+  it('labels a copy at the workspace root or in another corpus', () => {
+    const copy = { corpusId: 'c2', corpusName: 'old', sourceRoot: '', filePath: 'a.cs', location: 'a.cs:1', startLine: 1, endLine: 1 };
+
+    expect(contextBlock([hit({ sourceRoot: 'repos/api', sameTextAt: [copy] })])).toContain('Same text also in: [old] /a.cs:1\n');
+  });
+
   it('puts every shown hit on the clipboard as one Markdown block and says it did', async () => {
     const user = await show([
       hit({ section: null }),

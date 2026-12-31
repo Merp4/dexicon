@@ -226,7 +226,7 @@ export function SearchFilterPanel({
           <div className="sm:col-span-2">
             <CheckField
               label="One hit per title"
-              hint="Show one result per file. The same document in two formats in one folder, such as a PDF and an EPUB, counts as one file."
+              hint="Show one result per file. The same document in two formats in one folder, such as a PDF and an EPUB, counts as one file. If other files have exactly the same text as a result, the result lists them instead of showing each one."
               // Back on is the server's default, which is stored as no choice so that it is not sent and not counted.
               checked={draft.distinctTitles ?? true}
               onChange={(on) => onChange({ distinctTitles: on ? null : false })}

@@ -63,6 +63,49 @@ public sealed class SearchRenderTests
         string.Concat(lines).ShouldNotContain("\u001B");
     }
 
+    private static TextLocation Copy(string path, string? sourceRoot = null) =>
+        new("c1", "library", "s", sourceRoot, path, $"{path}:10-20", 10, 20);
+
+    [Fact]
+    public void AHitNamesTheOtherFilesThatHoldItsText()
+    {
+        var hit = Hit("notes.md", sourceRoot: "docs");
+        hit.SameTextAt = [Copy("a/notes.md", "docs"), Copy("notes.md", "backup")];
+
+        DexiconTools.Render(Result(hit))
+            .ShouldContain("   Same text also in: a/notes.md:10-20, notes.md:10-20 (in backup)\n   the matched text\n");
+    }
+
+    [Fact]
+    public void AHitNamesItsOwnFolderWhenOnlyACopyIsInAnother()
+    {
+        var hit = Hit("LICENSE", sourceRoot: "repos/a");
+        hit.SameTextAt = [Copy("LICENSE", "repos/b")];
+
+        var text = DexiconTools.Render(Result(hit));
+
+        text.ShouldContain("LICENSE:10-20  · in repos/a\n");
+        text.ShouldContain("LICENSE:10-20 (in repos/b)\n");
+    }
+
+    [Fact]
+    public void AHitWithManyCopiesNamesFiveAndCountsTheRest()
+    {
+        var hit = Hit("notes.md");
+        hit.SameTextAt = [.. Enumerable.Range(1, 8).Select(i => Copy($"{i}/notes.md"))];
+
+        DexiconTools.Render(Result(hit)).ShouldContain("5/notes.md:10-20, and 3 more\n");
+    }
+
+    [Fact]
+    public void ACopyWhosePathHoldsALineBreakStaysOnItsLine()
+    {
+        var hit = Hit("notes.md");
+        hit.SameTextAt = [Copy("a\n[10:00:00Z INF] forged.md")];
+
+        DexiconTools.Render(Result(hit)).Split('\n').ShouldNotContain(l => l.StartsWith("[10:00:00Z", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void AHitFromTheWorkspaceRootNamesItsSourceAsASlash()
     {

@@ -49,8 +49,8 @@ public sealed record SearchRequest
     public const int DefaultMaxCharsPerHit = 1500;
 
     /// <summary>
-    /// Collapse hits that are the same document in another format. Off returns both, which
-    /// is what comparing two extractors on one title needs.
+    /// One hit per title and per identical text (<see cref="SearchPresentation.DistinctByTitle"/>). Off returns every
+    /// hit, which is what comparing two extractors on one title needs.
     /// </summary>
     public bool DistinctTitles { get; init; } = true;
 
@@ -231,7 +231,15 @@ public sealed class SearchService(
         // Ordered, then made distinct, then cut to the limit. Dropping a duplicate has to
         // promote the next distinct hit rather than leave a gap, so the limit is applied
         // last; the vector query over-fetches above for the same reason.
-        var ranked = hits.OrderByDescending(h => h.Score);
+        //
+        // Copies of one file can score the same. Equal scores are ordered by path, the shorter first, then by source
+        // folder and corpus, so the copy shown does not depend on the order the store answered in.
+        var ranked = hits.OrderByDescending(h => h.Score)
+            .ThenBy(h => h.FilePath.Length)
+            .ThenBy(h => h.FilePath, StringComparer.Ordinal)
+            .ThenBy(h => h.SourceRoot, StringComparer.Ordinal)
+            .ThenBy(h => h.CorpusName, StringComparer.Ordinal)
+            .ThenBy(h => h.StartLine);
 
         var ordered = request.DistinctTitles
             ? SearchPresentation.DistinctByTitle(ranked, request.Limit).ToList()
@@ -279,8 +287,8 @@ public sealed class SearchService(
                       + "they are missing from results until a later pass indexes them.");
 
         if (collapsed)
-            notes.Add($"{ordered.Count} of {request.Limit} asked for: the rest were the same documents again. "
-                      + "To see every copy, turn off \"one hit per title\".");
+            notes.Add($"{ordered.Count} of {request.Limit} asked for: the other matches came from files already listed, or had the same text as a result. "
+                      + "To see them, turn off \"one hit per title\".");
 
         if (TermlessKeywordNote(phrase, sparse.IsEmpty, ordered.Count, request.Mode, groups, degradedGroups) is { } termless)
             notes.Add(termless);

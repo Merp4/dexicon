@@ -101,6 +101,13 @@ public sealed record SearchHit
     public float Score { get; init; }
 
     /// <summary>
+    /// Other files whose matching text is identical to this hit's, when one result per file is asked for
+    /// (<see cref="SearchPresentation.DistinctByTitle"/>). Found among the candidates of this search, so it is not every
+    /// copy in the index. Null when there are none.
+    /// </summary>
+    public IReadOnlyList<TextLocation>? SameTextAt { get; set; }
+
+    /// <summary>
     /// `file:line`, or `file#unit=n` for a document. Clickable in every editor, and what
     /// an agent pastes back into a conversation.
     /// </summary>
@@ -126,6 +133,19 @@ public sealed record SearchHit
             _ => "page",
         };
 }
+
+/// <summary>Where else the text of a <see cref="SearchHit"/> is: the fields that name a place, without the text.</summary>
+/// <param name="CorpusId">The corpus of the file.</param>
+/// <param name="CorpusName">The corpus, with its set when that is not the default.</param>
+/// <param name="SourceId">The source of the file. Uploads have this and no folder.</param>
+/// <param name="SourceRoot">The folder of the source, as <see cref="SearchHit.SourceRoot"/>.</param>
+/// <param name="FilePath">Relative to the source's root.</param>
+/// <param name="Location">As <see cref="SearchHit.Location"/>.</param>
+/// <param name="StartLine">The first line of the matching text in this file.</param>
+/// <param name="EndLine">The last line of it.</param>
+public sealed record TextLocation(
+    string CorpusId, string? CorpusName, string? SourceId, string? SourceRoot, string FilePath, string Location,
+    int StartLine, int EndLine);
 
 public sealed record SearchQuery
 {

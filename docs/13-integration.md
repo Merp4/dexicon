@@ -139,7 +139,7 @@ values in a response are PascalCase (`"mode": "Hybrid"`, `"state": "Ready"`); th
 | `source`, `language`, `symbol`, `section` | — | The search filters, unchanged. |
 | `pathPrefix` | — | Files under this path, matched at whole path segments from the source root and ignoring case: `src/Auth` finds `src/Auth/a.cs`. A bare name such as `Auth` or `README.md` matches only at the source root. [05](05-search.md#shape-of-a-query). |
 | `phrase` | — | Keep hits that contain these words in this order, ignoring case and punctuation. With a blank `query` the phrase is the query. Costs query time on a large scope: [05](05-search.md#exact-phrases). |
-| `distinctTitles` | true | Collapse one document held in two formats. |
+| `distinctTitles` | true | Return one hit per document and per identical text. `POST /api/search` names other files found with a hit's text in `sameTextAt`. `POST /api/context` leaves them out without naming them. |
 
 `POST /api/search` takes the same fields except `maxChars`, `neighbours` and `lineNumbers`,
 and adds `maxCharsPerHit` (default 1,500, clamped to 0-100,000; 0 returns whole chunks). Its

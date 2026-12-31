@@ -194,33 +194,80 @@ public static class SearchPresentation
     }
 
     /// <summary>
-    /// One hit per title, keeping the best-scoring.
+    /// One hit per title, keeping the best-scoring, and one hit per identical text.
     ///
     /// A library holding each book as PDF and EPUB returns the same title twice, and a
     /// measured 3.0 distinct books per 5 results. The two copies are not redundant on disk
-    /// — they are how the two extractors get compared — but returning both to one question
+    /// (they are how the two extractors get compared), but returning both to one question
     /// spends a slot on a book the reader already has.
+    ///
+    /// A file copied into other folders has a different title in each, so copies are matched by their text instead. A
+    /// hit whose text is the text of a kept hit is listed on that hit in <see cref="SearchHit.SameTextAt"/>. A copy's
+    /// other passages are dropped too: a hit is dropped, without being listed, when a kept title has its text among its
+    /// candidates and the hit's own title has the text that kept title is shown with. Both conditions are about the same
+    /// kept title. Otherwise a file would lose its best passage because one kept file has it somewhere unshown and
+    /// another is shown with a licence header it shares. In both cases the dropped hit's title stays open, so a file
+    /// that shares one passage can still be returned for another.
     ///
     /// Hits are assumed already ordered by score, so the first of a title is its best.
     /// </summary>
     public static IReadOnlyList<SearchHit> DistinctByTitle(IEnumerable<SearchHit> hits, int limit)
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ranked = hits.ToList();
+
+        // Every passage of each title, and not only the ones ranked so far: copies of one file can score the same, so
+        // a copy's second passage can be ranked ahead of the original's.
+        var passages = ranked.ToLookup(TitleKey, TextKey, StringComparer.OrdinalIgnoreCase);
+
+        var titles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var shown = new Dictionary<string, SearchHit>(StringComparer.Ordinal);
+        // For each passage of a kept title, the texts those titles are shown with.
+        var held = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var copies = new Dictionary<SearchHit, List<(string Title, TextLocation Place)>>(ReferenceEqualityComparer.Instance);
         var kept = new List<SearchHit>();
 
-        foreach (var hit in hits)
+        foreach (var hit in ranked)
         {
-            if (!seen.Add(TitleKey(hit)))
+            var title = TitleKey(hit);
+            if (titles.Contains(title)) continue;
+
+            var text = TextKey(hit);
+            if (shown.TryGetValue(text, out var original))
             {
+                if (!copies.TryGetValue(original, out var places)) copies[original] = places = [];
+                if (!places.Any(c => string.Equals(c.Title, title, StringComparison.OrdinalIgnoreCase)))
+                {
+                    places.Add((title, new TextLocation(
+                        hit.CorpusId, hit.CorpusName, hit.SourceId, hit.SourceRoot, hit.FilePath, hit.Location,
+                        hit.StartLine, hit.EndLine)));
+                }
                 continue;
             }
 
+            // Past the limit the walk goes on, to finish listing the copies of the hits that are kept.
+            if (kept.Count >= limit || (held.TryGetValue(text, out var holders) && holders.Any(passages[title].Contains))) continue;
+
+            titles.Add(title);
             kept.Add(hit);
-            if (kept.Count == limit) break;
+            shown[text] = hit;
+            foreach (var passage in passages[title].Distinct(StringComparer.Ordinal))
+            {
+                if (!held.TryGetValue(passage, out var of)) held[passage] = of = [];
+                of.Add(text);
+            }
+        }
+
+        foreach (var hit in kept)
+        {
+            // A file that was later returned for a passage of its own is left in the list: it does hold this text.
+            hit.SameTextAt = copies.TryGetValue(hit, out var places) ? [.. places.Select(c => c.Place)] : null;
         }
 
         return kept;
     }
+
+    /// <summary>The text two hits are compared by. Line endings are ignored, so a CRLF copy of an LF file is a copy.</summary>
+    private static string TextKey(SearchHit hit) => hit.Content.ReplaceLineEndings("\n");
 
     /// <summary>
     /// What makes two hits the same document. The source root is part of it: a file path is
