@@ -3053,7 +3053,7 @@ records, most of them tool output.
   the first pass. Each pass opens every `.jsonl` file of a source for its first 64 KB, settled or not (30 tracked in
   the largest repository on the maintainer's machine, 5 in the next).
 - An uploaded `.jsonl` file is read by its first records as a workspace one is (from the release after 0.14.0; before it,
-  it was stored as text). One already uploaded keeps its stored text until it is deleted and uploaded again.
+  it was stored as text). One already uploaded keeps its stored text until it is deleted from every corpus that holds it and uploaded again.
 - The format is not documented and changed across the 27 Claude Code versions measured. The reader keeps what it
   recognises and skips the rest, so a change that renames `message` or `content` yields documents with less text and no
   error. A transcript with no message the reader keeps is recorded as empty ("no extractable text content").

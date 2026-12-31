@@ -16,23 +16,24 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
-## Unreleased
+## 0.14.1 — 2026-12-31
 
 Fixes to limits listed as known in earlier releases, and to cases where a refresh removed files that still existed.
 
 ### ⚠️ Upgrading
 
+- **No database migrations.** Nothing is re-chunked, and no key's scopes or reach change.
 - **One new setting.** `DEXICON_INDEXING_EXTRACTIONMEMORYMB` (2048) limits the memory for reading one document. Compose files from this release pass it through, so update the checkout with the image.
-- **A folder the server cannot read now shows.** A job that reaches one finishes `degraded` and the corpus reads `unavailable` until the server can read it or the folder is excluded with a pattern such as `/private/`. Until then a chunk set cannot be made the default, the last-indexed time does not move, and each refresh is listed under Activity. Earlier releases treated the folder as empty.
+- **A folder the server cannot read now shows.** A job that reaches one finishes `degraded` and the corpus reads `unavailable` until the server can read it or the folder is excluded with a pattern such as `/private/`. Until then a chunk set cannot be made the default, the last-indexed time does not move, and each refresh is listed under Activity. Earlier releases treated a folder they could not list as empty.
 
 ### Fixed
 
-- **A deeply nested PDF no longer ends the server.** PDF, DOCX, PPTX, EPUB and HTML files are read in a child process. A file that crashes its reader, or needs more memory than the limit, fails on its own.
-- **An uploaded Claude Code transcript is read as a conversation.** It used to be stored as raw JSON. One already uploaded keeps its text until you delete it and upload it again.
+- **A deeply nested PDF no longer ends the server.** PDF, DOCX, PPTX, EPUB and HTML files are read in a child process. A file that crashes its reader, or needs more memory than the limit, fails on its own. A reader still running 15 s after the extraction timeout is stopped.
+- **An uploaded Claude Code transcript is read as a conversation.** It used to be stored as raw JSON. One already uploaded keeps its text until you delete it from every corpus that holds it and upload it again.
 - **A model replaced during a full reindex is now reported.** The pass used to record the new model, although earlier files were embedded with the old one.
 - **Two sources on the workspace root.** Each left the folder to the other, so neither indexed anything and a refresh removed the files already indexed. The older source now indexes them, as with two sources on any other folder.
 - **Files under a folder that could not be listed were removed.** A refresh treated the folder as empty, for example when its permissions or its mount stopped a read. What was indexed there is now kept, and the job names the folder.
-- **A file that could not be opened lost its indexed text.** It was recorded as binary content. It now keeps what was indexed.
+- **A file that could not be opened lost its indexed text.** It was recorded as binary content or, for a large transcript, as over the size cap. It now keeps what was indexed, and the job records the failure if the pass reads the file.
 - **A folder that could be listed but not entered failed the whole indexing job.** It is now reported like a folder that cannot be listed.
 
 ## 0.14.0 — 2026-12-30

@@ -375,8 +375,8 @@ shape: 239 tracked files, six worktrees under `.claude/worktrees/`, excluded by
 
 A folder the server cannot list, or can list but not enter, tells the walk nothing about what is in it. The pass indexes
 nothing from it and removes nothing that was indexed under it, and it indexes the source's other folders as usual. The
-exception is such a folder that holds a `.dexiconignore` the server cannot open, which fails the whole source as
-described above. The job finishes `degraded`, the corpus reads `unavailable`, and the job's error names the folder, for
+exception is a folder that can be listed but not entered and holds a `.dexiconignore`: the server cannot open the
+file, so the whole source fails as described above. The job finishes `degraded`, the corpus reads `unavailable`, and the job's error names the folder, for
 example `Source 'docs' could not read 'private' (permission denied), so what was indexed from there is kept.` If the
 source's own folder cannot be read, nothing is indexed from the source and nothing is removed. A sweep adds no rows for
 files under a folder it cannot read. A folder that is gone by the time the walk reaches it is not reported: what was
@@ -393,6 +393,9 @@ what was indexed under it.
 
 A file that cannot be opened is not skipped as binary. What was indexed from it is kept, and if the pass reads the file
 again the failure is recorded on the job with its reason.
+
+A `.gitignore` that cannot be opened is skipped with a warning, and the refresh applies the rules without it. Files that
+only it excluded are then indexed, and files that only its `!` lines brought back are removed from the index.
 
 ### One file, one source
 
@@ -1203,7 +1206,7 @@ A `.jsonl` file that is a Claude Code transcript is read as the conversation it 
 for each session at `~/.claude/projects/<project>/<session>.jsonl` and one for each subagent at
 `<session>/subagents/agent-<id>.jsonl`; a workspace source whose root holds that folder indexes them. An uploaded
 `.jsonl` is recognised the same way, by its first records. One uploaded to 0.14.0 or earlier keeps the text it was stored
-with; delete the document and upload it again to have it read as a conversation. What the mount exposes, and who can read it afterwards, is covered in [09](09-deployment.md#indexing-claude-code-transcripts)
+with; delete the document from every corpus that holds it and upload it again to have it read as a conversation. What the mount exposes, and who can read it afterwards, is covered in [09](09-deployment.md#indexing-claude-code-transcripts)
 and [10](10-security-secrets.md#what-a-transcript-corpus-holds).
 
 **Why it is an extractor.** Measured on one installation on 2026-11-12: 1,066 transcripts, 4.95 GB, of which 99 are
@@ -1622,7 +1625,7 @@ would mean twenty minutes of half-populated results, so instead:
 Promoting a half-built set is precisely the outage that building it separately prevents, so
 `promote` answers `409` for a set that:
 
-- is unavailable, because its last pass could not reach or walk a source;
+- is unavailable, because its last pass could not reach or walk a source, or could not read a folder in one;
 - has files still to index, with their number;
 - has not finished a pass over every source of the corpus. A pass lists files one source at a
   time, so before the first list and between two sources nothing is pending. A pass that is
