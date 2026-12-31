@@ -175,6 +175,29 @@ public sealed class SourcePreviewTests : IAsyncLifetime
         }
     }
 
+    /// <summary>Indexing keeps the files of a folder it cannot read, so an edit does not remove them.</summary>
+    [UnprivilegedLinuxFact]
+    public async Task FilesUnderAFolderThatCannotBeReadAreNotListedAsRemoved()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Write("notes/open.md");
+        Write("notes/locked/a.md");
+        await IndexedAsync(("open.md", FileStatus.Indexed, 1), ("locked/a.md", FileStatus.Indexed, 1));
+        var folder = Path.Combine(_harness.Settings.Value.Indexing.WorkspaceRoot, "notes", "locked");
+        File.SetUnixFileMode(folder, UnixFileMode.None);
+        try
+        {
+            var preview = (await PreviewAsync(new AddSourceRequest("notes"), replaces: IndexingHarness.SourceIdFor(0))).Value!;
+
+            preview.Changes.RemovedCount.ShouldBe(0);
+            preview.Warnings.ShouldContain(w => w.Contains("'locked'"));
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
     /// <summary>Catalogue rows for the seeded source, as an indexing run would leave them.</summary>
     private async Task IndexedAsync(params (string Path, FileStatus Status, int Chunks)[] files)
     {

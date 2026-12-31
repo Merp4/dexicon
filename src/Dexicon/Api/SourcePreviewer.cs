@@ -18,6 +18,7 @@ public sealed class SourcePreviewer(
 
     /// <summary>The most skipped files, and the most added or removed paths, a reply lists.</summary>
     internal const int MaxListed = 100;
+    private const int MaxUnreadNamed = 5;
 
     /// <summary>The most file types, and the most folders, a reply lists. The rest are left out.</summary>
     internal const int MaxGroups = 12;
@@ -151,6 +152,9 @@ public sealed class SourcePreviewer(
             foreach (var row in rows.Where(r => SourceScope.IsShadowed(r.RelativePath, taken)))
             {
                 var path = row.RelativePath[skip..];
+                // Indexing keeps the edited source's files in a folder it cannot read. A file taken from another
+                // source is different: that source gives it up whether or not this one can read it.
+                if (source.Id == replaced?.Id && walk.WasNotRead(path)) continue;
                 if (row.Searchable) searchable.Add(path);
                 if (row.Searchable || row.Read) known.Add(path);
             }
@@ -174,12 +178,26 @@ public sealed class SourcePreviewer(
         walk.Skipped.OrderBy(s => s.RelativePath, StringComparer.Ordinal).Take(MaxListed)
             .Select(s => new PreviewSkipped(s.RelativePath, s.Reason)).ToList(),
         walk.ShadowedCount,
-        walk.WarningsOmitted == 0
-            ? walk.Warnings
-            : [.. walk.Warnings, walk.WarningsOmitted == 1
-                ? "1 more warning is not listed."
-                : $"{walk.WarningsOmitted:N0} more warnings are not listed."],
+        Warnings(walk),
         changes);
+
+    private static List<string> Warnings(WorkspaceDiscovery.Result walk)
+    {
+        var warnings = walk.Warnings.ToList();
+        if (walk.WarningsOmitted > 0)
+            warnings.Add(walk.WarningsOmitted == 1
+                ? "1 more warning is not listed."
+                : $"{walk.WarningsOmitted:N0} more warnings are not listed.");
+
+        // A folder that has gone needs no warning: the files it held are listed as removed.
+        var unread = walk.UnreadFolderNames();
+        if (unread.Count == 0) return warnings;
+
+        var named = string.Join(", ", unread.Take(MaxUnreadNamed));
+        if (unread.Count > MaxUnreadNamed) named += $" and {unread.Count - MaxUnreadNamed:N0} more";
+        warnings.Add($"Could not read {named}. Files there are not listed. Check the server's permission to read them.");
+        return warnings;
+    }
 
     private static string FirstFolder(string path) =>
         path.IndexOf('/') is var slash and > 0 ? path[..slash] : string.Empty;

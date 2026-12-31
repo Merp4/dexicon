@@ -39,6 +39,14 @@ public static class WorkspaceDiscovery
         IReadOnlyList<WorkspaceWalker.UnreadFolder> AllUnread)
     {
         /// <summary>
+        /// The folders that could not be read, quoted and safe to show. A folder that has gone is not one of them.
+        /// </summary>
+        public IReadOnlyList<string> UnreadFolderNames() => Unread
+            .Where(folder => !folder.Gone)
+            .Select(folder => $"'{IgnorePatternException.Clean(folder.RelativePath)}'")
+            .ToList();
+
+        /// <summary>
         /// Whether a file is under a folder this walk could not read, so that its absence from <see cref="Owned"/> and
         /// <see cref="Skipped"/> says nothing about whether it is still there. A more specific source's folders count:
         /// that source may not have been able to look either, as when a folder above its root can be listed and not
