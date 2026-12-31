@@ -66,6 +66,17 @@ public static class SourceScope
     }
 
     /// <summary>
+    /// How many folders down from the workspace root a source is rooted. A pass indexes the deepest first, so that a
+    /// source knows what a more specific one could not read before it releases files to it.
+    /// </summary>
+    public static int Depth(Source source) =>
+        Normalise(source.RootPath) is { Length: > 0 } path ? path.Count(c => c == '/') + 1 : 0;
+
+    /// <summary>A path relative to a source's root, as a path relative to the workspace root.</summary>
+    public static string InWorkspace(Source source, string relativePath) =>
+        IgnoreRuleSet.Join(Normalise(source.RootPath) ?? string.Empty, relativePath);
+
+    /// <summary>
     /// Whether a candidate's path, relative to its source root, belongs to a more specific
     /// source instead. An empty prefix shadows everything, which is how a duplicate source
     /// on the same root yields to its twin.

@@ -87,12 +87,18 @@ public sealed class IgnoreFileReadabilityTests : IDisposable
     }
 
     [WindowsFact]
-    public void ALockedGitignoreIsSkippedWholeWithAWarning()
+    public void ALockedGitignoreLeavesItsFolderUnread()
     {
-        Write(".gitignore", "secret.txt\n");
-        using var held = new FileStream(FullPath(".gitignore"), FileMode.Open, FileAccess.Read, FileShare.None);
+        Write("sub/.gitignore", "secret.txt\n");
+        Write("sub/secret.txt");
+        Write("top.txt");
+        using var held = new FileStream(FullPath("sub/.gitignore"), FileMode.Open, FileAccess.Read, FileShare.None);
 
-        Walk().Warnings.ShouldBe([".gitignore cannot be read; the file was skipped"]);
+        var walk = Walk();
+
+        Names(walk).ShouldBe(["top.txt"]);
+        walk.Unread.ShouldBe([new WorkspaceWalker.UnreadFolder("sub", null, IgnoreFile: "sub/.gitignore")]);
+        walk.Warnings.ShouldBeEmpty();
     }
 
     [UnprivilegedLinuxFact]
@@ -109,12 +115,47 @@ public sealed class IgnoreFileReadabilityTests : IDisposable
     }
 
     [UnprivilegedLinuxFact]
-    public void AGitignoreWithNoReadPermissionIsSkippedWholeWithAWarning()
+    public void AGitignoreWithNoReadPermissionLeavesItsFolderUnread()
     {
         Write(".gitignore", "secret.txt\n");
+        Write("secret.txt");
         DenyRead(".gitignore");
 
-        Walk().Warnings.ShouldBe([".gitignore cannot be read (permission denied); the file was skipped"]);
+        var walk = Walk();
+
+        walk.Files.ShouldBeEmpty();
+        walk.Unread.ShouldBe([new WorkspaceWalker.UnreadFolder("", "permission denied", IgnoreFile: ".gitignore")]);
+    }
+
+    /// <summary>The race that loses a rule file between the listing and the open cannot be staged, so the answer is tested.</summary>
+    [Fact]
+    public void ARuleFileThatVanishesBeforeItIsOpenedIsReportedOnlyAtTheRoot()
+    {
+        WorkspaceWalker.Unopened(new FileNotFoundException(), "sub", "sub/.gitignore")
+            .ShouldBe(new WorkspaceWalker.UnreadFolder("sub", null, Gone: true));
+        WorkspaceWalker.Unopened(new DirectoryNotFoundException(), "sub", "sub/.gitignore")
+            .ShouldBe(new WorkspaceWalker.UnreadFolder("sub", null, Gone: true));
+        WorkspaceWalker.Unopened(new FileNotFoundException(), "", ".gitignore")
+            .ShouldBe(new WorkspaceWalker.UnreadFolder("", null, IgnoreFile: ".gitignore"));
+        WorkspaceWalker.Unopened(new IOException(), "sub", "sub/.gitignore")
+            .ShouldBe(new WorkspaceWalker.UnreadFolder("sub", null, IgnoreFile: "sub/.gitignore"));
+    }
+
+    [UnprivilegedLinuxFact]
+    public void ADirectoryWithAnUnopenableGitignoreIsReportedAsNotCheckedForCoverage()
+    {
+        Write("a/one.txt");
+        Write("b/two.txt");
+        Write("loose.txt");
+        Write(".gitignore", "*.tmp\n");
+        DenyRead(".gitignore");
+        var leftOut = new List<SourceCoverage.LeftOut>();
+
+        var gaps = SourceCoverage.Find(_root,
+            [new SourceCoverage.SourceRoot("a", 262_144), new SourceCoverage.SourceRoot("b", 262_144)], leftOut: leftOut);
+
+        gaps.ShouldBeEmpty();
+        leftOut.ShouldHaveSingleItem().Reason.ShouldBe(".gitignore cannot be read (permission denied)");
     }
 
     private void DenyRead(string relative)

@@ -363,7 +363,11 @@ public sealed class CorpusIndexer(
                         + "in one go, chunking at {Effective:N0}",
                         set.Name, set.ChunkSize, set.EmbeddingModel, chunking.ChunkSizeTokens);
 
-                foreach (var source in sources)
+                // What each source could and could not read. A source above goes by it, so the deepest go first.
+                // OrderByDescending keeps id order among equals.
+                var reads = new List<SourceRead>();
+
+                foreach (var source in sources.OrderByDescending(SourceScope.Depth))
                 {
                     var full = job.Kind is JobKind.Full or JobKind.Rebuild;
 
@@ -384,7 +388,7 @@ public sealed class CorpusIndexer(
                     {
                         case SourceKind.Workspace:
                             await IndexWorkspaceSourceAsync(corpus, set, templates, chunking, source, job,
-                                progress, full, onEmbeddingFailure: () => embeddingFailed = true, ct);
+                                progress, full, reads, onEmbeddingFailure: () => embeddingFailed = true, ct);
                             break;
 
                         case SourceKind.GitHistory:
@@ -1240,7 +1244,8 @@ public sealed class CorpusIndexer(
     private async Task IndexWorkspaceSourceAsync(Corpus corpus, ChunkSet set, ModelTemplates templates,
         ChunkOptions chunking,
         Source source, IndexJob job,
-        IProgress<IndexProgress>? progress, bool full, Action onEmbeddingFailure, CancellationToken ct)
+        IProgress<IndexProgress>? progress, bool full, List<SourceRead> reads, Action onEmbeddingFailure,
+        CancellationToken ct)
     {
         string root;
         try { root = ResolveWorkspacePath(source.RootPath); }
@@ -1274,6 +1279,7 @@ public sealed class CorpusIndexer(
             // error names the file and the line. What the walk had skipped before it failed is logged too.
             LogWalkWarnings(source, ex.Warnings, ex.WarningsOmitted);
             Unreachable(corpus, job, $"Source '{SourceLabel(source.RootPath)}' was not indexed because {ex.Message}");
+            reads.Add(SourceRead.Of(source, [string.Empty]));
             return;
         }
 
@@ -1281,7 +1287,19 @@ public sealed class CorpusIndexer(
 
         // A folder that could not be read is handled like an unreachable source, for what is under it.
         var refused = walk.Unread.Where(folder => !folder.Gone).ToList();
-        if (refused.Count > 0) Unreachable(corpus, job, UnreadReason(source, refused));
+        var folders = refused.Where(folder => folder.IgnoreFile is null).ToList();
+        var ruleFiles = refused.Where(folder => folder.IgnoreFile is not null).ToList();
+        if (folders.Count > 0) Unreachable(corpus, job, UnreadReason(source, folders));
+        if (ruleFiles.Count > 0) Unreachable(corpus, job, UnopenedRuleFilesReason(source, ruleFiles));
+        var own = SourceRead.Of(source, walk.Unread.Select(folder => folder.RelativePath));
+
+        // A deeper source that looked at the file decides, so the file is held once: here only while that source
+        // cannot read it. Otherwise this walk's own answer stands.
+        bool WasNotRead(string path)
+        {
+            var full = SourceScope.InWorkspace(source, path);
+            return reads.Find(read => read.Covers(full)) is { } deeper ? deeper.CouldNotRead(full) : walk.WasNotRead(path);
+        }
 
         if (walk.ShadowedCount > 0)
             log.LogInformation(
@@ -1290,7 +1308,29 @@ public sealed class CorpusIndexer(
 
         await IndexUnitsAsync(corpus, set, templates, chunking, source, job, progress, full,
             walk.Owned, walk.Skipped, reader.ReadAsync, alwaysProse: false,
-            fingerprintOf: null, walk.WasNotRead, onEmbeddingFailure, ct);
+            fingerprintOf: null, WasNotRead, onEmbeddingFailure, ct,
+            onUnopened: path => own.Unopened.Add(SourceScope.InWorkspace(source, path)));
+        reads.Add(own);
+    }
+
+    /// <summary>
+    /// What a workspace source made of its folder in this pass, which a source above it goes by. Paths are from the
+    /// workspace root.
+    /// </summary>
+    /// <param name="Root">The source's folder, empty for the workspace root.</param>
+    /// <param name="Unread">Folders it could not read: its own where it could not be walked at all.</param>
+    /// <param name="Unopened">Files it listed and could not open, added as they are met.</param>
+    private sealed record SourceRead(string Root, IReadOnlyList<string> Unread, HashSet<string> Unopened)
+    {
+        public static SourceRead Of(Source source, IEnumerable<string> unread) =>
+            new(SourceScope.InWorkspace(source, string.Empty),
+                [.. unread.Select(folder => SourceScope.InWorkspace(source, folder))],
+                new HashSet<string>(WorkspaceDiscovery.PathComparer));
+
+        public bool Covers(string path) => SourceScope.IsUnder(path, Root);
+
+        public bool CouldNotRead(string path) =>
+            Unopened.Contains(path) || Unread.Any(folder => SourceScope.IsUnder(path, folder));
     }
 
     /// <summary>The most folders that a job's error names for one source.</summary>
@@ -1298,22 +1338,44 @@ public sealed class CorpusIndexer(
 
     private static string UnreadReason(Source source, List<WorkspaceWalker.UnreadFolder> unread)
     {
-        static string Why(WorkspaceWalker.UnreadFolder folder) => folder.Reason is null ? "" : $" ({folder.Reason})";
-        static string Named(string path) => IgnorePatternException.Clean(path);
-
         var label = SourceLabel(source.RootPath);
         if (unread[0].RelativePath.Length == 0)
             return $"Source '{label}' could not read its folder{Why(unread[0])}, so what was indexed before is kept. " +
                    "Check that the server can open and list it.";
 
-        var named = string.Join(", ", unread.Take(MaxFoldersNamed)
-            .Select(folder => $"'{Named(folder.RelativePath)}'{Why(folder)}"));
-        if (unread.Count > MaxFoldersNamed) named += $" and {unread.Count - MaxFoldersNamed:N0} more";
-
+        var named = Named(unread, folder => folder.RelativePath);
         var them = unread.Count == 1 ? "it" : "them";
         var example = ExcludePatternFor(unread[0].RelativePath) is { } pattern ? $" with a pattern such as '{pattern}'" : "";
         return $"Source '{label}' could not read {named}, so what was indexed from there is kept. " +
                $"Check that the server can open and list {them}, or exclude {them}{example}.";
+    }
+
+    /// <summary>The same for <c>.gitignore</c> and <c>.git/info/exclude</c> files that could not be opened.</summary>
+    private static string UnopenedRuleFilesReason(Source source, List<WorkspaceWalker.UnreadFolder> unread)
+    {
+        var label = SourceLabel(source.RootPath);
+        var named = Named(unread, folder => folder.IgnoreFile!);
+
+        // At the source's root nothing else is walked, and there is no folder to exclude.
+        if (unread[0].RelativePath.Length == 0)
+            return $"Source '{label}' could not read {named}, so what was indexed before is kept. " +
+                   "Check that the server can open the file, or turn off use_gitignore for the source.";
+
+        var one = unread.Count == 1;
+        var example = ExcludePatternFor(unread[0].RelativePath) is { } pattern ? $" with a pattern such as '{pattern}'" : "";
+        return $"Source '{label}' could not read {named}, so what was indexed from {(one ? "its folder" : "their folders")} " +
+               $"is kept. Check that the server can open {(one ? "the file" : "the files")}, " +
+               $"or exclude {(one ? "its folder" : "their folders")}{example}.";
+    }
+
+    private static string Why(WorkspaceWalker.UnreadFolder folder) => folder.Reason is null ? "" : $" ({folder.Reason})";
+
+    /// <summary>The first few paths of a message's list, quoted, each with why it could not be read.</summary>
+    private static string Named(List<WorkspaceWalker.UnreadFolder> unread, Func<WorkspaceWalker.UnreadFolder, string> path)
+    {
+        var named = string.Join(", ", unread.Take(MaxFoldersNamed).Select(folder =>
+            $"'{IgnorePatternException.Clean(path(folder))}'{Why(folder)}"));
+        return unread.Count > MaxFoldersNamed ? $"{named} and {unread.Count - MaxFoldersNamed:N0} more" : named;
     }
 
     /// <summary>
@@ -1627,7 +1689,7 @@ public sealed class CorpusIndexer(
         bool alwaysProse,
         Func<WorkspaceWalker.Candidate, string>? fingerprintOf,
         Func<string, bool>? wasNotRead,
-        Action onEmbeddingFailure, CancellationToken ct)
+        Action onEmbeddingFailure, CancellationToken ct, Action<string>? onUnopened = null)
     {
         var files = units;
 
@@ -1839,6 +1901,9 @@ public sealed class CorpusIndexer(
             var candidate = unit.Candidate;
             ct.ThrowIfCancellationRequested();
             seen.Add(candidate.RelativePath);
+
+            // Listed and not opened. It is recorded below as a failure, and a source above keeps its copy.
+            if (unit.Error is IOException or UnauthorizedAccessException) onUnopened?.Invoke(candidate.RelativePath);
 
             try
             {

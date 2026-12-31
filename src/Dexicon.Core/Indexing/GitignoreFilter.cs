@@ -378,16 +378,21 @@ public sealed class WorkspaceWalker
     public sealed record Skipped(string RelativePath, string Reason, long SizeBytes);
 
     /// <summary>
-    /// A folder the walk could not list, or whose files it could not examine. Nothing under it is in <see cref="WalkResult.Files"/> or
+    /// A folder the walk could not list, whose files it could not examine, or whose <c>.gitignore</c> or
+    /// <c>.git/info/exclude</c> it could not open. Nothing under it is in <see cref="WalkResult.Files"/> or
     /// <see cref="WalkResult.SkippedFiles"/>, so their lists say nothing about what it holds.
     /// </summary>
     /// <param name="RelativePath">The folder, relative to the root, or empty for the root itself.</param>
     /// <param name="Reason">Why, or null. The exception's own text is not used: it carries the path on the host.</param>
     /// <param name="Gone">
-    /// The folder was not there when the walk reached it. What was indexed under it is kept for this pass, and nothing
-    /// is reported.
+    /// The folder, or a subfolder's rule file, was not there when the walk reached it. What was indexed under the folder
+    /// is kept for this pass, and nothing is reported.
     /// </param>
-    public sealed record UnreadFolder(string RelativePath, string? Reason, bool Gone = false);
+    /// <param name="IgnoreFile">
+    /// The rule file that could not be opened, by its path from the root, or null where the folder itself could not be
+    /// read.
+    /// </param>
+    public sealed record UnreadFolder(string RelativePath, string? Reason, bool Gone = false, string? IgnoreFile = null);
 
     /// <param name="Unread">The folders the walk could not read, in the order it reached them.</param>
     /// <param name="Warnings">
@@ -463,7 +468,13 @@ public sealed class WorkspaceWalker
         // about itself — including a nested file, which the operator has never seen.
         var treeRules = new IgnoreRuleSet();
         treeRules.AddPatterns(AlwaysExclude, "always-exclude");
-        if (useGitignore) AddLocalGitExcludes(treeRules, root, state);
+        // Without the local excludes, what the source leaves out and brings back is not known, so nothing is walked.
+        if (useGitignore && AddLocalGitExcludes(treeRules, root, state) is { } unopenedExcludes)
+        {
+            unread.Add(unopenedExcludes);
+            return new WalkResult(files, skipped, unread, warnings.Kept, warnings.Omitted);
+        }
+
         // The root's own `.gitignore` and `.dexiconignore` are read by the walk, which
         // reaches the root before anything else and treats it like any other directory.
 
@@ -653,7 +664,10 @@ public sealed class WorkspaceWalker
     /// Added BEFORE <c>.gitignore</c> because later patterns win here and
     /// <c>.gitignore</c> outranks <c>info/exclude</c> in git.
     ///
-    /// Three things it does not reach, each covered by <c>.dexiconignore</c>:
+    /// Four things it does not reach, each covered by <c>.dexiconignore</c>:
+    ///
+    /// A <c>.git</c> or <c>info</c> directory the server cannot enter: the file cannot be seen to exist.
+    /// A file that is seen and cannot be opened leaves the whole source unread.
     ///
     /// A linked worktree, where <c>.git</c> is a FILE pointing at a gitdir that is
     /// normally outside the tree being walked. Following it would read a file the source
@@ -670,19 +684,20 @@ public sealed class WorkspaceWalker
     /// <c>core.excludesFile</c>, git's third layer, is per-user and outside the workspace
     /// entirely; it is not read at all.
     /// </summary>
-    private static void AddLocalGitExcludes(IgnoreRuleSet ignore, string root, ReadState state)
+    private static UnreadFolder? AddLocalGitExcludes(IgnoreRuleSet ignore, string root, ReadState state)
     {
         var gitDir = Path.Combine(root, ".git");
-        if (!Directory.Exists(gitDir) || IsLink(new DirectoryInfo(gitDir))) return;
+        if (!Directory.Exists(gitDir) || IsLink(new DirectoryInfo(gitDir))) return null;
 
         var info = Path.Combine(gitDir, "info");
-        if (!Directory.Exists(info) || IsLink(new DirectoryInfo(info))) return;
+        if (!Directory.Exists(info) || IsLink(new DirectoryInfo(info))) return null;
 
         var exclude = Path.Combine(info, "exclude");
-        if (!File.Exists(exclude) || IsLink(new FileInfo(exclude))) return;
+        if (!File.Exists(exclude) || IsLink(new FileInfo(exclude))) return null;
 
         // Read as `.gitignore` is (AddIgnoreFile).
-        AddIgnoreFile(ignore, exclude, ".git/info/exclude", string.Empty, state);
+        AddIgnoreFile(ignore, exclude, ".git/info/exclude", string.Empty, state, out var unopened);
+        return unopened;
     }
 
     /// <summary>
@@ -822,8 +837,16 @@ public sealed class WorkspaceWalker
             if (gitignore is not null || dexiconignore is not null)
             {
                 var tree = new IgnoreRuleSet(layer.Tree);
-                var added = AddIgnoreFile(tree, gitignore, ".gitignore", prefix, state);
-                added |= AddIgnoreFile(tree, dexiconignore, IgnoreFileName, prefix, state);
+                var added = AddIgnoreFile(tree, gitignore, ".gitignore", prefix, state, out var unopened);
+                added |= AddIgnoreFile(tree, dexiconignore, IgnoreFileName, prefix, state, out _);
+
+                // As for a folder that cannot be listed: what its .gitignore leaves out and brings back is not known.
+                if (unopened is not null)
+                {
+                    unread.Add(unopened);
+                    continue;
+                }
+
                 if (added) layer = Layer.Of(tree, excludeRules);
             }
 
@@ -923,8 +946,10 @@ public sealed class WorkspaceWalker
     /// reading than it needs. A line that cannot be compiled or is longer than
     /// <see cref="IgnoreRuleSet.MaxPatternLength"/>, or holds bytes that are not valid in the file's encoding, is skipped and added to
     /// the warnings with the file and the line number, and the file's other lines still apply, up to 1,000 skipped
-    /// lines. A file that cannot be opened, is not a regular file, or holds a NUL is skipped whole with a warning. A
-    /// link is not read (<see cref="IsLink"/>), as git does not read it.
+    /// lines. A file that is not a regular file or holds a NUL is skipped whole with a warning. A link is not read
+    /// (<see cref="IsLink"/>), as git does not read it. A file that cannot be opened is returned in
+    /// <paramref name="unopened"/> and its folder is not indexed from: applying the other rules without it would remove
+    /// the files its <c>!</c> lines bring back.
     ///
     /// <c>.dexiconignore</c> is Dexicon's own and is written to keep content out of the index. Skipping
     /// anything of it indexes what it was meant to exclude, so a line, a link, a read failure or a file that is
@@ -940,8 +965,10 @@ public sealed class WorkspaceWalker
     /// as the file it is, and its text can appear in a message; this is not detected.
     /// </summary>
     private static bool AddIgnoreFile(
-        IgnoreRuleSet rules, string? path, string name, string directoryPrefix, ReadState state)
+        IgnoreRuleSet rules, string? path, string name, string directoryPrefix, ReadState state,
+        out UnreadFolder? unopened)
     {
+        unopened = null;
         if (path is null) return false;
 
         var label = IgnoreRuleSet.Join(directoryPrefix, name);
@@ -977,6 +1004,12 @@ public sealed class WorkspaceWalker
 
             if (ownFile) throw IgnorePatternException.ForFile(label, reason, ex);
 
+            if (ex is not InvalidDataException)
+            {
+                unopened = Unopened(ex, directoryPrefix, label);
+                return false;
+            }
+
             state.Warnings.Add(IgnorePatternException.ForFile(label, reason + "; the file was skipped", ex).Message);
             return false;
         }
@@ -995,6 +1028,17 @@ public sealed class WorkspaceWalker
         state.Files.Add((label, state.Budget.Rules - startRules, state.Budget.Weight - startWeight));
         return true;
     }
+
+    /// <summary>What a <c>.gitignore</c> or <c>.git/info/exclude</c> that could not be opened leaves unread.</summary>
+    /// <remarks>
+    /// A file that is listed and gone when opened, as a checkout or an editor rewriting it leaves it, is treated as a
+    /// folder that is gone. Not at the root: nothing at all would be indexed and the job would read as complete.
+    /// </remarks>
+    internal static UnreadFolder Unopened(Exception ex, string directoryPrefix, string label) =>
+        directoryPrefix.Length > 0 && ex is FileNotFoundException or DirectoryNotFoundException
+            ? new UnreadFolder(directoryPrefix, null, Gone: true)
+            : new UnreadFolder(directoryPrefix,
+                ex is UnauthorizedAccessException ? "permission denied" : null, IgnoreFile: label);
 
     /// <summary>
     /// What a message about the walk's budget tells the operator. The file that passed it is rarely the file that used
