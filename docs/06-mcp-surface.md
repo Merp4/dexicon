@@ -74,12 +74,12 @@ Corpus 'books' has no chunk set named 'nope'. Its sets: default, fine.
 
 ## Tools
 
-Six tools, three more for a key holding `configure` or `configure-with-approval`, one more for
+Seven tools, three more for a key holding `configure` or `configure-with-approval`, one more for
 the latter, and two more for a key holding
 `propose`. The count is a design
 constraint: every tool definition is context an agent pays for on every turn, and a
 surface of thirty tools measurably degrades smaller models. So a key is listed only the
-tools its scopes let it call: the five that read the index need `search`, `index_refresh`
+tools its scopes let it call: the six that read the index need `search`, `index_refresh`
 needs `ingest`, the [configuration tools](#configuration-tools) need `configure` or
 `configure-with-approval`, and
 [`propose_removal` and `removal_status`](#propose_removal) need `propose`.
@@ -153,6 +153,33 @@ With a `phrase` the header names it, after the query when there is one:
 or `2 results containing "refresh token" (...)` when `query` was sent empty. A search whose
 phrase matched nothing says the phrase is matched word for word, so the empty result is not
 read as a corpus that lacks the text.
+
+### `find_similar`
+
+The passages of other files that are closest in meaning to one passage, so that an agent with a result that is near what
+it needs can look for a better one without writing another query. It compares stored vectors, so nothing is embedded
+([05](05-search.md#more-like-this)).
+
+| Argument | Type | Default | Description |
+|---|---|---|---|
+| `corpus` | string | required | The corpus of the passage, as `search_index` names it. |
+| `filePath` | string | required | The file path of the passage, without the line range or the `#page=`, `#chapter=` or `#slide=` anchor after it. |
+| `line` | integer | required | A line of the passage, e.g. the first line number `search_index` gave. |
+| `limit` | integer | 5 | Maximum passages, 1-20. |
+| `source` | string | none | The source folder of the file, when the search result named one. |
+| `searchCorpora` | string[] | every corpus the key reaches | Corpus names to look in. |
+
+The reply names the passage, then each result with its similarity, the cosine similarity of the two vectors:
+
+```
+2 passages of other files similar to ops/runbook.md:1-5 (corpus: docs)
+
+1. ops/rollback.md:8-20  · Rolling back  · similarity 0.87
+   ...
+```
+
+A place with no indexed passage is refused with
+`No indexed passage at that place in that file of corpus 'docs'. Give a file path and a line from a search result, and search again if the file has changed.`
 
 ### `list_corpora`
 

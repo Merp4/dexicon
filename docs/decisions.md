@@ -3600,3 +3600,26 @@ comparison is made at query time, so no corpus is indexed again.
 - A file that has the text of a kept hit is treated as a copy of it, so its other passages that the kept document also
   has are left out.
 - `POST /api/context` includes the text once and does not name the other files.
+
+### D-66 Similar passages are asked for by place, and compared by stored vector
+
+**Context.** A result that is near what a reader needs often has neighbours that are nearer: another explanation, or
+another implementation of the same thing. Finding them meant writing a new query from the text of the result.
+
+**Decision.** `POST /api/similar`, a **More like this** button and a `find_similar` MCP tool take a passage that is
+already indexed and query Qdrant with its stored vector. They return one passage for each other file.
+
+**Rejected.**
+
+- *Searching with the passage's text as the query.* It embeds text that is already embedded, under the query template
+  and not the document one, and its keyword half matches the passage's common words.
+- *A parameter of `search_index`.* Every other argument of that tool describes a query. [D-11](#d-11-five-mcp-tools)
+  counts each tool as a cost on every turn, and a short seventh tool was judged cheaper than a second mode of the first.
+- *Passages from the same file.* Its neighbouring chunks overlap the passage and would fill the list. `get_context`
+  reads them.
+
+**Consequences.**
+
+- Only corpora on the passage's embedding model are searched.
+- A chunk set with title context compares vectors that include the file's path or title, so files with similar names
+  can rank higher than their text alone would put them.

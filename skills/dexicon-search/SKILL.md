@@ -1,5 +1,5 @@
 ---
-# dexicon-skill-version: 15
+# dexicon-skill-version: 16
 name: dexicon-search
 description: Search indexed code and documents by meaning using the Dexicon MCP server. Use when looking for where something is implemented, how a concept is handled, or what a document says about a topic. Use it whenever you know the idea but not the term. Also covers reading an indexed file back, diagnosing an empty result, and changing what is indexed, including adding folders and corpora, and asking for a removal, when the key allows it.
 ---
@@ -124,6 +124,17 @@ search_index(query: "...", corpus: ["handbook:large"])  # a specific one
 `list_corpora` marks the default with `*`. Use the default unless you want to compare two sets, or to
 search a new set that is still being built.
 
+## More like a hit
+
+```
+find_similar(corpus, filePath, line, limit?, source?, searchCorpora?)
+```
+
+Use it when a result is close to what you need, to find another explanation or another implementation of the same
+thing. Give the corpus, the file path and the first line number of the result. It returns passages of other files,
+closest in meaning first, with a similarity score for each. It needs no query. It can only look in corpora that use
+the same embedding model, and it names any it left out.
+
 ## Reading around a hit
 
 Results are chunks, so a hit is a fragment with a file path and line numbers. When the
@@ -179,7 +190,7 @@ corrupt.
 A connection error such as `ECONNRESET` means no reply arrived, which is different from a
 refusal: the call may or may not have run on the server.
 
-- **Read tools** (`list_corpora`, `search_index`, `list_files`, `get_context`, `index_status`,
+- **Read tools** (`list_corpora`, `search_index`, `find_similar`, `list_files`, `get_context`, `index_status`,
   `list_folders`, `removal_status`, `configure_status`) and the `dexicon://` resources change no index or
   configuration (a search adds a row to the search history), so retry once. If the retry fails
   as well, tell the user rather than retrying further.

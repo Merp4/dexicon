@@ -43,7 +43,7 @@ A key holds the scopes that are ticked for it on the **Access** screen. A new ke
 
 | Scope | Tools listed | What else the scope allows |
 |---|---|---|
-| `search` | `search_index`, `list_files`, `get_context`, `index_status`, `list_corpora` | The key can read the `dexicon://` resources. |
+| `search` | `search_index`, `find_similar`, `list_files`, `get_context`, `index_status`, `list_corpora` | The key can read the `dexicon://` resources. |
 | `ingest` | `index_refresh` | The key can upload and attach documents over the HTTP API. |
 | `configure` | `list_folders`, `configure_corpus`, `configure_source` | The key can create corpora, and can add sources (the folders and repositories that a corpus reads) and filters. |
 | `configure-with-approval` | the same three, and `configure_status` | The key can ask for the same changes, and each one is applied when the administrator approves it. A key holds this scope instead of `configure`. |
