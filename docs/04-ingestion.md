@@ -2064,7 +2064,8 @@ pass finds them.
 
 Scheduling: on demand (UI button, `index_refresh` MCP tool), plus one optional interval for
 every corpus, `DEXICON__INDEXING__REFRESHMINUTES` (`DEXICON_INDEXING_REFRESHMINUTES` in
-`.env`), default 0 (off). The first tick is one interval after the service starts. At each tick `ScheduledRefreshService`
+`.env`), default 0 (off). `.env.example` sets 10, so an install that starts from it refreshes on a
+timer. The first tick is one interval after the service starts. At each tick `ScheduledRefreshService`
 queues a refresh for every corpus that has no job in flight. There is no filesystem watcher: polling is more reliable
 over bind mounts, particularly on Windows hosts and WSL2.
 
