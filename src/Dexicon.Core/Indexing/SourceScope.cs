@@ -87,7 +87,7 @@ public static class SourceScope
     /// string the two share; the same test the workspace boundary uses, and for the same
     /// reason.
     /// </summary>
-    private static bool IsUnder(string candidate, string root) =>
+    internal static bool IsUnder(string candidate, string root) =>
         root.Length == 0
             ? candidate.Length > 0
             : candidate.StartsWith(root + "/", PathComparison);

@@ -371,6 +371,19 @@ a real line and says something that stopped being true. This repository has the 
 shape: 239 tracked files, six worktrees under `.claude/worktrees/`, excluded by
 `.git/info/exclude` and by nothing in `.gitignore`.
 
+### Folders and files that cannot be read
+
+A folder the server cannot list, or can list but not enter, tells the walk nothing about what is in it. The pass indexes
+nothing from it and removes nothing that was indexed under it, and it indexes the source's other folders as usual. The
+job finishes `degraded`, the corpus reads `unavailable`, and the job's error names the folder, for example
+`Source 'docs' could not read 'private' (permission denied), so what was indexed from there is kept.` If the source's
+own folder cannot be read, nothing is indexed from the source and nothing is removed. Give the server read access, or
+exclude the folder: an excluded folder is not entered, unless a `!` line could include a file inside it. A sweep adds no
+rows for what it cannot read.
+
+A file that cannot be opened is not skipped as binary. What was indexed from it is kept, and if the pass reads the file
+again the failure is recorded on the job with its reason.
+
 ### One file, one source
 
 A source covers its whole tree, so a corpus can hold two sources where one sits above the
