@@ -7,6 +7,7 @@ import {
   type Tone,
 } from './ui';
 import { useHeld, type Held } from './held';
+import { PreviewPanel } from './SourcePreview';
 import { count } from './lib/units';
 import {
   getApiConfigRequestsOptions, getApiConfigRequestsQueryKey, getApiProposalsOptions, getApiProposalsQueryKey,
@@ -62,6 +63,11 @@ export function changeHeadline(c: ConfigRequest): string {
     case 'change_source': return `Change how ${c.corpusName} indexes ${what}`;
     default: return `Change ${c.corpusName}`;
   }
+}
+
+/** Whether a request adds a folder of files, which the server can list before it is approved. */
+function addsFiles(c: ConfigRequest): boolean {
+  return (c.kind === 'add_source' || (c.kind === 'create_corpus' && c.folder != null)) && c.sourceKind !== 'history';
 }
 
 /** What a person should know a change opens up or takes away before approving it. */
@@ -275,6 +281,11 @@ export function ApprovalsView({ onError, onDecided, shownTab }: {
 
               <Changes lines={c.changes} />
 
+              {tab === 'waiting' && addsFiles(c) && !c.gone && (
+                <PreviewPanel settings={c.id} disabled={false}
+                  load={(signal) => api.previewConfigRequest(c.id, signal)}
+                  hint="See which files approving this would index. Nothing is approved." />
+              )}
               {tab === 'waiting' && consequence(c) && (
                 <p className="m-0 text-sm text-muted-foreground">{consequence(c)}</p>
               )}

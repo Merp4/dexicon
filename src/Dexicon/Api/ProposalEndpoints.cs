@@ -45,6 +45,15 @@ public static class ProposalEndpoints
             return Results.Ok(await requests.ListAsync(decided ?? false, ListMax, ct));
         }).Produces<IReadOnlyList<ConfigRequestView>>();
 
+        // A POST like the source preview: it walks a folder. It saves and decides nothing.
+        changes.MapPost("/{id}/preview", async (string id, RequestContext rc, ConfigRequestService requests,
+            SourcePreviewer previewer, CancellationToken ct) =>
+        {
+            if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;
+            var preview = await requests.PreviewAsync(id, previewer, ct);
+            return preview.Refusal is { } refused ? refused.ToResult() : Results.Ok(preview.Value);
+        }).Produces<SourcePreview>();
+
         changes.MapPost("/{id}/approve", async (string id, RequestContext rc, ConfigRequestService requests, CancellationToken ct) =>
         {
             if (rc.RequireScope(Scopes.Admin) is { } denied) return denied;

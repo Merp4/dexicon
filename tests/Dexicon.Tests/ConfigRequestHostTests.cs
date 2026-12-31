@@ -81,9 +81,11 @@ public sealed class ConfigRequestHostTests : IDisposable
         (await asKey.GetAsync("/api/config-requests", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await asKey.PostAsync("/api/config-requests/nothing/approve", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await asKey.PostAsync("/api/config-requests/nothing/reject", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await asKey.PostAsync("/api/config-requests/nothing/preview", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
         (await admin.GetAsync("/api/config-requests", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await admin.PostAsync("/api/config-requests/nothing/approve", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await admin.PostAsync("/api/config-requests/nothing/reject", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await admin.PostAsync("/api/config-requests/nothing/preview", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 }

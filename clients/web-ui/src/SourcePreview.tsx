@@ -16,15 +16,28 @@ export function SourcePreviewPanel({ corpusId, request, disabled }: {
   request: PreviewSourceRequest;
   disabled: boolean;
 }) {
+  return (
+    <PreviewPanel settings={JSON.stringify(request)} disabled={disabled}
+      load={(signal) => api.previewSource(corpusId, request, signal)}
+      hint="See which files these settings would index. Nothing is saved." />
+  );
+}
+
+/** The button and its result, for any preview the server offers. A new `settings` value clears the result. */
+export function PreviewPanel({ settings, load, hint, disabled }: {
+  settings: string;
+  load: (signal: AbortSignal) => Promise<SourcePreview>;
+  hint: string;
+  disabled: boolean;
+}) {
   const running = useRef<AbortController | null>(null);
   const preview = useMutation({
-    mutationFn: (body: PreviewSourceRequest) => {
+    mutationFn: () => {
       running.current = new AbortController();
-      return api.previewSource(corpusId, body, running.current.signal);
+      return load(running.current.signal);
     },
   });
 
-  const settings = JSON.stringify(request);
   const { reset } = preview;
   useEffect(() => () => {
     running.current?.abort();
@@ -34,12 +47,12 @@ export function SourcePreviewPanel({ corpusId, request, disabled }: {
   return (
     <div className="mb-3.5 grid gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" disabled={disabled || preview.isPending} onClick={() => preview.mutate(request)}>
+        <Button type="button" disabled={disabled || preview.isPending} onClick={() => preview.mutate()}>
           {preview.isPending ? <Spinner /> : <ListTree />}
           Preview files
         </Button>
         <span className="text-xs text-muted-foreground">
-          See which files these settings would index. Nothing is saved.
+          {hint}
         </span>
       </div>
       <ErrorBanner error={preview.error} onDismiss={preview.reset} />

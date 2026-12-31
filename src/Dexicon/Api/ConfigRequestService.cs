@@ -534,6 +534,36 @@ public sealed class ConfigRequestService(
         return sb.ToString();
     }
 
+    // ---- looking before deciding --------------------------------------------------------------
+
+    /// <summary>
+    /// The files a pending request's new source would index, from the walk <see cref="SourcePreviewer"/> makes for the
+    /// UI's own add. For a request that adds a folder of files: a source on an existing corpus, or a new corpus with one.
+    /// </summary>
+    public async Task<ConfigOutcome<SourcePreview>> PreviewAsync(string id, SourcePreviewer previewer, CancellationToken ct)
+    {
+        var r = await db.ConfigRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (r is null) return new ConfigRefusal("No such request", "There is no configuration request with that id.", 404);
+
+        var args = Arguments(r);
+        var adds = r.Kind is ConfigRequestKind.AddSource or ConfigRequestKind.CreateCorpus;
+        if (r.Status != ProposalStatus.Pending || !adds || args.Folder is null
+            || string.Equals(args.SourceKind, "history", StringComparison.OrdinalIgnoreCase))
+            return new ConfigRefusal("Nothing to preview",
+                "Only a waiting request that adds a folder of files has a file preview.", 400);
+
+        var (existing, _) = await TargetsAsync(r, ct);
+        // A corpus not created yet has no sources and no defaults, so the request's filters go on the source.
+        var corpus = r.Kind == ConfigRequestKind.CreateCorpus
+            ? new Corpus { Id = Ulid.NewUlid().ToString(), Name = r.CorpusName }
+            : existing;
+        if (corpus is null) return new ConfigRefusal("No such corpus", "The corpus has been removed.", 404);
+
+        var source = new AddSourceRequest(
+            args.Folder, args.Gitignore, args.MaxFileKb * 1024, args.Include, args.Exclude);
+        return await previewer.PreviewAsync(corpus, new PreviewSourceRequest(source), ct);
+    }
+
     // ---- deciding ---------------------------------------------------------------------------
 
     public async Task<ConfigOutcome<ConfigRequestView>> RejectAsync(string id, CancellationToken ct)
