@@ -85,7 +85,9 @@ public sealed class DocumentReader(CatalogDbContext db)
     }
 
     /// <summary>
-    /// What this set made of the file at that path, or null if it has no such file.
+    /// What this set made of the file at that path, or null if the corpus has no such file. A file the set has no
+    /// record of is pending. Where several sources hold the path, the one with the lowest source id answers: the
+    /// callers have found no chunks in any of them.
     ///
     /// For the callers that find no chunks and have to say why. "Not indexed" and
     /// "indexed, and the format yielded nothing" are different answers, and a scanned
@@ -95,13 +97,16 @@ public sealed class DocumentReader(CatalogDbContext db)
     public async Task<(FileStatus Status, string? Detail)?> StatusAtAsync(
         string corpusId, string chunkSetId, string relativePath, CancellationToken ct = default)
     {
-        var file = await FileAtAsync(corpusId, relativePath, sourceId: null, ct);
+        var file = await db.Files.AsNoTracking()
+            .Where(f => f.Source!.CorpusId == corpusId && f.RelativePath == relativePath)
+            .OrderBy(f => f.SourceId)
+            .FirstOrDefaultAsync(ct);
         if (file is null) return null;
 
         var state = await db.FileChunkStates.AsNoTracking()
             .FirstOrDefaultAsync(s => s.FileId == file.Id && s.ChunkSetId == chunkSetId, ct);
 
-        return state is null ? null : (state.Status, state.StatusDetail);
+        return state is null ? (FileStatus.Pending, null) : (state.Status, state.StatusDetail);
     }
 
     /// <summary>

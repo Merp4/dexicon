@@ -53,9 +53,9 @@ public sealed class CatalogQueryWarningTests
     [Fact]
     public async Task ReadingAFileBackByItsPathLogsNoWarning()
     {
-        // get_context and the reason for an empty result look a file up by its path, taking two rows to tell one
-        // file from a path that two sources share. Without an order, Entity Framework Core warned that the rows
-        // a row limit returns are unpredictable, once per process on the first get_context.
+        // get_context looks a file up by its path, taking two rows to tell one file from a path that two sources
+        // share, and the reason for an empty result takes the first by source id. Without an order, Entity Framework
+        // Core warned that the rows a row limit returns are unpredictable, once per process on the first get_context.
         var log = new WarningLog();
         await using var harness = await IndexingHarness.StartWithLogsAsync(log);
         await harness.SeedCorpusAsync(SourceKind.Workspace);

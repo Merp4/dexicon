@@ -11,7 +11,7 @@ namespace Dexicon.Mcp;
 internal static class ToolVisibility
 {
     /// <summary>The tools that read the index, each requiring <see cref="Scopes.Search"/>.</summary>
-    internal static readonly string[] SearchTools = ["search_index", "list_corpora", "get_context", "index_status"];
+    internal static readonly string[] SearchTools = ["search_index", "list_corpora", "list_files", "get_context", "index_status"];
 
     internal static IReadOnlySet<string> HiddenFrom(Principal principal)
     {

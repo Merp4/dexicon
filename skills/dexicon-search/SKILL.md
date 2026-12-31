@@ -1,5 +1,5 @@
 ---
-# dexicon-skill-version: 14
+# dexicon-skill-version: 15
 name: dexicon-search
 description: Search indexed code and documents by meaning using the Dexicon MCP server. Use when looking for where something is implemented, how a concept is handled, or what a document says about a topic. Use it whenever you know the idea but not the term. Also covers reading an indexed file back, diagnosing an empty result, and changing what is indexed, including adding folders and corpora, and asking for a removal, when the key allows it.
 ---
@@ -13,7 +13,7 @@ connected and you cannot use it.
 A tool listed by name only, as deferred, is present but its schema is not loaded, and a call
 made before loading it can fail or go out with missing arguments. Load the tools the task needs in one
 `ToolSearch` call before the first of them, for example
-`select:mcp__dexicon__list_corpora,mcp__dexicon__search_index,mcp__dexicon__get_context`. The
+`select:mcp__dexicon__list_corpora,mcp__dexicon__search_index,mcp__dexicon__list_files,mcp__dexicon__get_context`. The
 prefix contains the name that the server was registered with: `dexicon` from `install-mcp.ps1` and
 the documented `claude mcp add` command, or another given with `-Name` or by hand. Copy the
 names as the deferred list shows them. Which tools are listed depends on the key's scopes.
@@ -35,6 +35,10 @@ repeating back.
 Start with `list_corpora`. It returns the name, size, state and description of each corpus you can
 access. The `corpus` argument of `search_index` accepts only these names, or `name:set` for
 one chunk set, so do not guess one.
+
+`list_files(corpus, pathContains?, limit?, offset?)` lists the files in a corpus. Use it to see what a corpus
+holds, such as which books or folders it has, or to get a path for `get_context`. `pathContains` matches the
+path only, so use `search_index` to find files by what they say.
 
 ## When to search instead of grep
 
@@ -129,7 +133,7 @@ fragment is not enough:
 get_context(corpus, filePath, aroundLine, before?, after?)
 ```
 
-Pass `filePath` as `search_index` printed it, without the `:start-end` range (or `:line`, for a hit of one line) or the `#page=`,
+Pass `filePath` as `search_index` or `list_files` printed it, without the `:start-end` range (or `:line`, for a hit of one line) or the `#page=`,
 `#chapter=` or `#slide=` anchor after it: the lookup matches the stored path exactly, so a
 path with its anchor finds nothing. For a hit in a book, `aroundLine` is one integer taken
 from the `lines 120-160` span the hit prints: `120` for the hit itself, `160` to read on past
@@ -175,7 +179,7 @@ corrupt.
 A connection error such as `ECONNRESET` means no reply arrived, which is different from a
 refusal: the call may or may not have run on the server.
 
-- **Read tools** (`list_corpora`, `search_index`, `get_context`, `index_status`,
+- **Read tools** (`list_corpora`, `search_index`, `list_files`, `get_context`, `index_status`,
   `list_folders`, `removal_status`, `configure_status`) and the `dexicon://` resources change no index or
   configuration (a search adds a row to the search history), so retry once. If the retry fails
   as well, tell the user rather than retrying further.
