@@ -151,6 +151,20 @@ public sealed class EmbeddingProviderTests
         generator.Sent.ShouldBe(["title: src/a.cs | text: one", "title: src/a.cs | text: two", "title: none | text: three"]);
     }
 
+    [Fact]
+    public async Task ABlankTextIsNotSentAsItIs()
+    {
+        // OpenAI refuses an empty input, and with it every other text in the batch.
+        var generator = new RecordingGenerator(dimensions: 8);
+
+        var vectors = await Service(generator).EmbedAsync(
+            new EmbeddingTarget(Provider, "m"), EmbedPurpose.Raw, ["one", "", " \n\n"],
+            ct: TestContext.Current.CancellationToken);
+
+        generator.Sent.ShouldBe(["one", "(blank)", "(blank)"]);
+        vectors.Count.ShouldBe(3);
+    }
+
     // ── Failure ──────────────────────────────────────────────────────────────
 
     [Fact]

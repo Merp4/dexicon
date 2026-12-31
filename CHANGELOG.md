@@ -30,6 +30,12 @@ with no section here fails its release rather than publishing an undescribed one
   workspace picker show the not-allowed cursor. The web UI's colour tokens and base styles now come from a design system
   shared with other applications; nothing else on screen changes.
 
+### Fixed
+
+- OpenAI and Text Embeddings Inference no longer refuse files over a blank chunk. A run of blank lines could be a chunk of
+  its own, and those servers reject an empty input, so the whole file failed. The files that failed are indexed at the
+  next refresh.
+
 ---
 
 ## 0.16.0 — 2026-12-31
