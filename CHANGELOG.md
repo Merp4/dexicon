@@ -16,10 +16,17 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
-## Unreleased
+## 0.15.0 — 2026-12-31
+
+A preview of what a source would index, a `list_files` MCP tool, and fixes to cases where a refresh removed files that
+still existed and where a page that failed to load looked empty.
 
 ### ⚠️ Upgrading
 
+- **No database migrations.** Nothing is re-chunked, no key's scopes or corpora change, and there are no new settings.
+- **The skill is at `dexicon-skill-version: 15`.** It describes `list_files`, which every key with the `search` scope
+  gets on upgrade. To update the skill, run `scripts/install-mcp.ps1 -What skill`, adding `-Scope project -Project <dir>`
+  for a project install. `dexicon-corpora.py` stays at `dexicon-hook-version: 3`.
 - **A `.gitignore` or `.git/info/exclude` that the server cannot open is now reported on the job.** The job finishes `degraded` and the corpus reads `unavailable` until the server can open the file. For a file in a subfolder, excluding the folder also clears it. At the source's root, turning off `use_gitignore` does. Earlier releases logged a warning and applied the other rules without it.
 
 ### Added
