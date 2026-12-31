@@ -704,11 +704,16 @@ export function ModelsView() {
   // The provider whose models are on screen, and whether the last list asked for could not be read at all.
   const listedFor = useRef<string | null>(null);
   const [noList, setNoList] = useState(false);
+  // The provider selected now. A pull or a measurement reads the list again with the one it started with.
+  const selected = useRef(provider);
+  selected.current = provider;
 
   const refresh = async (name = provider) => {
     if (!name) return;
     try {
       const r = await api.listEmbeddingModels(name);
+      // A late answer for another provider changes nothing on screen.
+      if (selected.current !== name) return;
       listedFor.current = name;
       setNoList(false);
       setModels(r.models);
@@ -717,19 +722,27 @@ export function ModelsView() {
       setNote(r.note ?? undefined);
       setError(null);
     } catch (e) {
+      if (selected.current !== name) return;
       setError(e);
       // A list already read for this provider stays on screen, under the error.
       if (listedFor.current !== name) {
+        listedFor.current = null;
         setModels([]);
         setNoList(true);
       }
     } finally {
-      setLoading(false);
+      if (selected.current === name) setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (provider) void refresh(provider);
+    if (!provider) return;
+    // One provider's failure is not shown under another while that one is read.
+    if (noList) {
+      setNoList(false);
+      setLoading(true);
+    }
+    void refresh(provider);
   }, [provider]);
 
   const startPull = async () => {
