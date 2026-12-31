@@ -25,7 +25,6 @@ with no section here fails its release rather than publishing an undescribed one
 ### Added
 
 - **Preview files before saving a source.** The **Add source** and **Edit source** dialogs have a **Preview files** button that lists what the settings would index, and what is skipped and why. It also says which files would be added to and removed from the ones indexed now. Nothing is saved. The button calls `POST /api/corpora/{name}/sources/preview`, which needs an administrator.
-- **Preview files before saving a source.** The **Add source** and **Edit source** dialogs have a **Preview files** button that lists what the settings would index, and what is skipped and why. When editing a source it also says how many files saving would add and remove. Nothing is saved. The button calls `POST /api/corpora/{name}/sources/preview`, which needs an administrator.
 - **Agents can list the files in a corpus** with the new `list_files` MCP tool. Keys with the `search` scope have it.
   It lists each file's path, by source folder, and marks a file that is not fully indexed. The `dexicon-search` skill
   is at `dexicon-skill-version: 15`.
