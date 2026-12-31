@@ -1317,12 +1317,13 @@ public sealed class CorpusIndexer(
     }
 
     /// <summary>
-    /// An exclude pattern for one folder, or null where its name has characters that a pattern, or a comma-separated
-    /// list of them, would read as something else. The leading slash keeps it from matching a folder of the same name
+    /// An exclude pattern for one folder, or null where it would be too long to store, or its name has characters that
+    /// a pattern, or a comma-separated list of them, would read as something else. The leading slash keeps it from matching a folder of the same name
     /// further down, and the trailing slash stops the walk entering the folder, which `private/**` does not.
     /// </summary>
     private static string? ExcludePatternFor(string folder) =>
-        folder.IndexOfAny(['*', '?', '[', '\\', ',']) >= 0 || IgnorePatternException.Clean(folder) != folder
+        folder.Length > SourceFilters.MaxGlobLength - 2
+        || folder.IndexOfAny(['*', '?', '[', '\\', ',']) >= 0 || IgnorePatternException.Clean(folder) != folder
             ? null
             : $"/{folder}/";
 
