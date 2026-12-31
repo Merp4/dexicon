@@ -38,8 +38,9 @@ with no section here fails its release rather than publishing an undescribed one
   text beside a checkbox.
 - **The error for an unknown file in a `dexicon://` resource no longer sends the agent to the corpus summary for a
   list of files.** The summary holds counts and sources.
-- **`get_context` and the `dexicon://` file resource, on a file that has no text, failed, was skipped or is waiting to be indexed says so.** It used to
-  answer that there was no such file.
+- **`get_context` and the `dexicon://` file resource say when a file has no text, failed, was skipped or is waiting to
+  be indexed.** They used to answer that there was no such file, except that the resource already reported a file with
+  no text.
 
 ## 0.14.1 — 2026-12-31
 
