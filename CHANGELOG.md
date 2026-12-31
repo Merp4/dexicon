@@ -29,6 +29,9 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Changed
 
+- **New installs refresh every ten minutes.** `.env.example` sets `DEXICON_INDEXING_REFRESHMINUTES=10`. An existing
+  `.env` keeps its value, and an install without the setting stays manual. No file watcher was added. A file whose
+  extraction times out is tried again on every refresh, once for each chunk set.
 - **Search returns identical text once.** When a file has been copied into other folders, search returns one result for
   its text and names the other files: `sameTextAt` in the API, a `Same text also in:` line in `search_index`, and a list
   on the result in the web UI. The same applies to a passage that different files share, such as a licence header. The
