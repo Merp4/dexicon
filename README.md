@@ -107,7 +107,8 @@ Scripts and CI jobs can ask for a single cited passage of limited length over HT
 
 ### Indexing
 
-A refresh skips a file whose content and index settings are unchanged. If you change a chunk
+A new install refreshes every ten minutes (`DEXICON_INDEXING_REFRESHMINUTES` in `.env`). A refresh
+skips a file whose content and index settings are unchanged. If you change a chunk
 set's settings or a model's templates, or upgrade to a version that reads or splits
 files differently, the next refresh re-embeds the files affected.
 
