@@ -3572,3 +3572,30 @@ It reads the catalogue through the query the web UI's file list uses.
 **Rejected.** An argument on `list_corpora`, which would give one tool two replies of different
 shapes, one of them paged. Adding the file list to the corpus resource, because not every client reads
 resources.
+
+### D-65 Results with identical text are one result
+
+**Context.** A file copied into other folders has a different path in each, so the one-hit-per-title rule treated each
+copy as a document. The copies score the same and take consecutive places. A search aimed at one such group on a live
+corpus returned four identical passages in eight results. On 2026-12-31 the indexed corpora held 121 byte-identical
+extra copies among about 41,000 files, at most four of any one file.
+
+**Decision.** With `distinctTitles` on, search compares the text of the candidate passages, ignoring line endings. A
+hit that repeats the text of a kept hit is not returned, and the kept hit names its file in `sameTextAt`. The
+comparison is made at query time, so no corpus is indexed again.
+
+**Rejected.**
+
+- *Comparing whole files by their content hash.* It needs a catalogue read for every candidate, and it misses a passage
+  shared by two files that differ elsewhere, which a result list repeats in the same way.
+- *Collapsing passages that are nearly the same.* It needs a threshold that has not been measured, and a reader
+  sometimes wants both versions.
+- *A separate switch.* **One hit per title** already means that a result list does not repeat itself, and turning it off
+  returns every hit.
+
+**Consequences.**
+
+- A copy edited inside the matching passage, or cut into passages differently, is still returned on its own.
+- `sameTextAt` names the copies found among the candidates of one search, which is not every copy in the index.
+- A file whose only matching passage repeats one that a kept document holds but does not show is left out without
+  being named.

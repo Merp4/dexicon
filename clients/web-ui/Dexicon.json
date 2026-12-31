@@ -4883,6 +4883,15 @@
             "type": "number",
             "format": "float"
           },
+          "sameTextAt": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TextLocation"
+            }
+          },
           "location": {
             "type": "string"
           }
@@ -5403,6 +5412,53 @@
           },
           "queued": {
             "type": "boolean"
+          }
+        }
+      },
+      "TextLocation": {
+        "required": [
+          "corpusId",
+          "filePath",
+          "location",
+          "startLine",
+          "endLine"
+        ],
+        "type": "object",
+        "properties": {
+          "corpusId": {
+            "type": "string"
+          },
+          "corpusName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceRoot": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "filePath": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "startLine": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "endLine": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

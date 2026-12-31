@@ -16,6 +16,17 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## Unreleased
+
+### Changed
+
+- **Search returns identical text once.** When a file has been copied into other folders, search returns one result for
+  its text and names the other files: `sameTextAt` in the API, a `Same text also in:` line in `search_index`, and a list
+  on the result in the web UI. It follows **One hit per title** (`distinctTitles`); turn that off to get every copy.
+  Passages that differ by more than their line endings are returned separately. Nothing is indexed again.
+
+---
+
 ## 0.15.0 — 2026-12-31
 
 A preview of what a source would index, a `list_files` MCP tool, and fixes to cases where a refresh removed files that

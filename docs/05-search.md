@@ -208,7 +208,7 @@ checks the stored text of each chunk instead: the request adds a `match.phrase` 
 `content` to the filter of both prefetches and of the final query. Every chunk in scope that
 holds the phrase is then a candidate in `hybrid` and `semantic` mode. If `distinctTitles` is
 `false` and fewer results than `limit` come back, there are no other matches. By default only one
-result per file is returned, so other matches in those files are not shown. In `keyword` mode the
+result per file and per identical text is returned, so other matches can be left out. In `keyword` mode the
 candidates are the chunks that share a word with `query`, so a short result may leave matches
 out (see Limits).
 
@@ -350,6 +350,9 @@ and a commit section, and a code chunk has none).
 }
 ```
 
+`sameTextAt` is set on a hit whose text was found in other files (see `distinctTitles` below). Each entry has
+`corpusId`, `corpusName`, `sourceId`, `sourceRoot`, `filePath`, `location`, `startLine` and `endLine`.
+
 `page` is set for PDF, PPTX and EPUB hits, whose `location` is then
 `file#page=n` (`#slide=n` for a deck, `#chapter=n` for an EPUB). `degradedReason` is
 present when `degraded` is true. `phrase` is present when the request had one, and `query`
@@ -366,7 +369,8 @@ default.
 Over MCP, `search_index` returns one text block for a model to read, not this JSON: a
 header (`N results for "query" (mode, corpus: names)`, with `1 result` or `No results` for one or none, or `N results containing "phrase" (...)`
 for a search by phrase alone, or `N results for "query" containing "phrase" (...)`), then any
-`! DEGRADED:` and `!` note lines, then each hit as a numbered location line followed by its content. The structured
+`! DEGRADED:` and `!` note lines, then each hit as a numbered location line followed by its content. A hit with
+`sameTextAt` has a `Same text also in:` line before the content, which names five files and counts the rest. The structured
 result is the response of `POST /api/search` ([13](13-integration.md)).
 
 Three design choices:
@@ -422,7 +426,16 @@ after collapsing, and the vector query over-fetches, so a dropped duplicate prom
 next distinct hit instead of leaving a gap. Collapsing can still return fewer results than
 were asked for, and says so.
 
-Turning it off returns every copy, which is how two extractors get compared on one title.
+A file copied into other folders is a different document by that rule, so the same setting also compares the text
+of the candidates. A hit whose text is the text of a hit already kept is not returned, and the kept hit names its file
+in `sameTextAt`. Line endings are ignored in the comparison, and nothing else is: a copy edited inside the passage, or
+cut into different passages by an edit above it, is returned as a result of its own
+([D-65](decisions.md#d-65-results-with-identical-text-are-one-result)). Of two copies with the same score, the one
+with the shorter path is shown. A file that shares one passage with a kept hit, such as a licence header, can still be
+returned for a different passage. `sameTextAt` covers the candidates of the search (16 times the `limit`, at most 400,
+for each embedding model searched), so it is not a list of every copy in the index.
+
+Turning it off returns every hit, which is how two extractors get compared on one title.
 
 ## Retrieving more context
 

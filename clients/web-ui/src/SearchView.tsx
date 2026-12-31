@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { api, type Corpus } from './api';
+import { useEffect, useRef, useState } from 'react';
+import { api, type Corpus, type TextLocation } from './api';
 import {
   Badge,
   Button,
@@ -428,6 +428,18 @@ export function SearchView({
                       </Button>
                     )}
                   </header>
+                  {h.sameTextAt && h.sameTextAt.length > 0 && (
+                    <SameText
+                      places={h.sameTextAt}
+                      beside={h.sourceRoot}
+                      onOpen={(place) => setViewing({
+                        corpus: place.corpusId + (place.corpusName?.match(/:.*$/)?.[0] ?? ''),
+                        path: place.filePath,
+                        line: place.startLine,
+                        through: place.endLine,
+                      })}
+                    />
+                  )}
                   {h.symbols && h.symbols.length > 0 && (
                     <ul aria-label="Symbols" className="mb-2 flex flex-wrap gap-1.5">
                       {h.symbols.map((symbol, n) => (
@@ -458,6 +470,39 @@ export function SearchView({
           title="Search your indexed content"
           hint={corporaListed && corpora.length === 0 ? 'No corpora yet. Create one under Corpora first.' : 'Hybrid search uses both the meaning and the exact words of your query. Keyword search also works when embeddings are unavailable.'}
         />
+      )}
+    </div>
+  );
+}
+
+/** How many of a hit's copies are listed before the rest are behind a button. */
+const COPIES_SHOWN = 3;
+
+/**
+ * The other files that hold a hit's text. Each opens in the viewer. A file from a different source folder than the hit's
+ * carries the folder, so that two files at one path can be told apart.
+ */
+function SameText({ places, beside, onOpen }: {
+  places: TextLocation[];
+  beside: string | null | undefined;
+  onOpen: (place: TextLocation) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? places : places.slice(0, COPIES_SHOWN);
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
+      <span className="dim">Same text also in</span>
+      <ul aria-label="Same text also in" className="contents">
+        {shown.map((place) => (
+          <li key={`${place.corpusId}-${place.sourceId}-${place.filePath}`} className="min-w-0">
+            <Button className="mono max-w-full truncate px-2 py-0.5 text-xs" title={place.location} onClick={() => onOpen(place)}>
+              {place.sourceRoot && place.sourceRoot !== beside ? `${place.sourceRoot}/${place.filePath}` : place.filePath}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {places.length > shown.length && (
+        <Button className="px-2 py-0.5 text-xs" onClick={() => setAll(true)}>{`${places.length - shown.length} more`}</Button>
       )}
     </div>
   );

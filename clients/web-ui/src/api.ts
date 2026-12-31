@@ -163,6 +163,7 @@ export type {
   ModelCapabilities,
   SearchApiRequest,
   SearchHit,
+  TextLocation,
   LanguageFiles,
   SearchLogFilters,
   SearchLogItem,

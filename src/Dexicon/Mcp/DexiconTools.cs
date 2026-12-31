@@ -46,7 +46,7 @@ public sealed class DexiconTools
         [Description("Only return results that contain these words next to each other, in this order. Case and punctuation are ignored: \"chunk set id\" finds chunk_set_id, but \"refresh\" does not find RefreshAsync. In hybrid and semantic mode every matching chunk is considered: if you set distinctTitles to false and get fewer results than limit, there are no others. This can be slow on a large corpus, so name the corpus. Keyword mode is faster, but only considers chunks that share a word with the query. To search for the phrase alone, send query as an empty string.")] string? phrase = null,
         [Description("How many characters of each result to return, centred on the matching passage. If you need more text around a result, raise this or use get_context. 0 returns whole chunks, which can be about 8,000 characters each for books. To list where something is found without reading it, use 1, which keeps the path and line numbers of each result and almost none of its text.")]
         int maxCharsPerHit = SearchRequest.DefaultMaxCharsPerHit,
-        [Description("One hit per title: return one result per file. The same document in two formats in one folder, e.g. a book as PDF and EPUB, counts as one file. Set this to false to allow several results from one file.")]
+        [Description("One hit per title: return one result per file. The same document in two formats in one folder, e.g. a book as PDF and EPUB, counts as one file. When other files hold the identical text of a result, it names them instead of returning each. Set this to false to get every result.")]
         bool distinctTitles = true,
         CancellationToken ct = default)
     {
@@ -165,11 +165,34 @@ public sealed class DexiconTools
             if (result.Scope.Count > 1) sb.Append($"  [{Echo(hit.CorpusName)}]");
             sb.Append('\n');
 
+            if (hit.SameTextAt is { Count: > 0 } copies)
+                sb.Append(SameText(hit, copies, result.Scope.Count > 1));
+
             foreach (var line in hit.Content.Split('\n'))
                 sb.Append("   ").Append(line).Append('\n');
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>How many places of <see cref="SearchHit.SameTextAt"/> a result names before it counts the rest.</summary>
+    private const int CopiesNamed = 5;
+
+    private static string SameText(SearchHit hit, IReadOnlyList<TextLocation> copies, bool severalCorpora)
+    {
+        var places = copies.Take(CopiesNamed).Select(c =>
+        {
+            var place = OneLine(c.Location);
+            // Named when it differs from the hit's, so that two files at one path can be told apart.
+            if (!string.Equals(c.SourceRoot, hit.SourceRoot, StringComparison.Ordinal) && SearchHit.SourceLabel(c.SourceRoot) is { } root)
+                place += $" (in {OneLine(root)})";
+            if (severalCorpora && !string.Equals(c.CorpusName, hit.CorpusName, StringComparison.Ordinal))
+                place += $" [{Echo(c.CorpusName)}]";
+            return place;
+        });
+
+        var more = copies.Count > CopiesNamed ? $", and {copies.Count - CopiesNamed} more" : string.Empty;
+        return $"   Same text also in: {string.Join(", ", places)}{more}\n";
     }
 
     [McpServerTool(Name = "list_corpora")]

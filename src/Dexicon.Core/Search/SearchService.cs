@@ -49,8 +49,8 @@ public sealed record SearchRequest
     public const int DefaultMaxCharsPerHit = 1500;
 
     /// <summary>
-    /// Collapse hits that are the same document in another format. Off returns both, which
-    /// is what comparing two extractors on one title needs.
+    /// One hit per title and per identical text (<see cref="SearchPresentation.DistinctByTitle"/>). Off returns every
+    /// hit, which is what comparing two extractors on one title needs.
     /// </summary>
     public bool DistinctTitles { get; init; } = true;
 
@@ -231,7 +231,12 @@ public sealed class SearchService(
         // Ordered, then made distinct, then cut to the limit. Dropping a duplicate has to
         // promote the next distinct hit rather than leave a gap, so the limit is applied
         // last; the vector query over-fetches above for the same reason.
-        var ranked = hits.OrderByDescending(h => h.Score);
+        //
+        // Equal scores, which two copies of one file have, are ordered by path: the shortest first, so the copy shown
+        // is the one nearest the root of its source and is the same one on every search.
+        var ranked = hits.OrderByDescending(h => h.Score)
+            .ThenBy(h => h.FilePath.Length)
+            .ThenBy(h => h.FilePath, StringComparer.Ordinal);
 
         var ordered = request.DistinctTitles
             ? SearchPresentation.DistinctByTitle(ranked, request.Limit).ToList()
@@ -279,7 +284,7 @@ public sealed class SearchService(
                       + "they are missing from results until a later pass indexes them.");
 
         if (collapsed)
-            notes.Add($"{ordered.Count} of {request.Limit} asked for: the rest were the same documents again. "
+            notes.Add($"{ordered.Count} of {request.Limit} asked for: the rest repeated a document or its text. "
                       + "To see every copy, turn off \"one hit per title\".");
 
         if (TermlessKeywordNote(phrase, sparse.IsEmpty, ordered.Count, request.Mode, groups, degradedGroups) is { } termless)

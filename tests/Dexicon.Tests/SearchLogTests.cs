@@ -53,7 +53,8 @@ public sealed class SearchLogTests : IAsyncLifetime
         FilePath = file,
         StartLine = 1,
         EndLine = 1,
-        Content = "alpha",
+        // Each file with text of its own: two files holding one text are one result.
+        Content = $"alpha, from {file}",
         Score = score,
     };
 
