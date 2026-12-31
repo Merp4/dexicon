@@ -1683,8 +1683,8 @@ OPENAI_API_KEY=…
 
 An Azure OpenAI provider takes `KIND: AzureOpenAI` and an `ENDPOINT` in the same way.
 
-An `OpenAI` provider with an `ENDPOINT` uses an OpenAI-compatible server, such as llama.cpp,
-vLLM or LM Studio. Give the base URL including its version segment, as an address the Dexicon
+An `OpenAI` provider with an `ENDPOINT` uses a server that implements OpenAI's embeddings API.
+This has been tested against Ollama's `/v1` route only. Give the base URL including its version segment, as an address the Dexicon
 container can reach, and list the model under the name the server expects:
 
 ```yaml
