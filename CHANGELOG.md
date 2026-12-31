@@ -30,10 +30,12 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Fixed
 
-- **One focus indicator per control.** Segmented choices, tabs, corpus tiles, the multiple-choice selector and some buttons
-  on the chunk set, corpus and search filter screens showed an accent outline and their own focus ring at once when
-  reached with the keyboard. They now show only the ring, and keep their rounded corners while they have focus. Links
-  keep the outline.
+- **One focus indicator per control.** Segmented choices, tabs, corpus tiles, the multiple-choice selector's button, the
+  Chunk sets and Filters toggles, file names on a corpus page and the selected file-type chips in Search showed an accent
+  outline and their own focus ring at once when reached with the keyboard. They now show only the ring, and those with
+  rounded corners keep them while they have focus. Options in the multiple-choice selector show a ring in place of the
+  outline. Links in text keep the outline. In a Windows contrast theme, which hides focus rings, every control shows a
+  system-coloured outline when it has keyboard focus.
 
 ---
 
