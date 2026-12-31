@@ -224,16 +224,16 @@ $env:DEXICON__EMBEDDING__PROVIDERS__external__MODELS__0 = '<model name>'
   `DEXICON__EMBEDDING__PROVIDERS__external__APIKEY`.
 - For an Ollama you run yourself, leave out the five `EMBEDDING` lines, set
   `DEXICON__OLLAMA__ENDPOINT` to it, and pull `embeddinggemma`.
-- The admin password is printed once on first run. Set `DEXICON__ADMIN__PASSWORD` to choose it; the
-  log's advice to use `.env` applies to Compose.
+- The admin password is printed once on first run. Set `DEXICON__ADMIN__PASSWORD` to choose it. The
+  advice in the log and on the sign-in page about Docker and `.env` applies to Compose.
 - Folders are not re-read on a timer unless `DEXICON__INDEXING__REFRESHMINUTES` is set.
 - Compose reads `.env`; a native run does not. Set each setting as an environment variable, using
   the names in the second column under [Configuration](#configuration). Set the port with
   `ASPNETCORE_URLS`.
 
 To upgrade, read the first step of [Upgrading](#upgrading). Stop Dexicon and then Qdrant, and copy
-both the data folder and Qdrant's `storage`; restoring means putting both copies back together.
-Migrations run at startup and do not reverse. Check out the new release, delete `publish` and build
+both the data folder and Qdrant's `storage`; restoring means putting both copies back together, with the
+release and Qdrant version they were made with. Migrations run at startup and do not reverse. Check out the new release, delete `publish` and build
 again. If the release uses a newer Qdrant, replace `qdrant.exe` too, one minor version at a time.
 
 ## Exposure
