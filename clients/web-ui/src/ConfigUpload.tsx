@@ -88,7 +88,7 @@ export function ConfigUpload() {
         accept=".json,application/json"
         aria-label="Configuration file"
         disabled={busy !== null}
-        className="mb-3 block w-full text-sm text-muted-foreground file:mr-3 file:h-9 file:rounded-md file:border file:border-solid file:border-input file:bg-transparent file:px-3 file:text-sm file:font-medium file:text-foreground"
+        className="mb-3 block w-full text-sm text-muted-foreground file:mr-3 file:h-9 file:rounded-md file:border file:border-solid file:border-input file:bg-transparent file:px-3 file:text-sm file:font-medium file:text-foreground enabled:file:hover:bg-accent enabled:file:hover:text-accent-foreground"
         onChange={(e) => void choose(e)}
       />
 

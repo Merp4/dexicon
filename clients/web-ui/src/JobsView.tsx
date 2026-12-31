@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { getApiJobsOptions } from './generated/@tanstack/react-query.gen';
-import { useReportError } from './query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { getApiCorporaQueryKey, getApiJobsOptions } from './generated/@tanstack/react-query.gen';
+import { readAgain, useReportError } from './query';
 import { isRunning, progressOf, type Corpus, type Job, type Progress } from './api';
-import { Badge, Checkbox, Empty, Spinner, localTime, relativeTime, stateTone } from './ui';
+import { Badge, Button, Checkbox, Empty, Spinner, localTime, relativeTime, stateTone } from './ui';
 import { cn } from 'cn';
 import { JobCounts } from './JobCounts';
 import { ProgressBar } from './ProgressBar';
@@ -57,6 +57,7 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
   // work and not one of them was in the most recent thirty, so the view was a summary of
   // nothing over the top of everything that mattered.
   const [routine, setRoutine] = useState(false);
+  const queryClient = useQueryClient();
 
   // Fast only while there is something to watch. The progress stream already pushes a running job's counters, which
   // is what `live` holds, so the poll is there to notice a run starting or finishing.
@@ -69,9 +70,10 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
   // The last list that answered stays on screen while the other mode's loads, and when a read fails.
   const [shown, setShown] = useState(jobsQuery.data);
   if (jobsQuery.data && jobsQuery.data !== shown) setShown(jobsQuery.data);
-  // A failed first load ends the wait, with the error above, and it stays ended while this visit tries the load again.
+  // A failed first load ends the wait, and this visit keeps saying so while it tries the load again.
   const failed = jobsQuery.errorUpdateCount > 0 && jobsQuery.isFetchedAfterMount;
-  const jobs = jobsQuery.data ?? shown ?? (failed ? [] : null);
+  // An empty list is an answer about its own mode only, so it is not held over for the other one.
+  const jobs = jobsQuery.data ?? (shown?.length ? shown : null);
   useReportError(jobsQuery, onError);
 
   // The heading stays whichever way this goes: every other view keeps its title over an
@@ -99,7 +101,27 @@ export function JobsView({ corpora, live, onError }: { corpora: Corpus[]; live: 
     return (
       <div className="grid gap-4">
         {heading}
-        <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
+        {failed ? (
+          <Empty
+            title="The jobs could not be loaded"
+            hint="Check that Dexicon is running, then try again."
+            action={(
+              <Button
+                disabled={jobsQuery.isFetching}
+                onClick={() => {
+                  onError(null);
+                  void jobsQuery.refetch();
+                  // The names come from the corpus list, which may have failed with this one.
+                  if (corpora.length === 0) void readAgain(queryClient, getApiCorporaQueryKey());
+                }}
+              >
+                Try again
+              </Button>
+            )}
+          />
+        ) : (
+          <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
+        )}
       </div>
     );
   }

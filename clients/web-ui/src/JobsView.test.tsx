@@ -368,6 +368,28 @@ describe('when the first list cannot be read', () => {
 });
 
 describe('a job list that cannot be read', () => {
+  it('does not show one list\'s empty answer as the other\'s when that one cannot be read', async () => {
+    listJobs.mockResolvedValueOnce([]).mockRejectedValue(new Error('the server is busy'));
+    renderWithQuery(<JobsView {...props} />);
+    expect(await screen.findByText('Nothing has happened yet')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /scheduled refreshes that found nothing/i }));
+
+    expect(await screen.findByText('The jobs could not be loaded')).toBeInTheDocument();
+    expect(screen.queryByText('No jobs yet')).not.toBeInTheDocument();
+  });
+
+  it('says so and offers another try, rather than that nothing has happened', async () => {
+    listJobs.mockRejectedValueOnce(new Error('the server is busy')).mockResolvedValue([]);
+    renderWithQuery(<JobsView {...props} />);
+
+    expect(await screen.findByText('The jobs could not be loaded')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing has happened yet')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Nothing has happened yet')).toBeInTheDocument();
+  });
+
   it('keeps the list on screen when the other list fails to load', async () => {
     listJobs.mockResolvedValueOnce([job({ filesDone: 7 })]).mockRejectedValue(new Error('the server is busy'));
     renderWithQuery(<JobsView corpora={corpora} live={{}} onError={vi.fn()} />);
@@ -381,7 +403,7 @@ describe('a job list that cannot be read', () => {
     expect(screen.queryByText('No jobs yet')).not.toBeInTheDocument();
   });
 
-  it('stays on the empty screen while a first load that failed is tried again', async () => {
+  it('keeps saying so while a first load that failed is tried again', async () => {
     listJobs.mockRejectedValue(new Error('the server is busy'));
     const onError = vi.fn();
     renderWithQuery(<JobsView corpora={corpora} live={{}} onError={onError} />);
@@ -395,6 +417,7 @@ describe('a job list that cannot be read', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
     focusManager.setFocused(undefined);
   });
 });
@@ -426,7 +449,7 @@ describe('opening the screen again after a first load that failed', () => {
   it('says it is loading, not that nothing has happened', async () => {
     listJobs.mockRejectedValue(new Error('the server is busy'));
     renderWithQuery(<Reopened />);
-    expect(await screen.findByText('Nothing has happened yet')).toBeInTheDocument();
+    expect(await screen.findByText('The jobs could not be loaded')).toBeInTheDocument();
 
     listJobs.mockReturnValue(new Promise(() => {}));
     await userEvent.click(screen.getByRole('button', { name: 'leave or return' }));
@@ -434,5 +457,6 @@ describe('opening the screen again after a first load that failed', () => {
 
     expect(screen.getByText('Loading…')).toBeInTheDocument();
     expect(screen.queryByText('Nothing has happened yet')).not.toBeInTheDocument();
+    expect(screen.queryByText('The jobs could not be loaded')).not.toBeInTheDocument();
   });
 });

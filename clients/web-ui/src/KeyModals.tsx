@@ -275,10 +275,12 @@ export function CorpusMappingModal({ token, corpora, onClose, onSaved }: {
   );
 }
 
-export function CreateTokenModal({ onClose, onCreated, corpora }: {
+export function CreateTokenModal({ onClose, onCreated, corpora, corporaListed }: {
   onClose: () => void;
   onCreated: (t: Awaited<ReturnType<typeof api.createToken>>) => Promise<void>;
   corpora: Corpus[];
+  /** Whether the corpus list has been read, so that an empty one means there are no corpora. */
+  corporaListed: boolean;
 }) {
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState<string[]>(['search']);
@@ -314,7 +316,11 @@ export function CreateTokenModal({ onClose, onCreated, corpora }: {
           label="Corpora"
           hint="The corpora this key can reach. You can change this later without creating a new key."
         >
-          {corpora.length === 0 ? (
+          {!corporaListed ? (
+            <p className="dim text-xs m-0">
+              The corpus list has not loaded, so you cannot choose corpora here. The key will reach every corpus.
+            </p>
+          ) : corpora.length === 0 ? (
             <p className="dim text-xs m-0">No corpora yet. The key will reach every corpus you create.</p>
           ) : (
             <CorpusReachField corpora={corpora} all={all} picked={picked} onAll={setAll} onPicked={setPicked} />

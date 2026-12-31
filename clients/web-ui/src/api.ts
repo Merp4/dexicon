@@ -213,6 +213,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether the server answered that it has no corpus of that name, or none the key can read. */
+export function isUnknownCorpus(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 400 && e.title === 'Unknown or unreadable corpus';
+}
+
 /**
  * Turns whatever the generated client threw into the one error shape the UI renders.
  *

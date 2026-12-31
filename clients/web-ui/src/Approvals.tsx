@@ -185,6 +185,8 @@ export function ApprovalsView({ onError, onDecided, shownTab }: {
   );
   useReportError(removals, onError);
   useReportError(changes, onError);
+  // A failed first load ends the wait, and it stays ended while the next poll tries again.
+  const failed = [removals, changes].some((q) => q.data === undefined && q.isFetchedAfterMount && q.errorUpdateCount > 0);
   const [confirming, setConfirming] = useState<Item | null>(null);
   // A refusal belongs to the row it came from, not to a banner at the top of the page.
   const [refused, setRefused] = useState<Record<string, unknown>>({});
@@ -231,8 +233,22 @@ export function ApprovalsView({ onError, onDecided, shownTab }: {
         />
       </div>
 
-      {rows === null && (
-        <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
+      {rows === null && (failed
+        ? (
+          <Empty
+            title="The requests could not be loaded"
+            hint="Check that Dexicon is running, then try again."
+            action={(
+              <Button
+                disabled={removals.isFetching || changes.isFetching}
+                onClick={() => { onError(null); void removals.refetch(); void changes.refetch(); }}
+              >
+                Try again
+              </Button>
+            )}
+          />
+        )
+        : <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
       )}
 
       {rows !== null && rows.length === 0 && (

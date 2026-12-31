@@ -212,8 +212,17 @@ export function SearchesView({
         </form>
       </div>
 
-      {rows === null && (
-        <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
+      {rows === null && (log.errorUpdateCount > 0
+        ? (
+          <Empty
+            title="The searches could not be loaded"
+            hint="Check that Dexicon is running, then try again."
+            action={(
+              <Button disabled={log.isFetching} onClick={() => { onError(null); void log.refetch(); }}>Try again</Button>
+            )}
+          />
+        )
+        : <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
       )}
 
       {rows !== null && rows.length === 0 && (

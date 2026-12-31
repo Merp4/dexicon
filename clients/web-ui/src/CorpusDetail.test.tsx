@@ -2997,3 +2997,32 @@ describe('renaming a corpus', () => {
     expect(props.onRenamed).not.toHaveBeenCalled();
   });
 });
+
+describe('a corpus that could not be loaded', () => {
+  const unknown = new ApiError(400, 'Unknown or unreadable corpus', "Unknown corpus 'docs'. Corpora this key can reach: notes.");
+
+  it('says there is no corpus of that name and links back, with no error above it', async () => {
+    const user = userEvent.setup();
+    getCorpus.mockRejectedValue(unknown);
+    render(<CorpusDetail {...props} />);
+
+    expect(await screen.findByText("There is no corpus named 'docs'")).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(props.onError).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Back to Corpora' }));
+    expect(props.onBack).toHaveBeenCalled();
+  });
+
+  it('offers another try after any other failure', async () => {
+    const user = userEvent.setup();
+    const failure = new ApiError(500, 'Server error');
+    getCorpus.mockRejectedValueOnce(failure);
+    render(<CorpusDetail {...props} />);
+
+    expect(await screen.findByText('This corpus could not be loaded')).toBeInTheDocument();
+    expect(props.onError).toHaveBeenCalledWith(failure);
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('api-repo')).toBeInTheDocument();
+  });
+});

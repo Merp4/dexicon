@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChunkSetsPanel, ModelsView } from './ChunkSets';
@@ -769,6 +769,90 @@ describe('measuring a model', () => {
 
   /** The first model's button. The list holds two, and this is about one of them. */
   const testLimits = () => screen.getAllByRole('button', { name: /Test limits/ })[0];
+
+  it('offers another try when the providers cannot be read, rather than staying on Loading', async () => {
+    const user = userEvent.setup();
+    listEmbeddingProviders.mockRejectedValueOnce(new ApiError(500, 'Server error')).mockResolvedValue({
+      default: 'ollama',
+      providers: [{ name: 'ollama', kind: 'ollama', managed: true, configured: true, detail: null }],
+    });
+    render(<ModelsView />);
+
+    expect(await screen.findByText('The models could not be loaded')).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findAllByRole('button', { name: /Test limits/ })).not.toHaveLength(0);
+  });
+
+  it('offers another try when the model list cannot be read, rather than drawing an empty one', async () => {
+    const user = userEvent.setup();
+    listEmbeddingProviders.mockResolvedValue({
+      default: 'ollama',
+      providers: [{ name: 'ollama', kind: 'ollama', managed: true, configured: true, detail: null }],
+    });
+    listEmbeddingModels.mockRejectedValueOnce(new ApiError(503, 'Embedding provider unreachable'));
+    render(<ModelsView />);
+
+    expect(await screen.findByText('The models could not be loaded')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findAllByRole('button', { name: /Test limits/ })).not.toHaveLength(0);
+  });
+
+  /** Two providers, the list of the second one answered by the test. */
+  function twoProviders(second: () => Promise<unknown>) {
+    listEmbeddingProviders.mockResolvedValue({
+      default: 'ollama',
+      providers: ['ollama', 'other'].map((name) => ({ name, kind: 'ollama', managed: true, configured: true, detail: null })),
+    });
+    const first = { provider: 'ollama', managed: true, configured: 'nomic-embed-text', models: [model('nomic-embed-text:latest')], note: null };
+    listEmbeddingModels.mockImplementation((name: string) => (name === 'ollama' ? Promise.resolve(first) : second()));
+  }
+
+  it('does not let a late failure for one provider replace the list of another', async () => {
+    const user = userEvent.setup();
+    let fail: (e: unknown) => void = () => {};
+    twoProviders(() => new Promise((_, reject) => { fail = reject; }));
+    render(<ModelsView />);
+    await screen.findAllByRole('button', { name: /Test limits/ });
+
+    await user.click(screen.getByRole('radio', { name: /other/ }));
+    await user.click(screen.getByRole('radio', { name: /ollama/ }));
+    await screen.findAllByRole('button', { name: /Test limits/ });
+    await act(async () => { fail(new ApiError(503, 'Embedding provider unreachable')); });
+
+    expect(screen.queryByText('The models could not be loaded')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Test limits/ })).not.toHaveLength(0);
+  });
+
+  it('says so again when a list cannot be read after another provider failed', async () => {
+    const user = userEvent.setup();
+    twoProviders(() => Promise.reject(new ApiError(503, 'Embedding provider unreachable')));
+    render(<ModelsView />);
+    await screen.findAllByRole('button', { name: /Test limits/ });
+    await user.click(screen.getByRole('radio', { name: /other/ }));
+    await screen.findByText('The models could not be loaded');
+
+    listEmbeddingModels.mockRejectedValue(new ApiError(503, 'Embedding provider unreachable'));
+    await user.click(screen.getByRole('radio', { name: /ollama/ }));
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('The models could not be loaded')).toBeInTheDocument();
+  });
+
+  it('keeps the models on screen when reading them again after a measurement fails', async () => {
+    probeEmbeddingModel.mockResolvedValue({ model: 'nomic-embed-text:latest' });
+    const user = await openModels();
+    listEmbeddingModels.mockRejectedValue(new ApiError(503, 'Embedding provider unreachable'));
+    const listed = listEmbeddingModels.mock.calls.length;
+
+    await user.click(testLimits());
+    await waitFor(() => expect(listEmbeddingModels.mock.calls.length).toBeGreaterThan(listed));
+    expect(await screen.findByText(/Embedding provider unreachable/)).toBeInTheDocument();
+
+    expect(screen.getAllByRole('button', { name: /Test limits/ })).not.toHaveLength(0);
+  });
 
   it('says how long it has been measuring, rather than spinning in silence', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

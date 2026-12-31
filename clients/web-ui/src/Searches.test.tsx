@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { focusManager } from '@tanstack/react-query';
 import { SearchesView, queryFor, score, whatWasAsked } from './Searches';
-import { api } from './api';
+import { api, ApiError } from './api';
 import type { SearchLogItem, SearchLogPage } from './api';
 import { renderWithQuery } from './test/query';
 
@@ -555,5 +555,20 @@ describe('the pages a visit loaded', () => {
 
     expect(listSearches).toHaveBeenCalledTimes(reads);
     focusManager.setFocused(undefined);
+  });
+});
+
+describe('a search log that could not be read', () => {
+  it('stops loading and offers another try', async () => {
+    const user = userEvent.setup();
+    listSearches.mockRejectedValueOnce(new ApiError(400, 'Bad request'));
+    renderWithQuery(<SearchesView onError={vi.fn()} />);
+
+    expect(await screen.findByText('The searches could not be loaded')).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+
+    listSearches.mockResolvedValue(page([item()]));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
   });
 });

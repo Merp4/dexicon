@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   api,
@@ -682,7 +682,11 @@ export function ModelsView() {
   const [editingProfile, setEditingProfile] = useState<EmbeddingModelInfo | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
 
-  useEffect(() => {
+  // The models are listed for a provider, so without the providers there is nothing to wait for.
+  const [noProviders, setNoProviders] = useState(false);
+  const loadProviders = useCallback(() => {
+    setNoProviders(false);
+    setError(null);
     api
       .listEmbeddingProviders()
       .then((r) => {
@@ -690,28 +694,55 @@ export function ModelsView() {
         setDefaultProvider(r.default);
         setProvider((current) => current || r.default);
       })
-      .catch((e) => setError(e));
+      .catch((e) => {
+        setError(e);
+        setNoProviders(true);
+      });
   }, []);
+  useEffect(() => { loadProviders(); }, [loadProviders]);
+
+  // The provider whose models are on screen, and whether the last list asked for could not be read at all.
+  const listedFor = useRef<string | null>(null);
+  const [noList, setNoList] = useState(false);
+  // The provider selected now. A pull or a measurement reads the list again with the one it started with.
+  const selected = useRef(provider);
+  selected.current = provider;
 
   const refresh = async (name = provider) => {
     if (!name) return;
     try {
       const r = await api.listEmbeddingModels(name);
+      // A late answer for another provider changes nothing on screen.
+      if (selected.current !== name) return;
+      listedFor.current = name;
+      setNoList(false);
       setModels(r.models);
       setManaged(r.managed);
       setConfigured(r.configured);
       setNote(r.note ?? undefined);
       setError(null);
     } catch (e) {
+      if (selected.current !== name) return;
       setError(e);
-      setModels([]);
+      // A list already read for this provider stays on screen, under the error.
+      if (listedFor.current !== name) {
+        listedFor.current = null;
+        setModels([]);
+        setNoList(true);
+      }
     } finally {
-      setLoading(false);
+      if (selected.current === name) setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (provider) void refresh(provider);
+    if (!provider) return;
+    // One provider's failure is not shown under another while that one is read.
+    if (noList) {
+      setNoList(false);
+      setLoading(true);
+    }
+    void refresh(provider);
   }, [provider]);
 
   const startPull = async () => {
@@ -935,8 +966,20 @@ export function ModelsView() {
 
       {note && <Notice tone="warn">{note}</Notice>}
 
-      {loading ? (
+      {noProviders ? (
+        <Empty
+          title="The models could not be loaded"
+          hint="Check that Dexicon is running, then try again."
+          action={<Button onClick={loadProviders}>Try again</Button>}
+        />
+      ) : loading ? (
         <Empty title="Loading…" />
+      ) : noList ? (
+        <Empty
+          title="The models could not be loaded"
+          hint="Check that the embedding provider is running, then try again."
+          action={<Button onClick={() => { setNoList(false); setLoading(true); void refresh(); }}>Try again</Button>}
+        />
       ) : (
         <div className="card p-0 overflow-hidden">
           {/* `i &&`, because a border above the first row draws a line immediately under

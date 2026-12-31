@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, isRunning, type Corpus, type CoverageGap, type IndexedFile, type Progress } from './api';
+import { api, isRunning, isUnknownCorpus, type Corpus, type CoverageGap, type IndexedFile, type Progress } from './api';
 import {
   Badge,
   Button,
@@ -80,6 +80,8 @@ export function CorpusDetail({
   // Null until the first answer, so a list on its way is not drawn as an empty one.
   const [files, setFiles] = useState<IndexedFile[] | null>(null);
   const [filesFailed, setFilesFailed] = useState(false);
+  // Why there is no corpus to draw: the server has none of that name, or the read failed. Null otherwise.
+  const [problem, setProblem] = useState<'missing' | 'failed' | null>(null);
   // What the query matched, which is what the paging arithmetic is over. Not the
   // corpus's file count: with a name filter those are different numbers.
   const [totalFiles, setTotalFiles] = useState(0);
@@ -144,13 +146,26 @@ export function CorpusDetail({
     setFilesFailed(false);
     // The first read is by name and the files follow by id, so both answer for one corpus.
     const known = held.current;
-    const resolved = api.getCorpus(known ?? name).then((c) => {
-      if (latest()) {
-        held.current = c.id;
-        setCorpus(c);
-      }
-      return c.id;
-    });
+    const resolved = api.getCorpus(known ?? name).then(
+      (c) => {
+        if (latest()) {
+          held.current = c.id;
+          setCorpus(c);
+          setProblem(null);
+        }
+        return c.id;
+      },
+      (e: unknown) => {
+        if (latest()) {
+          // The id this page held is gone, and a corpus may since have been created under the name.
+          if (known && isUnknownCorpus(e)) {
+            held.current = null;
+            void load();
+          } else setProblem(isUnknownCorpus(e) ? 'missing' : 'failed');
+        }
+        throw e;
+      },
+    );
     const corpusLoad = resolved.then(() => undefined);
     const idLoad = known ? Promise.resolve(known) : resolved;
     const filesLoad = idLoad.then((id) => api
@@ -180,7 +195,9 @@ export function CorpusDetail({
     try {
       await Promise.all([corpusLoad, filesLoad]);
     } catch (e) {
-      if (latest()) onError(e);
+      // The page itself says that a corpus is missing, so no banner repeats it. Only the corpus read decides that.
+      const missing = await corpusLoad.then(() => false, isUnknownCorpus);
+      if (latest() && !missing) onError(e);
     }
 
     // Its own call, and a failure here does not reach onError: a coverage report that
@@ -245,7 +262,26 @@ export function CorpusDetail({
     void load();
   }, [job, load, corpus?.state]);
 
-  if (!corpus) return <Empty title="Loading…" />;
+  if (problem === 'missing') {
+    return (
+      <Empty
+        title={`There is no corpus named '${name}'`}
+        hint="It may have been deleted or renamed, or your key may not be able to read it."
+        action={<Button onClick={onBack}>Back to Corpora</Button>}
+      />
+    );
+  }
+
+  if (!corpus) {
+    if (problem === null) return <Empty title="Loading…" />;
+    return (
+      <Empty
+        title="This corpus could not be loaded"
+        hint="Check that Dexicon is running, then try again."
+        action={<Button onClick={() => { onError(null); setProblem(null); void load(); }}>Try again</Button>}
+      />
+    );
+  }
 
   // Every file the name filter searches. The list joins each file of the corpus's sources to the set's state, so
   // it includes files with no state yet; a source's `fileCount` counts those same files. `corpus.fileCount` is the
