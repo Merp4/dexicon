@@ -69,6 +69,21 @@ describe('the source preview', () => {
     expect(screen.queryByText(/would be added \(/)).not.toBeInTheDocument();
   });
 
+  it('does not save the dialog it sits in when its error is dismissed', async () => {
+    previewSource.mockRejectedValue(new ApiError(422, 'Preview did not finish', 'Reading the folder took too long.'));
+    const onSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <SourcePreviewPanel corpusId="c1" request={request} disabled={false} />
+      </form>,
+    );
+    await userEvent.click(button());
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Dismiss error' }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('counts the file types and folders the server left out', async () => {
     previewSource.mockResolvedValue(preview({ fileCount: 7 }));
     render(<SourcePreviewPanel corpusId="c1" request={request} disabled={false} />);

@@ -189,7 +189,8 @@ public sealed class SourcePreviewer(
                 ? "1 more warning is not listed."
                 : $"{walk.WarningsOmitted:N0} more warnings are not listed.");
 
-        // A folder that has gone needs no warning: the files it held are listed as removed.
+        // A folder that has gone needs no warning: indexing reports nothing for it either, and keeps its files for
+        // that pass.
         var unread = walk.UnreadFolderNames();
         if (unread.Count == 0) return warnings;
 

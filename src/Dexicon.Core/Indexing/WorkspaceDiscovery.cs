@@ -43,7 +43,9 @@ public static class WorkspaceDiscovery
         /// </summary>
         public IReadOnlyList<string> UnreadFolderNames() => Unread
             .Where(folder => !folder.Gone)
-            .Select(folder => $"'{IgnorePatternException.Clean(folder.RelativePath)}'")
+            .Select(folder => folder.RelativePath.Length == 0
+                ? "the source folder"
+                : $"'{IgnorePatternException.Clean(folder.RelativePath)}'")
             .ToList();
 
         /// <summary>
