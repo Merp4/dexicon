@@ -175,6 +175,12 @@ public static class CodeChunker
     public const int MarkdownVersion = 1;
 
     /// <summary>
+    /// Bumped when the indexed text of notebooks changes. It enters the fingerprint of an <c>.ipynb</c>
+    /// file only, so a notebook an earlier release indexed as raw JSON is read again at the next refresh.
+    /// </summary>
+    public const int NotebookVersion = 1;
+
+    /// <summary>
     /// The chunker version a file is chunked under, as it enters the chunking fingerprint:
     /// <see cref="Version"/> alone for most files, and <see cref="Version"/> with
     /// <see cref="MarkdownVersion"/> for Markdown. A file that is not Markdown keeps the
@@ -182,7 +188,9 @@ public static class CodeChunker
     /// change and it is not chunked again.
     /// </summary>
     public static string VersionFor(string relativePath) =>
-        IsMarkdown(LanguageMap.Detect(relativePath)) ? $"{Version}.md{MarkdownVersion}" : $"{Version}";
+        IsMarkdown(LanguageMap.Detect(relativePath)) ? $"{Version}.md{MarkdownVersion}"
+        : relativePath.EndsWith(".ipynb", StringComparison.OrdinalIgnoreCase) ? $"{Version}.nb{NotebookVersion}"
+        : $"{Version}";
 
     private static bool IsMarkdown(string language) => string.Equals(language, "markdown", StringComparison.Ordinal);
 

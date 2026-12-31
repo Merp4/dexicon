@@ -345,7 +345,7 @@ public sealed class WorkspaceWalker
         // is a leak (docs/03). Without the slash it still prunes the directory.
         ".git", ".hg/", ".svn/",
         "node_modules/", "bin/", "obj/", ".vs/", ".idea/", ".vscode/",
-        "target/", "dist/", "build/", "__pycache__/", ".venv/", "venv/",
+        "target/", "dist/", "build/", "__pycache__/", ".venv/", "venv/", ".ipynb_checkpoints/",
         "*.exe", "*.dll", "*.pdb", "*.so", "*.dylib", "*.o", "*.obj", "*.a", "*.lib",
         "*.zip", "*.tar", "*.gz", "*.7z", "*.rar", "*.jar", "*.nupkg",
         "*.woff", "*.woff2", "*.ttf", "*.eot", "*.otf",

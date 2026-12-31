@@ -33,6 +33,11 @@ public sealed class NotebookTextExtractorTests
         Should.Throw<UnreadableDocumentException>(() => Extract(json));
 
     [Fact]
+    public void ANotebookHasAChunkerVersionOfItsOwn() =>
+        Dexicon.Core.Indexing.CodeChunker.VersionFor("work/a.ipynb")
+            .ShouldNotBe(Dexicon.Core.Indexing.CodeChunker.VersionFor("work/a.json"));
+
+    [Fact]
     public void TheRegistryPicksItByExtension() =>
         ExtractorRegistry.For("work/Analysis.IPYNB").ShouldBeOfType<NotebookTextExtractor>();
 }

@@ -1158,7 +1158,7 @@ server's own process.
 | PPTX | `.pptx` | DocumentFormat.OpenXml | MIT | **slide** | Slide notes included |
 | EPUB | `.epub` | VersOne.Epub | Unlicense | **chapter** | Reading order from `content.opf`; chapter HTML walked block by block |
 | JSON/YAML/TOML | `.json`, `.yaml`, `.yml`, `.toml` | — | — | line | Treated as text; structure-aware chunking is not attempted |
-| Jupyter notebook | `.ipynb` (format 4) | `System.Text.Json` | MIT | **cell** | Markdown, code and raw cell sources. Outputs and metadata are left out. A notebook indexed as text by an earlier release is re-read when it next changes, or on a full pass |
+| Jupyter notebook | `.ipynb` (format 4) | `System.Text.Json` | MIT | **cell** | Markdown, code and raw cell sources. Outputs and metadata are left out. A workspace notebook indexed as text by an earlier release is read again at the next refresh; an uploaded one keeps its earlier text. `.ipynb_checkpoints` folders are excluded |
 | Claude Code transcript | `.jsonl`, when the first records have the transcript shape | `System.Text.Json` | MIT | none | The conversation: each user and assistant message under a time and speaker line, and one line per tool call. Tool results, thinking and bookkeeping records are left out. Any other `.jsonl` file is text |
 
 Every extractor returns an `ExtractedText`: the text, its unit markers (a page, slide, chapter or cell number with the character
