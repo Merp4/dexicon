@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -23,10 +24,14 @@ public sealed record ConfigChangeLine(string Setting, string To, string? From = 
 /// <param name="Changes">Worked out when a person looks, from what was sent and what is there now.</param>
 /// <param name="Gone">The corpus or source is no longer there, so approving would record the request as failed.</param>
 /// <param name="Blocker">Why approving it would be refused now, or absent when nothing stands in the way.</param>
+/// <param name="PreviewKey">
+/// Changes when the corpus's default filters or file sources do, so that a file preview made before is out of date.
+/// Absent when there is no corpus yet, or nothing is waiting.
+/// </param>
 public sealed record ConfigRequestView(
     string Id, DateTime CreatedUtc, string KeyName, string CorpusName, string Kind, string Reason, string Status,
     IReadOnlyList<ConfigChangeLine> Changes, bool Gone, string? Folder = null, string? SourceKind = null,
-    DateTime? DecidedUtc = null, string? Error = null, string? Blocker = null);
+    DateTime? DecidedUtc = null, string? Error = null, string? Blocker = null, string? PreviewKey = null);
 
 /// <param name="Request">Absent when the values sent are the ones already there, so nothing was recorded.</param>
 public sealed record ConfigFiled(ConfigRequest? Request, bool AlreadyPending = false);
@@ -418,10 +423,32 @@ public sealed class ConfigRequestService(
             var (corpus, source) = await TargetsAsync(r, ct);
             var gone = IsGone(r, corpus, source);
             var blocker = gone ? null : await DeadKeyAsync(r, ct) ?? await BlockerAsync(r, ct);
-            views.Add(View(r, Describe(r.Kind, Arguments(r), corpus, source), gone, blocker));
+            var view = View(r, Describe(r.Kind, Arguments(r), corpus, source), gone, blocker);
+            views.Add(r.Kind == ConfigRequestKind.AddSource && corpus is not null
+                ? view with { PreviewKey = await PreviewKeyAsync(corpus, ct) }
+                : view);
         }
 
         return views;
+    }
+
+    /// <summary>A hash of the settings a preview of a new source on this corpus is computed from.</summary>
+    private async Task<string> PreviewKeyAsync(Corpus corpus, CancellationToken ct)
+    {
+        var sources = await db.Sources.AsNoTracking()
+            .Where(s => s.CorpusId == corpus.Id && s.Kind == SourceKind.Workspace)
+            .OrderBy(s => s.Id)
+            .Select(s => new { s.Id, s.RootPath, s.IncludeGlobs, s.ExcludeGlobs, s.UseGitignore, s.MaxFileBytes })
+            .ToListAsync(ct);
+        var settings = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            corpus.DefaultIncludeGlobs,
+            corpus.DefaultExcludeGlobs,
+            corpus.DefaultUseGitignore,
+            corpus.DefaultMaxFileBytes,
+            sources,
+        });
+        return Convert.ToHexString(SHA256.HashData(settings));
     }
 
     /// <summary>
@@ -532,6 +559,42 @@ public sealed class ConfigRequestService(
 
         if (own.Count > Shown) sb.Append($"{indent}  (older ones are not listed)\n");
         return sb.ToString();
+    }
+
+    // ---- looking before deciding --------------------------------------------------------------
+
+    /// <summary>
+    /// The files a pending request's new source would index, from the walk <see cref="SourcePreviewer"/> makes for the
+    /// UI's own add. For a request that adds a folder of files: a source on an existing corpus, or a new corpus with one.
+    /// </summary>
+    [SuppressMessage("Dexicon.Cancellation", "TokenAfterCommit", Justification =
+        "BlockerAsync runs the change with CheckOnly, which returns before any write. A preview writes nothing.")]
+    public async Task<ConfigOutcome<SourcePreview>> PreviewAsync(string id, SourcePreviewer previewer, CancellationToken ct)
+    {
+        var r = await db.ConfigRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (r is null) return new ConfigRefusal("No such request", "There is no configuration request with that id.", 404);
+
+        var args = Arguments(r);
+        var adds = r.Kind is ConfigRequestKind.AddSource or ConfigRequestKind.CreateCorpus;
+        if (r.Status != ProposalStatus.Pending || !adds || args.Folder is null
+            || string.Equals(args.SourceKind, "history", StringComparison.OrdinalIgnoreCase))
+            return new ConfigRefusal("Nothing to preview",
+                "Only a waiting request that adds a folder of files has a file preview.", 400);
+
+        var (existing, _) = await TargetsAsync(r, ct);
+        // A request that approval would refuse indexes nothing, so it is not listed as if it would.
+        if (!IsGone(r, existing, null) && (await DeadKeyAsync(r, ct) ?? await BlockerAsync(r, ct)) is { } blocker)
+            return new ConfigRefusal("It cannot be approved now", Visible(blocker), 409);
+
+        // A corpus not created yet has no sources and no defaults, so the request's filters go on the source.
+        var corpus = r.Kind == ConfigRequestKind.CreateCorpus
+            ? new Corpus { Id = Ulid.NewUlid().ToString(), Name = r.CorpusName }
+            : existing;
+        if (corpus is null) return new ConfigRefusal("No such corpus", "The corpus has been removed.", 404);
+
+        var source = new AddSourceRequest(
+            args.Folder, args.Gitignore, args.MaxFileKb * 1024, args.Include, args.Exclude);
+        return await previewer.PreviewAsync(corpus, new PreviewSourceRequest(source), ct);
     }
 
     // ---- deciding ---------------------------------------------------------------------------

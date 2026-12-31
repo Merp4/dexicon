@@ -25,6 +25,8 @@ with no section here fails its release rather than publishing an undescribed one
 - **OpenAI-compatible embedding servers.** An `OpenAI` provider now uses its `ENDPOINT`. With one set, it needs no key
   unless one is named, and is given `DEXICON__OLLAMA__TIMEOUT` to answer. `docker-compose.no-ollama.yml` starts the stack
   without Ollama.
+- **File preview on the Approvals screen.** A waiting request that adds a folder of files has a **Preview files**
+  button, which lists what approving it would index.
 - **More like this.** A search result in the web UI has a **More like this** button that lists up to five passages of other
   files closest in meaning to it, from the corpora the search looked in. Agents get the same with a new `find_similar`
   MCP tool, listed for keys with the `search` scope. The web UI uses `POST /api/similar`, which is not part of the

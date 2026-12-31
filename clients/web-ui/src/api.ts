@@ -68,6 +68,7 @@ import {
   postApiCorporaByNameOrIdSourcesPreview,
   postApiEmbeddingModelsProbe,
   postApiConfigRequestsByIdApprove,
+  postApiConfigRequestsByIdPreview,
   postApiConfigRequestsByIdReject,
   postApiProposalsByIdApprove,
   postApiProposalsByIdReject,
@@ -313,6 +314,10 @@ export const api = {
   listConfigRequests: (decided = false) => call(() => getApiConfigRequests({ query: { decided } })),
 
   approveConfigRequest: (id: string) => call(() => postApiConfigRequestsByIdApprove({ path: { id } })),
+
+  /** The files a waiting request's new folder would index. Nothing is decided. */
+  previewConfigRequest: (id: string, signal?: AbortSignal) =>
+    call(() => postApiConfigRequestsByIdPreview({ path: { id }, signal })),
 
   rejectConfigRequest: (id: string) => call(() => postApiConfigRequestsByIdReject({ path: { id } })),
 

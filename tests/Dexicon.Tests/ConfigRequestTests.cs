@@ -170,6 +170,33 @@ public sealed class ConfigRequestTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ThePreviewKeyChangesWithTheCorpusFiltersAndSources()
+    {
+        await StartAsync();
+        await SourceAsync("notes", "extra", create: true);
+        var first = (await OnlyViewAsync()).PreviewKey.ShouldNotBeNull();
+        (await OnlyViewAsync()).PreviewKey.ShouldBe(first);
+
+        await using (var db = _harness.NewContext())
+        {
+            (await db.Corpora.SingleAsync(c => c.Id == IndexingHarness.CorpusId, Ct))
+                .DefaultExcludeGlobs = """["*.log"]""";
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var filtered = (await OnlyViewAsync()).PreviewKey.ShouldNotBeNull();
+        filtered.ShouldNotBe(first);
+
+        await using (var db = _harness.NewContext())
+        {
+            (await db.Sources.FirstAsync(s => s.CorpusId == IndexingHarness.CorpusId, Ct)).MaxFileBytes = 1024;
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await OnlyViewAsync()).PreviewKey.ShouldNotBe(filtered);
+    }
+
+    [Fact]
     public async Task ARuleThatHasStoppedHoldingByApprovalRefusesIt()
     {
         await StartAsync();

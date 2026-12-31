@@ -1448,6 +1448,35 @@
         }
       }
     },
+    "/api/config-requests/{id}/preview": {
+      "post": {
+        "tags": [
+          "Proposals"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/config-requests/{id}/approve": {
       "post": {
         "tags": [
@@ -2486,6 +2515,12 @@
             ]
           },
           "blocker": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "previewKey": {
             "type": [
               "null",
               "string"

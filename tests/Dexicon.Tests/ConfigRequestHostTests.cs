@@ -81,9 +81,61 @@ public sealed class ConfigRequestHostTests : IDisposable
         (await asKey.GetAsync("/api/config-requests", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await asKey.PostAsync("/api/config-requests/nothing/approve", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await asKey.PostAsync("/api/config-requests/nothing/reject", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await asKey.PostAsync("/api/config-requests/nothing/preview", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
         (await admin.GetAsync("/api/config-requests", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await admin.PostAsync("/api/config-requests/nothing/approve", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await admin.PostAsync("/api/config-requests/nothing/reject", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await admin.PostAsync("/api/config-requests/nothing/preview", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task PreviewingARequestListsItsFilesAndLeavesItWaiting()
+    {
+        var workspace = Path.Combine(_data, "workspace");
+        Directory.CreateDirectory(Path.Combine(workspace, "manuals"));
+        await File.WriteAllTextAsync(Path.Combine(workspace, "manuals", "a.md"), "# A", Ct);
+        await File.WriteAllTextAsync(Path.Combine(workspace, "manuals", "b.log"), "b", Ct);
+        Set("DEXICON__INDEXING__WORKSPACEROOT", workspace);
+        await using var factory = Start();
+
+        using var admin = factory.CreateClient();
+        var login = await admin.PostAsJsonAsync("/api/session", new { password = Password }, Ct);
+        var token = (await login.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("token").GetString();
+        admin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var created = await admin.PostAsJsonAsync("/api/tokens",
+            new { name = "asks-first", scopes = new[] { Scopes.ConfigureWithApproval } }, Ct);
+        var secret = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("secret").GetString();
+
+        using var asKey = factory.CreateClient();
+        asKey.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        asKey.DefaultRequestHeaders.Accept.ParseAdd("application/json, text/event-stream");
+        var call = await asKey.PostAsJsonAsync("/mcp", new
+        {
+            jsonrpc = "2.0",
+            id = 1,
+            method = "tools/call",
+            @params = new
+            {
+                name = "configure_corpus",
+                arguments = new { corpus = "shelf", create = true, folder = "manuals", exclude = new[] { "*.log" }, reason = "test" },
+            },
+        }, Ct);
+        call.EnsureSuccessStatusCode();
+
+        var waiting = await admin.GetFromJsonAsync<JsonElement>("/api/config-requests", Ct);
+        var id = waiting[0].GetProperty("id").GetString();
+
+        var response = await admin.PostAsync($"/api/config-requests/{id}/preview", null, Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var preview = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        preview.GetProperty("files").EnumerateArray().Select(f => f.GetString()).ShouldBe(["a.md"]);
+
+        var after = await admin.GetFromJsonAsync<JsonElement>("/api/config-requests", Ct);
+        after.GetArrayLength().ShouldBe(1);
+
+        (await admin.PostAsync($"/api/config-requests/{id}/reject", null, Ct)).EnsureSuccessStatusCode();
+        (await admin.PostAsync($"/api/config-requests/{id}/preview", null, Ct))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 }

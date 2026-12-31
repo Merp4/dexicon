@@ -82,7 +82,7 @@ public sealed class SourcePreviewer(
             {
                 return new ConfigRefusal("Preview did not finish",
                     $"Reading the folder took more than {(timeLimit ?? TimeLimit).TotalSeconds:0} seconds. "
-                    + "You can save without a preview, and check the file list when the job finishes.", 422);
+                    + "You can go on without a preview, and check the file list when the job finishes.", 422);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
