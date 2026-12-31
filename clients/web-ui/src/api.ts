@@ -72,6 +72,7 @@ import {
   postApiProposalsByIdApprove,
   postApiProposalsByIdReject,
   postApiSearch,
+  postApiSimilar,
   postApiTokens,
   putApiEmbeddingModelsProfile,
 } from './generated';
@@ -91,6 +92,7 @@ import type {
   ProbeModelRequest,
   SaveModelProfileRequest,
   SearchApiRequest,
+  SimilarApiRequest,
   GetApiSearchesData,
   UpdateChunkSetRequest,
   UpdateCorpusRequest,
@@ -164,6 +166,7 @@ export type {
   SearchApiRequest,
   SearchHit,
   TextLocation,
+  SimilarResult,
   LanguageFiles,
   SearchLogFilters,
   SearchLogItem,
@@ -283,6 +286,9 @@ export const api = {
   health: () => call(() => getHealthz()),
 
   search: (body: SearchApiRequest) => call(() => postApiSearch({ body })),
+
+  /** The passages of other files closest to one passage of an indexed file. */
+  similar: (body: SimilarApiRequest) => call(() => postApiSimilar({ body })),
 
   /** The languages of the files in these corpora, the most common first. No name asks about every corpus. */
   listLanguages: (corpus: string[] = []) => call(() => getApiLanguages({ query: { corpus } })),

@@ -24,7 +24,7 @@ export function citationOf(hit: Pick<SearchHit, 'location' | 'filePath' | 'start
 const INFO_STRING = /^[\w+#.-]+$/;
 
 /** A copy's path or location, with its source folder ("/" for the workspace root) and corpus where they differ from the hit's. */
-export function copyLabel(copy: TextLocation, hit: SearchHit, path: string): string {
+export function copyLabel(copy: Pick<TextLocation, 'sourceRoot' | 'corpusName'>, hit: SearchHit, path: string): string {
   const folder = copy.sourceRoot == null || copy.sourceRoot === hit.sourceRoot ? ''
     : copy.sourceRoot === '' ? '/' : `${copy.sourceRoot}/`;
   const corpus = copy.corpusName && copy.corpusName !== hit.corpusName ? `[${copy.corpusName}] ` : '';
