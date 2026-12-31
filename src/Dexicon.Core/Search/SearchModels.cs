@@ -130,6 +130,7 @@ public sealed record SearchHit
         {
             ".epub" => "chapter",
             ".pptx" or ".ppt" => "slide",
+            ".ipynb" => "cell",
             _ => "page",
         };
 }

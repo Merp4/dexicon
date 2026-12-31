@@ -295,6 +295,7 @@ public static class ExtractorRegistry
         new PptxTextExtractor(),
         new EpubTextExtractor(),
         new HtmlTextExtractor(),
+        new NotebookTextExtractor(),
         new ClaudeTranscriptTextExtractor(),
     ];
 

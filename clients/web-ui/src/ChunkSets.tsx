@@ -603,7 +603,7 @@ function ChunkSetModal({
           label="Title context"
           hint={
             'Include the title of the file when each chunk is embedded. The title is the file name for PDF, Word, '
-            + 'PowerPoint, EPUB and HTML files, and the path for other files. Commit history has no titles. The stored '
+            + 'PowerPoint, EPUB, HTML and notebook files, and the path for other files. Commit history has no titles. The stored '
             + 'text does not change.'
             + (takesTitle === false
               ? ` It has no effect with ${chosenModel?.name.split(':')[0]}, because the framing of that model (under Settings, Embedding models) does not contain {title}.`

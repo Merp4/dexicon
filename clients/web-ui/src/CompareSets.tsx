@@ -17,7 +17,7 @@ export interface RankedHit {
 }
 
 /** The extensions the server extracts text from, which its title rule drops. */
-const DOCUMENT_FORMAT = /(?<=[^/])\.(pdf|docx|pptx|epub|html?)$/i;
+const DOCUMENT_FORMAT = /(?<=[^/])\.(pdf|docx|pptx|epub|html?|ipynb)$/i;
 
 /**
  * What makes two hits the same document, as `SearchPresentation.TitleKey` has it on the server. A result list holds one hit per

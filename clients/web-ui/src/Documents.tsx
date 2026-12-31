@@ -236,7 +236,7 @@ export function DocumentsView({
           {busy ? <><Spinner /> Uploading…</> : 'Drop files here'}
         </p>
         <p className="mt-0 mb-3.5 text-sm text-muted-foreground">
-          PDF, DOCX, PPTX, EPUB, HTML, Markdown and plain text. Each file's text is extracted once and
+          PDF, DOCX, PPTX, EPUB, HTML, Jupyter notebooks, Markdown and plain text. Each file's text is extracted once and
           chunked separately for each corpus.
         </p>
         <Button onClick={() => fileInput.current?.click()} disabled={busy}>
@@ -487,6 +487,7 @@ export function extractorLabel(extractor: string): string {
     PptxTextExtractor: 'PPTX',
     EpubTextExtractor: 'EPUB',
     HtmlTextExtractor: 'HTML',
+    NotebookTextExtractor: 'Jupyter notebook',
     ClaudeTranscriptTextExtractor: 'Claude Code transcript',
     PlainText: 'plain text',
   };

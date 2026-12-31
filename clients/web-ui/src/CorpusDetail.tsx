@@ -35,7 +35,7 @@ import { DescriptionModal, RemoveSourceModal, DeleteCorpusModal, FullReindexModa
  * Invented Anything, 3rd Edition.epub" is a sentence; in 12px monospace with
  * break-all it wrapped as "3rd Editio / n.epub".
  */
-const DOCUMENT_EXTENSIONS = /\.(pdf|epub|docx?|pptx?|md|markdown|txt|rtf)$/i;
+const DOCUMENT_EXTENSIONS = /\.(pdf|epub|docx?|pptx?|md|markdown|txt|rtf|ipynb)$/i;
 
 function isDocumentName(path: string): boolean {
   return DOCUMENT_EXTENSIONS.test(path) && !path.includes('/');

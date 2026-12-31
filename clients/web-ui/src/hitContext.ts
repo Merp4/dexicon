@@ -6,6 +6,7 @@ function unitOf(filePath: string): string {
   const dot = name.lastIndexOf('.');
   const extension = dot < 0 ? '' : name.slice(dot).toLowerCase();
   if (extension === '.epub') return 'chapter';
+  if (extension === '.ipynb') return 'cell';
   return extension === '.pptx' || extension === '.ppt' ? 'slide' : 'page';
 }
 

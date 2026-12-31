@@ -54,7 +54,8 @@ public sealed class DocumentExtraction(
     /// stay in process.
     /// </summary>
     public static bool Isolates(ITextExtractor extractor) =>
-        extractor is PdfTextExtractor or DocxTextExtractor or PptxTextExtractor or EpubTextExtractor or HtmlTextExtractor;
+        extractor is PdfTextExtractor or DocxTextExtractor or PptxTextExtractor or EpubTextExtractor or HtmlTextExtractor
+            or NotebookTextExtractor;
 
     /// <param name="extractor">One that <see cref="Isolates"/> accepts.</param>
     /// <param name="path">The file the child opens.</param>
