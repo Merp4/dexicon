@@ -375,11 +375,20 @@ shape: 239 tracked files, six worktrees under `.claude/worktrees/`, excluded by
 
 A folder the server cannot list, or can list but not enter, tells the walk nothing about what is in it. The pass indexes
 nothing from it and removes nothing that was indexed under it, and it indexes the source's other folders as usual. The
-job finishes `degraded`, the corpus reads `unavailable`, and the job's error names the folder, for example
-`Source 'docs' could not read 'private' (permission denied), so what was indexed from there is kept.` If the source's
-own folder cannot be read, nothing is indexed from the source and nothing is removed. Give the server read access, or
-exclude the folder: an excluded folder is not entered, unless a `!` line could include a file inside it. A sweep adds no
-rows for what it cannot read.
+exception is such a folder that holds a `.dexiconignore` the server cannot open, which fails the whole source as
+described above. The job finishes `degraded`, the corpus reads `unavailable`, and the job's error names the folder, for
+example `Source 'docs' could not read 'private' (permission denied), so what was indexed from there is kept.` If the
+source's own folder cannot be read, nothing is indexed from the source and nothing is removed. A sweep adds no rows for
+files under a folder it cannot read.
+
+Until the folder can be read, it counts against the corpus as an unreachable source does: a chunk set cannot be made the
+default, the last-indexed time does not move, and each refresh is listed under **Activity**. What was indexed under the
+folder is kept even where a newer exclude pattern matches a file in it.
+
+To clear it, let the server open and list the folder (read and execute permission), or exclude the folder. Exclude it
+with a pattern that ends in a slash, such as `private/`: `private/**` excludes the files and leaves the folder to be
+entered. An excluded folder is not entered, unless a `!` line could include a file inside it, and excluding it removes
+what was indexed under it.
 
 A file that cannot be opened is not skipped as binary. What was indexed from it is kept, and if the pass reads the file
 again the failure is recorded on the job with its reason.

@@ -31,6 +31,7 @@ public sealed class UnreadableFolderIndexingTests : IDisposable
         job.State.ShouldBe(JobState.Degraded);
         job.Error.ShouldNotBeNull();
         job.Error.ShouldContain("Source 'notes' could not read 'locked' (permission denied)");
+        job.Error.ShouldContain("with a pattern such as 'locked/'");
         job.Error.ShouldNotContain(harness.SourceDirectories[0]);
         harness.Vectors.CountFor("locked/one.md").ShouldBe(one);
         harness.Vectors.CountFor("locked/deeper/two.md").ShouldBe(two);
@@ -58,7 +59,7 @@ public sealed class UnreadableFolderIndexingTests : IDisposable
 
         job.State.ShouldBe(JobState.Degraded);
         job.Error.ShouldNotBeNull();
-        job.Error.ShouldContain("Source 'notes' was not indexed because its folder could not be read (permission denied)");
+        job.Error.ShouldContain("Source 'notes' could not read its folder (permission denied)");
         (harness.Vectors.CountFor("top.md") + harness.Vectors.CountFor("locked/one.md")).ShouldBe(held);
         await using var db = harness.NewContext();
         (await db.Files.CountAsync(Ct)).ShouldBe(4);

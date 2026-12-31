@@ -511,9 +511,9 @@ that no pass has finished indexing, or that has gained a source since, returns i
 A refresh of a corpus already indexed adds a line while it is on a file it has to index and once it has indexed one:
 `! Corpus 'api-repo' is being refreshed; files it has not finished indexing can be missing from these
 results.` A search of a corpus whose last pass could not
-read its source returns the results of the index it had before, with the line `! Corpus 'api-repo'
-(last indexed 2026-10-12 09:30Z) could not read its source on its last pass; results are from the
-index it had before.`; one whose last pass had files fail to embed says those files are missing.
+read all of its source still returns results, with the line `! Corpus 'api-repo'
+(last indexed 2026-10-12 09:30Z) could not read all of its source on its last pass, so some results
+can be from an earlier pass.`; one whose last pass had files fail to embed says those files are missing.
 `list_corpora` and `index_status`
 answer a key that reaches no corpora with text: `Key 'claude-code' can reach no corpora.
 Create one in the Dexicon UI, or map this key to one under Access.` from `list_corpora`, and

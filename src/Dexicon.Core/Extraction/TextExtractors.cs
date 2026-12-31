@@ -316,14 +316,26 @@ public static class ExtractorRegistry
     /// <see cref="IContentGatedExtractor.Matches"/> accepts the start of the file. A file that cannot be
     /// opened matches none, so it is read as plain text and fails there with the reason.
     /// </summary>
-    public static ITextExtractor? For(string relativePath, string fullPath)
+    public static ITextExtractor? For(string relativePath, string fullPath) => For(relativePath, fullPath, out _);
+
+    /// <summary>As <see cref="For(string, string)"/>, saying whether the file could be read.</summary>
+    /// <param name="relativePath">The path under the source, for its extension.</param>
+    /// <param name="fullPath">The file to open.</param>
+    /// <param name="unread">
+    /// True when a content-gated extractor shares the extension and the file could not be opened or read, so its
+    /// content decided nothing.
+    /// </param>
+    public static ITextExtractor? For(string relativePath, string fullPath, out bool unread)
     {
+        unread = false;
         var ext = Path.GetExtension(relativePath).ToLowerInvariant();
         foreach (var extractor in Extractors)
         {
             if (!extractor.CanHandle(ext)) continue;
             if (extractor is not IContentGatedExtractor gated) return extractor;
-            if (StartMatches(gated, fullPath)) return gated;
+            var matches = StartMatches(gated, fullPath);
+            if (matches is true) return gated;
+            unread |= matches is null;
         }
 
         return null;
@@ -345,7 +357,8 @@ public static class ExtractorRegistry
         return Extractors.Where(e => e.CanHandle(ext)).Select(e => e.GetType().Name).ToList();
     }
 
-    private static bool StartMatches(IContentGatedExtractor extractor, string fullPath)
+    /// <summary>Null when the file could not be opened or read.</summary>
+    private static bool? StartMatches(IContentGatedExtractor extractor, string fullPath)
     {
         var head = ArrayPool<byte>.Shared.Rent(extractor.HeadBytes);
         try
@@ -354,7 +367,11 @@ public static class ExtractorRegistry
             var read = file.ReadAtLeast(head.AsSpan(0, extractor.HeadBytes), extractor.HeadBytes, throwOnEndOfStream: false);
             return extractor.Matches(head.AsSpan(0, read));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or ArgumentException)
         {
             return false;
         }

@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Dexicon.Tests;
 
 /// <summary>
-/// A search over a corpus whose last pass could not read its source answers from the index it had before.
+/// A search over a corpus whose last pass could not read all of its source answers from the index it had before.
 /// Said in the result's note, with the date of the last pass that completed, because the results themselves
 /// look the same as current ones.
 /// </summary>
@@ -62,7 +62,7 @@ public sealed class SearchStateNoteTests : IAsyncLifetime
         var note = await NoteAsync();
 
         note.ShouldNotBeNull();
-        note.ShouldContain("could not read its source on its last pass");
+        note.ShouldContain("could not read all of its source on its last pass");
         note.ShouldContain("(last indexed 2026-10-12 09:30Z)");
         note.ShouldContain("'");
     }
@@ -85,7 +85,7 @@ public sealed class SearchStateNoteTests : IAsyncLifetime
         note.ShouldNotBeNull();
         note.ShouldContain("had files that failed to embed on its last pass");
         note.ShouldContain("(last indexed 2026-11-02 08:00Z)");
-        note.ShouldNotContain("could not read its source");
+        note.ShouldNotContain("could not read all of its source");
     }
 
     // ---- while a job works on the corpus ----------------------------------------------
@@ -179,7 +179,7 @@ public sealed class SearchStateNoteTests : IAsyncLifetime
         await SetStateAsync(CorpusState.Unavailable, new DateTime(2026, 10, 12, 9, 30, 0, DateTimeKind.Utc));
         await QueueAJobAsync();
 
-        (await NoteAsync()).ShouldNotBeNull().ShouldContain("could not read its source on its last pass");
+        (await NoteAsync()).ShouldNotBeNull().ShouldContain("could not read all of its source on its last pass");
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public sealed class SearchStateNoteTests : IAsyncLifetime
         var note = (await NoteAsync()).ShouldNotBeNull();
 
         note.ShouldContain("results are incomplete");
-        note.ShouldContain("could not read its source on its last pass");
+        note.ShouldContain("could not read all of its source on its last pass");
     }
 
     /// <summary>The harness's store answers no query. This one answers every query with no hits, so the note is what is read.</summary>

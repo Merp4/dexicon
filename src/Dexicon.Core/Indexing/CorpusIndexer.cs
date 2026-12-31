@@ -1298,18 +1298,21 @@ public sealed class CorpusIndexer(
     private static string UnreadReason(Source source, IReadOnlyList<WorkspaceWalker.UnreadFolder> unread)
     {
         static string Why(WorkspaceWalker.UnreadFolder folder) => folder.Reason is null ? "" : $" ({folder.Reason})";
+        static string Named(string path) => IgnorePatternException.Clean(path);
 
         var label = SourceLabel(source.RootPath);
         if (unread[0].RelativePath.Length == 0)
-            return $"Source '{label}' was not indexed because its folder could not be read{Why(unread[0])}. " +
-                   "What was indexed before is kept. Give the server read access to it.";
+            return $"Source '{label}' could not read its folder{Why(unread[0])}, so what was indexed before is kept. " +
+                   "Check that the server can open and list it.";
 
         var named = string.Join(", ", unread.Take(MaxFoldersNamed)
-            .Select(folder => $"'{folder.RelativePath.ReplaceLineEndings(" ")}'{Why(folder)}"));
+            .Select(folder => $"'{Named(folder.RelativePath)}'{Why(folder)}"));
         if (unread.Count > MaxFoldersNamed) named += $" and {unread.Count - MaxFoldersNamed:N0} more";
 
+        // The trailing slash is what stops the walk entering it: `private/**` excludes the files and not the folder.
         return $"Source '{label}' could not read {named}, so what was indexed from there is kept. " +
-               "Give the server read access, or exclude what it should not read.";
+               $"Check that the server can open and list {(unread.Count == 1 ? "it" : "them")}, or exclude " +
+               $"{(unread.Count == 1 ? "it" : "each")} with a pattern such as '{Named(unread[0].RelativePath)}/'.";
     }
 
     /// <summary>

@@ -270,8 +270,8 @@ public sealed class SearchService(
         // so a job in progress does not hide it.
         var unavailable = scope.Targets.Where(t => t.Set.State == CorpusState.Unavailable).ToList();
         if (unavailable.Count > 0)
-            notes.Add($"Corpus {Described(unavailable)} could not read its source on its last pass; "
-                      + "results are from the index it had before.");
+            notes.Add($"Corpus {Described(unavailable)} could not read all of its source on its last pass, "
+                      + "so some results can be from an earlier pass.");
 
         var failedToEmbed = scope.Targets.Where(t => t.Set.State == CorpusState.Degraded).ToList();
         if (failedToEmbed.Count > 0)

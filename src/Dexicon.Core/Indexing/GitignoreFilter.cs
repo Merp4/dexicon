@@ -541,14 +541,12 @@ public sealed class WorkspaceWalker
 
             // Decided once, and from the file where the extension is shared (a `.jsonl` that is a Claude Code
             // transcript is a document; any other is text, under the cap below).
-            var extractor = Extraction.ExtractorRegistry.For(relative, full);
+            var extractor = Extraction.ExtractorRegistry.For(relative, full, out var undecided);
             var isDocument = extractor is not null;
 
-            // A file that cannot be opened cannot be told from its content to be a transcript, which is read over
-            // this cap. Skipping it would remove what was indexed from it, so it goes on to be read.
-            var unclassified = !isDocument && Extraction.ExtractorRegistry.NamesFor(relative).Count > 0 && !CanOpen(full);
-
-            if (length > maxFileBytes && !isDocument && !unclassified)
+            // A file whose content could not be read may be a transcript, which is read over this cap. Skipping it
+            // would remove what was indexed from it, so it goes on to be read.
+            if (length > maxFileBytes && !isDocument && !undecided)
             {
                 skipped.Add(new Skipped(relative,
                     $"over the {maxFileBytes:N0} byte size cap ({length:N0} bytes)", length));
@@ -783,6 +781,11 @@ public sealed class WorkspaceWalker
             {
                 entries = Directory.GetFiles(dir);
                 subdirs = topLevelOnly ? [] : Directory.GetDirectories(dir);
+            }
+            catch (DirectoryNotFoundException) when (prefix.Length > 0 && Directory.Exists(root))
+            {
+                // Deleted since its parent was listed, so it is gone like any other deleted folder.
+                continue;
             }
             catch (Exception ex)
             {
@@ -1100,19 +1103,6 @@ public sealed class WorkspaceWalker
         // A file that cannot be opened is not taken for binary: a skip would remove what was indexed from it. It goes
         // on to be read, and a read that fails is recorded with its reason.
         catch { return false; }
-    }
-
-    private static bool CanOpen(string path)
-    {
-        try
-        {
-            using var file = File.OpenRead(path);
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
     }
 
     /// <summary>

@@ -354,8 +354,8 @@ and a commit section, and a code chunk has none).
 `file#page=n` (`#slide=n` for a deck, `#chapter=n` for an EPUB). `degradedReason` is
 present when `degraded` is true. `phrase` is present when the request had one, and `query`
 is then the phrase if the request's query was blank. `note` carries up to five warnings: a corpus in scope is still
-indexing; a corpus's last pass could not read its source (`could not read its source on its last
-pass; results are from the index it had before`) or had files that failed to embed, each naming the
+indexing; a corpus's last pass could not read its source (`could not read all of its source on its last
+pass, so some results can be from an earlier pass`) or had files that failed to embed, each naming the
 corpus with the time of the last pass that completed (`last indexed 2026-10-12 09:30Z`, or `never`);
 collapsing duplicates returned fewer hits than the `limit` asked for
 (`N of M asked for`); and a `keyword` search with a `phrase` has a query with no term the keyword

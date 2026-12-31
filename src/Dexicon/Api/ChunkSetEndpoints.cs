@@ -335,8 +335,8 @@ public static class ChunkSetEndpoints
         // leaves the set unavailable and writes no state for that source's files, so no row is pending.
         if (set.State == CorpusState.Unavailable)
             return ("Chunk set is unavailable",
-                $"'{set.Name}' could not index every source, so promoting it would remove that source's files " +
-                "from search. The reason is on its job, under Activity in the web UI or in index_status. Fix it, and let the pass finish.");
+                $"'{set.Name}' could not index every source in full, so promoting it would remove the files it " +
+                "missed from search. The reason is on its job, under Activity in the web UI or in index_status. Fix it, and let the pass finish.");
 
         if (pending > 0)
             return ("Chunk set is not ready",
