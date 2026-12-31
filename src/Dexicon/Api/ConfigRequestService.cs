@@ -540,6 +540,8 @@ public sealed class ConfigRequestService(
     /// The files a pending request's new source would index, from the walk <see cref="SourcePreviewer"/> makes for the
     /// UI's own add. For a request that adds a folder of files: a source on an existing corpus, or a new corpus with one.
     /// </summary>
+    [SuppressMessage("Dexicon.Cancellation", "TokenAfterCommit", Justification =
+        "BlockerAsync runs the change with CheckOnly, which returns before any write. A preview writes nothing.")]
     public async Task<ConfigOutcome<SourcePreview>> PreviewAsync(string id, SourcePreviewer previewer, CancellationToken ct)
     {
         var r = await db.ConfigRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
@@ -553,6 +555,10 @@ public sealed class ConfigRequestService(
                 "Only a waiting request that adds a folder of files has a file preview.", 400);
 
         var (existing, _) = await TargetsAsync(r, ct);
+        // A request that approval would refuse indexes nothing, so it is not listed as if it would.
+        if (!IsGone(r, existing, null) && (await DeadKeyAsync(r, ct) ?? await BlockerAsync(r, ct)) is { } blocker)
+            return new ConfigRefusal("It cannot be approved now", blocker, 409);
+
         // A corpus not created yet has no sources and no defaults, so the request's filters go on the source.
         var corpus = r.Kind == ConfigRequestKind.CreateCorpus
             ? new Corpus { Id = Ulid.NewUlid().ToString(), Name = r.CorpusName }

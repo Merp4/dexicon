@@ -281,8 +281,10 @@ export function ApprovalsView({ onError, onDecided, shownTab }: {
 
               <Changes lines={c.changes} />
 
-              {tab === 'waiting' && addsFiles(c) && !c.gone && (
-                <PreviewPanel settings={c.id} disabled={false}
+              {tab === 'waiting' && addsFiles(c) && !c.gone && !c.blocker && (
+                // A decision on any request can change what this one would index, so it clears the list.
+                <PreviewPanel disabled={false}
+                  settings={JSON.stringify([rows.map((r) => r.change?.id ?? r.removal?.id), c.changes])}
                   load={(signal) => api.previewConfigRequest(c.id, signal)}
                   hint="See which files approving this would index. Nothing is approved." />
               )}

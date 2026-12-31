@@ -464,7 +464,8 @@ approved (applied), rejected, or could not be done. It shows up to 20, waiting o
 
 The administrator decides on the [Approvals](08-ui.md#approvals) screen, which uses
 `GET /api/config-requests` (`?decided=true` for the record) and
-`POST /api/config-requests/{id}/approve` or `/reject`. Those are not open to a key.
+`POST /api/config-requests/{id}/approve` or `/reject`. `/preview` lists the files a waiting request's new
+folder would index. Those are not open to a key.
 
 ### `propose_removal`
 
