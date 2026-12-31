@@ -295,8 +295,8 @@ the size caps and binary sniffing. A reported file is one that would have been i
 a source covered it, so a file git excludes locally is not reported as missing. Five files
 are listed per directory and the rest counted (`    ... and 3 more`).
 
-A directory whose ignore file cannot be used (a `.dexiconignore` line that does not compile, a link, a file past
-the limits in [04](04-ingestion.md)) cannot be checked, and the status says so instead of leaving it out
+A directory whose ignore file cannot be used (a `.dexiconignore` line that does not compile, a link, a `.gitignore`
+that cannot be opened, a file past the limits in [04](04-ingestion.md)) cannot be checked, and the status says so instead of leaving it out
 silently, up to five directories and then a count:
 
 ```

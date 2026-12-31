@@ -18,6 +18,10 @@ with no section here fails its release rather than publishing an undescribed one
 
 ## Unreleased
 
+### ⚠️ Upgrading
+
+- **A `.gitignore` or `.git/info/exclude` that the server cannot open is now reported on the job.** The job finishes `degraded` and the corpus reads `unavailable` until the server can open the file. For a file in a subfolder, excluding the folder also clears it. At the source's root, turning off `use_gitignore` does. Earlier releases logged a warning and applied the other rules without it.
+
 ### Added
 
 - **Agents can list the files in a corpus** with the new `list_files` MCP tool. Keys with the `search` scope have it.
@@ -26,6 +30,8 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Fixed
 
+- A `.gitignore` or `.git/info/exclude` that cannot be opened no longer makes a refresh remove files that its `!` lines had included, or index files that it excluded. The refresh leaves its folder as it was, which for `.git/info/exclude` or a `.gitignore` at the source's root is the whole source.
+- Adding a source over a folder or file that the server cannot read no longer removes it from the index. The source above keeps its copy until the new source can read the file. The same applies where the new source's ignore files cannot be opened or used.
 - The Jobs, Documents and Access pages say when their list could not be loaded and offer another try, where they
   showed it as empty.
 - The New key dialog and the corpus choice on Documents no longer say there are no corpora when the corpus list has

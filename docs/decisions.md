@@ -1953,9 +1953,10 @@ other file in the workspace, and keeping such files out of a mounted tree is the
 The rule is also not in force when the walk skips the line that holds it or the file that holds it:
 a line over 500 characters or one that cannot be read (including a POSIX class), lines with bytes that are
 not valid in the file's encoding, the lines after the thousandth skipped line of a file, and a `.gitignore` that is a link,
-cannot be opened, is not a regular file or holds a NUL. Each is a warning in the log, except a link, which is
+is not a regular file or holds a NUL. Each is a warning in the log, except a link, which is
 listed among the source's skipped files, and the job still
-succeeds, because the file is git's and git applies no stricter reading. A `.gitignore` over 1 MiB, past the
+succeeds, because the file is git's and git applies no stricter reading. A `.gitignore` that cannot be opened is
+different: nothing is indexed from its folder until it can be. A `.gitignore` over 1 MiB, past the
 rule limits or past 16 MiB of ignore files in the walk fails the source instead
 ([D-41](#d-41-ignore-patterns-are-matched-by-tokens-and-a-walk-that-cannot-read-its-rules-fails)).
 What the guard covers is narrower than "secrets". `.gitignore` is read from a source's root

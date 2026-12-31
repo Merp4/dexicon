@@ -130,6 +130,17 @@ public static class SourceCoverage
                 continue;
             }
 
+            // Nothing was listed, so there is no answer about this directory either.
+            if (walked.Unread.FirstOrDefault(folder => folder.IgnoreFile is not null) is { } unopened)
+            {
+                var reason = $"{unopened.IgnoreFile} cannot be read"
+                    + (unopened.Reason is null ? "" : $" ({unopened.Reason})");
+                log?.LogInformation("Coverage of {Directory} was left out because {Reason}",
+                    parent.Length == 0 ? "the workspace root" : parent, reason);
+                leftOut?.Add(new LeftOut(parent, reason));
+                continue;
+            }
+
             if (walked.Files.Count == 0) continue;
 
             gaps.Add(new Gap(parent, walked.Files

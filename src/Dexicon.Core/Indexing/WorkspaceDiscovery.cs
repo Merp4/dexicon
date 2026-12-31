@@ -28,7 +28,7 @@ public static class WorkspaceDiscovery
     /// </param>
     /// <param name="WarningsOmitted">How many more were counted than <paramref name="Warnings"/> holds.</param>
     /// <param name="Unread">Folders the walk could not read, other than those a more specific source owns.</param>
-    /// <param name="ShadowedPrefixes">The folders a more specific source owns.</param>
+    /// <param name="AllUnread">Every folder the walk could not read, those a more specific source owns included.</param>
     public sealed record Result(
         IReadOnlyList<WorkspaceWalker.Candidate> Owned,
         IReadOnlyList<WorkspaceWalker.Skipped> Skipped,
@@ -36,15 +36,16 @@ public static class WorkspaceDiscovery
         IReadOnlyList<string> Warnings,
         int WarningsOmitted,
         IReadOnlyList<WorkspaceWalker.UnreadFolder> Unread,
-        IReadOnlyList<string> ShadowedPrefixes)
+        IReadOnlyList<WorkspaceWalker.UnreadFolder> AllUnread)
     {
         /// <summary>
-        /// Whether this source's file is under a folder the walk could not read, so that its absence from
-        /// <see cref="Owned"/> and <see cref="Skipped"/> says nothing about whether it is still there.
+        /// Whether a file is under a folder this walk could not read, so that its absence from <see cref="Owned"/> and
+        /// <see cref="Skipped"/> says nothing about whether it is still there. A more specific source's folders count:
+        /// that source may not have been able to look either, as when a folder above its root can be listed and not
+        /// entered.
         /// </summary>
         public bool WasNotRead(string relativePath) =>
-            !SourceScope.IsShadowed(relativePath, ShadowedPrefixes)
-            && Unread.Any(folder => SourceScope.IsUnder(relativePath, folder.RelativePath));
+            AllUnread.Any(folder => SourceScope.IsUnder(relativePath, folder.RelativePath));
     }
 
     /// <param name="ct">Stops the walk, which polls it for each directory and every 256 files.</param>
@@ -87,7 +88,7 @@ public static class WorkspaceDiscovery
             .ToList();
 
         return new Result(owned, skipped, walk.Files.Count - owned.Count, walk.Warnings, walk.WarningsOmitted,
-            unread, shadowed);
+            unread, walk.Unread);
     }
 
     private static string ListName(string name, string? sourceValue) =>

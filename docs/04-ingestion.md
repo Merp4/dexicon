@@ -40,7 +40,8 @@ Discovery walks the tree and applies, **in order**:
    anything that adds directories to someone's working copy puts them: `git worktree`, and
    the editors and agents that make worktrees inside the repository.
 
-   Three things it does not reach, each covered by `.dexiconignore`: a **linked
+   Four things it does not reach, each covered by `.dexiconignore`: a `.git` or `info` folder
+   **that the server cannot enter**, where the file cannot be seen to exist; a **linked
    worktree**, where `.git` is the pointer file above, aimed at a gitdir outside the tree
    being walked; a **link**, since `.git`, `info` and `exclude` are not read when any of
    them is one (links are not followed, below); and a **source rooted below the
@@ -335,8 +336,9 @@ on; a link or a file that cannot be opened is not read. What the walk cannot use
   `Source docs: sub/.gitignore line 3 ('[z-a]') cannot be compiled (reversed character range); the line was skipped`.
   A line holding bytes that are not valid in the file's encoding (or a U+FFFD, which the decoder writes for them and
   which is not told apart) is skipped and the lines are counted in one warning. A
-  file that cannot be opened, is not a regular file, or holds a NUL is skipped whole with a warning, and a link is not
-  read, as git does not read it. The job still succeeds. Files above the source's root are never read, so no ancestor's
+  file that is not a regular file or holds a NUL is skipped whole with a warning, and a link is not read, as git does
+  not read it. The job still succeeds. A file that cannot be opened is handled as a
+  [folder that cannot be read](#folders-and-files-that-cannot-be-read). Files above the source's root are never read, so no ancestor's
   bad line can reach the walk, and directories another source owns are not read either, so a bad line there is reported
   by the source that owns it. These skips are the cases where a rule a `.gitignore` held is not in force; D-36 lists
   them for the secrets it guards. A size or budget breach is not among them: it fails the walk.
@@ -394,8 +396,14 @@ what was indexed under it.
 A file that cannot be opened is not skipped as binary. What was indexed from it is kept, and if the pass reads the file
 again the failure is recorded on the job with its reason.
 
-A `.gitignore` that cannot be opened is skipped with a warning, and the refresh applies the rules without it. Files that
-only it excluded are then indexed, and files that only its `!` lines brought back are removed from the index.
+A `.gitignore` that cannot be opened leaves its folder unread: the pass indexes nothing from that folder or below it and
+removes nothing, because it cannot know what the file excludes or what its `!` lines bring back. The same applies to
+`.git/info/exclude`, for the whole source. The job's error names the file, for example
+`Source 'docs' could not read 'sub/.gitignore' (permission denied), so what was indexed from its folder is kept.` As for
+a folder, what was indexed there stays even where a newer exclude pattern matches it. Let the server open the file, or
+exclude its folder. At the source's root, turning off `use_gitignore` for the source also
+clears it. A `.git` or `.git/info` folder that the server cannot enter hides `info/exclude`, and its rules are then not
+applied.
 
 ### One file, one source
 
@@ -413,6 +421,12 @@ that source was created for that content, and its filters and size cap are the m
 deliberate statement about it. A source higher up keeps everything the deeper ones do not
 claim, which is what makes "index the loose files in this folder" work without anybody
 maintaining a list of exclusions that goes stale the moment a source is added.
+
+A pass indexes the deepest sources first, and a source above goes by what a deeper one could read. It keeps its copy of
+a file that the deeper source could not read: the file cannot be opened, it is under a folder or a rule file that cannot,
+or the deeper source's ignore files or lists cannot be used. It removes the copy on the first refresh in which the deeper
+source reads the file. Where a deeper source's folder is missing or is now a link, the source above removes its copy as
+it does for any deleted file. While a pass moves files to a new source, a search can find them twice.
 
 Two sources on the *same* root are a mistake the UI warns about and the API allows; one of
 them yields, chosen by id so the answer does not depend on the order rows came back.
@@ -1625,7 +1639,8 @@ would mean twenty minutes of half-populated results, so instead:
 Promoting a half-built set is precisely the outage that building it separately prevents, so
 `promote` answers `409` for a set that:
 
-- is unavailable, because its last pass could not reach or walk a source, or could not read a folder in one;
+- is unavailable, because its last pass could not reach or walk a source, or could not read a folder or a
+  `.gitignore` in one;
 - has files still to index, with their number;
 - has not finished a pass over every source of the corpus. A pass lists files one source at a
   time, so before the first list and between two sources nothing is pending. A pass that is
