@@ -481,7 +481,8 @@ body {
  *
  * Here rather than on each component, so a control added tomorrow gets it too.
  * `:disabled` is excluded: the library sets `cursor-not-allowed` on the disabled state of
- * the input, checkbox and select trigger, and that is the more useful cursor. */
+ * the checkbox and select trigger, and that is the more useful cursor. (A disabled input
+ * and a disabled button ignore the pointer, so neither shows a cursor of its own.) */
 @layer base {
   button:not(:disabled),
   label[for],

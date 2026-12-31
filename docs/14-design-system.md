@@ -5,7 +5,7 @@ defined in. [08 UI](08-ui.md) describes the screens and the reasons for individu
 parts that every screen shares. The counts in [Measured consistency](#measured-consistency-dexicon) were taken on 2026-12-31 at
 commit `be08e6b3`. Paths below are under `clients/web-ui/src` unless they say otherwise.
 
-Each section's heading says whether it is **portable** or **Dexicon**. A portable section states a choice that another
+Each section's heading says whether it is **portable** or **Dexicon**; under Foundations, each subsection's heading says it. A portable section states a choice that another
 application could adopt unchanged, such as the rule that status colours are never accents. A Dexicon section depends on
 this application's stack (React, Tailwind v4, shadcn) or its domain (corpora, jobs, chunk sets).
 
@@ -17,7 +17,7 @@ this application's stack (React, Tailwind v4, shadcn) or its domain (corpora, jo
 | Theme, mode, accent and density | `index.css`, `lib/appearance.ts`, `Appearance.tsx` | The choices are stored in the browser and applied as attributes. |
 | Spacing and type scale | Tailwind v4 defaults | The project has not chosen or written down its own. |
 | Library components | `components/ui/*` | They are shadcn's code, kept as its CLI writes it. |
-| Application components | `ui.tsx` | Most have a doc comment giving the reason for their design; `Spinner`, `Input` and `CopyButton` have none. |
+| Application components | `ui.tsx` | Most have a doc comment giving the reason for their design; `Spinner`, `Input`, `Empty` and `CopyButton` have none. |
 | Patterns | [08 UI](08-ui.md), comments in `ui.tsx` | They are written per screen and collected below. |
 | Content rules | [08 UI](08-ui.md#accessibility-and-polish) | Two rules are written down: empty states say what to do next, and errors quote the server's message. |
 | Checks | Tests listed under [Checks](#checks-dexicon) | Some patterns are tested. |
@@ -42,7 +42,7 @@ shadcn files in `components/ui` are not covered by that search; they use `bg-bla
 | `--text-dim` | It colours secondary text, hints and captions. |
 | `--accent` | It colours primary buttons, the current choice and focus rings. |
 | `--accent-soft` | It fills the background behind a current choice. |
-| `--on-accent` | It colours text on an accent fill. Danger buttons and danger badges from shadcn use `text-white` instead. |
+| `--on-accent` | It colours text on an accent fill. shadcn's danger button uses `text-white` instead. |
 | `--ok`, `--warn`, `--danger` | They colour fills and borders for success, warning and error. |
 | `--ok-text`, `--warn-text`, `--danger-text`, `--accent-text` | They colour text in those meanings, at a lightness that text can use. |
 | `--mark-bg`, `--mark-text` | They colour highlighted search matches. |
@@ -130,25 +130,27 @@ Icons come from `lucide-react`. Icons given a size in the views are 12px, 14px o
 - Dialogs fade and scale in and out, and the select popover does the same. Banners and notices fade and slide in by a
   few pixels. Progress bars ease their width, and hover colours and chevrons transition. The spinner and the loading
   pulse loop. Nothing animates on a route change.
-- Durations are 150ms to 300ms. `ui.tsx` uses 200ms for `ErrorBanner` and `Notice`.
+- Animations that run once take 150ms to 300ms. `ui.tsx` uses 200ms for `ErrorBanner` and `Notice`. The spinner and the
+  pulse loop on Tailwind's own timings.
 - With `prefers-reduced-motion: reduce`, every animation and transition takes 0.01ms. Animations are shortened rather
   than removed because a dialog's exit animation that never runs would leave the dialog on screen.
 
 ### Focus and pointer (portable)
 
-- Components from `components/ui` carry `data-slot` and draw their own focus ring, 3px on most and 2px on the dialog's
-  close button.
+- Components from `components/ui` carry `data-slot`, so the outline below does not apply to them. The button, input,
+  checkbox and select trigger draw a 3px ring and the dialog's close button a 2px ring. A select item shows focus with
+  a background, and the dialog itself draws no focus indicator.
 - Every other element gets a 2px accent outline with a 2px offset from `:focus-visible:not([data-slot])` in `index.css`.
   That rule is outside every CSS layer, so it overrides Tailwind's `outline-none`. Elements without `data-slot` that
   draw their own ring therefore draw the outline as well: the `Segmented` options, `Tabs`, `CardButton` and the
   `MultiSelect` trigger in `ui.tsx`, and controls in `ChunkSets.tsx`, `CorpusDetail.tsx` and `SearchFilters.tsx`.
 - Buttons, labels for a control, checkbox labels and file inputs use the pointer cursor, set once in `index.css`. The
-  disabled input, checkbox and select trigger show `cursor-not-allowed`; a disabled button ignores the pointer
-  (`pointer-events-none`).
+  disabled checkbox and select trigger show `cursor-not-allowed`. A disabled button and a disabled input ignore the
+  pointer (`pointer-events-none`), so the input's `cursor-not-allowed` class never shows.
 
 ## Components (Dexicon)
 
-Screens build their controls from `ui.tsx`. No file outside `ui.tsx` imports from `components/ui`. There are
+Screens build their controls from `ui.tsx`. No application file other than `ui.tsx` imports from `components/ui`. There are
 exceptions to building every control from `ui.tsx`: the views contain 13 plain `<button>` and `<input>` elements, such
 as the file input in `ConfigUpload.tsx` and four in `WorkspacePicker.tsx`; `SuggestInput` is a control defined
 outside `ui.tsx`; and `HealthDots.tsx` imports a Radix popover directly. Each component in `ui.tsx` can only be built
@@ -181,8 +183,9 @@ with `npx shadcn migrate cn`.
 ### Tones (portable)
 
 The application has five meanings for colour: `neutral`, `ok`, `warn`, `danger` and `accent`. `Badge` and `Notice` use
-the same five. The four coloured tones draw their text, border and fill from one token through `color-mix` (40% border
-and 12% fill on a badge, 45% border and 8% fill on a notice), so a theme change updates them together. `neutral` uses
+the same five. Each coloured tone has a fill token, mixed with `color-mix` into the border and the fill (40% border
+and 12% fill on a badge, 45% border and 8% fill on a notice), and a `-text` token for a badge's text and a notice's
+icon. A theme change updates all of them together. `neutral` uses
 the border, muted and dim-text tokens directly. On a coloured notice only the icon is coloured and the body text stays
 at the page colour; a neutral notice has dim body text.
 
@@ -207,7 +210,7 @@ progress does not look like one that is working.
 - **Errors on a page.** A failed search stays above the results until another search starts. A failed read of the
   corpus list shows on every screen until a read succeeds. Several panels show their own failures in place, among them
   the chunk set panels, Settings, the configuration export and import, set comparison, the search filters and the
-  workspace picker. Other failures go to the page banner, which clears on navigation. Messages quote the server.
+  workspace picker. Other failures go to the page banner, which clears on navigation. Messages about a failed request quote the server.
 - **Messages that are not errors.** Use `Notice`. It is a polite live region (`role="status"`) by default, and
   `alert` only when the caller asks for it.
 - **Empty states.** Use `Empty`, with a hint that says what to do next. Two empty states have no hint (the Approvals history
@@ -215,8 +218,9 @@ progress does not look like one that is working.
 - **Choices.** Use `Segmented` for one of a few options, `Select` for one of many, `MultiSelect` for any number, and
   `Chip` for a row where the current item is highlighted.
 - **Times.** The server stores and returns UTC. `ui.tsx` converts to local time (`relativeTime`, `localTime`) and reads a
-  timestamp with no zone as UTC. Two places handle dates outside it: the configuration download names its file by the
-  browser's date, and the Access page compares a key's expiry with `new Date(...)` directly.
+  timestamp with no zone as UTC. Four places handle dates outside it: the configuration download names its file by the
+  browser's date, the Access page compares a key's expiry with `new Date(...)` directly, and the Approvals list and
+  `corporaList.ts` sort by `Date.parse` of the server's timestamps.
 - **Headings.** One `h1` per screen, sections as `h2`, as listed under [Typography](#typography-portable-rules-dexicon-values).
 - **Keyboard.** `/` focuses search and `Esc` closes a dialog or popover.
 
