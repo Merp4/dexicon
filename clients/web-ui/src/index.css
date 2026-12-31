@@ -495,8 +495,8 @@ body {
 /* Visible focus for elements that do not draw their own.
  *
  * `:not([data-slot])` excludes the component library: each of its parts carries that
- * attribute and draws its own focus ring. Links, the corpus tiles and other hand-written
- * elements get this 2px outline.
+ * attribute and draws its own focus ring. Links and other hand-written elements that draw
+ * no ring get this 2px outline.
  *
  * The rule is in the base layer so that utilities override it. An element that draws its
  * own ring sets `outline-none` or `outline-hidden`, and its `rounded-*` class keeps its

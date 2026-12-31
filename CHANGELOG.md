@@ -28,6 +28,13 @@ with no section here fails its release rather than publishing an undescribed one
   (`distinctTitles`); turn that off to have copies returned as separate results, up to `limit`. Passages that differ by
   more than their line endings are returned separately. Nothing is indexed again.
 
+### Fixed
+
+- **One focus indicator per control.** Segmented choices, tabs, corpus tiles, the multiple-choice selector and some buttons
+  on the chunk set, corpus and search filter screens showed an accent outline and their own focus ring at once when
+  reached with the keyboard. They now show only the ring, and keep their rounded corners while they have focus. Links
+  keep the outline.
+
 ---
 
 ## 0.15.0 — 2026-12-31
