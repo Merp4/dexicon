@@ -40,7 +40,7 @@ normal local-development case. See [07](07-auth.md).
 
 ## Naming a corpus and a chunk set
 
-The tools that read the index (`search_index`, `list_files`, `get_context`, `index_status`) and the
+The tools that read the index (`search_index`, `find_similar`, `list_files`, `get_context`, `index_status`) and the
 `dexicon://` resources accept either form:
 
 ```
@@ -552,7 +552,7 @@ section shows.
 
 | Condition | Message |
 |---|---|
-| Unknown corpus, `search_index`, `list_files`, `get_context`, `index_status`, resources | `Unknown corpus 'api'. Corpora this key can reach: api-repo, rfc-library.` |
+| Unknown corpus, `search_index`, `find_similar`, `list_files`, `get_context`, `index_status`, resources | `Unknown corpus 'api'. Corpora this key can reach: api-repo, rfc-library.` |
 | Unknown corpus, `index_refresh`, `propose_removal`, configuration tools | `No corpus named 'api' is reachable by key 'claude-code'. Corpora this key can reach: api-repo, rfc-library.` |
 | No reachable corpora, `search_index` | `Key 'claude-code' can reach no corpora. Create one in the UI, or check which corpora this key is mapped to under Access.` |
 | Dimension mismatch | `Collection '<collection>' was indexed with 768-dimension vectors but the configured model produces 1024. A chunk set keeps the vector size that it was created with. Restore the original model, or add a chunk set that uses the current model and promote it. Keyword search still works.` |

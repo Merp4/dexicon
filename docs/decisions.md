@@ -3607,7 +3607,9 @@ comparison is made at query time, so no corpus is indexed again.
 another implementation of the same thing. Finding them meant writing a new query from the text of the result.
 
 **Decision.** `POST /api/similar`, a **More like this** button and a `find_similar` MCP tool take a passage that is
-already indexed and query Qdrant with its stored vector. They return one passage for each other file.
+already indexed and query Qdrant with its stored vector. They return at most one passage for each other file, up to the
+limit. The passage's own file is left out of the query, and so is any chunk with the same text as one of that file's
+other chunks.
 
 **Rejected.**
 

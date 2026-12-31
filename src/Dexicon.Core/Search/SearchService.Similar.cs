@@ -73,8 +73,14 @@ public sealed partial class SearchService
         var sourceId = request.SourceId;
         if (sourceId is null && !string.IsNullOrWhiteSpace(request.Source))
         {
+            // The source rooted at that folder, or else those under it.
             var named = await scopes.SourceIdsAsync([home.Id], request.Source, ct);
-            chunks = [.. chunks.Where(c => c.SourceId is not null && named.Contains(c.SourceId))];
+            var roots = await scopes.SourceRootsAsync([home.Id], ct);
+            var folder = request.Source.Trim('/', '\\').Replace('\\', '/');
+            var under = chunks.Where(c => c.SourceId is not null && named.Contains(c.SourceId)).ToList();
+            var rooted = under.Where(c => roots.TryGetValue(c.SourceId!, out var root)
+                                          && string.Equals(root, folder, StringComparison.OrdinalIgnoreCase)).ToList();
+            chunks = rooted.Count > 0 ? rooted : under;
         }
         else if (sourceId is not null)
         {
@@ -110,7 +116,8 @@ public sealed partial class SearchService
         }
 
         var limit = Math.Clamp(request.Limit, 1, SimilarRequest.MaxLimit);
-        // Far more than the limit: the nearest chunks are often other chunks of the same file, which are dropped.
+        // Far more than the limit, because one other file can hold many of the closest chunks.
+        var asked = Math.Min(limit * 40, 400);
         var candidates = searched.Count == 0 ? [] : await vectors.SimilarAsync(new SearchQuery
         {
             Text = string.Empty,
@@ -118,15 +125,21 @@ public sealed partial class SearchService
             ChunkSetIds = [.. searched.Select(t => t.Set.Id)],
             CollectionName = home.Set.CollectionName,
             Mode = SearchMode.Semantic,
-            Limit = Math.Min(limit * 40, 400),
+            Limit = asked,
         }, passage, ct);
+
+        // Text the passage's own file has is not news, so a chunk of a copy of that file is left out. The passage's own
+        // text is kept here, to be listed as a copy below.
+        var own = file.Chunks.Select(SearchPresentation.TextKey).ToHashSet(StringComparer.Ordinal);
+        own.Remove(SearchPresentation.TextKey(passage));
 
         Label(passage);
         foreach (var hit in candidates) Label(hit);
 
         // The passage goes first, so that its copies are listed on it and its file is not returned as a result.
         var distinct = SearchPresentation.DistinctByTitle(
-            candidates.OrderByDescending(h => h.Score)
+            candidates.Where(h => !own.Contains(SearchPresentation.TextKey(h)))
+                .OrderByDescending(h => h.Score)
                 .ThenBy(h => h.FilePath.Length)
                 .ThenBy(h => h.FilePath, StringComparer.Ordinal)
                 .ThenBy(h => h.SourceRoot, StringComparer.Ordinal)
@@ -140,7 +153,11 @@ public sealed partial class SearchService
             foreach (var hit in distinct)
                 hit.Content = SearchPresentation.Window(hit.Content, string.Empty, request.MaxCharsPerHit, null);
 
-        var notes = IndexNotes(targets, unfinished);
+        var notes = IndexNotes(searched, unfinished);
+        if (hits.Count < limit && candidates.Count >= asked)
+            notes.Add($"{hits.Count} of {limit} asked for: the other closest passages came from files already listed.");
+        if (request.ChunkIndex is null && file.Chunks.Count(c => c.StartLine == request.Line) > 1)
+            notes.Add($"Several passages start on line {request.Line}; the first of them was compared.");
         var others = targets.Where(t => !searched.Contains(t)).ToList();
         if (others.Count > 0)
             notes.Add($"Not searched, because they use another embedding model: "

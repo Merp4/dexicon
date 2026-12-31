@@ -465,7 +465,9 @@ that is already indexed. The query is that passage's stored dense vector, so not
 matched.
 
 - The request names the passage by corpus, file path and either its chunk index or one of its lines.
-- At most one passage is returned for each file, and none from the file the passage is in. A file with exactly the same
+- At most one passage is returned for each file, and none from the file the passage is in, or from the same document
+  in another format beside it. A chunk with the same text as another chunk of that file is left out, so a copy of the
+  file does not return the rest of it. A file with exactly the same
   text as the passage is listed on it in `sameTextAt` instead of returned, by the rule search uses
   ([D-65](decisions.md#d-65-results-with-identical-text-are-one-result)).
 - `score` is the cosine similarity to the passage. There is no threshold: the closest passages are returned however far
@@ -475,8 +477,8 @@ matched.
 - The search filters (path, file type, symbol, section, phrase) do not apply.
 - It is not recorded in the search log, which holds queries.
 
-The store is asked for 40 times the `limit`, at most 400, because the closest chunks are often others of the same file.
-A passage from a long book can therefore return fewer than `limit` files.
+The store is asked for 40 times the `limit`, at most 400, because one other file can hold many of the closest chunks.
+When they all come from fewer files than the `limit`, the note says how many are listed.
 
 ## The search log
 

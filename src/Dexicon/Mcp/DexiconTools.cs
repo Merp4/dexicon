@@ -17,7 +17,7 @@ using ModelContextProtocol.Server;
 namespace Dexicon.Mcp;
 
 /// <summary>
-/// The read and refresh tools: search_index, list_corpora, list_files, get_context,
+/// The read and refresh tools: search_index, find_similar, list_corpora, list_files, get_context,
 /// index_refresh and index_status. The configure and propose tools are in ConfigureTools and ProposeTools, and
 /// ToolVisibility lists a key only the tools its scopes allow. The surface is kept small
 /// because every tool definition is context the agent pays for on every turn, and a large
@@ -227,7 +227,9 @@ public sealed class DexiconTools
     {
         var sb = new StringBuilder();
         var passage = result.Passage;
-        var severalCorpora = result.Scope.Count > 1;
+        // The passage's corpus need not be among those searched, and a result from another one must say so.
+        var severalCorpora = result.Scope.Count > 1
+            || result.Hits.Any(h => !string.Equals(h.CorpusName, passage.CorpusName, StringComparison.Ordinal));
         var all = result.Hits.Prepend(passage).ToList();
         var spansSources = SearchHit.SpanSources(all)
             || all.Any(h => h.SameTextAt?.Any(c => !string.Equals(c.SourceRoot, h.SourceRoot, StringComparison.Ordinal)) == true);

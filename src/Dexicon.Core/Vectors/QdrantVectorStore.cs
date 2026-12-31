@@ -115,7 +115,8 @@ public interface IVectorStore
 
     /// <summary>
     /// The chunks whose dense vectors are closest to that of <paramref name="passage"/>, within the filter of
-    /// <paramref name="query"/>, the closest first. Scored by cosine similarity. Nothing is embedded.
+    /// <paramref name="query"/> and outside the passage's own file, the closest first. Scored by cosine similarity.
+    /// Nothing is embedded.
     /// </summary>
     Task<IReadOnlyList<SearchHit>> SimilarAsync(SearchQuery query, SearchHit passage, CancellationToken ct = default);
     Task<(long Points, int Dimensions)> GetStatsAsync(string collection, CancellationToken ct = default);
@@ -890,7 +891,7 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
         try
         {
             var points = await _client.QueryAsync(query.CollectionName, query: id, usingVector: DenseVector,
-                filter: BuildFilter(query), limit: (ulong)Math.Clamp(query.Limit, 1, 500), payloadSelector: true,
+                filter: SimilarFilter(query, passage), limit: (ulong)Math.Clamp(query.Limit, 1, 500), payloadSelector: true,
                 cancellationToken: ct);
             return [.. points.Select(p => ToHit(p.Payload, p.Score))];
         }
@@ -899,6 +900,21 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
         {
             throw new PassageNotFoundException("That passage is no longer in the index. Search again.");
         }
+    }
+
+    /// <summary>
+    /// The search filter without the passage's own file. It is left out here and not from the results, because its other
+    /// chunks are often the closest, and would use up the limit.
+    /// </summary>
+    internal static Filter SimilarFilter(SearchQuery query, SearchHit passage)
+    {
+        var own = new Filter();
+        own.Must.Add(Keyword("file_path", passage.FilePath));
+        if (passage.SourceId is { } source) own.Must.Add(Keyword("source_id", source));
+
+        var filter = BuildFilter(query);
+        filter.MustNot.Add(new Condition { Filter = own });
+        return filter;
     }
 
     internal static Filter BuildFilter(SearchQuery q)

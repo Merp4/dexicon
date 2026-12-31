@@ -129,6 +129,14 @@ const SCORING: Record<string, string> = {
   keyword: 'How well the words match. Rare words count for more (IDF)',
 };
 
+/**
+ * A corpus as a request names it: by id, because a kept result outlives a rename. The chunk set is in the name only, as
+ * `docs:fine`, so it is taken from there.
+ */
+function corpusRef(id: string, name?: string | null): string {
+  return id + (name?.match(/:.*$/)?.[0] ?? '');
+}
+
 /** Where to open the viewer: a hit, or a copy of one. */
 type Place = Pick<SearchHit, 'corpusId' | 'corpusName' | 'filePath' | 'startLine' | 'endLine'>;
 
@@ -156,10 +164,8 @@ export function SearchView({
   // The hit whose "More like this" list is open. By the object, so that a new search closes it.
   const [likened, setLikened] = useState<SearchHit | null>(null);
 
-  // The corpus by id, because a kept result outlives a rename. The set is in the name only: a hit from `docs:fine` opens
-  // that set's copy of the file.
   const openPlace = (place: Place) => setViewing({
-    corpus: place.corpusId + (place.corpusName?.match(/:.*$/)?.[0] ?? ''),
+    corpus: corpusRef(place.corpusId, place.corpusName),
     path: place.filePath,
     line: place.startLine,
     through: place.endLine,
@@ -458,7 +464,12 @@ export function SearchView({
                         More like this
                       </Button>
                       {likened === h && (
-                        <MoreLikeThis hit={h} corpora={result.scope.map((s) => s.name)} onOpen={openPlace} />
+                        <MoreLikeThis
+                          hit={h}
+                          corpora={result.scope.map((s) => corpusRef(s.id, s.name))}
+                          onOpen={openPlace}
+                          onClose={() => setLikened(null)}
+                        />
                       )}
                     </>
                   )}
@@ -490,10 +501,11 @@ export function SearchView({
 }
 
 /** The passages closest to a hit, from the corpora its search looked in. Asked for when the list is opened. */
-function MoreLikeThis({ hit, corpora, onOpen }: {
+function MoreLikeThis({ hit, corpora, onOpen, onClose }: {
   hit: SearchHit;
   corpora: string[];
   onOpen: (place: Place) => void;
+  onClose: () => void;
 }) {
   const [found, setFound] = useState<SimilarResult | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -501,7 +513,7 @@ function MoreLikeThis({ hit, corpora, onOpen }: {
   useEffect(() => {
     let current = true;
     api.similar({
-      corpus: hit.corpusName!,
+      corpus: corpusRef(hit.corpusId, hit.corpusName),
       sourceId: hit.sourceId,
       filePath: hit.filePath,
       chunkIndex: hit.chunkIndex,
@@ -517,7 +529,8 @@ function MoreLikeThis({ hit, corpora, onOpen }: {
 
   return (
     <section aria-label="More like this" className="mt-2 grid gap-2 border-l-2 border-border pl-3">
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      {/* Dismissing the error closes the list: it was asked for once, so there is nothing left to show in it. */}
+      <ErrorBanner error={error} onDismiss={onClose} />
       {!found && !error && <p className="dim flex items-center gap-2 text-xs"><Spinner /> Looking for similar passages</p>}
       {found?.note && <Notice tone="warn">{found.note}</Notice>}
       {/* The hit's own card lists its copies when the search collapsed them, so this is for a search that did not. */}

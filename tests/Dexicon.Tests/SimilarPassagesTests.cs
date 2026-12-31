@@ -1,6 +1,7 @@
 using Dexicon.Core.Auth;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Search;
+using Dexicon.Core.Vectors;
 using Dexicon.Mcp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -155,6 +156,79 @@ public sealed class SimilarPassagesTests : IAsyncLifetime
 
         _asked.ShouldNotBeNull().CorpusIds.ShouldBe([IndexingHarness.CorpusId]);
         result.Note.ShouldNotBeNull().ShouldContain("use another embedding model: papers.");
+    }
+
+    [Fact]
+    public async Task TextThatThePassagesOwnFileHasIsNotReturned()
+    {
+        // As a copy of the file would return: a chunk that the file holds apart from the passage.
+        await _harness.WriteFileAsync("long.md", string.Join(" ", Enumerable.Repeat("alpha", 400)) + "\n\n"
+                                                 + string.Join(" ", Enumerable.Repeat("omega", 400)));
+        await _harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+        var chunks = await _harness.Vectors.GetFileChunksAsync(IndexingHarness.Collection, "set-1", "long.md",
+            TestContext.Current.CancellationToken);
+        chunks.Count.ShouldBeGreaterThan(1);
+        var rest = chunks[^1];
+        _harness.Vectors.OnSimilar = (_, _) =>
+        [
+            new SearchHit
+            {
+                CorpusId = rest.CorpusId, ChunkSetId = rest.ChunkSetId, SourceId = rest.SourceId, FilePath = "long-copy.md",
+                StartLine = rest.StartLine, EndLine = rest.EndLine, ChunkIndex = rest.ChunkIndex, Content = rest.Content,
+                Score = 0.9f,
+            },
+        ];
+
+        var result = await SimilarAsync(new SimilarRequest { Corpus = "notes", FilePath = "long.md", ChunkIndex = 0 });
+
+        result.Hits.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ALineThatSeveralPassagesStartOnSaysWhichWasCompared()
+    {
+        await _harness.WriteFileAsync("one-line.md", string.Join(" ", Enumerable.Range(1, 900).Select(i => $"word{i}")));
+        await _harness.RunIndexAsync(cancel: TestContext.Current.CancellationToken);
+
+        var result = await SimilarAsync(new SimilarRequest { Corpus = "notes", FilePath = "one-line.md", Line = 1 });
+
+        result.Passage.ChunkIndex.ShouldBe(0);
+        result.Note.ShouldNotBeNull().ShouldContain("Several passages start on line 1; the first of them was compared.");
+    }
+
+    [Fact]
+    public async Task FewerPassagesThanAskedForSaysSoWhenTheStoreHadMoreToGive()
+    {
+        var one = Scored("rollback.md", 0.8f);
+        _harness.Vectors.OnSimilar = (query, _) => [.. Enumerable.Repeat(one, query.Limit)];
+
+        var result = await SimilarAsync(OfRunbook with { Limit = 2 });
+
+        result.Note.ShouldNotBeNull().ShouldContain("1 of 2 asked for");
+    }
+
+    [Fact]
+    public async Task TheStoreLeavesOutThePassagesOwnFile()
+    {
+        var passage = (await SimilarAsync(OfRunbook)).Passage;
+
+        var filter = QdrantVectorStore.SimilarFilter(_asked.ShouldNotBeNull(), passage);
+
+        var own = filter.MustNot.ShouldHaveSingleItem().Filter.Must;
+        own.Select(c => (c.Field.Key, c.Field.Match.Keyword))
+            .ShouldBe([("file_path", "runbook.md"), ("source_id", IndexingHarness.SourceId)]);
+    }
+
+    [Fact]
+    public async Task AResultFromACorpusOtherThanThePassagesNamesIt()
+    {
+        var result = await SimilarAsync(OfRunbook);
+        var elsewhere = result with
+        {
+            Passage = new SearchHit { CorpusId = "c9", CorpusName = "papers", ChunkSetId = "s9", FilePath = "p.md", Content = "p" },
+        };
+
+        DexiconTools.Render(elsewhere).ShouldContain("1. rollback.md:1  [notes]  · similarity 0.80");
     }
 
     [Fact]

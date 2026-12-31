@@ -20,9 +20,10 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Added
 
-- **More like this.** A search result in the web UI has a **More like this** button that lists the five passages of other
+- **More like this.** A search result in the web UI has a **More like this** button that lists up to five passages of other
   files closest in meaning to it, from the corpora the search looked in. Agents get the same with a new `find_similar`
-  MCP tool, listed for keys with the `search` scope, and scripts with `POST /api/similar`. It compares stored vectors, so
+  MCP tool, listed for keys with the `search` scope. The web UI uses `POST /api/similar`, which is not part of the
+  integration API. It compares stored vectors, so
   nothing is embedded or indexed again. It does not search corpora on a different embedding model, and it is not recorded
   in the search history. The `dexicon-search` skill is version 16.
 

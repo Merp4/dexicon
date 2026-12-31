@@ -267,7 +267,7 @@ public static class SearchPresentation
     }
 
     /// <summary>The text two hits are compared by. Line endings are ignored, so a CRLF copy of an LF file is a copy.</summary>
-    private static string TextKey(SearchHit hit) => hit.Content.ReplaceLineEndings("\n");
+    internal static string TextKey(SearchHit hit) => hit.Content.ReplaceLineEndings("\n");
 
     /// <summary>
     /// What makes two hits the same document. The source root is part of it: a file path is
