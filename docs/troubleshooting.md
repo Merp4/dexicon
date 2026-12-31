@@ -100,7 +100,7 @@ and in `index_status`, says which source failed and why:
 - `Source 'p' is not a git repository, so it has no history to index.`: a history source (one that
   indexes commits) has to point at the repository's root, which holds `.git`.
 - `Source 'p' could not read 'x' ...` or `Source 'p' could not read its folder ...`: the server cannot open or list
-  that folder, or the folder itself. See
+  the folder named, or in the second message the source's own folder. See
   [folders and files that cannot be read](04-ingestion.md#folders-and-files-that-cannot-be-read).
 - `Source 'p' was not indexed because ...`: the directory walk cannot use an ignore file or a glob,
   or one of them is past its limit. The message names the file and the line.
