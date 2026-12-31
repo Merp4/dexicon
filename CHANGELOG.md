@@ -20,7 +20,11 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Added
 
-- **Instructions for running without Docker**, from source with a native Qdrant, in `docs/09-deployment.md`.
+- `docs/09-deployment.md` describes how to run Dexicon without Docker, from source with a native Qdrant.
+
+### Changed
+
+- On Windows, Dexicon no longer reads settings from `\run\secrets`.
 
 ---
 

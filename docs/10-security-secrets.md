@@ -18,7 +18,8 @@ commit one.
 
 Configuration precedence, highest first:
 
-1. `/run/secrets/*`: Docker/Swarm/K8s secret files, read as `DEXICON__SECTION__KEY`
+1. `/run/secrets/*`: Docker/Swarm/K8s secret files, read as `DEXICON__SECTION__KEY`.
+   Dexicon does not read this folder on Windows.
 2. Environment variables
 3. `appsettings.{Environment}.json`
 4. `appsettings.json`

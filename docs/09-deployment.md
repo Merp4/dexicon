@@ -174,8 +174,9 @@ already have or from OpenAI. Compose remains the recommended setup: it pins vers
 the model, restarts services, confines the process and mounts your files read-only. Natively,
 nothing makes them read-only: Dexicon runs with your account's access.
 
-These steps have been tried on Windows, with embeddings from OpenAI, Ollama, a llama.cpp server and
-Text Embeddings Inference. Linux and macOS have not been tried.
+These steps have been tried on Windows, with embeddings from OpenAI and from Ollama, a llama.cpp
+server and Text Embeddings Inference, the last two running in containers. Linux and macOS have not
+been tried.
 
 You need the .NET 11 SDK, Node 26, `git`, and Qdrant v1.21.0 from
 [its releases](https://github.com/qdrant/qdrant/releases/tag/v1.21.0).
@@ -192,8 +193,9 @@ Copy-Item clients/web-ui/dist/* publish/wwwroot -Recurse -Force
 ```
 
 Start Qdrant in its own terminal. It keeps its data in `storage` under the folder it is started
-from. On Windows, make that a short path such as `C:\qdrant`: Qdrant creates deeply nested folders,
-and creating a corpus fails when the full path is too long. Bind it to loopback and give it a key:
+from. On Windows, keep that path short, for example `$env:USERPROFILE\qdrant`: Qdrant creates
+deeply nested folders, and creating a corpus fails when the full path is too long. Bind it to
+loopback and give it a key:
 
 ```powershell
 $env:QDRANT__SERVICE__HOST = '127.0.0.1'
@@ -201,7 +203,11 @@ $env:QDRANT__SERVICE__API_KEY = '<a long random value>'
 ./qdrant.exe
 ```
 
-Start Dexicon in a second terminal, from the `publish` folder:
+These settings last only as long as the terminal. Set them again before starting Qdrant in a new
+one: without them it listens on every network interface and asks for no key.
+
+Start Dexicon in a second terminal, from the `publish` folder. Keep both addresses on `127.0.0.1`
+unless you have read [Exposure](#exposure):
 
 ```powershell
 $env:ASPNETCORE_URLS = 'http://127.0.0.1:8477'
