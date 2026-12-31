@@ -275,7 +275,7 @@ public static class SearchPresentation
     /// different books, and collapsing them would hide one behind the other.
     ///
     /// The extension is dropped only for a format that <see cref="ExtractorRegistry"/> extracts by
-    /// extension (PDF, DOCX, PPTX, EPUB, HTML), so one title held in two of those formats is one
+    /// extension (PDF, DOCX, PPTX, EPUB, HTML, notebook), so one title held in two of those formats is one
     /// document. Any other file keeps its extension: <c>run.ps1</c> and <c>run.sh</c>, or
     /// <c>Button.tsx</c> and <c>Button.css</c>, are two documents. In one instance's catalogue of
     /// 36,254 indexed files on 2026-12-24, 137 groups of files shared a source, folder and stem: 99

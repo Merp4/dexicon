@@ -1036,6 +1036,7 @@ public sealed class DocumentService(
         ".html" or ".htm" => "text/html",
         ".md" => "text/markdown",
         ".json" => "application/json",
+        ".ipynb" => "application/x-ipynb+json",
         _ => "text/plain",
     };
 }

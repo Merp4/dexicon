@@ -17,7 +17,7 @@ Discovery walks the tree and applies, **in order**:
    negation wins: a root `.gitignore` containing `!.vscode/launch.json` brings that one file
    back from the excluded `.vscode` directory (`DirectoryPruningTests`):
    - Directories: `.git`, `.hg`, `.svn`, `node_modules`, `bin`, `obj`, `.vs`, `.idea`,
-     `.vscode`, `target`, `dist`, `build`, `__pycache__`, `.venv`, `venv`.
+     `.vscode`, `target`, `dist`, `build`, `__pycache__`, `.venv`, `venv`, `.ipynb_checkpoints`.
    - Extensions: `exe dll pdb so dylib o obj a lib zip tar gz 7z rar jar nupkg woff woff2
      ttf eot otf ico png jpg jpeg gif bmp webp svg mp3 mp4 avi mov wav flac db sqlite
      sqlite3 safetensors gguf bin pt pth pkl npy npz lock`.
@@ -59,7 +59,7 @@ Discovery walks the tree and applies, **in order**:
    files it matches, after every rule above has run, so it narrows the set and cannot bring
    back a file an earlier rule dropped. An empty list means everything not excluded.
 6. **Size cap**: `max_file_bytes`, default 256 KB, for code and text. A PDF, DOCX, PPTX,
-   EPUB or HTML file, and a `.jsonl` file that is a Claude Code transcript
+   EPUB, HTML or notebook file, and a `.jsonl` file that is a Claude Code transcript
    ([below](#claude-code-session-transcripts)), has its own cap,
    `DEXICON__INDEXING__DOCUMENTMAXBYTES` (default 512 MB). A file over its cap is recorded as
    `skipped` with the reason, never dropped without record.
@@ -1141,7 +1141,7 @@ See [D-34](decisions.md#d-34-a-commit-is-a-document).
 
 ## Extraction
 
-PDF, DOCX, PPTX, EPUB and HTML files are read in a child process, one for each file
+PDF, DOCX, PPTX, EPUB, HTML and notebook files are read in a child process, one for each file
 ([D-63](decisions.md#d-63-documents-are-read-in-a-child-process)). A parser that crashes or overflows its stack ends that
 process, and the file is reported as failed while the server carries on. The process has a memory limit
 (`DEXICON__INDEXING__EXTRACTIONMEMORYMB`) and is killed when it overruns the extraction budget. The server accepts at
@@ -1158,9 +1158,10 @@ server's own process.
 | PPTX | `.pptx` | DocumentFormat.OpenXml | MIT | **slide** | Slide notes included |
 | EPUB | `.epub` | VersOne.Epub | Unlicense | **chapter** | Reading order from `content.opf`; chapter HTML walked block by block |
 | JSON/YAML/TOML | `.json`, `.yaml`, `.yml`, `.toml` | — | — | line | Treated as text; structure-aware chunking is not attempted |
+| Jupyter notebook | `.ipynb` (format 4) | `System.Text.Json` | MIT | **cell** | Markdown, code and raw cell sources. Outputs and metadata are left out. A workspace notebook indexed as text by an earlier release is read again at the next refresh; an uploaded one is embedded again from the text it was stored with. `.ipynb_checkpoints` folders are excluded |
 | Claude Code transcript | `.jsonl`, when the first records have the transcript shape | `System.Text.Json` | MIT | none | The conversation: each user and assistant message under a time and speaker line, and one line per tool call. Tool results, thinking and bookkeeping records are left out. Any other `.jsonl` file is text |
 
-Every extractor returns an `ExtractedText`: the text, its unit markers (a page, slide or chapter number with the character
+Every extractor returns an `ExtractedText`: the text, its unit markers (a page, slide, chapter or cell number with the character
 offset it starts at), and optionally a title and named sections. Failures are per-file and recorded:
 
 - **PDF with no text layer** → `status: empty`, `status_detail: "no text layer (probably

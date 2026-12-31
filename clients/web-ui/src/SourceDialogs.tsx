@@ -212,7 +212,7 @@ function FileFilterFields({ value, onChange, fallback, documentMaxBytes }: {
         label="Size limit (MB)"
         hint={
           <>
-            Code and text files larger than this are not indexed. To see them, choose skipped above the file list on the corpus page, which also gives the reason. PDF, DOCX, PPTX, EPUB, HTML and Claude Code transcript files have a
+            Code and text files larger than this are not indexed. To see them, choose skipped above the file list on the corpus page, which also gives the reason. PDF, DOCX, PPTX, EPUB, HTML, Jupyter notebook and Claude Code transcript files have a
             separate limit{documentMaxBytes ? ` (${formatBytes(documentMaxBytes)})` : ''} set
             by the server.
           </>

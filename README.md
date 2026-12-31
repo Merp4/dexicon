@@ -5,7 +5,7 @@
 [![CI](https://github.com/Merp4/dexicon/actions/workflows/ci.yml/badge.svg)](https://github.com/Merp4/dexicon/actions/workflows/ci.yml)
 
 Dexicon lets coding agents search your own files by meaning. It indexes source code, git
-history, documents (PDF, EPUB, Word, PowerPoint, HTML, Markdown) and Claude Code session
+history, documents (PDF, EPUB, Word, PowerPoint, HTML, Markdown, Jupyter notebooks) and Claude Code session
 transcripts, and Claude Code or any other [MCP](https://modelcontextprotocol.io) client can
 then search them.
 
