@@ -57,6 +57,32 @@ public static class SystemEndpoints
         }).Produces<Dexicon.Core.Search.SearchResult>().WithTags("Search")
           .WithGroupName(OpenApiDocuments.Integration);
 
+        app.MapPost("/api/similar", async (SimilarApiRequest body, RequestContext rc, SearchService search,
+            CancellationToken ct) =>
+        {
+            if (rc.RequireScope(Scopes.Search) is { } denied) return denied;
+            if (string.IsNullOrWhiteSpace(body.Corpus) || string.IsNullOrWhiteSpace(body.FilePath))
+                return Results.Problem(title: "Corpus and file path are required", statusCode: 400);
+            if (body.ChunkIndex is null && body.Line is null)
+                return Results.Problem(title: "Chunk index or line is required", statusCode: 400);
+
+            var result = await search.SimilarAsync(rc.RequirePrincipal(), new SimilarRequest
+            {
+                Corpus = body.Corpus,
+                FilePath = body.FilePath,
+                SourceId = body.SourceId,
+                ChunkIndex = body.ChunkIndex,
+                Line = body.Line,
+                SearchCorpora = body.SearchCorpora,
+                Limit = Math.Clamp(body.Limit ?? SimilarRequest.DefaultLimit, 1, SimilarRequest.MaxLimit),
+                MaxCharsPerHit = body.MaxCharsPerHit is { } n
+                    ? Math.Clamp(n, 0, 100_000)
+                    : SearchRequest.DefaultMaxCharsPerHit,
+            }, ct);
+
+            return Results.Ok(result);
+        }).Produces<SimilarResult>().WithTags("Search");
+
         app.MapGet("/api/languages", LanguagesAsync).Produces<IReadOnlyList<LanguageFiles>>().WithTags("Search");
     }
 

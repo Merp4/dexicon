@@ -112,6 +112,12 @@ public interface IVectorStore
     Task<IReadOnlyList<SearchHit>> GetFileChunksAsync(string collection, string chunkSetId, string filePath,
         CancellationToken ct = default);
     Task<SearchResponse> SearchAsync(SearchQuery query, float[]? denseVector, SparseVector sparse, CancellationToken ct = default);
+
+    /// <summary>
+    /// The chunks whose dense vectors are closest to that of <paramref name="passage"/>, within the filter of
+    /// <paramref name="query"/>, the closest first. Scored by cosine similarity. Nothing is embedded.
+    /// </summary>
+    Task<IReadOnlyList<SearchHit>> SimilarAsync(SearchQuery query, SearchHit passage, CancellationToken ct = default);
     Task<(long Points, int Dimensions)> GetStatsAsync(string collection, CancellationToken ct = default);
     Task<bool> PingAsync(CancellationToken ct = default);
 }
@@ -869,6 +875,30 @@ public sealed class QdrantVectorStore : IVectorStore, IDisposable
             DegradedReason = degradedReason,
             TookMs = sw.ElapsedMilliseconds,
         };
+    }
+
+    public async Task<IReadOnlyList<SearchHit>> SimilarAsync(SearchQuery query, SearchHit passage,
+        CancellationToken ct = default)
+    {
+        if (query.CorpusIds.Count == 0) throw new UnscopedQueryException(nameof(SimilarAsync));
+
+        var id = new PointId
+        {
+            Uuid = DeterministicId(passage.ChunkSetId, passage.SourceId ?? string.Empty, passage.FilePath, passage.ChunkIndex),
+        };
+
+        try
+        {
+            var points = await _client.QueryAsync(query.CollectionName, query: id, usingVector: DenseVector,
+                filter: BuildFilter(query), limit: (ulong)Math.Clamp(query.Limit, 1, 500), payloadSelector: true,
+                cancellationToken: ct);
+            return [.. points.Select(p => ToHit(p.Payload, p.Score))];
+        }
+        // A refresh replaced the file's chunks after they were read.
+        catch (RpcException ex) when (ex.StatusCode == GrpcStatusCode.NotFound)
+        {
+            throw new PassageNotFoundException("That passage is no longer in the index. Search again.");
+        }
     }
 
     internal static Filter BuildFilter(SearchQuery q)

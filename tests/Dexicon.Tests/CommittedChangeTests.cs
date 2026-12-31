@@ -170,6 +170,8 @@ public sealed class CommittedChangeTests
         public Task<IReadOnlyList<SearchHit>> GetFileChunksAsync(string collection, string chunkSetId, string filePath,
             CancellationToken ct = default) => inner.GetFileChunksAsync(collection, chunkSetId, filePath, ct);
 
+        public Task<IReadOnlyList<SearchHit>> SimilarAsync(SearchQuery query, SearchHit passage,
+            CancellationToken ct = default) => inner.SimilarAsync(query, passage, ct);
         public Task<SearchResponse> SearchAsync(SearchQuery query, float[]? denseVector, SparseVector sparse,
             CancellationToken ct = default) => inner.SearchAsync(query, denseVector, sparse, ct);
 

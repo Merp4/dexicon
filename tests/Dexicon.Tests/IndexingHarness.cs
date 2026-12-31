@@ -774,6 +774,13 @@ internal sealed class IndexingHarness : IAsyncDisposable
         public Task<SearchResponse> SearchAsync(SearchQuery q, float[]? d, SparseVector s,
             CancellationToken ct = default) =>
             OnSearch is { } answer ? Task.FromResult(answer(q)) : throw new NotSupportedException();
+
+        /// <summary>Answers a similar-passage query, given the query and the passage. Unset, one throws.</summary>
+        public Func<SearchQuery, SearchHit, IReadOnlyList<SearchHit>>? OnSimilar { get; set; }
+
+        public Task<IReadOnlyList<SearchHit>> SimilarAsync(SearchQuery q, SearchHit passage, CancellationToken ct = default) =>
+            OnSimilar is { } answer ? Task.FromResult(answer(q, passage)) : throw new NotSupportedException();
+
         public Task<(long Points, int Dimensions)> GetStatsAsync(string c, CancellationToken ct = default) =>
             throw new NotSupportedException();
         public Task<bool> PingAsync(CancellationToken ct = default) => Task.FromResult(true);

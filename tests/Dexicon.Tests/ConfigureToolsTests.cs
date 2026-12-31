@@ -87,7 +87,7 @@ public sealed class ConfigureToolsTests : IAsyncLifetime
 
         // A key may hold configure alone, and each search tool would refuse it.
         ToolVisibility.HiddenFrom(As("k", Scopes.Configure).Principal!).ShouldBe(
-            new[] { "search_index", "list_corpora", "list_files", "get_context", "index_status", "index_refresh", "configure_status", "propose_removal", "removal_status" }, ignoreOrder: true);
+            new[] { "search_index", "find_similar", "list_corpora", "list_files", "get_context", "index_status", "index_refresh", "configure_status", "propose_removal", "removal_status" }, ignoreOrder: true);
     }
 
     [Fact]

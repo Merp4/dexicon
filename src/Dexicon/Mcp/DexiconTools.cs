@@ -152,27 +152,101 @@ public sealed class DexiconTools
 
         var i = 1;
         foreach (var hit in result.Hits)
+            AppendHit(sb, i++, hit, spansSources, result.Scope.Count > 1);
+
+        return sb.ToString();
+    }
+
+    /// <summary>One numbered result: where it is, where else its text is, and the text.</summary>
+    private static void AppendHit(StringBuilder sb, int number, SearchHit hit, bool spansSources, bool severalCorpora,
+        double? similarity = null)
+    {
+        sb.Append($"\n{number}. {OneLine(hit.Location)}");
+        if (spansSources && SearchHit.SourceLabel(hit.SourceRoot) is { } root)
+            sb.Append($"  · in {OneLine(root)}");
+
+        // A hit in a PDF or an EPUB is cited by its unit, as `book.epub#chapter=7`,
+        // which is right for a citation and unusable as an argument to get_context,
+        // whose handle is a line. Without this an agent could find a passage in a
+        // book and then have nothing to pass in order to read on from it.
+        if (hit.Page is not null) sb.Append($"  · lines {hit.StartLine}-{hit.EndLine}");
+
+        if (hit.Section is { Length: > 0 }) sb.Append($"  · {OneLine(hit.Section)}");
+        if (severalCorpora) sb.Append($"  [{Echo(hit.CorpusName)}]");
+        if (similarity is { } score) sb.Append($"  · similarity {score:0.00}");
+        sb.Append('\n');
+
+        if (hit.SameTextAt is { Count: > 0 } copies)
+            sb.Append(SameText(hit, copies, severalCorpora));
+
+        foreach (var line in hit.Content.Split('\n'))
+            sb.Append("   ").Append(line).Append('\n');
+    }
+
+    [McpServerTool(Name = "find_similar")]
+    [Description("Return the passages of other files that are closest in meaning to a passage you already have, with a similarity score for each. Use this after search_index when a result is near what you need, to look for another explanation or another implementation of the same thing.")]
+    public static async Task<string> FindSimilarAsync(
+        RequestContext rc,
+        SearchService search,
+        [Description("The corpus of the passage, as search_index names it.")] string corpus,
+        [Description("The file path of the passage, without the line range or the #page=, #chapter= or #slide= anchor after it.")] string filePath,
+        [Description("A line of the passage, e.g. the first line number search_index gave.")] int line,
+        [Description("Maximum passages, 1-20.")] int limit = SimilarRequest.DefaultLimit,
+        [Description("The source folder of the file, when the search result named one.")] string? source = null,
+        [Description("Corpus names to look in. Leave this out to look in every corpus you can access.")] string[]? searchCorpora = null,
+        CancellationToken ct = default)
+    {
+        Require(rc, Scopes.Search);
+
+        SimilarResult result;
+        try
         {
-            sb.Append($"\n{i++}. {OneLine(hit.Location)}");
-            if (spansSources && SearchHit.SourceLabel(hit.SourceRoot) is { } root)
-                sb.Append($"  · in {OneLine(root)}");
-
-            // A hit in a PDF or an EPUB is cited by its unit, as `book.epub#chapter=7`,
-            // which is right for a citation and unusable as an argument to get_context,
-            // whose handle is a line. Without this an agent could find a passage in a
-            // book and then have nothing to pass in order to read on from it.
-            if (hit.Page is not null) sb.Append($"  · lines {hit.StartLine}-{hit.EndLine}");
-
-            if (hit.Section is { Length: > 0 }) sb.Append($"  · {OneLine(hit.Section)}");
-            if (result.Scope.Count > 1) sb.Append($"  [{Echo(hit.CorpusName)}]");
-            sb.Append('\n');
-
-            if (hit.SameTextAt is { Count: > 0 } copies)
-                sb.Append(SameText(hit, copies, result.Scope.Count > 1));
-
-            foreach (var line in hit.Content.Split('\n'))
-                sb.Append("   ").Append(line).Append('\n');
+            result = await search.SimilarAsync(rc.RequirePrincipal(), new SimilarRequest
+            {
+                Corpus = corpus,
+                FilePath = filePath,
+                Line = line,
+                Source = source,
+                SearchCorpora = searchCorpora,
+                Limit = limit,
+            }, ct);
         }
+        catch (ScopeResolutionException ex)
+        {
+            throw Refusal(ex.Message);
+        }
+        catch (PassageNotFoundException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+
+        return Render(result);
+    }
+
+    internal static string Render(SimilarResult result)
+    {
+        var sb = new StringBuilder();
+        var passage = result.Passage;
+        var severalCorpora = result.Scope.Count > 1;
+        var all = result.Hits.Prepend(passage).ToList();
+        var spansSources = SearchHit.SpanSources(all)
+            || all.Any(h => h.SameTextAt?.Any(c => !string.Equals(c.SourceRoot, h.SourceRoot, StringComparison.Ordinal)) == true);
+
+        sb.Append(result.Hits.Count switch
+        {
+            0 => "No passages",
+            1 => "1 passage",
+            var n => $"{n} passages",
+        });
+        sb.Append($" of other files similar to {OneLine(passage.Location)} (corpus: {Echo(passage.CorpusName)})\n");
+        if (passage.SameTextAt is { Count: > 0 } copies)
+            sb.Append(SameText(passage, copies, severalCorpora));
+        if (result.Note is not null)
+            sb.Append($"\n! {Echo(result.Note, MessageMax)}\n");
+
+        var i = 1;
+        foreach (var hit in result.Hits)
+            AppendHit(sb, i++, hit, spansSources, severalCorpora, hit.Score);
 
         return sb.ToString();
     }

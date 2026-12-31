@@ -27,6 +27,7 @@ public sealed class ScopeExceptionHandler(ILogger<ScopeExceptionHandler> log) : 
         var (status, title) = exception switch
         {
             ScopeResolutionException => (StatusCodes.Status400BadRequest, "Unknown or unreadable corpus"),
+            PassageNotFoundException => (StatusCodes.Status404NotFound, "Passage not found"),
             UnknownSearchModeException => (StatusCodes.Status400BadRequest, "Unknown search mode"),
             UnknownLanguageException => (StatusCodes.Status400BadRequest, "Unknown language"),
             InvalidSearchPhraseException => (StatusCodes.Status400BadRequest, "Invalid phrase"),

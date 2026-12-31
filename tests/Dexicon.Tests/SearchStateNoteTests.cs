@@ -232,6 +232,8 @@ public sealed class SearchStateNoteTests : IAsyncLifetime
         public Task<long> BackfillSparseWeightingAsync(CancellationToken ct = default) => throw new NotSupportedException();
         public Task DeleteCorpusAsync(string collection, string corpusId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<SearchHit>> GetFileChunksAsync(string collection, string chunkSetId, string filePath, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<SearchHit>> SimilarAsync(SearchQuery query, SearchHit passage, CancellationToken ct = default) =>
+            inner.SimilarAsync(query, passage, ct);
         public Task<SearchResponse> SearchAsync(SearchQuery query, float[]? denseVector, SparseVector sparse, CancellationToken ct = default) =>
             Task.FromResult(new SearchResponse { Hits = [] });
         public Task<(long Points, int Dimensions)> GetStatsAsync(string collection, CancellationToken ct = default) => throw new NotSupportedException();
