@@ -25,6 +25,10 @@ with no section here fails its release rather than publishing an undescribed one
 ### Changed
 
 - On Windows, Dexicon no longer reads settings from `\run\secrets`.
+- **Printing, and two cursors.** A printed page is black on white whatever theme or mode is on screen; accent and
+  status colours print with their light-mode values. Date fields show the pointer cursor, and disabled buttons in the
+  workspace picker show the not-allowed cursor. The web UI's colour tokens and base styles now come from a design system
+  shared with other applications; nothing else on screen changes.
 
 ---
 
