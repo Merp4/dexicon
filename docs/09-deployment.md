@@ -171,12 +171,16 @@ the one in `.env`, which applies if you have one set for a native Ollama.
 
 Dexicon can run from source, with Qdrant as a native program and embeddings from a server you
 already have or from OpenAI. Compose remains the recommended setup: it pins versions, provisions
-the model, restarts services and confines the process. These steps have been run on Windows only.
+the model, restarts services, confines the process and mounts your files read-only. Natively,
+nothing makes them read-only: Dexicon runs with your account's access.
+
+The build, and a run with Ollama through both its own API and its OpenAI-compatible one, have been
+tried on Windows. Linux, macOS and OpenAI itself have not.
 
 You need the .NET 11 SDK, Node 26, `git`, and Qdrant v1.21.0 from
 [its releases](https://github.com/qdrant/qdrant/releases/tag/v1.21.0).
 
-Build once, from the repository root:
+Check out the newest release (`git checkout v<version>`), then build from the repository root:
 
 ```powershell
 cd clients/web-ui
@@ -202,8 +206,8 @@ Start Dexicon in a second terminal, from the `publish` folder:
 $env:ASPNETCORE_URLS = 'http://127.0.0.1:8477'
 $env:DEXICON__QDRANT__ENDPOINT = 'http://127.0.0.1:6334'
 $env:DEXICON__QDRANT__APIKEY = '<the same value>'
-$env:DEXICON__STORAGE__DATAPATH = 'C:/dexicon/data'
-$env:DEXICON__INDEXING__WORKSPACEROOT = 'C:/dexicon/workspaces'
+$env:DEXICON__STORAGE__DATAPATH = "$env:LOCALAPPDATA/dexicon/data"
+$env:DEXICON__INDEXING__WORKSPACEROOT = '<the folder that holds what you want indexed>'
 $env:DEXICON__EMBEDDING__PROVIDER = 'external'
 $env:DEXICON__EMBEDDING__MODEL = '<model name>'
 $env:DEXICON__EMBEDDING__PROVIDERS__external__KIND = 'OpenAI'
@@ -212,17 +216,25 @@ $env:DEXICON__EMBEDDING__PROVIDERS__external__MODELS__0 = '<model name>'
 ./Dexicon.exe
 ```
 
+- Only folders under `WORKSPACEROOT` can be indexed, and links and junctions inside it are not
+  followed. Where the app says `WORKSPACE_ROOT`, change this variable.
+- Keep the data folder inside your user profile. A new folder directly under `C:\` can be changed by
+  other accounts on the machine.
 - For OpenAI, leave `ENDPOINT` unset and set
   `DEXICON__EMBEDDING__PROVIDERS__external__APIKEY`.
 - For an Ollama you run yourself, leave out the five `EMBEDDING` lines, set
   `DEXICON__OLLAMA__ENDPOINT` to it, and pull `embeddinggemma`.
-- The admin password is printed once on first run. Set `DEXICON__ADMIN__PASSWORD` to choose it.
+- The admin password is printed once on first run. Set `DEXICON__ADMIN__PASSWORD` to choose it; the
+  log's advice to use `.env` applies to Compose.
 - Folders are not re-read on a timer unless `DEXICON__INDEXING__REFRESHMINUTES` is set.
 - Compose reads `.env`; a native run does not. Set each setting as an environment variable, using
-  the `DEXICON__` names under [Configuration](#configuration).
+  the names in the second column under [Configuration](#configuration). Set the port with
+  `ASPNETCORE_URLS`.
 
-To upgrade, stop Dexicon, back up the data folder and Qdrant's `storage`, pull, delete `publish`
-and build again.
+To upgrade, read the first step of [Upgrading](#upgrading). Stop Dexicon and then Qdrant, and copy
+both the data folder and Qdrant's `storage`; restoring means putting both copies back together.
+Migrations run at startup and do not reverse. Check out the new release, delete `publish` and build
+again. If the release uses a newer Qdrant, replace `qdrant.exe` too, one minor version at a time.
 
 ## Exposure
 
@@ -473,7 +485,7 @@ wanted:
   timeout so neither gives up first.
 
 `DEXICON__STORAGE__DATAPATH` (`/data`) and `DEXICON__INDEXING__WORKSPACEROOT` (`/workspaces`)
-are set by the image to match the volumes and are not meant to change. The catalogue is
+are set by the image to match the volumes and are not meant to change in a container. The catalogue is
 `catalog.db` under the data path (`DEXICON__STORAGE__CATALOGFILENAME`), and
 [backup](#backup-and-recovery) copies the whole volume.
 
