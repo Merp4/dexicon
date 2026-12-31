@@ -128,6 +128,7 @@ the shell) or `-p` overrides it. A second checkout on the same machine needs its
 | `docker-compose.gpu.yml` | Adds `deploy.resources.reservations.devices` for NVIDIA to `dexicon-ollama`. Opt-in: `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d`. |
 | `docker-compose.debug.yml` | Publishes Qdrant on **16333** (HTTP) and **16334** (gRPC) and Ollama on **21434**: deliberately not their standard ports, so it cannot collide with a stock Qdrant or Ollama already running on the host. Loopback-bound. Never part of the default up. |
 | `docker-compose.external.yml` | Drops `dexicon-ollama` and points at an instance you already run. `DEXICON_QDRANT_ENDPOINT` redirects the vector store too, though the in-stack Qdrant is left running by default. |
+| `docker-compose.no-ollama.yml` | Does not start `dexicon-ollama` (stop one that is already running) and configures one OpenAI-compatible provider, or OpenAI, from `.env`. See [ingestion](04-ingestion.md#moving-an-existing-install-off-ollama). |
 
 The base file stays boring and complete. Overlays carry everything that is a choice.
 

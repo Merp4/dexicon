@@ -116,7 +116,7 @@ public sealed class EmbeddingGeneratorFactory : IEmbeddingGeneratorFactory, IDis
                 new OllamaApiClient(HttpClientFor(name, options.Endpoint ?? _ollama.Endpoint)),
 
             EmbeddingProviderKind.OpenAI =>
-                new OpenAIClient(new ApiKeyCredential(RequireKey(name, options)))
+                OpenAiClientFor(name, options)
                     .GetEmbeddingClient(DefaultModelFor(options))
                     .AsIEmbeddingGenerator(),
 
@@ -131,6 +131,27 @@ public sealed class EmbeddingGeneratorFactory : IEmbeddingGeneratorFactory, IDis
 
             _ => throw new InvalidOperationException($"Unsupported embedding provider kind '{options.Kind}'."),
         };
+    }
+
+    private OpenAIClient OpenAiClientFor(string name, EmbeddingProviderOptions options)
+    {
+        // The SDK refuses an empty credential, so a server that takes no key is sent a placeholder.
+        var credential = new ApiKeyCredential(options.RequiresApiKey ? RequireKey(name, options) : "none");
+
+        if (string.IsNullOrWhiteSpace(options.Endpoint)) return new OpenAIClient(credential);
+
+        // Without a scheme, "localhost:8080/v1" parses with "localhost" as its scheme and fails with nothing to go on.
+        if (!Uri.TryCreate(options.Endpoint, UriKind.Absolute, out var endpoint)
+            || (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps))
+            throw new EmbeddingUnavailableException(
+                $"Provider '{name}' has an endpoint that is not an http or https address: '{options.Endpoint}'.");
+
+        return new OpenAIClient(credential, new OpenAIClientOptions
+        {
+            Endpoint = endpoint,
+            // A local server can take as long per batch as Ollama does, so it gets the same timeout.
+            NetworkTimeout = _ollama.Timeout,
+        });
     }
 
     /// <summary>
@@ -150,12 +171,9 @@ public sealed class EmbeddingGeneratorFactory : IEmbeddingGeneratorFactory, IDis
 
     private static string RequireKey(string name, EmbeddingProviderOptions options)
     {
-        var key = options.ApiKey;
+        var key = options.ResolveApiKey();
 
-        if (string.IsNullOrWhiteSpace(key) && options.ApiKeyEnvVar is { Length: > 0 } variable)
-            key = Environment.GetEnvironmentVariable(variable);
-
-        if (string.IsNullOrWhiteSpace(key))
+        if (key is null)
             throw new EmbeddingUnavailableException(
                 $"Provider '{name}' has no API key. Set the environment variable " +
                 $"'{options.ApiKeyEnvVar ?? "(none configured)"}', or supply Dexicon:Embedding:Providers:" +

@@ -999,11 +999,7 @@ public static class SystemEndpoints
                 // "Configured" means usable, not merely present. A provider whose API key
                 // is missing looks identical in a list until someone picks it and the
                 // failure surfaces at index time, an hour later and three steps away.
-                var needsKey = options.Kind is EmbeddingProviderKind.OpenAI or EmbeddingProviderKind.AzureOpenAI;
-                var hasKey = !needsKey
-                             || !string.IsNullOrWhiteSpace(options.ApiKey)
-                             || (options.ApiKeyEnvVar is { Length: > 0 } v
-                                 && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(v)));
+                var hasKey = !options.RequiresApiKey || options.ResolveApiKey() is not null;
 
                 var detail = hasKey
                     ? null
@@ -1490,7 +1486,7 @@ public static class SystemEndpoints
         {
             EmbeddingProviderKind.Ollama => configured.Endpoint ?? opts.Ollama.Endpoint,
             EmbeddingProviderKind.AzureOpenAI => configured.Endpoint ?? "(no endpoint configured)",
-            _ => configured.Endpoint ?? "https://api.openai.com/v1",
+            _ => string.IsNullOrWhiteSpace(configured.Endpoint) ? "https://api.openai.com/v1" : configured.Endpoint,
         };
     }
 

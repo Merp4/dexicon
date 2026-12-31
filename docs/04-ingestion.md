@@ -1683,6 +1683,46 @@ OPENAI_API_KEY=…
 
 An Azure OpenAI provider takes `KIND: AzureOpenAI` and an `ENDPOINT` in the same way.
 
+An `OpenAI` provider with an `ENDPOINT` uses a server that implements OpenAI's embeddings API.
+This has been tested against Ollama's `/v1` route only. Give the base URL including its version segment, as an address the Dexicon
+container can reach, and list the model under the name the server expects:
+
+```yaml
+      DEXICON__EMBEDDING__PROVIDERS__local__KIND: OpenAI
+      DEXICON__EMBEDDING__PROVIDERS__local__ENDPOINT: http://host.docker.internal:8080/v1
+      DEXICON__EMBEDDING__PROVIDERS__local__MODELS__0: nomic-embed-text-v1.5
+```
+
+To run without the bundled Ollama, add `docker-compose.no-ollama.yml`, which configures one such
+provider from three settings in `.env` (they are listed at the top of that file). If you use OpenAI
+and the provider reports no key, set `DEXICON_EMBEDDING_APIKEY`.
+
+#### Moving an existing install off Ollama
+
+Existing corpora stay on the `ollama` provider when you add the file. If Ollama is stopped, their
+searches match keywords only and indexing fails. No data is deleted.
+
+`DEXICON_EMBEDDING_MODEL` in `.env` now names the external model. If your corpora used an Ollama
+model other than `embeddinggemma`, set `DEXICON_OLLAMA_MODEL` to it. The commands below name two
+files: add every other `-f` file you use, with `docker-compose.override.yml` before
+`docker-compose.no-ollama.yml`. Keep the same files on every later `up`, or the `external` provider
+is removed.
+
+1. Start with the file and keep Ollama running:
+   `docker compose -f docker-compose.yml -f docker-compose.no-ollama.yml --profile in-stack up -d`.
+2. For each corpus, add a chunk set on the `external` provider, wait for it to finish embedding,
+   and promote it.
+3. Stop Ollama:
+   `docker compose -f docker-compose.yml -f docker-compose.no-ollama.yml stop dexicon-ollama`.
+
+A key is optional here. If the server requires one, name its variable in `APIKEYENVVAR`. The
+model has no task templates until you set them on the Embedding models screen, unless its name
+matches a built-in one. Each request is given `DEXICON__OLLAMA__TIMEOUT` to answer.
+
+Some servers shorten over-long input instead of refusing it, and then the end of a long chunk is
+not searchable. Ollama's `/v1` route does this, so configure Ollama with `KIND: Ollama`. For other
+servers, check the model's input limit and keep the chunk size under it.
+
 The configuration names **the environment variable** holding the key (`APIKEYENVVAR`).
 Configuration files get committed; environment variables do not. `ApiKey` can be set
 directly for a deployment that injects configuration from a secret store, and is never

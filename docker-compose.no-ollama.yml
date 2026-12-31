@@ -1,0 +1,41 @@
+# Embeddings from a server you already have, or from OpenAI, without the bundled Ollama.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.no-ollama.yml up -d --build
+#
+# Naming files with -f stops Compose loading docker-compose.override.yml on its own. If you have
+# one, add `-f docker-compose.override.yml` before this file.
+#
+# On an install that already has corpora, read "Moving an existing install off Ollama" in
+# docs/04-ingestion.md first.
+#
+# Set these in .env:
+#
+#   DEXICON_EMBEDDING_MODEL=nomic-embed-text-v1.5                  # required
+#   DEXICON_EMBEDDING_ENDPOINT=http://host.docker.internal:8080/v1  # leave unset for OpenAI
+#   DEXICON_EMBEDDING_APIKEY=                                      # required for OpenAI
+#
+# Needs Docker Compose 2.24.4 or later, for !override.
+
+services:
+  dexicon:
+    environment:
+      DEXICON__EMBEDDING__PROVIDER: external
+      DEXICON__EMBEDDING__MODEL: ${DEXICON_EMBEDDING_MODEL:?set DEXICON_EMBEDDING_MODEL in .env}
+      DEXICON__EMBEDDING__PROVIDERS__external__KIND: OpenAI
+      DEXICON__EMBEDDING__PROVIDERS__external__ENDPOINT: ${DEXICON_EMBEDDING_ENDPOINT:-}
+      DEXICON__EMBEDDING__PROVIDERS__external__APIKEY: ${DEXICON_EMBEDDING_APIKEY:-}
+      DEXICON__EMBEDDING__PROVIDERS__external__MODELS__0: ${DEXICON_EMBEDDING_MODEL:-}
+    # Lets a server on this machine be reached by name on Linux, as it already is on Docker Desktop.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on: !override
+      dexicon-qdrant: { condition: service_healthy }
+
+  # Not started. `--profile in-stack` starts it again.
+  dexicon-ollama:
+    profiles: ["in-stack"]
+    # DEXICON_EMBEDDING_MODEL now names the external model, which Ollama may not have.
+    environment:
+      DEXICON_EMBEDDING_MODEL: ${DEXICON_OLLAMA_MODEL:-embeddinggemma}
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list | grep -q \"${DEXICON_OLLAMA_MODEL:-embeddinggemma}\" || exit 1"]
