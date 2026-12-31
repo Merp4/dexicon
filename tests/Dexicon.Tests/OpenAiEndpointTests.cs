@@ -73,6 +73,16 @@ public sealed class OpenAiEndpointTests
             .Message.ShouldContain("DEXICON_TEST_UNSET_VARIABLE");
     }
 
+    [Fact]
+    public void AnEndpointWithoutASchemeSaysSo()
+    {
+        using var factory = Factory(new() { Kind = EmbeddingProviderKind.OpenAI, Endpoint = "localhost:8080/v1" });
+
+        Should.Throw<EmbeddingUnavailableException>(
+                () => factory.GeneratorFor(new EmbeddingTarget("local", "local-model")))
+            .Message.ShouldContain("http");
+    }
+
     private static EmbeddingGeneratorFactory Factory(EmbeddingProviderOptions provider) =>
         new(Options.Create(new DexiconOptions
         {

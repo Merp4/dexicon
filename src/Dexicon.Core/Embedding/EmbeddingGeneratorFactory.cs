@@ -138,14 +138,20 @@ public sealed class EmbeddingGeneratorFactory : IEmbeddingGeneratorFactory, IDis
         // The SDK refuses an empty credential, so a server that takes no key is sent a placeholder.
         var credential = new ApiKeyCredential(options.RequiresApiKey ? RequireKey(name, options) : "none");
 
-        return string.IsNullOrWhiteSpace(options.Endpoint)
-            ? new OpenAIClient(credential)
-            : new OpenAIClient(credential, new OpenAIClientOptions
-            {
-                Endpoint = new Uri(options.Endpoint),
-                // A local server can take as long per batch as Ollama does, so it gets the same timeout.
-                NetworkTimeout = _ollama.Timeout,
-            });
+        if (string.IsNullOrWhiteSpace(options.Endpoint)) return new OpenAIClient(credential);
+
+        // Without a scheme, "localhost:8080/v1" parses with "localhost" as its scheme and fails with nothing to go on.
+        if (!Uri.TryCreate(options.Endpoint, UriKind.Absolute, out var endpoint)
+            || (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps))
+            throw new EmbeddingUnavailableException(
+                $"Provider '{name}' has an endpoint that is not an http or https address: '{options.Endpoint}'.");
+
+        return new OpenAIClient(credential, new OpenAIClientOptions
+        {
+            Endpoint = endpoint,
+            // A local server can take as long per batch as Ollama does, so it gets the same timeout.
+            NetworkTimeout = _ollama.Timeout,
+        });
     }
 
     /// <summary>
