@@ -627,6 +627,31 @@ public sealed record SearchApiRequest(
     string? Section = null,
     string? Phrase = null);
 
+/// <summary>
+/// The passages closest to one passage of an indexed file, compared by stored vectors, so nothing is embedded.
+/// Give <paramref name="ChunkIndex"/> or <paramref name="Line"/>.
+/// </summary>
+/// <param name="Corpus">The corpus the passage is in, `corpus` or `corpus:set`: a hit's corpusName.</param>
+/// <param name="FilePath">The file of the passage.</param>
+/// <param name="SourceId">The source that holds the file, a hit's sourceId.</param>
+/// <param name="ChunkIndex">The chunk of the file, a hit's chunkIndex.</param>
+/// <param name="Line">A line of the passage, used when chunkIndex is left out.</param>
+/// <param name="SearchCorpora">
+/// The corpora to look in. Left out, every corpus you can read. A corpus on another embedding model than the
+/// passage's is not searched, and the note says so.
+/// </param>
+/// <param name="Limit">How many passages to return, 1 to 20. Left out, 5.</param>
+/// <param name="MaxCharsPerHit">Characters of each passage to return. 0 returns whole chunks.</param>
+public sealed record SimilarApiRequest(
+    string Corpus,
+    string FilePath,
+    string? SourceId = null,
+    int? ChunkIndex = null,
+    int? Line = null,
+    IReadOnlyList<string>? SearchCorpora = null,
+    int? Limit = null,
+    int? MaxCharsPerHit = null);
+
 /// <summary>A language as the index names it, and how many files of the corpora asked about are in it.</summary>
 public sealed record LanguageFiles(string Language, int Files);
 

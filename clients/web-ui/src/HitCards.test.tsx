@@ -8,10 +8,15 @@ import type { Corpus, SearchResult } from './api';
 /** What a hit card shows beyond its text, and the block "Copy all as context" puts on the clipboard. */
 const search = vi.fn();
 const fileText = vi.fn();
+const similar = vi.fn();
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
-  api: { search: (...a: unknown[]) => search(...a), fileText: (...a: unknown[]) => fileText(...a) },
+  api: {
+    search: (...a: unknown[]) => search(...a),
+    fileText: (...a: unknown[]) => fileText(...a),
+    similar: (...a: unknown[]) => similar(...a),
+  },
 }));
 
 const corpora = [{ id: 'c1', name: 'docs' }] as Corpus[];
@@ -216,5 +221,88 @@ describe('the citation of a hit without a location', () => {
 
   it('is the location when the server gives one', () => {
     expect(citationOf({ ...base, location: 'src/a.cs:5-9' } as unknown as Parameters<typeof citationOf>[0])).toBe('src/a.cs:5-9');
+  });
+});
+
+describe('More like this', () => {
+  const passage = () => hit({ chunkIndex: 3, sourceId: 's1' });
+
+  const closest = () => ({
+    passage: passage(),
+    hits: [hit({ filePath: 'docs/tokens.md', location: 'docs/tokens.md:4-9', startLine: 4, endLine: 9, chunkIndex: 1, score: 0.87, content: 'Tokens are renewed early.' })],
+    scope: [{ id: 'c1', name: 'docs', state: 'Ready' }], tookMs: 3, note: null,
+  });
+
+  it('asks for the passages closest to the hit, in the corpora searched, and lists them with their similarity', async () => {
+    similar.mockResolvedValue(closest());
+    const user = await show([passage()]);
+
+    await user.click(screen.getByRole('button', { name: 'More like this' }));
+
+    const list = await screen.findByRole('region', { name: 'More like this' });
+    expect(await within(list).findByText('docs/tokens.md:4-9')).toBeInTheDocument();
+    expect(within(list).getByText('similarity 0.87')).toBeInTheDocument();
+    expect(similar).toHaveBeenCalledWith(expect.objectContaining({
+      corpus: 'c1', sourceId: 's1', filePath: 'src/Auth/TokenService.cs', chunkIndex: 3, searchCorpora: ['c1'],
+    }));
+  });
+
+  it('opens a listed passage at its lines', async () => {
+    similar.mockResolvedValue(closest());
+    fileText.mockReturnValue(new Promise(() => {}));
+    const user = await show([passage()]);
+    await user.click(screen.getByRole('button', { name: 'More like this' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Open docs/tokens.md:4-9' }));
+
+    expect(fileText).toHaveBeenCalledWith('c1', 'docs/tokens.md');
+  });
+
+  it('closes on a second press', async () => {
+    similar.mockResolvedValue(closest());
+    const user = await show([passage()]);
+    const button = screen.getByRole('button', { name: 'More like this' });
+    await user.click(button);
+    await screen.findByRole('region', { name: 'More like this' });
+
+    await user.click(button);
+
+    expect(screen.queryByRole('region', { name: 'More like this' })).not.toBeInTheDocument();
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('shows the server message when the passage cannot be found', async () => {
+    similar.mockRejectedValue(new Error('That passage is no longer in the index. Search again.'));
+    const user = await show([passage()]);
+
+    await user.click(screen.getByRole('button', { name: 'More like this' }));
+
+    expect(await screen.findByText(/no longer in the index/)).toBeInTheDocument();
+  });
+
+  it('closes when its error is dismissed', async () => {
+    similar.mockRejectedValue(new Error('That passage is no longer in the index. Search again.'));
+    const user = await show([passage()]);
+    await user.click(screen.getByRole('button', { name: 'More like this' }));
+    await screen.findByText(/no longer in the index/);
+
+    await user.click(screen.getByRole('button', { name: /dismiss/i }));
+
+    expect(screen.queryByRole('region', { name: 'More like this' })).not.toBeInTheDocument();
+  });
+
+  it('names the chunk set of a hit that came from one', async () => {
+    similar.mockResolvedValue(closest());
+    const user = await show([hit({ chunkIndex: 3, corpusName: 'docs:fine' })]);
+
+    await user.click(screen.getByRole('button', { name: 'More like this' }));
+
+    expect(similar).toHaveBeenCalledWith(expect.objectContaining({ corpus: 'c1:fine' }));
+  });
+
+  it('is not offered for a hit that names no chunk', async () => {
+    await show([hit()]);
+
+    expect(screen.queryByRole('button', { name: 'More like this' })).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, type Corpus, type SearchHit, type TextLocation } from './api';
+import { api, type Corpus, type SearchHit, type SimilarResult, type TextLocation } from './api';
 import {
   Badge,
   Button,
@@ -14,7 +14,7 @@ import {
   SelectItem,
   Spinner,
 } from './ui';
-import { FileText, Search } from 'lucide-react';
+import { FileText, Layers, Search } from 'lucide-react';
 import { cn } from 'cn';
 import { splitOnTerms } from './lib/terms';
 import { SearchFilterPanel } from './SearchFilters';
@@ -129,6 +129,17 @@ const SCORING: Record<string, string> = {
   keyword: 'How well the words match. Rare words count for more (IDF)',
 };
 
+/**
+ * A corpus as a request names it: by id, because a kept result outlives a rename. The chunk set is in the name only, as
+ * `docs:fine`, so it is taken from there.
+ */
+function corpusRef(id: string, name?: string | null): string {
+  return id + (name?.match(/:.*$/)?.[0] ?? '');
+}
+
+/** Where to open the viewer: a hit, or a copy of one. */
+type Place = Pick<SearchHit, 'corpusId' | 'corpusName' | 'filePath' | 'startLine' | 'endLine'>;
+
 export function SearchView({
   corpora,
   corporaListed = true,
@@ -150,6 +161,15 @@ export function SearchView({
   const { state, setState, begin, isLatest } = store ?? own;
   const { draft, result, error, explain, filtersOpen, busy, scopeNotice, pendingRun } = state;
   const [viewing, setViewing] = useHeld<OpenFile | null>(openFile, null);
+  // The hit whose "More like this" list is open. By the object, so that a new search closes it.
+  const [likened, setLikened] = useState<SearchHit | null>(null);
+
+  const openPlace = (place: Place) => setViewing({
+    corpus: corpusRef(place.corpusId, place.corpusName),
+    path: place.filePath,
+    line: place.startLine,
+    through: place.endLine,
+  });
   const inputRef = useRef<HTMLInputElement>(null);
 
   const { query, mode, limit, section } = draft;
@@ -414,14 +434,7 @@ export function SearchView({
                     {h.corpusName && (
                       <Button
                         className="px-2 py-0.5 text-xs"
-                        onClick={() => setViewing({
-                          // The corpus by id, because a kept result outlives a rename. The set is in the name only:
-                          // a hit from `docs:fine` opens that set's copy of the file.
-                          corpus: h.corpusId + (h.corpusName?.match(/:.*$/)?.[0] ?? ''),
-                          path: h.filePath,
-                          line: h.startLine,
-                          through: h.endLine,
-                        })}
+                        onClick={() => openPlace(h)}
                       >
                         <FileText />
                         Open
@@ -429,16 +442,7 @@ export function SearchView({
                     )}
                   </header>
                   {h.sameTextAt && h.sameTextAt.length > 0 && (
-                    <SameText
-                      places={h.sameTextAt}
-                      beside={h}
-                      onOpen={(place) => setViewing({
-                        corpus: place.corpusId + (place.corpusName?.match(/:.*$/)?.[0] ?? ''),
-                        path: place.filePath,
-                        line: place.startLine,
-                        through: place.endLine,
-                      })}
-                    />
+                    <SameText places={h.sameTextAt} beside={h} onOpen={openPlace} />
                   )}
                   {h.symbols && h.symbols.length > 0 && (
                     <ul aria-label="Symbols" className="mb-2 flex flex-wrap gap-1.5">
@@ -448,6 +452,27 @@ export function SearchView({
                     </ul>
                   )}
                   <Snippet content={h.content} language={h.language} query={result.query} />
+                  {h.corpusName && h.chunkIndex != null && (
+                    <>
+                      <Button
+                        className="mt-2 px-2 py-0.5 text-xs"
+                        aria-expanded={likened === h}
+                        title="Show the passages of other files that are closest in meaning to this one"
+                        onClick={() => setLikened(likened === h ? null : h)}
+                      >
+                        <Layers />
+                        More like this
+                      </Button>
+                      {likened === h && (
+                        <MoreLikeThis
+                          hit={h}
+                          corpora={result.scope.map((s) => corpusRef(s.id, s.name))}
+                          onOpen={openPlace}
+                          onClose={() => setLikened(null)}
+                        />
+                      )}
+                    </>
+                  )}
                 </article>
               ))}
             </div>
@@ -472,6 +497,71 @@ export function SearchView({
         />
       )}
     </div>
+  );
+}
+
+/** The passages closest to a hit, from the corpora its search looked in. Asked for when the list is opened. */
+function MoreLikeThis({ hit, corpora, onOpen, onClose }: {
+  hit: SearchHit;
+  corpora: string[];
+  onOpen: (place: Place) => void;
+  onClose: () => void;
+}) {
+  const [found, setFound] = useState<SimilarResult | null>(null);
+  const [error, setError] = useState<unknown>(null);
+
+  useEffect(() => {
+    let current = true;
+    api.similar({
+      corpus: corpusRef(hit.corpusId, hit.corpusName),
+      sourceId: hit.sourceId,
+      filePath: hit.filePath,
+      chunkIndex: hit.chunkIndex,
+      searchCorpora: corpora,
+      maxCharsPerHit: 600,
+    }).then(
+      (answer) => { if (current) setFound(answer); },
+      (err) => { if (current) setError(err); },
+    );
+    return () => { current = false; };
+    // Once, for the hit the list was opened on.
+  }, []);
+
+  return (
+    <section aria-label="More like this" className="mt-2 grid gap-2 border-l-2 border-border pl-3">
+      {/* Dismissing the error closes the list: it was asked for once, so there is nothing left to show in it. */}
+      <ErrorBanner error={error} onDismiss={onClose} />
+      {!found && !error && <p className="dim flex items-center gap-2 text-xs"><Spinner /> Looking for similar passages</p>}
+      {found?.note && <Notice tone="warn">{found.note}</Notice>}
+      {/* The hit's own card lists its copies when the search collapsed them, so this is for a search that did not. */}
+      {!hit.sameTextAt?.length && found?.passage.sameTextAt && found.passage.sameTextAt.length > 0 && (
+        <SameText places={found.passage.sameTextAt} beside={hit} onOpen={onOpen} />
+      )}
+      {found && found.hits.length === 0 && (
+        <p className="dim text-xs">No passage from another file to show.</p>
+      )}
+      {found?.hits.map((like) => (
+        <div key={`${like.corpusId}-${like.sourceId}-${like.filePath}`} className="min-w-0">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            <code className="mono min-w-0 truncate text-xs font-semibold" title={citationOf(like)}>
+              {copyLabel(like, hit, citationOf(like))}
+            </code>
+            {like.section && <span className="dim shrink-0 text-xs">· {like.section}</span>}
+            <span className="flex-1" />
+            {like.score != null && (
+              <span className="mono dim text-xs" title="Cosine similarity to the passage above. 1 is identical">
+                {`similarity ${like.score.toFixed(2)}`}
+              </span>
+            )}
+            <Button className="px-2 py-0.5 text-xs" aria-label={`Open ${citationOf(like)}`} onClick={() => onOpen(like)}>
+              <FileText />
+              Open
+            </Button>
+          </div>
+          <Snippet content={like.content} language={like.language} query="" />
+        </div>
+      ))}
+    </section>
   );
 }
 

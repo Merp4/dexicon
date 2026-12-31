@@ -458,6 +458,29 @@ thing, which is what resources are for, and D-11 treats the tool count as a budg
 agent pays on every turn. For workspace corpora an agent can usually read the real
 file faster anyway; this path exists for uploads and for agents without filesystem access.
 
+## More like this
+
+`POST /api/similar`, the **More like this** button and the `find_similar` MCP tool return the passages closest to one
+that is already indexed. The query is that passage's stored dense vector, so nothing is embedded and no words are
+matched.
+
+- The request names the passage by corpus, file path and either its chunk index or one of its lines.
+- At most one passage is returned for each file, and none from the file the passage is in, or from the same document
+  in another format beside it. A chunk with the same text as another chunk of that file is left out, so a copy of the
+  file does not return the rest of it. A file with exactly the same
+  text as the passage is listed on it in `sameTextAt` instead of returned, by the rule search uses
+  ([D-65](decisions.md#d-65-results-with-identical-text-are-one-result)).
+- `score` is the cosine similarity to the passage. There is no threshold: the closest passages are returned however far
+  away they are.
+- Vectors of two embedding models cannot be compared, so only corpora in the passage's vector collection are searched,
+  and the note names the others.
+- The search filters (path, file type, symbol, section, phrase) do not apply.
+- It is not recorded in the search log, which holds queries.
+
+The store is asked for 40 times the `limit`, at most 400, because one other file can hold many of the closest chunks.
+When the store returns as many chunks as were asked for and fewer than `limit` results remain, the note says how many are
+listed.
+
 ## The search log
 
 Every search that returns a result leaves one row in the catalogue, written after the result is built and off the request

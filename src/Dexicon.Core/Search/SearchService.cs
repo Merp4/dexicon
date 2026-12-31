@@ -90,7 +90,7 @@ public sealed record SearchResult
     public sealed record ScopeEntry(string Id, string Name, CorpusState State);
 }
 
-public sealed class SearchService(
+public sealed partial class SearchService(
     ScopeResolver scopes,
     IVectorStore vectors,
     IEmbeddingService embedder,
@@ -257,34 +257,7 @@ public sealed class SearchService(
             foreach (var hit in ordered)
                 hit.Content = SearchPresentation.Window(hit.Content, queryText, request.MaxCharsPerHit, phrase);
 
-        // An agent that searches a half-built index and gets nothing concludes the code
-        // does not exist. Telling it the index is incomplete costs one sentence.
-        // The SET's state, not the corpus's: a corpus is "indexing" while a replacement
-        // set backfills, but the set being searched is complete and so are its results.
-        //
-        // A job alone does not mean that: a scheduled refresh of an indexed set usually finds nothing to do.
-        string Unfinished(bool building) => string.Join(", ", scope.Targets
-            .Where(t => unfinished.TryGetValue(t.Set.Id, out var b) && b == building).Select(t => $"'{t.QualifiedName}'"));
-
-        var notes = new List<string>();
-        if (Unfinished(building: true) is { Length: > 0 } being)
-            notes.Add($"Corpus {being} is still indexing; results are incomplete.");
-        if (Unfinished(building: false) is { Length: > 0 } refreshed)
-            notes.Add($"Corpus {refreshed} is being refreshed; files it has not finished indexing can be missing from these results.");
-
-        // The last outcome of a set whose source was out of reach, or whose files failed to embed. Search keeps
-        // answering from what was indexed before, so without this an agent reads month-old results as current.
-        // The date is the last pass that completed, which a failed pass does not move. Read from the stored state,
-        // so a job in progress does not hide it.
-        var unavailable = scope.Targets.Where(t => t.Set.State == CorpusState.Unavailable).ToList();
-        if (unavailable.Count > 0)
-            notes.Add($"Corpus {Described(unavailable)} could not read all of its source on its last pass, "
-                      + "so some results can be from an earlier pass.");
-
-        var failedToEmbed = scope.Targets.Where(t => t.Set.State == CorpusState.Degraded).ToList();
-        if (failedToEmbed.Count > 0)
-            notes.Add($"Corpus {Described(failedToEmbed)} had files that failed to embed on its last pass; "
-                      + "they are missing from results until a later pass indexes them.");
+        var notes = IndexNotes(scope.Targets, unfinished);
 
         if (collapsed)
             notes.Add($"{ordered.Count} of {request.Limit} asked for: the other matches came from files already listed, or had the same text as a result. "
@@ -329,6 +302,41 @@ public sealed class SearchService(
             TookMs = sw.ElapsedMilliseconds,
             Note = note,
         };
+    }
+
+    /// <summary>What a reader has to be told about the state of the sets that were searched.</summary>
+    private static List<string> IndexNotes(IReadOnlyList<ScopedCorpus> targets, IReadOnlyDictionary<string, bool> unfinished)
+    {
+        // An agent that searches a half-built index and gets nothing concludes the code
+        // does not exist. Telling it the index is incomplete costs one sentence.
+        // The SET's state, not the corpus's: a corpus is "indexing" while a replacement
+        // set backfills, but the set being searched is complete and so are its results.
+        //
+        // A job alone does not mean that: a scheduled refresh of an indexed set usually finds nothing to do.
+        string Unfinished(bool building) => string.Join(", ", targets
+            .Where(t => unfinished.TryGetValue(t.Set.Id, out var b) && b == building).Select(t => $"'{t.QualifiedName}'"));
+
+        var notes = new List<string>();
+        if (Unfinished(building: true) is { Length: > 0 } being)
+            notes.Add($"Corpus {being} is still indexing; results are incomplete.");
+        if (Unfinished(building: false) is { Length: > 0 } refreshed)
+            notes.Add($"Corpus {refreshed} is being refreshed; files it has not finished indexing can be missing from these results.");
+
+        // The last outcome of a set whose source was out of reach, or whose files failed to embed. Search keeps
+        // answering from what was indexed before, so without this an agent reads month-old results as current.
+        // The date is the last pass that completed, which a failed pass does not move. Read from the stored state,
+        // so a job in progress does not hide it.
+        var unavailable = targets.Where(t => t.Set.State == CorpusState.Unavailable).ToList();
+        if (unavailable.Count > 0)
+            notes.Add($"Corpus {Described(unavailable)} could not read all of its source on its last pass, "
+                      + "so some results can be from an earlier pass.");
+
+        var failedToEmbed = targets.Where(t => t.Set.State == CorpusState.Degraded).ToList();
+        if (failedToEmbed.Count > 0)
+            notes.Add($"Corpus {Described(failedToEmbed)} had files that failed to embed on its last pass; "
+                      + "they are missing from results until a later pass indexes them.");
+
+        return notes;
     }
 
     /// <summary>The corpora of a note, each with when its set last finished a pass, or that it never has.</summary>
