@@ -2,13 +2,19 @@
 #
 #   docker compose -f docker-compose.yml -f docker-compose.no-ollama.yml up -d --build
 #
+# Naming files with -f stops Compose loading docker-compose.override.yml on its own. If you have
+# one, add `-f docker-compose.override.yml` before this file.
+#
+# On an install that already has corpora, read "Moving an existing install off Ollama" in
+# docs/04-ingestion.md first.
+#
 # Set these in .env:
 #
 #   DEXICON_EMBEDDING_MODEL=nomic-embed-text-v1.5                  # required
 #   DEXICON_EMBEDDING_ENDPOINT=http://host.docker.internal:8080/v1  # leave unset for OpenAI
 #   DEXICON_EMBEDDING_APIKEY=                                      # required for OpenAI
 #
-# Needs Docker Compose 2.24 or later, for !reset and !override.
+# Needs Docker Compose 2.24.4 or later, for !override.
 
 services:
   dexicon:
@@ -25,4 +31,6 @@ services:
     depends_on: !override
       dexicon-qdrant: { condition: service_healthy }
 
-  dexicon-ollama: !reset null
+  # Not started. `--profile in-stack` starts it again.
+  dexicon-ollama:
+    profiles: ["in-stack"]

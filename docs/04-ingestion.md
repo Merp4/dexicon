@@ -1694,7 +1694,20 @@ container can reach, and list the model under the name the server expects:
 ```
 
 To run without the bundled Ollama, add `docker-compose.no-ollama.yml`, which configures one such
-provider from three settings in `.env` (they are listed at the top of that file).
+provider from three settings in `.env` (they are listed at the top of that file). If you use OpenAI
+and the provider reports no key, set `DEXICON_EMBEDDING_APIKEY`.
+
+#### Moving an existing install off Ollama
+
+Existing corpora stay on the `ollama` provider when you add the file. If Ollama is stopped, their
+searches match keywords only and indexing fails. No data is deleted.
+
+1. Start with the file and keep Ollama running:
+   `docker compose -f docker-compose.yml -f docker-compose.no-ollama.yml --profile in-stack up -d`.
+2. For each corpus, add a chunk set on the `external` provider, wait for it to finish embedding,
+   and promote it.
+3. Stop Ollama:
+   `docker compose -f docker-compose.yml -f docker-compose.no-ollama.yml stop dexicon-ollama`.
 
 A key is optional here. If the server requires one, name its variable in `APIKEYENVVAR`. The
 model has no task templates until you set them on the Embedding models screen, unless its name
