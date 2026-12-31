@@ -16,15 +16,22 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
-## Unreleased
+## 0.15.0 — 2026-12-31
+
+A preview of what a source would index, a `list_files` MCP tool, and fixes to cases where a refresh removed files that
+still existed and where a page that failed to load looked empty.
 
 ### ⚠️ Upgrading
 
+- **No database migrations.** Nothing is re-chunked, no key's scopes or corpora change, and there are no new settings.
+- **The skill is at `dexicon-skill-version: 15`.** It describes `list_files`, which every key with the `search` scope
+  gets on upgrade. To update the skill, run `scripts/install-mcp.ps1 -What skill`, adding `-Scope project -Project <dir>`
+  for a project install. `dexicon-corpora.py` stays at `dexicon-hook-version: 3`.
 - **A `.gitignore` or `.git/info/exclude` that the server cannot open is now reported on the job.** The job finishes `degraded` and the corpus reads `unavailable` until the server can open the file. For a file in a subfolder, excluding the folder also clears it. At the source's root, turning off `use_gitignore` does. Earlier releases logged a warning and applied the other rules without it.
 
 ### Added
 
-- **Preview files before saving a source.** The **Add source** and **Edit source** dialogs have a **Preview files** button that lists what the settings would index, and what is skipped and why. It also says which files would be added to and removed from the ones indexed now. Nothing is saved. The button calls `POST /api/corpora/{name}/sources/preview`, which needs an administrator.
+- **Preview files before saving a source.** The **Add source** and **Edit source** dialogs have a **Preview files** button that lists what the settings would index, and what is skipped and why. It also says which files would be added to and removed from the ones indexed now. The counts cover every file, and each list shows the first ones. Nothing is saved. Commit history sources have no preview. The button calls `POST /api/corpora/{name}/sources/preview`, which needs an administrator.
 - **Agents can list the files in a corpus** with the new `list_files` MCP tool. Keys with the `search` scope have it.
   It lists each file's path, by source folder, and marks a file that is not fully indexed. The `dexicon-search` skill
   is at `dexicon-skill-version: 15`.
@@ -32,7 +39,7 @@ with no section here fails its release rather than publishing an undescribed one
 ### Fixed
 
 - A `.gitignore` or `.git/info/exclude` that cannot be opened no longer makes a refresh remove files that its `!` lines had included, or index files that it excluded. The refresh leaves its folder as it was, which for `.git/info/exclude` or a `.gitignore` at the source's root is the whole source.
-- Adding a source over a folder or file that the server cannot read no longer removes it from the index. The source above keeps its copy until the new source can read the file. The same applies where the new source's ignore files cannot be opened or used.
+- Adding a source over a folder or file that the server cannot read no longer removes it from the index. The source above keeps its copy until the new source can read the file. The same applies where the new source's ignore files cannot be opened or used. While a pass moves files to a new source, a search can find them twice.
 - The Jobs, Documents and Access pages say when their list could not be loaded and offer another try, where they
   showed it as empty.
 - The New key dialog and the corpus choice on Documents no longer say there are no corpora when the corpus list has
@@ -41,8 +48,9 @@ with no section here fails its release rather than publishing an undescribed one
   stayed on "Loading..." under an error.
 - The corpus, Search history, Approvals and Embedding models pages offer another try when their first load fails,
   where they stayed on "Loading...".
-- The **Choose file** button for importing a configuration has a pointer cursor and a hover state, and so does the
-  text beside a checkbox.
+- The **Choose file** button for importing a configuration has a pointer cursor and a hover state. The text beside a
+  checkbox has a pointer cursor.
+- On the Embedding models page, the list of a provider's models stays on screen when reading it again fails.
 - **The error for an unknown file in a `dexicon://` resource no longer sends the agent to the corpus summary for a
   list of files.** The summary holds counts and sources.
 - **`get_context` and the `dexicon://` file resource say when a file has no text, failed, was skipped or is waiting to
