@@ -22,6 +22,12 @@ with no section here fails its release rather than publishing an undescribed one
 
 - **A `.gitignore` or `.git/info/exclude` that the server cannot open is now reported on the job.** The job finishes `degraded` and the corpus reads `unavailable` until the server can open the file. For a file in a subfolder, excluding the folder also clears it. At the source's root, turning off `use_gitignore` does. Earlier releases logged a warning and applied the other rules without it.
 
+### Added
+
+- **Agents can list the files in a corpus** with the new `list_files` MCP tool. Keys with the `search` scope have it.
+  It lists each file's path, by source folder, and marks a file that is not fully indexed. The `dexicon-search` skill
+  is at `dexicon-skill-version: 15`.
+
 ### Fixed
 
 - A `.gitignore` or `.git/info/exclude` that cannot be opened no longer makes a refresh remove files that its `!` lines had included, or index files that it excluded. The refresh leaves its folder as it was, which for `.git/info/exclude` or a `.gitignore` at the source's root is the whole source.
@@ -36,6 +42,11 @@ with no section here fails its release rather than publishing an undescribed one
   where they stayed on "Loading...".
 - The **Choose file** button for importing a configuration has a pointer cursor and a hover state, and so does the
   text beside a checkbox.
+- **The error for an unknown file in a `dexicon://` resource no longer sends the agent to the corpus summary for a
+  list of files.** The summary holds counts and sources.
+- **`get_context` and the `dexicon://` file resource say when a file has no text, failed, was skipped or is waiting to
+  be indexed.** They used to answer that there was no such file, except that the resource already reported a file with
+  no text.
 
 ## 0.14.1 — 2026-12-31
 

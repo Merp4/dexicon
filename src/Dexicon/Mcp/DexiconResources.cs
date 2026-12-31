@@ -54,7 +54,7 @@ public sealed class DexiconResources
         Title = "Indexed file text",
         MimeType = "text/plain")]
     [System.ComponentModel.Description(
-        "The full extracted text of one indexed file. Use the file path from search_index, without the line range or anchor after it.")]
+        "The full extracted text of one indexed file. Use a file path from search_index or list_files, without the line range or anchor after it.")]
     public static async Task<string> FileAsync(
         RequestContext rc,
         ScopeResolver scopes,
@@ -83,12 +83,9 @@ public sealed class DexiconResources
             // first. Saying the path is wrong sends the reader to check a right one.
             var state = await documents.StatusAtAsync(corpus.Id, target.Set.Id, path, ct);
 
-            throw new McpException(state is { Status: FileStatus.Empty } empty
-                ? $"'{DexiconTools.Echo(path)}' is indexed in corpus '{DexiconTools.Echo(corpus.Name)}' and has no text: " +
-                  $"{DexiconTools.Echo(empty.Detail ?? "no extractable text content", DexiconTools.MessageMax)}."
-                : $"No indexed file '{DexiconTools.Echo(path)}' in corpus '{DexiconTools.Echo(corpus.Name)}'. " +
-                  "Use the path from search_index, without the line range or anchor after it; browse dexicon://corpus/" +
-                  $"{DexiconTools.Echo(corpus.Name)} for what the corpus contains.");
+            throw new McpException(DexiconTools.Unreadable(path, corpus.Name, state)
+                ?? $"No indexed file '{DexiconTools.Echo(path)}' in corpus '{DexiconTools.Echo(corpus.Name)}'. " +
+                   "Use the path from search_index or list_files, without the line range or anchor after it.");
         }
 
         // A path two sources of the corpus hold is two files. The one with the most chunks

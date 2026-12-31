@@ -40,7 +40,7 @@ normal local-development case. See [07](07-auth.md).
 
 ## Naming a corpus and a chunk set
 
-The tools that read the index (`search_index`, `get_context`, `index_status`) and the
+The tools that read the index (`search_index`, `list_files`, `get_context`, `index_status`) and the
 `dexicon://` resources accept either form:
 
 ```
@@ -74,12 +74,12 @@ Corpus 'books' has no chunk set named 'nope'. Its sets: default, fine.
 
 ## Tools
 
-Five tools, three more for a key holding `configure` or `configure-with-approval`, one more for
+Six tools, three more for a key holding `configure` or `configure-with-approval`, one more for
 the latter, and two more for a key holding
 `propose`. The count is a design
 constraint: every tool definition is context an agent pays for on every turn, and a
 surface of thirty tools measurably degrades smaller models. So a key is listed only the
-tools its scopes let it call: the four that read the index need `search`, `index_refresh`
+tools its scopes let it call: the five that read the index need `search`, `index_refresh`
 needs `ingest`, the [configuration tools](#configuration-tools) need `configure` or
 `configure-with-approval`, and
 [`propose_removal` and `removal_status`](#propose_removal) need `propose`.
@@ -173,6 +173,37 @@ cannot answer anything, and listed identically to a full one it reads as a reaso
 to look, costing the agent a call to discover otherwise. "Still indexing" and "empty" are
 reported distinctly, because the first is worth retrying and the second is not.
 
+### `list_files`
+
+`(corpus, pathContains?, limit = 100, offset = 0)`: the files of a corpus, for an agent that
+wants to know what the corpus holds before it searches, or needs a path for `get_context`.
+`corpus` is `corpus` or `corpus:set`. `pathContains` keeps the files whose path holds that
+text, where the path is relative to the file's source folder and case is ignored for A to Z.
+`limit` is clamped to 1-500.
+
+```
+'api-repo': files 1-100 of 214.
+
+Source folder repos/api:
+  docs/auth.md
+  src/Auth/TokenService.cs
+  ...
+
+Source folder repos/api-contracts:
+  openapi.yaml  (failed to index)
+
+For the next files, call again with offset: 100.
+```
+
+Each path is written as `get_context` takes it. Where two sources of the corpus hold one path,
+`get_context` reads one of them ([below](#get_context)). With more than one source, each group
+of files has a heading with its source folder. The heading for uploads is `Uploaded files:`,
+and the heading of a git history source ends `(git history)`. A file that is not fully indexed
+is marked `(not indexed yet)`, `(no text, not searchable)`, `(failed to index)` or `(skipped)`.
+Search can still return an earlier version of a file marked failed or not indexed yet.
+`list_files` reads the catalogue, the same query as `GET /api/corpora/{name}/files`, and does
+not contact the vector store.
+
 ### `get_context`
 
 `(corpus, filePath, aroundLine, before = 30, after = 30, lineNumbers = true)`:
@@ -205,7 +236,7 @@ from that span, `120` to read the hit and `160` to read on past it, never the sp
 `filePath` is the path without the `:start-end` range (or `:line`, for a hit of one line) or the `#page=`, `#chapter=` or
 `#slide=` anchor that `search_index` prints after it. The lookup matches the stored path
 exactly, so a path with its anchor finds nothing: `No indexed file 'moby-dick.epub#chapter=7'
-in corpus 'books'. Check that the path is the one search_index returned, without the line range or anchor after it.`
+in corpus 'books'. Check that the path is one that search_index or list_files returned, without the line range or anchor after it.`
 
 `lineNumbers` prefixes each line with its number in the file, on by default. The passage
 is what a model reads before quoting or editing, and the alternative is counting lines
@@ -494,13 +525,14 @@ section shows.
 
 | Condition | Message |
 |---|---|
-| Unknown corpus, `search_index`, `get_context`, `index_status`, resources | `Unknown corpus 'api'. Corpora this key can reach: api-repo, rfc-library.` |
+| Unknown corpus, `search_index`, `list_files`, `get_context`, `index_status`, resources | `Unknown corpus 'api'. Corpora this key can reach: api-repo, rfc-library.` |
 | Unknown corpus, `index_refresh`, `propose_removal`, configuration tools | `No corpus named 'api' is reachable by key 'claude-code'. Corpora this key can reach: api-repo, rfc-library.` |
 | No reachable corpora, `search_index` | `Key 'claude-code' can reach no corpora. Create one in the UI, or check which corpora this key is mapped to under Access.` |
 | Dimension mismatch | `Collection '<collection>' was indexed with 768-dimension vectors but the configured model produces 1024. A chunk set keeps the vector size that it was created with. Restore the original model, or add a chunk set that uses the current model and promote it. Keyword search still works.` |
 | Key lacks the scope | `This key has scopes [search] and needs 'ingest'. Whoever runs Dexicon can grant it on the Access page.` A `dexicon://` resource ends the message after `needs 'search'.` |
 | No principal on the request | `Not authenticated. Add an Authorization: Bearer dex_… header to the MCP server configuration.` |
-| No such file, `get_context` | `No indexed file 'src/Missing.cs' in corpus 'api-repo'. Check that the path is the one search_index returned, without the line range or anchor after it.` |
+| No such file, `get_context` | `No indexed file 'src/Missing.cs' in corpus 'api-repo'. Check that the path is one that search_index or list_files returned, without the line range or anchor after it.` |
+| Listed file with nothing to read, `get_context` and the file resource | `'docs/scan.pdf' is in corpus 'api-repo' but failed to index: <reason>.` A skipped file says `was skipped`, a file that is waiting says `is not indexed yet`, and a file with no text says `is indexed in corpus 'api-repo' and has no text`. |
 | Line past the end, `get_context` | `'docs/auth.md' in corpus 'api-repo' has no line 900; it runs to line 120.` |
 | Argument of the wrong shape | `corpus takes a name or a list of names, not a number.` |
 

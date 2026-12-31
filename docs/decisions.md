@@ -282,6 +282,9 @@ still listed at most these five.
 tools, `propose_removal` and `removal_status`, listed only for a key granted `propose`. A key
 holding every scope is listed ten.
 
+**Amended by** [D-64](#d-64-a-tool-that-lists-the-files-of-a-corpus) (2026-12-30): a read tool,
+`list_files`, for the files of a corpus.
+
 ---
 
 ### D-12 Stateless streamable HTTP, MCP 2026-07-28
@@ -3557,3 +3560,15 @@ files stay in the server, which reads them with its own code.
 - The child is not a sandbox. It runs as the same user with the same access to the filesystem.
 - The largest real documents measured peaked at 1.34 GB (12.8 million characters of PDF text) and took up to 57 s.
 
+### D-64 A tool that lists the files of a corpus
+
+**Context.** An agent could search a corpus and read a file whose path it had, but not ask what
+files the corpus holds. A question such as "which books are here on this subject?" was answered
+from whichever files the searches happened to return.
+
+**Decision.** `list_files(corpus, pathContains?, limit, offset)`, listed for a key with `search`.
+It reads the catalogue through the query the web UI's file list uses.
+
+**Rejected.** An argument on `list_corpora`, which would give one tool two replies of different
+shapes, one of them paged. Adding the file list to the corpus resource, because not every client reads
+resources.
