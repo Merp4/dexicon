@@ -156,7 +156,13 @@ export function CorpusDetail({
         return c.id;
       },
       (e: unknown) => {
-        if (latest()) setProblem(isUnknownCorpus(e) ? 'missing' : 'failed');
+        if (latest()) {
+          // The id this page held is gone, and a corpus may since have been created under the name.
+          if (known && isUnknownCorpus(e)) {
+            held.current = null;
+            void load();
+          } else setProblem(isUnknownCorpus(e) ? 'missing' : 'failed');
+        }
         throw e;
       },
     );
@@ -189,8 +195,9 @@ export function CorpusDetail({
     try {
       await Promise.all([corpusLoad, filesLoad]);
     } catch (e) {
-      // A missing corpus is said by the page itself, where its content would be.
-      if (latest() && !isUnknownCorpus(e)) onError(e);
+      // The page itself says that a corpus is missing, so no banner repeats it. Only the corpus read decides that.
+      const missing = await corpusLoad.then(() => false, isUnknownCorpus);
+      if (latest() && !missing) onError(e);
     }
 
     // Its own call, and a failure here does not reach onError: a coverage report that
@@ -270,7 +277,7 @@ export function CorpusDetail({
     return (
       <Empty
         title="This corpus could not be loaded"
-        hint="The reason is shown above."
+        hint="Check that Dexicon is running, then try again."
         action={<Button onClick={() => { onError(null); setProblem(null); void load(); }}>Try again</Button>}
       />
     );

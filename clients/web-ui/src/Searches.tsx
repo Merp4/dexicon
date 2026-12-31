@@ -216,8 +216,10 @@ export function SearchesView({
         ? (
           <Empty
             title="The searches could not be loaded"
-            hint="The reason is shown above."
-            action={<Button onClick={() => { onError(null); void log.refetch(); }}>Try again</Button>}
+            hint="Check that Dexicon is running, then try again."
+            action={(
+              <Button disabled={log.isFetching} onClick={() => { onError(null); void log.refetch(); }}>Try again</Button>
+            )}
           />
         )
         : <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>

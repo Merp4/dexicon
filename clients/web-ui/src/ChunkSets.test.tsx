@@ -770,6 +770,21 @@ describe('measuring a model', () => {
   /** The first model's button. The list holds two, and this is about one of them. */
   const testLimits = () => screen.getAllByRole('button', { name: /Test limits/ })[0];
 
+  it('offers another try when the providers cannot be read, rather than staying on Loading', async () => {
+    const user = userEvent.setup();
+    listEmbeddingProviders.mockRejectedValueOnce(new ApiError(500, 'Server error')).mockResolvedValue({
+      default: 'ollama',
+      providers: [{ name: 'ollama', kind: 'ollama', managed: true, configured: true, detail: null }],
+    });
+    render(<ModelsView />);
+
+    expect(await screen.findByText('The models could not be loaded')).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findAllByRole('button', { name: /Test limits/ })).not.toHaveLength(0);
+  });
+
   it('says how long it has been measuring, rather than spinning in silence', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   api,
@@ -682,7 +682,11 @@ export function ModelsView() {
   const [editingProfile, setEditingProfile] = useState<EmbeddingModelInfo | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
 
-  useEffect(() => {
+  // The models are listed for a provider, so without the providers there is nothing to wait for.
+  const [noProviders, setNoProviders] = useState(false);
+  const loadProviders = useCallback(() => {
+    setNoProviders(false);
+    setError(null);
     api
       .listEmbeddingProviders()
       .then((r) => {
@@ -690,8 +694,12 @@ export function ModelsView() {
         setDefaultProvider(r.default);
         setProvider((current) => current || r.default);
       })
-      .catch((e) => setError(e));
+      .catch((e) => {
+        setError(e);
+        setNoProviders(true);
+      });
   }, []);
+  useEffect(() => { loadProviders(); }, [loadProviders]);
 
   const refresh = async (name = provider) => {
     if (!name) return;
@@ -935,7 +943,13 @@ export function ModelsView() {
 
       {note && <Notice tone="warn">{note}</Notice>}
 
-      {loading ? (
+      {noProviders ? (
+        <Empty
+          title="The models could not be loaded"
+          hint="Check that Dexicon is running, then try again."
+          action={<Button onClick={loadProviders}>Try again</Button>}
+        />
+      ) : loading ? (
         <Empty title="Loading…" />
       ) : (
         <div className="card p-0 overflow-hidden">
