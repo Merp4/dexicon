@@ -77,6 +77,18 @@ public sealed class SearchRenderTests
     }
 
     [Fact]
+    public void AHitNamesItsOwnFolderWhenOnlyACopyIsInAnother()
+    {
+        var hit = Hit("LICENSE", sourceRoot: "repos/a");
+        hit.SameTextAt = [Copy("LICENSE", "repos/b")];
+
+        var text = DexiconTools.Render(Result(hit));
+
+        text.ShouldContain("LICENSE:10-20  · in repos/a\n");
+        text.ShouldContain("LICENSE:10-20 (in repos/b)\n");
+    }
+
+    [Fact]
     public void AHitWithManyCopiesNamesFiveAndCountsTheRest()
     {
         var hit = Hit("notes.md");

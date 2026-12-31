@@ -232,11 +232,13 @@ public sealed class SearchService(
         // promote the next distinct hit rather than leave a gap, so the limit is applied
         // last; the vector query over-fetches above for the same reason.
         //
-        // Equal scores, which two copies of one file have, are ordered by path: the shortest first, so the copy shown
-        // is the one nearest the root of its source and is the same one on every search.
+        // Copies of one file can score the same. Equal scores are ordered by path, the shorter first, then by source
+        // folder and corpus, so the copy shown does not depend on the order the store answered in.
         var ranked = hits.OrderByDescending(h => h.Score)
             .ThenBy(h => h.FilePath.Length)
-            .ThenBy(h => h.FilePath, StringComparer.Ordinal);
+            .ThenBy(h => h.FilePath, StringComparer.Ordinal)
+            .ThenBy(h => h.SourceRoot, StringComparer.Ordinal)
+            .ThenBy(h => h.CorpusName, StringComparer.Ordinal);
 
         var ordered = request.DistinctTitles
             ? SearchPresentation.DistinctByTitle(ranked, request.Limit).ToList()
@@ -284,8 +286,8 @@ public sealed class SearchService(
                       + "they are missing from results until a later pass indexes them.");
 
         if (collapsed)
-            notes.Add($"{ordered.Count} of {request.Limit} asked for: the rest repeated a document or its text. "
-                      + "To see every copy, turn off \"one hit per title\".");
+            notes.Add($"{ordered.Count} of {request.Limit} asked for: the other matches came from files already listed, or had the same text as a result. "
+                      + "To see them, turn off \"one hit per title\".");
 
         if (TermlessKeywordNote(phrase, sparse.IsEmpty, ordered.Count, request.Mode, groups, degradedGroups) is { } termless)
             notes.Add(termless);

@@ -202,10 +202,12 @@ public static class SearchPresentation
     /// spends a slot on a book the reader already has.
     ///
     /// A file copied into other folders has a different title in each, so copies are matched by their text instead. A
-    /// hit whose text is the text of a kept hit is listed on that hit in <see cref="SearchHit.SameTextAt"/>. A hit
-    /// whose text is elsewhere among the candidates of a kept title is dropped without being listed, because what the
-    /// kept hit shows is not what it holds: this is a copy's second passage. In both cases the dropped hit's title
-    /// stays open, so a file that shares one passage, such as a licence header, can still be returned for another.
+    /// hit whose text is the text of a kept hit is listed on that hit in <see cref="SearchHit.SameTextAt"/>. A copy's
+    /// other passages are dropped too: a hit is dropped, without being listed, when its text is among the candidates of
+    /// a kept title and its own title also has the text of a kept hit among its candidates. Both conditions are needed.
+    /// Without the second, a file would lose its best passage only because a kept file has it somewhere unshown. In both
+    /// cases the dropped hit's title stays open, so a file that shares one passage, such as a licence header, can still
+    /// be returned for another.
     ///
     /// Hits are assumed already ordered by score, so the first of a title is its best.
     /// </summary>
@@ -213,7 +215,7 @@ public static class SearchPresentation
     {
         var ranked = hits.ToList();
 
-        // Every passage of each title, and not only the ones ranked so far: two copies of one file score the same, so
+        // Every passage of each title, and not only the ones ranked so far: copies of one file can score the same, so
         // a copy's second passage can be ranked ahead of the original's.
         var passages = ranked.ToLookup(TitleKey, TextKey, StringComparer.OrdinalIgnoreCase);
 
@@ -242,7 +244,7 @@ public static class SearchPresentation
             }
 
             // Past the limit the walk goes on, to finish listing the copies of the hits that are kept.
-            if (held.Contains(text) || kept.Count >= limit) continue;
+            if (kept.Count >= limit || (held.Contains(text) && passages[title].Any(shown.ContainsKey))) continue;
 
             titles.Add(title);
             kept.Add(hit);

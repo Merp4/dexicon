@@ -23,7 +23,7 @@ const DOCUMENT_FORMAT = /(?<=[^/])\.(pdf|docx|pptx|epub|html?)$/i;
  * What makes two hits the same document, as `SearchPresentation.TitleKey` has it on the server. A result list holds one hit per
  * document, and with the PDF and the EPUB of one book in a corpus, each set may answer with a different one.
  */
-export function documentOf(hit: SearchHit): string {
+export function documentOf(hit: Pick<SearchHit, 'filePath' | 'sourceRoot' | 'sourceId'>): string {
   const path = hit.filePath.replaceAll('\\', '/').replace(DOCUMENT_FORMAT, '');
   if (hit.sourceRoot == null) return `${hit.sourceId ?? ''}\0${path}`.toLowerCase();
 
@@ -38,7 +38,13 @@ export function documentOf(hit: SearchHit): string {
  */
 export function rankedAgainst(hits: SearchHit[], other: SearchHit[]): RankedHit[] {
   const places = new Map(other.map((hit, i) => [documentOf(hit), i + 1]));
-  return hits.map((hit, i) => ({ hit, rank: i + 1, otherRank: places.get(documentOf(hit)) ?? null }));
+  // A file that a result names as having its text is in that list too, at that result's place, unless it has its own.
+  other.forEach((hit, i) => hit.sameTextAt?.forEach((copy) => {
+    if (!places.has(documentOf(copy))) places.set(documentOf(copy), i + 1);
+  }));
+  const placeOf = (hit: SearchHit) =>
+    [hit, ...(hit.sameTextAt ?? [])].map((file) => places.get(documentOf(file))).find((place) => place != null) ?? null;
+  return hits.map((hit, i) => ({ hit, rank: i + 1, otherRank: placeOf(hit) }));
 }
 
 type Mark = { text: string; tone: 'ok' | 'warn' | undefined };

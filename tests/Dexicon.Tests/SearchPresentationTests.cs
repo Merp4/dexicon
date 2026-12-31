@@ -365,6 +365,22 @@ public sealed class SearchPresentationDistinctTests
     }
 
     [Fact]
+    public void APassageThatAKeptFileHasButDoesNotShowDoesNotRemoveAnotherFile()
+    {
+        var hits = new[]
+        {
+            Hit("guide.md", 0.9f, text: "intro"),
+            Hit("client.md", 0.8f, text: "retry policy"),
+            Hit("guide.md", 0.1f, text: "retry policy"),
+        };
+
+        var kept = SearchPresentation.DistinctByTitle(hits, 5);
+
+        kept.Select(h => h.FilePath).ShouldBe(["guide.md", "client.md"]);
+        kept[1].Content.ShouldBe("retry policy");
+    }
+
+    [Fact]
     public void ADifferenceOfLineEndingsIsStillACopy()
     {
         var hits = new[] { Hit("notes.md", 0.9f, text: "one\ntwo"), Hit("a/notes.md", 0.9f, text: "one\r\ntwo") };

@@ -3576,7 +3576,7 @@ resources.
 ### D-65 Results with identical text are one result
 
 **Context.** A file copied into other folders has a different path in each, so the one-hit-per-title rule treated each
-copy as a document. The copies score the same and take consecutive places. A search aimed at one such group on a live
+copy as a document. The copies score the same or nearly so and take consecutive places. A search aimed at one such group on a live
 corpus returned four identical passages in eight results. On 2026-12-31 the indexed corpora held 121 byte-identical
 extra copies among about 41,000 files, at most four of any one file.
 
@@ -3597,5 +3597,6 @@ comparison is made at query time, so no corpus is indexed again.
 
 - A copy edited inside the matching passage, or cut into passages differently, is still returned on its own.
 - `sameTextAt` names the copies found among the candidates of one search, which is not every copy in the index.
-- A file whose only matching passage repeats one that a kept document holds but does not show is left out without
-  being named.
+- A file that has the text of a kept hit is treated as a copy of it, so its other passages that the kept document also
+  has are left out.
+- `POST /api/context` includes the text once and does not name the other files.

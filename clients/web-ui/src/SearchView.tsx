@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, type Corpus, type TextLocation } from './api';
+import { api, type Corpus, type SearchHit, type TextLocation } from './api';
 import {
   Badge,
   Button,
@@ -431,7 +431,7 @@ export function SearchView({
                   {h.sameTextAt && h.sameTextAt.length > 0 && (
                     <SameText
                       places={h.sameTextAt}
-                      beside={h.sourceRoot}
+                      beside={h}
                       onOpen={(place) => setViewing({
                         corpus: place.corpusId + (place.corpusName?.match(/:.*$/)?.[0] ?? ''),
                         path: place.filePath,
@@ -475,16 +475,24 @@ export function SearchView({
   );
 }
 
+/** A copy's path, with its source folder ("/" for the workspace root) and corpus where they differ from the hit's. */
+function placeLabel(place: TextLocation, beside: SearchHit): string {
+  const folder = place.sourceRoot == null || place.sourceRoot === beside.sourceRoot ? ''
+    : place.sourceRoot === '' ? '/' : `${place.sourceRoot}/`;
+  const corpus = place.corpusName && place.corpusName !== beside.corpusName ? `[${place.corpusName}] ` : '';
+  return `${corpus}${folder}${place.filePath}`;
+}
+
 /** How many of a hit's copies are listed before the rest are behind a button. */
 const COPIES_SHOWN = 3;
 
 /**
- * The other files that hold a hit's text. Each opens in the viewer. A file from a different source folder than the hit's
- * carries the folder, so that two files at one path can be told apart.
+ * The other files that hold a hit's text. Each opens in the viewer. A file from a different source folder or corpus than
+ * the hit's is labelled with it, so that two files at one path can be told apart.
  */
 function SameText({ places, beside, onOpen }: {
   places: TextLocation[];
-  beside: string | null | undefined;
+  beside: SearchHit;
   onOpen: (place: TextLocation) => void;
 }) {
   const [all, setAll] = useState(false);
@@ -496,7 +504,7 @@ function SameText({ places, beside, onOpen }: {
         {shown.map((place) => (
           <li key={`${place.corpusId}-${place.sourceId}-${place.filePath}`} className="min-w-0">
             <Button className="mono max-w-full truncate px-2 py-0.5 text-xs" title={place.location} onClick={() => onOpen(place)}>
-              {place.sourceRoot && place.sourceRoot !== beside ? `${place.sourceRoot}/${place.filePath}` : place.filePath}
+              {placeLabel(place, beside)}
             </Button>
           </li>
         ))}

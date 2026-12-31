@@ -97,6 +97,14 @@ describe('a hit card', () => {
     expect(fileText).toHaveBeenCalledWith('c1', 'a/copy.cs');
   });
 
+  it('labels a copy at the workspace root or in another corpus', async () => {
+    const copy = { corpusId: 'c1', corpusName: 'docs', sourceId: 's', sourceRoot: '', filePath: 'a.md', location: 'a.md:1', startLine: 1, endLine: 1 };
+    await show([hit({ sourceRoot: 'repos/api', sameTextAt: [copy, { ...copy, corpusId: 'c2', corpusName: 'old', sourceRoot: 'repos/api' }] })]);
+
+    const copies = screen.getByRole('list', { name: 'Same text also in' });
+    expect(within(copies).getAllByRole('button').map((b) => b.textContent)).toEqual(['/a.md', '[old] a.md']);
+  });
+
   it('says nothing about copies for a hit that has none', async () => {
     await show([hit({ sameTextAt: null })]);
 
@@ -111,6 +119,15 @@ describe('a hit card', () => {
 });
 
 describe('Copy all as context', () => {
+  it('names the other files that have a passage', () => {
+    const block = contextBlock([hit({
+      content: 'x = 1',
+      sameTextAt: [{ corpusId: 'c1', filePath: 'a.cs', location: 'a.cs:1', startLine: 1, endLine: 1 }],
+    })]);
+
+    expect(block).toContain('\n\nSame text also in: a.cs:1\n\n```');
+  });
+
   it('puts every shown hit on the clipboard as one Markdown block and says it did', async () => {
     const user = await show([
       hit({ section: null }),

@@ -590,8 +590,8 @@ public sealed record JobSummary(
 /// what an agent almost never does.
 /// </param>
 /// <param name="DistinctTitles">
-/// Collapse hits that are the same document in another format. Null defaults to true;
-/// false returns both, which is how two extractors get compared on one title.
+/// One hit per title and per identical text. Null defaults to true; false returns them all, up to
+/// <paramref name="Limit"/>, which is how two extractors get compared on one title.
 /// </param>
 /// <param name="PathPrefix">
 /// Files under this path: a folder or a file, matched at whole path segments and ignoring case, relative

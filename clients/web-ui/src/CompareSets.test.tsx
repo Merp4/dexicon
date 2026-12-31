@@ -76,6 +76,15 @@ describe('ranking one set against another', () => {
     expect(ranked.otherRank).toBeNull();
   });
 
+  it('finds a file the other set names only as having the same text', () => {
+    const named = { ...hit('a.md'), sameTextAt: [{ corpusId: 'c1', filePath: 'b/a.md', location: 'b/a.md:1', startLine: 1, endLine: 1 }] };
+
+    expect(rankedAgainst([hit('b/a.md')], [hit('x.md'), named])[0].otherRank).toBe(2);
+    expect(rankedAgainst([named], [hit('x.md'), hit('b/a.md')])[0].otherRank).toBe(2);
+    // A result of its own wins over being named on another.
+    expect(rankedAgainst([hit('b/a.md')], [named, hit('b/a.md')])[0].otherRank).toBe(2);
+  });
+
   it('names the movement from the other set to this one', () => {
     const at = (rank: number, otherRank: number | null) => movement({ hit: hit('a.md'), rank, otherRank }).text;
 

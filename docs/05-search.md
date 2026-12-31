@@ -137,7 +137,7 @@ not apply to it. Measured better on conceptual questions, on verbatim passages a
 identifiers; the numbers are in [D-06](decisions.md#d-06-score-fusion-server-side).
 
 **Prefetch limit is 4× the query's limit** (capped at 800), and the query's limit is itself
-16× the requested limit (capped at 400) when near-duplicate documents are being collapsed,
+16× the requested limit (capped at 400) when `distinctTitles` is on,
 which is the default. The `limit: 40` above is a request for 10 with collapsing off.
 Fusion needs enough candidates from each retriever to have something to fuse, and
 collapsing needs spare candidates to promote.
@@ -430,12 +430,13 @@ A file copied into other folders is a different document by that rule, so the sa
 of the candidates. A hit whose text is the text of a hit already kept is not returned, and the kept hit names its file
 in `sameTextAt`. Line endings are ignored in the comparison, and nothing else is: a copy edited inside the passage, or
 cut into different passages by an edit above it, is returned as a result of its own
-([D-65](decisions.md#d-65-results-with-identical-text-are-one-result)). Of two copies with the same score, the one
-with the shorter path is shown. A file that shares one passage with a kept hit, such as a licence header, can still be
+([D-65](decisions.md#d-65-results-with-identical-text-are-one-result)). The highest-scoring copy is shown, and of equal
+scores the one with the shorter path. A chunk set with title context embeds a code or text file under its path, so
+copies in different folders can score differently there. A file that shares one passage with a kept hit, such as a licence header, can still be
 returned for a different passage. `sameTextAt` covers the candidates of the search (16 times the `limit`, at most 400,
 for each embedding model searched), so it is not a list of every copy in the index.
 
-Turning it off returns every hit, which is how two extractors get compared on one title.
+Turning it off returns every hit up to `limit`, which is how two extractors get compared on one title.
 
 ## Retrieving more context
 
