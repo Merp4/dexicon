@@ -484,7 +484,10 @@ body {
  * the input, checkbox and select trigger, and that is the more useful cursor. */
 @layer base {
   button:not(:disabled),
-  label[for] {
+  label[for],
+  label:has([role='checkbox']:not(:disabled)),
+  input[type='file']:not(:disabled),
+  input[type='file']:not(:disabled)::file-selector-button {
     cursor: pointer;
   }
 }

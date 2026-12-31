@@ -16,6 +16,17 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- The page of a deleted or renamed corpus says that there is no corpus of that name and links back to Corpora. It
+  stayed on "Loading..." under an error.
+- The corpus, Search history and Approvals pages offer another try when their first load fails, where they stayed on
+  "Loading...".
+- The **Choose file** button for importing a configuration has a pointer cursor and a hover state, and so does the
+  text beside a checkbox.
+
 ## 0.14.1 — 2026-12-31
 
 Fixes to limits listed as known in earlier releases, and to cases where a refresh removed files that still existed.

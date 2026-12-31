@@ -585,3 +585,17 @@ describe('the words for each kind', () => {
     expect(takes({ ...base, facts: null })).toBeNull();
   });
 });
+
+describe('requests that could not be read', () => {
+  it('stops loading and offers another try', async () => {
+    const user = userEvent.setup();
+    listProposals.mockRejectedValueOnce(new ApiError(400, 'Bad request'));
+    show();
+
+    expect(await screen.findByText('The requests could not be loaded')).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Remove the source files:docs from notes')).toBeInTheDocument();
+  });
+});
