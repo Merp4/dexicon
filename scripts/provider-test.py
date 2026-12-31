@@ -184,8 +184,10 @@ finally:
     seen = {}
     for line in clean(open(f"{R}/dexicon.log", errors="replace").read()).splitlines():
         m = re.match(r"\[[^ ]+ (WRN|ERR|FTL)\] (.*)", line)
-        if m and "migration" not in line.lower() and "rebuild of table" not in line:
-            check(m.group(1) == "WRN", "Dexicon logged an error")
+        if m and m.group(1) != "WRN":
+            check(False, "Dexicon logged an error")
+        # Database migrations warn on a fresh data folder, which every run has.
+        if m and (m.group(1) != "WRN" or ("migration" not in line.lower() and "rebuild of table" not in line)):
             k = re.sub(r"\d+|'[^']*'|\"[^\"]*\"", "#", m.group(2))[:120]
             seen.setdefault(k, [0, f"{m.group(1)} {m.group(2)[:260]}"])[0] += 1
     for count, sample in list(seen.values())[:6]:
