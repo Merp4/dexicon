@@ -137,6 +137,12 @@ Screens import controls from `src/ui.tsx`, never from `src/components/ui` direct
 imports from `components/ui`. Each component in `ui.tsx` can only be built with its styling, so a field or button cannot
 be left unstyled by a missing class.
 
+Class names are joined with `cn` from the npm package `cn`, which shadcn publishes as a replacement for `clsx` plus
+`tailwind-merge`. Since shadcn's September 2026 release, `shadcn add` writes `import { cn } from "cn"` into each component
+and installs the package, so the files in `src/components/ui` keep that import unedited. `src/lib/utils.ts` re-exports the
+same function for the path that `components.json` names. A project that still uses `clsx` and `tailwind-merge` can switch
+with `npx shadcn migrate cn`.
+
 | Component | What it is for |
 |---|---|
 | `Button` | Actions. `variant` is `default` (a secondary action), `primary` (the one confirming action on a screen), `danger`, `ghost` or `secondary`. Size defaults to `sm`. |
