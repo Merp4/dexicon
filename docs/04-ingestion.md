@@ -395,7 +395,8 @@ A file that cannot be opened is not skipped as binary. What was indexed from it 
 again the failure is recorded on the job with its reason.
 
 A `.gitignore` that cannot be opened is skipped with a warning, and the refresh applies the rules without it. Files that
-only it excluded are then indexed, and files that only its `!` lines brought back are removed from the index.
+only it excluded are then indexed, and files that only its `!` lines brought back are removed from the index until it
+can be opened again.
 
 ### One file, one source
 
@@ -413,6 +414,10 @@ that source was created for that content, and its filters and size cap are the m
 deliberate statement about it. A source higher up keeps everything the deeper ones do not
 claim, which is what makes "index the loose files in this folder" work without anybody
 maintaining a list of exclusions that goes stale the moment a source is added.
+
+A deeper source takes over what it covers on the next refresh, and the source above removes its own copy, including
+where the deeper source cannot read a file or a folder there. Check that the server can read a folder before adding a
+source over it.
 
 Two sources on the *same* root are a mistake the UI warns about and the API allows; one of
 them yields, chosen by id so the answer does not depend on the order rows came back.
