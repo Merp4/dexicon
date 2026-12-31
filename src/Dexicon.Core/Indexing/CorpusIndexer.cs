@@ -1279,6 +1279,10 @@ public sealed class CorpusIndexer(
 
         LogWalkWarnings(source, walk.Warnings, walk.WarningsOmitted);
 
+        // A folder that could not be read is handled like an unreachable source, for what is under it.
+        var refused = walk.Unread.Where(folder => !folder.Gone).ToList();
+        if (refused.Count > 0) Unreachable(corpus, job, UnreadReason(source, refused));
+
         if (walk.ShadowedCount > 0)
             log.LogInformation(
                 "Source {Source}: {Owned} of {Found} files; {Shadowed} belong to a more specific source",
@@ -1286,8 +1290,42 @@ public sealed class CorpusIndexer(
 
         await IndexUnitsAsync(corpus, set, templates, chunking, source, job, progress, full,
             walk.Owned, walk.Skipped, reader.ReadAsync, alwaysProse: false,
-            fingerprintOf: null, onEmbeddingFailure, ct);
+            fingerprintOf: null, walk.WasNotRead, onEmbeddingFailure, ct);
     }
+
+    /// <summary>The most folders that a job's error names for one source.</summary>
+    private const int MaxFoldersNamed = 5;
+
+    private static string UnreadReason(Source source, List<WorkspaceWalker.UnreadFolder> unread)
+    {
+        static string Why(WorkspaceWalker.UnreadFolder folder) => folder.Reason is null ? "" : $" ({folder.Reason})";
+        static string Named(string path) => IgnorePatternException.Clean(path);
+
+        var label = SourceLabel(source.RootPath);
+        if (unread[0].RelativePath.Length == 0)
+            return $"Source '{label}' could not read its folder{Why(unread[0])}, so what was indexed before is kept. " +
+                   "Check that the server can open and list it.";
+
+        var named = string.Join(", ", unread.Take(MaxFoldersNamed)
+            .Select(folder => $"'{Named(folder.RelativePath)}'{Why(folder)}"));
+        if (unread.Count > MaxFoldersNamed) named += $" and {unread.Count - MaxFoldersNamed:N0} more";
+
+        var them = unread.Count == 1 ? "it" : "them";
+        var example = ExcludePatternFor(unread[0].RelativePath) is { } pattern ? $" with a pattern such as '{pattern}'" : "";
+        return $"Source '{label}' could not read {named}, so what was indexed from there is kept. " +
+               $"Check that the server can open and list {them}, or exclude {them}{example}.";
+    }
+
+    /// <summary>
+    /// An exclude pattern for one folder, or null where it would be too long to store, or its name has characters that
+    /// a pattern, or a comma-separated list of them, would read as something else. The leading slash keeps it from matching a folder of the same name
+    /// further down, and the trailing slash stops the walk entering the folder, which `private/**` does not.
+    /// </summary>
+    private static string? ExcludePatternFor(string folder) =>
+        folder.Length > SourceFilters.MaxGlobLength - 2
+        || folder.IndexOfAny(['*', '?', '[', '\\', ',']) >= 0 || IgnorePatternException.Clean(folder) != folder
+            ? null
+            : $"/{folder}/";
 
     /// <summary>
     /// What the walk skipped of the .gitignore and .git/info/exclude files. The walk has no logger, so it is written
@@ -1482,7 +1520,7 @@ public sealed class CorpusIndexer(
                 alwaysProse: true,
                 fingerprintOf: candidate => HashContent(
                     byPath[candidate.RelativePath].ContentKey(options, fingerprint)),
-                onEmbeddingFailure, ct);
+                wasNotRead: null, onEmbeddingFailure, ct);
         }
         catch (GitHistoryException ex)
         {
@@ -1588,6 +1626,7 @@ public sealed class CorpusIndexer(
         Func<IReadOnlyList<WorkspaceWalker.Candidate>, CancellationToken, IAsyncEnumerable<ReadFile>> read,
         bool alwaysProse,
         Func<WorkspaceWalker.Candidate, string>? fingerprintOf,
+        Func<string, bool>? wasNotRead,
         Action onEmbeddingFailure, CancellationToken ct)
     {
         var files = units;
@@ -2013,8 +2052,11 @@ public sealed class CorpusIndexer(
             }
         }
 
-        // Reconcile: anything the catalogue knows that the walk no longer saw is gone.
-        var vanished = known.Keys.Except(seen, StringComparer.Ordinal).ToList();
+        // Reconcile: anything the catalogue knows that the walk no longer saw is gone. A file under a folder that
+        // could not be read was not looked for, so it stays.
+        var vanished = known.Keys.Except(seen, StringComparer.Ordinal)
+            .Where(path => wasNotRead?.Invoke(path) != true)
+            .ToList();
         foreach (var path in vanished)
         {
             try

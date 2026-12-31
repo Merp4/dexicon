@@ -221,7 +221,8 @@ public sealed class TranscriptDetectionTests : IDisposable
     [Fact]
     public void AFileThatCannotBeOpenedIsNotATranscriptAndDoesNotThrow()
     {
-        ExtractorRegistry.For("gone.jsonl", Path.Combine(_directory, "gone.jsonl")).ShouldBeNull();
+        ExtractorRegistry.For("gone.jsonl", Path.Combine(_directory, "gone.jsonl"), out var unread).ShouldBeNull();
+        unread.ShouldBeTrue();
     }
 
     [Fact]

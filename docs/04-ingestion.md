@@ -371,6 +371,29 @@ a real line and says something that stopped being true. This repository has the 
 shape: 239 tracked files, six worktrees under `.claude/worktrees/`, excluded by
 `.git/info/exclude` and by nothing in `.gitignore`.
 
+### Folders and files that cannot be read
+
+A folder the server cannot list, or can list but not enter, tells the walk nothing about what is in it. The pass indexes
+nothing from it and removes nothing that was indexed under it, and it indexes the source's other folders as usual. The
+exception is such a folder that holds a `.dexiconignore` the server cannot open, which fails the whole source as
+described above. The job finishes `degraded`, the corpus reads `unavailable`, and the job's error names the folder, for
+example `Source 'docs' could not read 'private' (permission denied), so what was indexed from there is kept.` If the
+source's own folder cannot be read, nothing is indexed from the source and nothing is removed. A sweep adds no rows for
+files under a folder it cannot read. A folder that is gone by the time the walk reaches it is not reported: what was
+indexed under it stays for that pass, and the next pass removes it.
+
+Until the folder can be read, it counts against the corpus as an unreachable source does: a chunk set cannot be made the
+default, the last-indexed time does not move, and each refresh is listed under **Activity**. What was indexed under the
+folder is kept even where a newer exclude pattern matches a file in it.
+
+To clear it, let the server open and list the folder (read and execute permission), or exclude the folder with a
+pattern such as `/private/`. The leading slash keeps the pattern from matching a `private` folder further down. The
+trailing one is needed: `private/**` excludes the files and leaves the folder to be entered. An excluded folder is not entered, unless a `!` line could include a file inside it, and excluding it removes
+what was indexed under it.
+
+A file that cannot be opened is not skipped as binary. What was indexed from it is kept, and if the pass reads the file
+again the failure is recorded on the job with its reason.
+
 ### One file, one source
 
 A source covers its whole tree, so a corpus can hold two sources where one sits above the

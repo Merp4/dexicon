@@ -27,12 +27,25 @@ public static class WorkspaceDiscovery
     /// directories this source owns are read, so none of these belongs to a more specific source.
     /// </param>
     /// <param name="WarningsOmitted">How many more were counted than <paramref name="Warnings"/> holds.</param>
+    /// <param name="Unread">Folders the walk could not read, other than those a more specific source owns.</param>
+    /// <param name="ShadowedPrefixes">The folders a more specific source owns.</param>
     public sealed record Result(
         IReadOnlyList<WorkspaceWalker.Candidate> Owned,
         IReadOnlyList<WorkspaceWalker.Skipped> Skipped,
         int ShadowedCount,
         IReadOnlyList<string> Warnings,
-        int WarningsOmitted);
+        int WarningsOmitted,
+        IReadOnlyList<WorkspaceWalker.UnreadFolder> Unread,
+        IReadOnlyList<string> ShadowedPrefixes)
+    {
+        /// <summary>
+        /// Whether this source's file is under a folder the walk could not read, so that its absence from
+        /// <see cref="Owned"/> and <see cref="Skipped"/> says nothing about whether it is still there.
+        /// </summary>
+        public bool WasNotRead(string relativePath) =>
+            !SourceScope.IsShadowed(relativePath, ShadowedPrefixes)
+            && Unread.Any(folder => SourceScope.IsUnder(relativePath, folder.RelativePath));
+    }
 
     /// <param name="ct">Stops the walk, which polls it for each directory and every 256 files.</param>
     public static Result Walk(Corpus corpus, Source source, string root, IndexingOptions indexing,
@@ -69,7 +82,12 @@ public static class WorkspaceDiscovery
             ? walk.SkippedFiles
             : walk.SkippedFiles.Where(s => !SourceScope.IsShadowed(s.RelativePath, shadowed)).ToList();
 
-        return new Result(owned, skipped, walk.Files.Count - owned.Count, walk.Warnings, walk.WarningsOmitted);
+        var unread = walk.Unread
+            .Where(u => !SourceScope.IsShadowed(IgnoreRuleSet.Join(u.RelativePath, "x"), shadowed))
+            .ToList();
+
+        return new Result(owned, skipped, walk.Files.Count - owned.Count, walk.Warnings, walk.WarningsOmitted,
+            unread, shadowed);
     }
 
     private static string ListName(string name, string? sourceValue) =>

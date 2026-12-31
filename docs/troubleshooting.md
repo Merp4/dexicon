@@ -83,14 +83,14 @@ templates can mark every file `pending`. Reindex, and check that the chunk count
 
 ---
 
-## "A search says a corpus could not read its source"
+## "A search says a corpus could not read all of its source"
 
 The search note reads as follows: `Corpus 'books' (last indexed 2026-11-01 08:30Z) could not read
-its source on its last pass; results are from the index it had before.` A pass is one indexing run
+all of its source on its last pass, so some results can be from an earlier pass.` A pass is one indexing run
 over a corpus. The note says `never` in place of the date if the set has not completed a pass, and
-it names a chunk set other than the default as `books:name`. The results are real, but they are only
-as recent as the date in the note. Dexicon removes nothing that is already indexed when a source (a
-folder or repository that the corpus reads) is out of reach. The job message, on the **Jobs** screen
+it names a chunk set other than the default as `books:name`. The results are real, but those from
+what could not be read are only as recent as the date in the note. Dexicon removes nothing that is already indexed
+when a source (a folder or repository that the corpus reads), or a folder inside one, is out of reach. The job message, on the **Jobs** screen
 and in `index_status`, says which source failed and why:
 
 - `Workspace path 'p' is not available under /workspaces.`: the folder does not exist in the
@@ -99,6 +99,9 @@ and in `index_status`, says which source failed and why:
   `docker compose exec dexicon ls /workspaces`.
 - `Source 'p' is not a git repository, so it has no history to index.`: a history source (one that
   indexes commits) has to point at the repository's root, which holds `.git`.
+- `Source 'p' could not read 'x' ...` or `Source 'p' could not read its folder ...`: the server cannot open or list
+  that folder, or the folder itself. See
+  [folders and files that cannot be read](04-ingestion.md#folders-and-files-that-cannot-be-read).
 - `Source 'p' was not indexed because ...`: the directory walk cannot use an ignore file or a glob,
   or one of them is past its limit. The message names the file and the line.
 

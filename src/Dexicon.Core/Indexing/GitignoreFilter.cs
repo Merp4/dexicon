@@ -377,6 +377,19 @@ public sealed class WorkspaceWalker
     /// </param>
     public sealed record Skipped(string RelativePath, string Reason, long SizeBytes);
 
+    /// <summary>
+    /// A folder the walk could not list, or whose files it could not examine. Nothing under it is in <see cref="WalkResult.Files"/> or
+    /// <see cref="WalkResult.SkippedFiles"/>, so their lists say nothing about what it holds.
+    /// </summary>
+    /// <param name="RelativePath">The folder, relative to the root, or empty for the root itself.</param>
+    /// <param name="Reason">Why, or null. The exception's own text is not used: it carries the path on the host.</param>
+    /// <param name="Gone">
+    /// The folder was not there when the walk reached it. What was indexed under it is kept for this pass, and nothing
+    /// is reported.
+    /// </param>
+    public sealed record UnreadFolder(string RelativePath, string? Reason, bool Gone = false);
+
+    /// <param name="Unread">The folders the walk could not read, in the order it reached them.</param>
     /// <param name="Warnings">
     /// Lines of <c>.gitignore</c> and <c>.git/info/exclude</c> that could not be used and were skipped,
     /// each naming the file, the line number (from 1) and the line, and files of those names that were
@@ -386,8 +399,8 @@ public sealed class WorkspaceWalker
     /// <paramref name="WarningsOmitted"/> counts the rest.
     /// </param>
     public sealed record WalkResult(
-        IReadOnlyList<Candidate> Files, IReadOnlyList<Skipped> SkippedFiles, IReadOnlyList<string> Warnings,
-        int WarningsOmitted = 0);
+        IReadOnlyList<Candidate> Files, IReadOnlyList<Skipped> SkippedFiles, IReadOnlyList<UnreadFolder> Unread,
+        IReadOnlyList<string> Warnings, int WarningsOmitted = 0);
 
     /// <param name="topLevelOnly">
     /// Files directly in <paramref name="rootPath"/> and no deeper. Used by
@@ -441,6 +454,7 @@ public sealed class WorkspaceWalker
         var root = Path.GetFullPath(rootPath);
         var files = new List<Candidate>();
         var skipped = new List<Skipped>();
+        var unread = new List<UnreadFolder>();
         var state = new ReadState(warnings, RuleBudget.ForIgnoreFiles());
 
         // The tree's own rules, which a subdirectory's ignore file appends to as the walk
@@ -469,7 +483,7 @@ public sealed class WorkspaceWalker
 
         var seen = 0;
         foreach (var (full, ignore) in EnumerateFilesSafely(
-                     root, layer, useGitignore, excludeRules, skipped, state, topLevelOnly,
+                     root, layer, useGitignore, excludeRules, skipped, unread, state, topLevelOnly,
                      shadowedPrefixes ?? [], ct))
         {
             if (++seen % FilesBetweenPolls == 0) ct.ThrowIfCancellationRequested();
@@ -497,11 +511,29 @@ public sealed class WorkspaceWalker
             // `FileInfo.Length` and LooksBinary's `File.OpenRead` both follow a link, so a
             // link is decided here, before either runs. See IsLink.
             //
+            // A folder whose names can be listed but whose files cannot be examined (no execute permission) is
+            // reported like one that cannot be listed. Unguarded, the refusal failed the whole job.
+            bool link;
+            long length;
+            try
+            {
+                link = IsLink(info);
+                length = link ? 0 : info.Length;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                var slash = relative.LastIndexOf('/');
+                var folder = slash < 0 ? string.Empty : relative[..slash];
+                if (!unread.Exists(u => u.RelativePath == folder))
+                    unread.Add(new UnreadFolder(folder, "permission denied"));
+                continue;
+            }
+
             // Recorded rather than dropped: a file the operator can see in their tree
             // that appears in no count is the absence nothing can read back. Here, beside
             // the FileInfo that already exists, because doing it in the enumerator costs
             // a second stat on every file in the walk.
-            if (IsLink(info))
+            if (link)
             {
                 skipped.Add(new Skipped(relative, LinkNotFollowed, 0));
                 continue;
@@ -509,17 +541,19 @@ public sealed class WorkspaceWalker
 
             // Before the extractor is chosen, which opens a `.jsonl` file: a named pipe or a device has no length, and
             // is skipped here as for every other extension, where opening it would wait for a writer.
-            if (info.Length == 0) { skipped.Add(new Skipped(relative, "empty file", 0)); continue; }
+            if (length == 0) { skipped.Add(new Skipped(relative, "empty file", 0)); continue; }
 
             // Decided once, and from the file where the extension is shared (a `.jsonl` that is a Claude Code
             // transcript is a document; any other is text, under the cap below).
-            var extractor = Extraction.ExtractorRegistry.For(relative, full);
+            var extractor = Extraction.ExtractorRegistry.For(relative, full, out var undecided);
             var isDocument = extractor is not null;
 
-            if (info.Length > maxFileBytes && !isDocument)
+            // A file whose content could not be read may be a transcript, which is read over this cap. Skipping it
+            // would remove what was indexed from it, so it goes on to be read.
+            if (length > maxFileBytes && !isDocument && !undecided)
             {
                 skipped.Add(new Skipped(relative,
-                    $"over the {maxFileBytes:N0} byte size cap ({info.Length:N0} bytes)", info.Length));
+                    $"over the {maxFileBytes:N0} byte size cap ({length:N0} bytes)", length));
                 continue;
             }
 
@@ -531,25 +565,25 @@ public sealed class WorkspaceWalker
             if (isDocument)
             {
                 var documentCap = documentMaxBytes ?? DefaultDocumentMaxBytes;
-                if (info.Length > documentCap)
+                if (length > documentCap)
                 {
                     skipped.Add(new Skipped(relative,
-                        $"document over the {documentCap:N0} byte cap ({info.Length:N0} bytes). " +
-                        "Raise DEXICON_INDEXING_DOCUMENTMAXBYTES in .env if you have the memory for it.", info.Length));
+                        $"document over the {documentCap:N0} byte cap ({length:N0} bytes). " +
+                        "Raise DEXICON_INDEXING_DOCUMENTMAXBYTES in .env if you have the memory for it.", length));
                     continue;
                 }
             }
             else if (LooksBinary(full))
             {
-                skipped.Add(new Skipped(relative, "binary content (NUL byte in the first 8 KB)", info.Length));
+                skipped.Add(new Skipped(relative, "binary content (NUL byte in the first 8 KB)", length));
                 continue;
             }
 
-            files.Add(new Candidate(full, relative, info.Length, info.LastWriteTimeUtc.Ticks,
+            files.Add(new Candidate(full, relative, length, info.LastWriteTimeUtc.Ticks,
                 extractor is Extraction.IContentGatedExtractor ? extractor.GetType().Name : null));
         }
 
-        return new WalkResult(files, skipped, warnings.Kept, warnings.Omitted);
+        return new WalkResult(files, skipped, unread, warnings.Kept, warnings.Omitted);
     }
 
     /// <summary>
@@ -719,14 +753,16 @@ public sealed class WorkspaceWalker
     /// <summary>
     /// Enumerate without letting one unreadable directory abort the whole walk, and
     /// without following links (<see cref="IsLink"/>). A directory link is added to
-    /// <paramref name="skipped"/> unless the rules in force ignore it.
+    /// <paramref name="skipped"/> unless the rules in force ignore it. A directory that cannot be listed is added to
+    /// <paramref name="unread"/>, and nothing beneath it is visited.
     ///
     /// Each file comes with the rules in force where it sits, because a subdirectory's own
     /// ignore file applies to that subtree and to nothing beside it.
     /// </summary>
     private static IEnumerable<(string FilePath, IgnoreRuleSet Ignore)> EnumerateFilesSafely(
         string root, Layer rootLayer, bool useGitignore,
-        IgnoreRuleSet excludeRules, List<Skipped> skipped, ReadState state, bool topLevelOnly,
+        IgnoreRuleSet excludeRules, List<Skipped> skipped, List<UnreadFolder> unread, ReadState state,
+        bool topLevelOnly,
         IReadOnlyList<string> shadowedPrefixes, CancellationToken ct)
     {
         var stack = new Stack<(string Dir, string Prefix, Layer Layer, bool Ignored)>();
@@ -737,14 +773,31 @@ public sealed class WorkspaceWalker
             ct.ThrowIfCancellationRequested();
             var (dir, prefix, layer, directoryIgnored) = stack.Pop();
 
-            // Listed before the subdirectories, because an ignore file here governs them
-            // and this is the listing that finds it. Probing for the two names instead
-            // costs a stat per directory per name, which on a 10,000-file tree measured
+            // An ignore file here governs the subdirectories, and the file listing is what finds it. Probing for
+            // the two names instead costs a stat per directory per name, which on a 10,000-file tree measured
             // as 1,545 ms against 1,420: the listing is already being fetched.
+            //
+            // A directory that cannot be listed in full is left alone altogether. Its ignore files may not have
+            // been seen, so indexing part of it could take in what one of them excludes.
             string[] entries;
-            var listed = true;
-            try { entries = Directory.GetFiles(dir); }
-            catch (Exception) { entries = []; listed = false; }
+            string[] subdirs;
+            try
+            {
+                entries = Directory.GetFiles(dir);
+                subdirs = topLevelOnly ? [] : Directory.GetDirectories(dir);
+            }
+            catch (DirectoryNotFoundException) when (prefix.Length > 0 && Directory.Exists(root))
+            {
+                // Most often deleted since its parent was listed. An unmounted drive looks the same, so what was
+                // indexed under it stays until a pass finds it gone from its parent's listing.
+                unread.Add(new UnreadFolder(prefix, null, Gone: true));
+                continue;
+            }
+            catch (Exception ex)
+            {
+                unread.Add(new UnreadFolder(prefix, ex is UnauthorizedAccessException ? "permission denied" : null));
+                continue;
+            }
 
             // Including the root, which is popped first and whose files therefore go in
             // ahead of every nested one, after the always-exclude list and the local git
@@ -775,10 +828,6 @@ public sealed class WorkspaceWalker
             }
 
             var ignore = layer.Effective;
-
-            string[] subdirs;
-            try { subdirs = topLevelOnly ? [] : Directory.GetDirectories(dir); }
-            catch (Exception) { continue; }
 
             // In ordinal order, so that the directory a failure is reported in, and what a message names, is the
             // same on every pass and not whatever order the filesystem lists.
@@ -821,10 +870,7 @@ public sealed class WorkspaceWalker
             for (var i = descend.Count - 1; i >= 0; i--)
                 stack.Push((descend[i].Dir, descend[i].Prefix, layer, descend[i].Ignored));
 
-            // A directory whose files could not be listed still had its subdirectories
-            // walked before this change, and still does.
-            if (listed)
-                foreach (var f in entries) yield return (f, ignore);
+            foreach (var f in entries) yield return (f, ignore);
         }
     }
 
@@ -1060,7 +1106,9 @@ public sealed class WorkspaceWalker
             var n = fs.Read(buf);
             return LooksBinary(buf[..n]);
         }
-        catch { return true; }
+        // A file that cannot be opened is not taken for binary: a skip would remove what was indexed from it. It goes
+        // on to be read, and a read that fails is recorded with its reason.
+        catch { return false; }
     }
 
     /// <summary>
