@@ -24,6 +24,7 @@ Fixes to limits listed as known in earlier releases, and to cases where a refres
 
 - **No database migrations.** Nothing is re-chunked, and no key's scopes or reach change.
 - **One new setting.** `DEXICON_INDEXING_EXTRACTIONMEMORYMB` (2048) limits the memory for reading one document. Compose files from this release pass it through, so update the checkout with the image.
+- **The skill and hooks are unchanged.** The skill stays at `dexicon-skill-version: 14` and `dexicon-corpora.py` at `dexicon-hook-version: 3`.
 - **A folder the server cannot read now shows.** A job that reaches one finishes `degraded` and the corpus reads `unavailable` until the server can read it or the folder is excluded with a pattern such as `/private/`. Until then a chunk set cannot be made the default, the last-indexed time does not move, and each refresh is listed under Activity. Earlier releases treated a folder they could not list as empty.
 
 ### Fixed
