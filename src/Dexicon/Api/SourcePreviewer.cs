@@ -152,9 +152,9 @@ public sealed class SourcePreviewer(
             foreach (var row in rows.Where(r => SourceScope.IsShadowed(r.RelativePath, taken)))
             {
                 var path = row.RelativePath[skip..];
-                // Indexing keeps the edited source's files in a folder it cannot read. A file taken from another
-                // source is different: that source gives it up whether or not this one can read it.
-                if (source.Id == replaced?.Id && walk.WasNotRead(path)) continue;
+                // Indexing keeps a file the source cannot read: the edited source's own, and one a source above holds
+                // until this source can read it.
+                if (walk.WasNotRead(path)) continue;
                 if (row.Searchable) searchable.Add(path);
                 if (row.Searchable || row.Read) known.Add(path);
             }
@@ -196,7 +196,7 @@ public sealed class SourcePreviewer(
 
         var named = string.Join(", ", unread.Take(MaxUnreadNamed));
         if (unread.Count > MaxUnreadNamed) named += $" and {unread.Count - MaxUnreadNamed:N0} more";
-        warnings.Add($"Could not read {named}. Files there are not listed. Check the server's permission to read them.");
+        warnings.Add($"Could not read {named}, so some files are not listed. Check the server's permission to read them.");
         return warnings;
     }
 

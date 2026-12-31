@@ -198,6 +198,51 @@ public sealed class SourcePreviewTests : IAsyncLifetime
         }
     }
 
+    /// <summary>Indexing leaves a file with the source above until the new source can read it.</summary>
+    [UnprivilegedLinuxFact]
+    public async Task FilesANewSourceCannotReadAreNotListedAsLeavingTheSourceAbove()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Write("notes/lib/b.md");
+        Write("notes/lib/locked/a.md");
+        await IndexedAsync(("lib/b.md", FileStatus.Indexed, 1), ("lib/locked/a.md", FileStatus.Indexed, 1));
+        var folder = Path.Combine(_harness.Settings.Value.Indexing.WorkspaceRoot, "notes", "lib", "locked");
+        File.SetUnixFileMode(folder, UnixFileMode.None);
+        try
+        {
+            var preview = (await PreviewAsync(new AddSourceRequest("notes/lib"))).Value!;
+
+            preview.Changes.RemovedCount.ShouldBe(0);
+            preview.Warnings.ShouldContain(w => w.Contains("'locked'"));
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [UnprivilegedLinuxFact]
+    public async Task AGitignoreThatCannotBeOpenedIsNamedInTheWarning()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Write("notes/a.md");
+        Write("notes/.gitignore", "*.log\n");
+        await IndexedAsync(("a.md", FileStatus.Indexed, 1));
+        var rules = Path.Combine(_harness.Settings.Value.Indexing.WorkspaceRoot, "notes", ".gitignore");
+        File.SetUnixFileMode(rules, UnixFileMode.None);
+        try
+        {
+            var preview = (await PreviewAsync(new AddSourceRequest("notes"), replaces: IndexingHarness.SourceIdFor(0))).Value!;
+
+            preview.Changes.RemovedCount.ShouldBe(0);
+            preview.Warnings.ShouldContain(w => w.Contains("Could not read '.gitignore'"));
+        }
+        finally
+        {
+            File.SetUnixFileMode(rules, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+
     /// <summary>Catalogue rows for the seeded source, as an indexing run would leave them.</summary>
     private async Task IndexedAsync(params (string Path, FileStatus Status, int Chunks)[] files)
     {

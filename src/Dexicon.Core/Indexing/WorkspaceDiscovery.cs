@@ -39,13 +39,14 @@ public static class WorkspaceDiscovery
         IReadOnlyList<WorkspaceWalker.UnreadFolder> AllUnread)
     {
         /// <summary>
-        /// The folders that could not be read, quoted and safe to show. A folder that has gone is not one of them.
+        /// What could not be read, quoted and safe to show: a folder, or the ignore file that could not be opened.
+        /// A folder that has gone is not named.
         /// </summary>
         public IReadOnlyList<string> UnreadFolderNames() => Unread
             .Where(folder => !folder.Gone)
-            .Select(folder => folder.RelativePath.Length == 0
-                ? "the source folder"
-                : $"'{IgnorePatternException.Clean(folder.RelativePath)}'")
+            .Select(folder => (folder.IgnoreFile ?? folder.RelativePath) is { Length: > 0 } path
+                ? $"'{IgnorePatternException.Clean(path)}'"
+                : "the source folder")
             .ToList();
 
         /// <summary>
