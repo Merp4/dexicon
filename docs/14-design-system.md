@@ -223,13 +223,14 @@ Taken on 2026-12-31 at `be08e6b3` over the 34 non-test `.tsx` files in `clients/
 - The spacing and type scales are Tailwind's defaults and have not been chosen or documented as the project's own.
 - Contrast is not measured by any script, and no other theme or accent has been checked across the views.
 - No check stops a raw colour, a palette class or an import from `components/ui` being added to a screen.
+- No check fails on a class name that generates no CSS, such as `bg-` of a token the theme defines only for text.
 - There are no screenshot or visual regression tests.
 - Flows that cross screens, such as creating a corpus and then searching it, are not described anywhere.
 - The rules for on-screen text are not in the repository.
 
 ## What could move to a shared design system
 
-If a second application adopts these choices, the portable parts could move to a repository of their own: the token
+Other applications are planned to adopt these choices. The portable parts could then move to a repository of their own: the token
 roles and the split between fill and text tokens, the five tones and the rule that no accent uses a status hue, the
 appearance settings, the motion, focus and pointer rules, the patterns above, and the content rules. Token values could
 then be kept in one source file and generated as CSS for this UI and as a theme for other toolkits. The components, the
