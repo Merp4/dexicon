@@ -128,6 +128,12 @@ describe('Copy all as context', () => {
     expect(block).toContain('\n\nSame text also in: a.cs:1\n\n```');
   });
 
+  it('labels a copy at the workspace root or in another corpus', () => {
+    const copy = { corpusId: 'c2', corpusName: 'old', sourceRoot: '', filePath: 'a.cs', location: 'a.cs:1', startLine: 1, endLine: 1 };
+
+    expect(contextBlock([hit({ sourceRoot: 'repos/api', sameTextAt: [copy] })])).toContain('Same text also in: [old] /a.cs:1\n');
+  });
+
   it('puts every shown hit on the clipboard as one Markdown block and says it did', async () => {
     const user = await show([
       hit({ section: null }),

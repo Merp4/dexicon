@@ -381,6 +381,24 @@ public sealed class SearchPresentationDistinctTests
     }
 
     [Fact]
+    public void AHeaderSharedWithOneFileDoesNotRemoveAPassageThatAnotherHasUnshown()
+    {
+        var hits = new[]
+        {
+            Hit("guide.md", 0.9f, text: "intro"),
+            Hit("lib.cs", 0.8f, text: "licence"),
+            Hit("client.md", 0.7f, text: "retry policy"),
+            Hit("client.md", 0.6f, text: "licence"),
+            Hit("guide.md", 0.5f, text: "retry policy"),
+        };
+
+        var kept = SearchPresentation.DistinctByTitle(hits, 5);
+
+        kept.Select(h => h.FilePath).ShouldBe(["guide.md", "lib.cs", "client.md"]);
+        kept[2].Content.ShouldBe("retry policy");
+    }
+
+    [Fact]
     public void ADifferenceOfLineEndingsIsStillACopy()
     {
         var hits = new[] { Hit("notes.md", 0.9f, text: "one\ntwo"), Hit("a/notes.md", 0.9f, text: "one\r\ntwo") };

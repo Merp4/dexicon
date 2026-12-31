@@ -18,7 +18,7 @@ import { FileText, Search } from 'lucide-react';
 import { cn } from 'cn';
 import { splitOnTerms } from './lib/terms';
 import { SearchFilterPanel } from './SearchFilters';
-import { citationOf, contextBlock } from './hitContext';
+import { citationOf, contextBlock, copyLabel } from './hitContext';
 import { slashFocusesSearch } from './shortcut';
 import { useSearchStore, type SearchStore } from './searchStore';
 import {
@@ -475,14 +475,6 @@ export function SearchView({
   );
 }
 
-/** A copy's path, with its source folder ("/" for the workspace root) and corpus where they differ from the hit's. */
-function placeLabel(place: TextLocation, beside: SearchHit): string {
-  const folder = place.sourceRoot == null || place.sourceRoot === beside.sourceRoot ? ''
-    : place.sourceRoot === '' ? '/' : `${place.sourceRoot}/`;
-  const corpus = place.corpusName && place.corpusName !== beside.corpusName ? `[${place.corpusName}] ` : '';
-  return `${corpus}${folder}${place.filePath}`;
-}
-
 /** How many of a hit's copies are listed before the rest are behind a button. */
 const COPIES_SHOWN = 3;
 
@@ -504,7 +496,7 @@ function SameText({ places, beside, onOpen }: {
         {shown.map((place) => (
           <li key={`${place.corpusId}-${place.sourceId}-${place.filePath}`} className="min-w-0">
             <Button className="mono max-w-full truncate px-2 py-0.5 text-xs" title={place.location} onClick={() => onOpen(place)}>
-              {placeLabel(place, beside)}
+              {copyLabel(place, beside, place.filePath)}
             </Button>
           </li>
         ))}

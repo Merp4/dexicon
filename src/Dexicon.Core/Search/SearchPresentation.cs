@@ -203,11 +203,11 @@ public static class SearchPresentation
     ///
     /// A file copied into other folders has a different title in each, so copies are matched by their text instead. A
     /// hit whose text is the text of a kept hit is listed on that hit in <see cref="SearchHit.SameTextAt"/>. A copy's
-    /// other passages are dropped too: a hit is dropped, without being listed, when its text is among the candidates of
-    /// a kept title and its own title also has the text of a kept hit among its candidates. Both conditions are needed.
-    /// Without the second, a file would lose its best passage only because a kept file has it somewhere unshown. In both
-    /// cases the dropped hit's title stays open, so a file that shares one passage, such as a licence header, can still
-    /// be returned for another.
+    /// other passages are dropped too: a hit is dropped, without being listed, when a kept title has its text among its
+    /// candidates and the hit's own title has the text that kept title is shown with. Both conditions are about the same
+    /// kept title. Otherwise a file would lose its best passage because one kept file has it somewhere unshown and
+    /// another is shown with a licence header it shares. In both cases the dropped hit's title stays open, so a file
+    /// that shares one passage can still be returned for another.
     ///
     /// Hits are assumed already ordered by score, so the first of a title is its best.
     /// </summary>
@@ -221,7 +221,8 @@ public static class SearchPresentation
 
         var titles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var shown = new Dictionary<string, SearchHit>(StringComparer.Ordinal);
-        var held = new HashSet<string>(StringComparer.Ordinal);
+        // For each passage of a kept title, the texts those titles are shown with.
+        var held = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var copies = new Dictionary<SearchHit, List<(string Title, TextLocation Place)>>(ReferenceEqualityComparer.Instance);
         var kept = new List<SearchHit>();
 
@@ -244,12 +245,16 @@ public static class SearchPresentation
             }
 
             // Past the limit the walk goes on, to finish listing the copies of the hits that are kept.
-            if (kept.Count >= limit || (held.Contains(text) && passages[title].Any(shown.ContainsKey))) continue;
+            if (kept.Count >= limit || (held.TryGetValue(text, out var holders) && holders.Any(passages[title].Contains))) continue;
 
             titles.Add(title);
             kept.Add(hit);
             shown[text] = hit;
-            held.UnionWith(passages[title]);
+            foreach (var passage in passages[title].Distinct(StringComparer.Ordinal))
+            {
+                if (!held.TryGetValue(passage, out var of)) held[passage] = of = [];
+                of.Add(text);
+            }
         }
 
         foreach (var hit in kept)

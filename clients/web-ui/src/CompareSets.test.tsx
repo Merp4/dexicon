@@ -85,6 +85,13 @@ describe('ranking one set against another', () => {
     expect(rankedAgainst([hit('b/a.md')], [named, hit('b/a.md')])[0].otherRank).toBe(2);
   });
 
+  it('does not let a result stand in the other list through a copy that is a result of its own', () => {
+    const own = hit('b.md');
+    const header = { ...hit('a.md'), sameTextAt: [{ corpusId: 'c1', filePath: 'b.md', location: 'b.md:1', startLine: 1, endLine: 1 }] };
+
+    expect(rankedAgainst([header, own], [own]).map((d) => d.otherRank)).toEqual([null, 1]);
+  });
+
   it('names the movement from the other set to this one', () => {
     const at = (rank: number, otherRank: number | null) => movement({ hit: hit('a.md'), rank, otherRank }).text;
 

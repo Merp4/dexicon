@@ -238,7 +238,8 @@ public sealed class SearchService(
             .ThenBy(h => h.FilePath.Length)
             .ThenBy(h => h.FilePath, StringComparer.Ordinal)
             .ThenBy(h => h.SourceRoot, StringComparer.Ordinal)
-            .ThenBy(h => h.CorpusName, StringComparer.Ordinal);
+            .ThenBy(h => h.CorpusName, StringComparer.Ordinal)
+            .ThenBy(h => h.StartLine);
 
         var ordered = request.DistinctTitles
             ? SearchPresentation.DistinctByTitle(ranked, request.Limit).ToList()

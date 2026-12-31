@@ -1,4 +1,4 @@
-import type { SearchHit } from './api';
+import type { SearchHit, TextLocation } from './api';
 
 /** The name of the unit a document's page number counts, chosen from the file's extension as `SearchHit.UnitAnchor` does. */
 function unitOf(filePath: string): string {
@@ -23,11 +23,18 @@ export function citationOf(hit: Pick<SearchHit, 'location' | 'filePath' | 'start
 /** A language name is put in a Markdown info string, so a name with anything but these characters is left out. */
 const INFO_STRING = /^[\w+#.-]+$/;
 
+/** A copy's path or location, with its source folder ("/" for the workspace root) and corpus where they differ from the hit's. */
+export function copyLabel(copy: TextLocation, hit: SearchHit, path: string): string {
+  const folder = copy.sourceRoot == null || copy.sourceRoot === hit.sourceRoot ? ''
+    : copy.sourceRoot === '' ? '/' : `${copy.sourceRoot}/`;
+  const corpus = copy.corpusName && copy.corpusName !== hit.corpusName ? `[${copy.corpusName}] ` : '';
+  return `${corpus}${folder}${path}`;
+}
+
 /** The files a hit names as having its text, as a line under its heading. */
 function sameTextLine(hit: SearchHit): string {
   if (!hit.sameTextAt?.length) return '';
-  const places = hit.sameTextAt.map((p) => (p.sourceRoot && p.sourceRoot !== hit.sourceRoot ? `${p.location} (in ${p.sourceRoot})` : p.location));
-  return `Same text also in: ${places.join(', ')}\n\n`;
+  return `Same text also in: ${hit.sameTextAt.map((copy) => copyLabel(copy, hit, copy.location)).join(', ')}\n\n`;
 }
 
 /**
