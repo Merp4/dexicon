@@ -372,6 +372,22 @@ public sealed class UnreadableFolderIndexingTests : IDisposable
         harness.Vectors.CountFor("top.md", sourceId: Outer).ShouldBeGreaterThan(0);
     }
 
+    /// <summary>The folder between can be listed and not entered, so neither source can read what is under it.</summary>
+    [UnprivilegedLinuxFact]
+    public async Task ASourceThatCannotBeReachedTakesNothingFromOneThatCanOnlyListTheWayThere()
+    {
+        await using var harness = await IndexedAsync();
+        var two = harness.Vectors.CountFor("locked/deeper/two.md");
+        await AddSourceAsync(harness, "notes/locked/deeper");
+        // A file directly in the folder would have the whole folder reported, which covers what is under it.
+        File.Delete(Path.Combine(harness.SourceDirectories[0], "locked", "one.md"));
+        Deny(harness, "locked", UnixFileMode.UserRead);
+
+        await harness.RunIndexAsync(cancel: Ct);
+
+        harness.Vectors.CountFor("locked/deeper/two.md", sourceId: Outer).ShouldBe(two);
+    }
+
     [Fact]
     public async Task AFolderDeletedFromUnderADeeperSourceIsStillRemoved()
     {

@@ -1291,7 +1291,7 @@ public sealed class CorpusIndexer(
         var ruleFiles = refused.Where(folder => folder.IgnoreFile is not null).ToList();
         if (folders.Count > 0) Unreachable(corpus, job, UnreadReason(source, folders));
         if (ruleFiles.Count > 0) Unreachable(corpus, job, UnopenedRuleFilesReason(source, ruleFiles));
-        var own = SourceRead.Of(source, walk.Unread.Select(folder => folder.RelativePath));
+        var own = SourceRead.Of(source, walk.AllUnread.Select(folder => folder.RelativePath));
 
         // A deeper source that looked at the file decides, so the file is held once: here only while that source
         // cannot read it. Otherwise this walk's own answer stands.
