@@ -140,13 +140,19 @@ Icons come from `lucide-react`. Icons given a size in the views are 12px, 14px o
 - Components from `components/ui` carry `data-slot`, so the outline below does not apply to them. The button, input,
   checkbox and select trigger draw a 3px ring and the dialog's close button a 2px ring. A select item shows focus with
   a background, and the dialog itself draws no focus indicator.
-- Every other element gets a 2px accent outline with a 2px offset from `:focus-visible:not([data-slot])` in `index.css`.
-  That rule is outside every CSS layer, so it overrides Tailwind's `outline-none`. Elements without `data-slot` that
-  draw their own ring therefore draw the outline as well: the `Segmented` options, `Tabs`, `CardButton` and the
-  `MultiSelect` trigger in `ui.tsx`, and controls in `ChunkSets.tsx`, `CorpusDetail.tsx` and `SearchFilters.tsx`.
+- Other elements get a 2px accent outline with a 2px offset from `:focus-visible:not([data-slot])` in `index.css`.
+  The rule is in the base layer, so an element's `outline-none` or `outline-hidden` and its `rounded-*` class override
+  it. Elements without `data-slot` that draw their own ring show only the ring: the `Segmented` options, `Tabs`,
+  `CardButton`, the `MultiSelect` trigger and options in `ui.tsx`, and controls in `ChunkSets.tsx`, `CorpusDetail.tsx`
+  and `SearchFilters.tsx`. Links in text keep the outline.
+- In forced colours (Windows contrast themes) the browser removes `box-shadow`, so rings are not drawn. An unlayered
+  `@media (forced-colors: active)` rule in `index.css` draws a 2px `Highlight` outline on every focused element,
+  including `data-slot` ones.
 - Buttons, labels for a control, checkbox labels and file inputs use the pointer cursor, set once in `index.css`. The
-  disabled checkbox and select trigger show `cursor-not-allowed`. A disabled button and a disabled input ignore the
-  pointer (`pointer-events-none`), so the input's `cursor-not-allowed` class never shows.
+  disabled checkbox and select trigger from `components/ui` show `cursor-not-allowed`. The `Button` and `Input` from
+  `components/ui` ignore the pointer when disabled (`pointer-events-none`), so the input's `cursor-not-allowed` class
+  never shows. Plain disabled buttons and inputs, such as those in `WorkspacePicker.tsx` and the file input in
+  `ConfigUpload.tsx`, show the default arrow.
 
 ## Components (Dexicon)
 
@@ -210,7 +216,7 @@ progress does not look like one that is working.
 - **Errors on a page.** A failed search stays above the results until another search starts. A failed read of the
   corpus list shows on every screen until a read succeeds. Several panels show their own failures in place, among them
   the chunk set panels, Settings, the configuration export and import, set comparison, the search filters and the
-  workspace picker. Other failures go to the page banner, which clears on navigation. Messages about a failed request quote the server.
+  workspace picker. Other failures go to the page banner, which clears on navigation. Most messages about a failed request quote the server; the list of files in `JobCounts.tsx` shows fixed text instead.
 - **Messages that are not errors.** Use `Notice`. It is a polite live region (`role="status"`) by default, and
   `alert` only when the caller asks for it.
 - **Empty states.** Use `Empty`, with a hint that says what to do next. Two empty states have no hint (the Approvals history
@@ -261,7 +267,8 @@ outside `components/ui` and `test/`, excluding test files. There are 42 non-test
 - Contrast is not measured by any script, and no other theme or accent has been checked across the views.
 - No check stops a raw colour, a palette class or an import from `components/ui` being added to a screen.
 - No check fails on a class name for which Tailwind generates no CSS, such as a misspelt utility.
-- The fallback focus outline also draws on controls that have their own ring (see [Focus and pointer](#focus-and-pointer-portable)).
+- The active suggestion in `SuggestInput` is marked by background only, which forced colours remove, so a keyboard user
+  in a contrast theme cannot see which suggestion Enter will choose.
 - There are no screenshot or visual regression tests.
 - Flows that cross screens, such as creating a corpus and then searching it, are not described anywhere.
 - Only two rules for on-screen text are written down.
