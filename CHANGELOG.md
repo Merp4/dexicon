@@ -20,6 +20,10 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Fixed
 
+- The Jobs, Documents and Access pages say when their list could not be loaded and offer another try, where they
+  showed it as empty.
+- The New key dialog and the corpus choice on Documents no longer say there are no corpora when the corpus list has
+  not loaded.
 - The page of a deleted or renamed corpus says that there is no corpus of that name and links back to Corpora. It
   stayed on "Loading..." under an error.
 - The corpus, Search history, Approvals and Embedding models pages offer another try when their first load fails,

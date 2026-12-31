@@ -832,3 +832,24 @@ describe('what an upload and an attachment say', () => {
     expect(extractorLabel('SomethingNew')).toBe('SomethingNew');
   });
 });
+
+describe('a document list that cannot be read', () => {
+  it('says so and offers another try, rather than that there are no documents', async () => {
+    listDocuments.mockRejectedValueOnce(new Error('connection closed'));
+    render(<DocumentsView corpora={[corpus('library')]} {...noop} />);
+
+    expect(await screen.findByText('The documents could not be loaded')).toBeInTheDocument();
+    expect(screen.queryByText('No documents yet')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Moby-Dick')).toBeInTheDocument();
+  });
+
+  it('does not say there is no corpus when the corpus list has not loaded', async () => {
+    const { container } = render(<DocumentsView corpora={[]} corporaListed={false} {...noop} />);
+    // The corpus choice appears once a file is waiting to be uploaded.
+    await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'notes.txt'));
+
+    expect(screen.getByLabelText('Add to')).toHaveTextContent('Corpus list not loaded');
+  });
+});

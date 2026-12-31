@@ -48,11 +48,14 @@ const sameFile = (a: File, b: File) => a.name === b.name && a.size === b.size &&
  */
 export function DocumentsView({
   corpora,
+  corporaListed = true,
   onError,
   onRefresh,
   openDocument,
 }: {
   corpora: Corpus[];
+  /** Whether the corpus list has been read, so that an empty one means there are no corpora. */
+  corporaListed?: boolean;
   onError: (e: unknown) => void;
   onRefresh: () => Promise<void>;
   /** The hash of the document whose text is open, where the shell keeps it in the address. */
@@ -270,7 +273,7 @@ export function DocumentsView({
               value={uploadTo}
               onValueChange={setUploadTo}
               disabled={writable.length === 0 || busy}
-              placeholder={writable.length === 0 ? 'No corpus yet' : 'Choose a corpus'}
+              placeholder={!corporaListed ? 'Corpus list not loaded' : writable.length === 0 ? 'No corpus yet' : 'Choose a corpus'}
             >
               {writable.map((c) => (
                 <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
@@ -321,6 +324,12 @@ export function DocumentsView({
 
       {loading ? (
         <Empty title="Loading…" />
+      ) : !listed ? (
+        <Empty
+          title="The documents could not be loaded"
+          hint="Check that Dexicon is running, then try again."
+          action={<Button onClick={() => { onError(null); setLoading(true); void load(); }}>Try again</Button>}
+        />
       ) : docs.length === 0 ? (
         <Empty
           title="No documents yet"

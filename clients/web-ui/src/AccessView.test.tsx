@@ -468,6 +468,29 @@ describe('when the first load fails', () => {
     await waitFor(() => expect(onError).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByText('Loading…')).not.toBeInTheDocument());
   });
+
+  it('says the keys could not be loaded and offers another try, rather than that there are none', async () => {
+    listTokens.mockRejectedValueOnce(new Error('refused'));
+    renderWithQuery(<AccessView onError={vi.fn()} />);
+
+    expect(await screen.findByText('The keys could not be loaded')).toBeInTheDocument();
+    expect(screen.queryByText('No keys')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('laptop-agent')).toBeInTheDocument();
+  });
+
+  it('does not tell someone creating a key that there are no corpora', async () => {
+    listCorpora.mockRejectedValue(new Error('refused'));
+    renderWithQuery(<AccessView onError={vi.fn()} />);
+    expect(await screen.findByText('laptop-agent')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /new key/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/The corpus list has not loaded/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/No corpora yet/)).not.toBeInTheDocument();
+  });
 });
 
 describe('renaming a key', () => {
@@ -546,7 +569,7 @@ describe('a key list that cannot be read', () => {
   it('says it is loading while it is tried again, and not that there are no keys', async () => {
     listTokens.mockRejectedValue(new Error('the server is busy'));
     renderWithQuery(<Reopened />);
-    expect(await screen.findByText('No keys')).toBeInTheDocument();
+    expect(await screen.findByText('The keys could not be loaded')).toBeInTheDocument();
 
     listTokens.mockReturnValue(new Promise(() => {}));
     await reopen();

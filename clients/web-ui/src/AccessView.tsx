@@ -27,11 +27,12 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
   const corporaQuery = useQuery(getApiCorporaOptions());
   const tokens = tokensQuery.data ?? NO_TOKENS;
   const corpora = corporaQuery.data ?? NO_CORPORA;
-  // Both, so a key is not drawn with an id where its corpus's name is about to arrive. A failed first load ends the
-  // wait too, with the error above.
+  // Both, so a key is not drawn with an id where its corpus's name is about to arrive.
   // The corpus list only supplies names, so a retry of one that failed leaves the keys on screen.
-  const loaded = (tokensQuery.data !== undefined || tokensQuery.isError)
+  const loaded = tokensQuery.data !== undefined
     && (corporaQuery.data !== undefined || corporaQuery.errorUpdateCount > 0);
+  // A failed first load of the keys ends the wait, and this visit keeps saying so while it tries the load again.
+  const failed = tokensQuery.data === undefined && tokensQuery.isFetchedAfterMount && tokensQuery.errorUpdateCount > 0;
   // The scope and corpus dialogs copy a key's values and save them whole, so they open only from a list that has
   // been read since this screen was opened and is not being read again.
   const current = tokensQuery.isFetchedAfterMount && !tokensQuery.isFetching && !tokensQuery.isError;
@@ -71,7 +72,15 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
           <Button variant="primary" onClick={() => setCreating(true)}><Plus />New key</Button>
         </div>
 
-        {!loaded ? (
+        {failed ? (
+          <Empty
+            title="The keys could not be loaded"
+            hint="Check that Dexicon is running, then try again."
+            action={(
+              <Button disabled={tokensQuery.isFetching} onClick={() => { onError(null); void tokensQuery.refetch(); }}>Try again</Button>
+            )}
+          />
+        ) : !loaded ? (
           <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
         ) : tokens.length === 0 ? (
           <Empty title="No keys" hint="A key is how an agent authenticates. Create one per agent, then choose what it can reach." />
@@ -172,6 +181,7 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
       {creating && (
         <CreateTokenModal
           corpora={corpora}
+          corporaListed={corporaQuery.data !== undefined}
           onClose={() => setCreating(false)}
           onCreated={async (t) => { setCreating(false); setIssued(t); await load(); }}
         />

@@ -413,7 +413,7 @@ function Shell({ onSignOut }: { onSignOut: (failed?: string | null) => void }) {
                 />
               )} />
               <Route caseSensitive path="documents/*" element={(
-                <DocumentsView corpora={corpora} onError={setError} onRefresh={refreshCorpora} openDocument={openDocument} />
+                <DocumentsView corpora={corpora} corporaListed={corporaListed} onError={setError} onRefresh={refreshCorpora} openDocument={openDocument} />
               )} />
               <Route element={(
                 <>
