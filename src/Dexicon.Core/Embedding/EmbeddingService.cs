@@ -212,6 +212,9 @@ public sealed class EmbeddingService(
         return all;
     }
 
+    /// <summary>Sent to the embedding server in place of a blank text.</summary>
+    internal const string BlankInput = "(blank)";
+
     private async Task<float[][]> GenerateAsync(
         IEmbeddingGenerator<string, Embedding<float>> generator,
         EmbeddingTarget target, string[] batch, string? source, CancellationToken ct)
@@ -220,6 +223,11 @@ public sealed class EmbeddingService(
         // instead of per model: a chunk set picks its model at runtime and stores it in
         // the catalogue, so nothing resolved at startup can know about it.
         var generationOptions = Options(target, truncate: false);
+
+        // A chunk can be nothing but blank lines, and it is kept so that a file read back has no gap. OpenAI
+        // and Text Embeddings Inference refuse an empty input, and with it the whole batch.
+        if (Array.Exists(batch, string.IsNullOrWhiteSpace))
+            batch = [.. batch.Select(text => string.IsNullOrWhiteSpace(text) ? BlankInput : text)];
 
         var retryNow = false;
 

@@ -16,6 +16,16 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- OpenAI and Text Embeddings Inference no longer refuse files over a blank chunk. A run of blank lines could be a chunk of
+  its own, and those servers reject an empty input, so the whole file failed. The files that failed are indexed at the
+  next refresh.
+
+---
+
 ## 0.16.0 — 2026-12-31
 
 Jupyter notebook indexing, OpenAI-compatible embedding servers, a **More like this** search and file previews on the
