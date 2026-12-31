@@ -380,7 +380,7 @@ export function MultiSelect({
   'aria-label'?: string;
 }) {
   const text = value.length === 0 ? noneLabel : value.length === 1 ? labelOf(value[0]) : summary(value.length);
-  const item = 'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm wrap-anywhere outline-hidden select-none focus:bg-accent focus:text-accent-foreground';
+  const item = 'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm wrap-anywhere outline-none select-none focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50';
   const keepOpen = (e: Event) => e.preventDefault();
   return (
     <DropdownMenu.Root modal={false}>

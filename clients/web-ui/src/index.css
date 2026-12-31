@@ -492,16 +492,35 @@ body {
   }
 }
 
-/* Visible focus for anything that does not bring its own.
+/* Visible focus for elements that do not style their own.
  *
- * `:not([data-slot])` excludes the component library, every piece of which carries that
- * attribute and its own focus ring. Without the exclusion a focused button drew BOTH —
- * this 2px outline and shadcn's 3px ring — which is not twice as clear, just wrong.
- * Links, the corpus tiles and anything else hand-rolled still get it. */
-:focus-visible:not([data-slot]) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 4px;
+ * `:not([data-slot])` excludes the component library, whose parts carry that attribute and
+ * style their own focus. Hand-written elements that set no outline utility, such as links
+ * in text, get this 2px outline.
+ *
+ * The rule is in the base layer so that utilities override it: an element that draws its
+ * own ring sets `outline-none` or `outline-hidden`, and its `rounded-*` class keeps its
+ * shape while it has focus. Outside a layer, the rule overrode both, and controls with
+ * their own ring drew the outline as well. */
+@layer base {
+  :focus-visible:not([data-slot]) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+/* Focus in forced colours (Windows contrast themes).
+ *
+ * The browser removes `box-shadow` in that mode, and box-shadow is how the component
+ * library and the hand-written controls draw their focus ring. This rule is outside every
+ * layer so that it overrides their `outline-none`, and it applies to `data-slot` elements
+ * too. `Highlight` is the system colour the contrast theme uses for focus. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 
 @layer components {

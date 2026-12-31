@@ -37,6 +37,15 @@ with no section here fails its release rather than publishing an undescribed one
   (`distinctTitles`); turn that off to have copies returned as separate results, up to `limit`. Passages that differ by
   more than their line endings are returned separately. Nothing is indexed again.
 
+### Fixed
+
+- **One focus indicator per control.** Segmented choices, tabs, corpus tiles, the multiple-choice selector's button, the
+  Chunk sets and Filters toggles, file names on a corpus page and the selected file-type chips in Search showed an accent
+  outline and their own focus ring at once when reached with the keyboard. They now show only the ring, and those with
+  rounded corners keep them while they have focus. Options in the multiple-choice selector show a ring in place of the
+  outline. Links in text keep the outline. In a Windows contrast theme, which hides focus rings, every control shows a
+  system-coloured outline when it has keyboard focus.
+
 ---
 
 ## 0.15.0 — 2026-12-31
