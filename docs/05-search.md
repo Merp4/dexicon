@@ -478,8 +478,8 @@ matched.
 - It is not recorded in the search log, which holds queries.
 
 The store is asked for 40 times the `limit`, at most 400, because one other file can hold many of the closest chunks.
-When fewer than `limit` files are left after that, or after chunks that repeat the file's text are dropped, the note says
-how many are listed.
+When the store returns as many chunks as were asked for and fewer than `limit` results remain, the note says how many are
+listed.
 
 ## The search log
 

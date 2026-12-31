@@ -39,7 +39,8 @@ export function documentOf(hit: Pick<SearchHit, 'filePath' | 'sourceRoot' | 'sou
 export function rankedAgainst(hits: SearchHit[], other: SearchHit[]): RankedHit[] {
   const places = new Map(other.map((hit, i) => [documentOf(hit), i + 1]));
   // A file that a result names as having its text is in that list too, at that result's place, unless it has its own.
-  // It can share one passage only, so a copy that is itself a result of this list does not stand for another result.
+  // A copy that is itself a result of this list does not lend its place to another result. Two results naming the same
+  // file that is not one of them can both take its place.
   other.forEach((hit, i) => hit.sameTextAt?.forEach((copy) => {
     if (!places.has(documentOf(copy))) places.set(documentOf(copy), i + 1);
   }));

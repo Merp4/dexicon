@@ -155,8 +155,8 @@ public sealed partial class SearchService
 
         var notes = IndexNotes(searched, unfinished);
         if (hits.Count < limit && candidates.Count >= asked)
-            notes.Add($"{hits.Count} of {limit} asked for: the other closest passages repeated text of this passage's file, "
-                      + "or came from the same few files.");
+            notes.Add($"{hits.Count} of {limit} asked for: the other closest passages repeated text of this passage's file or "
+                      + "of a listed result, or came from the same few files.");
         if (request.ChunkIndex is null && file.Chunks.Count(c => c.StartLine == request.Line) > 1)
             notes.Add($"Several passages start on line {request.Line}; the first of them was compared.");
         var others = targets.Where(t => !searched.Contains(t)).ToList();
