@@ -319,6 +319,9 @@ public sealed class EmbeddingService(
             || message.Contains("context window", StringComparison.OrdinalIgnoreCase)
             || message.Contains("maximum context", StringComparison.OrdinalIgnoreCase)
             || message.Contains("too long", StringComparison.OrdinalIgnoreCase)
+            // llama.cpp's two wordings that match none of the above.
+            || message.Contains("too large to process", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("max context size", StringComparison.OrdinalIgnoreCase)
             || (message.Contains("exceeds", StringComparison.OrdinalIgnoreCase)
                 && message.Contains("token", StringComparison.OrdinalIgnoreCase));
     }

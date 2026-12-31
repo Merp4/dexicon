@@ -116,7 +116,7 @@ public sealed class EmbeddingGeneratorFactory : IEmbeddingGeneratorFactory, IDis
                 new OllamaApiClient(HttpClientFor(name, options.Endpoint ?? _ollama.Endpoint)),
 
             EmbeddingProviderKind.OpenAI =>
-                new OpenAIClient(new ApiKeyCredential(RequireKey(name, options)))
+                OpenAiClientFor(name, options)
                     .GetEmbeddingClient(DefaultModelFor(options))
                     .AsIEmbeddingGenerator(),
 
@@ -131,6 +131,21 @@ public sealed class EmbeddingGeneratorFactory : IEmbeddingGeneratorFactory, IDis
 
             _ => throw new InvalidOperationException($"Unsupported embedding provider kind '{options.Kind}'."),
         };
+    }
+
+    private OpenAIClient OpenAiClientFor(string name, EmbeddingProviderOptions options)
+    {
+        // The SDK refuses an empty credential, so a server that takes no key is sent a placeholder.
+        var credential = new ApiKeyCredential(options.RequiresApiKey ? RequireKey(name, options) : "none");
+
+        return string.IsNullOrWhiteSpace(options.Endpoint)
+            ? new OpenAIClient(credential)
+            : new OpenAIClient(credential, new OpenAIClientOptions
+            {
+                Endpoint = new Uri(options.Endpoint),
+                // A local server can take as long per batch as Ollama does, so it gets the same timeout.
+                NetworkTimeout = _ollama.Timeout,
+            });
     }
 
     /// <summary>
@@ -150,12 +165,9 @@ public sealed class EmbeddingGeneratorFactory : IEmbeddingGeneratorFactory, IDis
 
     private static string RequireKey(string name, EmbeddingProviderOptions options)
     {
-        var key = options.ApiKey;
+        var key = options.ResolveApiKey();
 
-        if (string.IsNullOrWhiteSpace(key) && options.ApiKeyEnvVar is { Length: > 0 } variable)
-            key = Environment.GetEnvironmentVariable(variable);
-
-        if (string.IsNullOrWhiteSpace(key))
+        if (key is null)
             throw new EmbeddingUnavailableException(
                 $"Provider '{name}' has no API key. Set the environment variable " +
                 $"'{options.ApiKeyEnvVar ?? "(none configured)"}', or supply Dexicon:Embedding:Providers:" +

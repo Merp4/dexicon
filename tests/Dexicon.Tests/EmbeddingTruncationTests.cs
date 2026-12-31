@@ -134,6 +134,8 @@ public sealed class EmbeddingTruncationTests
     [InlineData("this model's maximum context length is 2048 tokens")]
     [InlineData("Requested tokens exceed context window of 2048")]
     [InlineData("input is too long for this model")]
+    [InlineData("input (900 tokens) is too large to process. increase the physical batch size")]
+    [InlineData("input (900 tokens) is larger than the max context size (512 tokens). skipping")]
     public async Task TheRefusalIsRecognisedHoweverItIsWorded(string message)
     {
         // No provider gives a code for this and each words it differently.

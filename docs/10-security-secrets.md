@@ -234,8 +234,8 @@ Covered operationally in [09](09-deployment.md); the security-relevant points:
 - No Docker socket. Ever. There is no feature that needs it.
 - Qdrant and Ollama are not published to the host in the default compose file. Qdrant with
   no API key on an exposed port bypasses per-corpus scoping entirely.
-- No outbound network calls at runtime other than Qdrant, Ollama, and an OpenAI or Azure
-  OpenAI embedding provider where the operator has configured one
+- No outbound network calls at runtime other than Qdrant, Ollama, and an OpenAI, OpenAI-compatible
+  or Azure OpenAI embedding provider where the operator has configured one
   ([04](04-ingestion.md#embedding-providers)). No telemetry and no update check. Models
   download in the Ollama container: the configured embedding model on first start
   (`scripts/provision-models.sh`), and any model an administrator pulls from the Embedding

@@ -97,7 +97,11 @@ public sealed class EmbeddingProviderOptions
 {
     public EmbeddingProviderKind Kind { get; init; }
 
-    /// <summary>Ollama and Azure. Ignored for OpenAI, which has one.</summary>
+    /// <summary>
+    /// The server's address. Ollama defaults to the top-level Ollama setting and Azure requires one. For
+    /// OpenAI, leave it unset to use api.openai.com, or give the base URL of an OpenAI-compatible server,
+    /// including the version segment (<c>http://host:8080/v1</c>).
+    /// </summary>
     public string? Endpoint { get; init; }
 
     /// <summary>
@@ -122,6 +126,28 @@ public sealed class EmbeddingProviderOptions
     /// curated list is preferable to a filtered dump; free text still works.
     /// </summary>
     public List<string> Models { get; init; } = [];
+
+    /// <summary>
+    /// Whether the provider is unusable without a key. A local OpenAI-compatible server often takes none,
+    /// so an OpenAI provider with its own endpoint needs one only when a key or a variable is named.
+    /// </summary>
+    public bool RequiresApiKey => Kind switch
+    {
+        EmbeddingProviderKind.AzureOpenAI => true,
+        EmbeddingProviderKind.OpenAI => string.IsNullOrWhiteSpace(Endpoint)
+            || !string.IsNullOrWhiteSpace(ApiKey)
+            || !string.IsNullOrWhiteSpace(ApiKeyEnvVar),
+        _ => false,
+    };
+
+    /// <summary>The configured key, or the one in the named environment variable. Null when neither has one.</summary>
+    public string? ResolveApiKey()
+    {
+        if (!string.IsNullOrWhiteSpace(ApiKey)) return ApiKey;
+
+        var key = ApiKeyEnvVar is { Length: > 0 } variable ? Environment.GetEnvironmentVariable(variable) : null;
+        return string.IsNullOrWhiteSpace(key) ? null : key;
+    }
 }
 
 public sealed class IndexingOptions

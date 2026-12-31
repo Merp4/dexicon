@@ -1683,6 +1683,24 @@ OPENAI_API_KEY=…
 
 An Azure OpenAI provider takes `KIND: AzureOpenAI` and an `ENDPOINT` in the same way.
 
+An `OpenAI` provider with an `ENDPOINT` uses an OpenAI-compatible server, such as llama.cpp,
+vLLM or LM Studio. Give the base URL including its version segment, as an address the Dexicon
+container can reach, and list the model under the name the server expects:
+
+```yaml
+      DEXICON__EMBEDDING__PROVIDERS__local__KIND: OpenAI
+      DEXICON__EMBEDDING__PROVIDERS__local__ENDPOINT: http://host.docker.internal:8080/v1
+      DEXICON__EMBEDDING__PROVIDERS__local__MODELS__0: nomic-embed-text-v1.5
+```
+
+A key is optional here. If the server requires one, name its variable in `APIKEYENVVAR`. The
+model has no task templates until you set them on the Embedding models screen, unless its name
+matches a built-in one. Each request is given `DEXICON__OLLAMA__TIMEOUT` to answer.
+
+Some servers shorten over-long input instead of refusing it, and then the end of a long chunk is
+not searchable. Ollama's `/v1` route does this, so configure Ollama with `KIND: Ollama`. For other
+servers, check the model's input limit and keep the chunk size under it.
+
 The configuration names **the environment variable** holding the key (`APIKEYENVVAR`).
 Configuration files get committed; environment variables do not. `ApiKey` can be set
 directly for a deployment that injects configuration from a secret store, and is never
