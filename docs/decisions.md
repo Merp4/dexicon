@@ -282,7 +282,7 @@ still listed at most these five.
 tools, `propose_removal` and `removal_status`, listed only for a key granted `propose`. A key
 holding every scope is listed ten.
 
-**Amended by** [D-63](#d-63-a-tool-that-lists-the-files-of-a-corpus) (2026-12-30): a read tool,
+**Amended by** [D-64](#d-64-a-tool-that-lists-the-files-of-a-corpus) (2026-12-30): a read tool,
 `list_files`, for the files of a corpus.
 
 ---
