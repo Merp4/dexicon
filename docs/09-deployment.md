@@ -206,8 +206,10 @@ $env:QDRANT__SERVICE__API_KEY = '<a long random value>'
 These settings last only as long as the terminal. Set them again before starting Qdrant in a new
 one: without them it listens on every network interface and asks for no key.
 
-Start Dexicon in a second terminal, from the `publish` folder. Keep both addresses on `127.0.0.1`
-unless you have read [Exposure](#exposure):
+Start Dexicon in a second terminal, from the `publish` folder. Its settings also last only as long
+as the terminal, so set them again before each start: without them it looks for its data in `\data`
+on the current drive. Keep `ASPNETCORE_URLS` and `DEXICON__QDRANT__ENDPOINT` on `127.0.0.1` unless
+you have read [Exposure](#exposure):
 
 ```powershell
 $env:ASPNETCORE_URLS = 'http://127.0.0.1:8477'

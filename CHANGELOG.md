@@ -16,7 +16,18 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
-## Unreleased
+## 0.16.1 — 2026-12-31
+
+Fixes for embedding servers that refuse empty input and for native Windows runs, instructions for running without Docker,
+and printing in light colours.
+
+### ⚠️ Upgrading
+
+- There are no database migrations, and nothing is re-chunked or embedded again. Files that failed over a blank chunk are
+  indexed at the next refresh.
+- A native Windows run that read settings from `\run\secrets` on the current drive must set them as environment variables.
+  Container deployments are not affected.
+- The skill stays at `dexicon-skill-version: 16` and `dexicon-corpora.py` at `dexicon-hook-version: 3`.
 
 ### Added
 
@@ -24,17 +35,18 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Changed
 
-- On Windows, Dexicon no longer reads settings from `\run\secrets`.
-- **Printing, and two cursors.** A printed page is black on white whatever theme or mode is on screen; accent and
-  status colours print with their light-mode values. Date fields show the pointer cursor, and disabled buttons in the
-  workspace picker show the not-allowed cursor. The web UI's colour tokens and base styles now come from a design system
-  shared with other applications; nothing else on screen changes.
+- A printed page is black on white whatever theme or mode is on screen, and accent and status colours print with their
+  light-mode values.
+- Date fields show the pointer cursor, and disabled buttons in the workspace picker show the not-allowed cursor.
+- The web UI's colour tokens and base styles now come from a design system shared with other applications. Nothing else
+  on screen changes.
 
 ### Fixed
 
 - OpenAI and Text Embeddings Inference no longer refuse files over a blank chunk. A run of blank lines could be a chunk of
-  its own, and those servers reject an empty input, so the whole file failed. The files that failed are indexed at the
-  next refresh.
+  its own, and those servers reject an empty input, so the whole file failed.
+- On Windows, Dexicon no longer reads settings from `\run\secrets` on the current drive, a folder that other accounts on
+  the machine can create.
 
 ---
 
