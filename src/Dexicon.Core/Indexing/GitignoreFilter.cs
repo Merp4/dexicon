@@ -383,7 +383,11 @@ public sealed class WorkspaceWalker
     /// </summary>
     /// <param name="RelativePath">The folder, relative to the root, or empty for the root itself.</param>
     /// <param name="Reason">Why, or null. The exception's own text is not used: it carries the path on the host.</param>
-    public sealed record UnreadFolder(string RelativePath, string? Reason);
+    /// <param name="Gone">
+    /// The folder was not there when the walk reached it. What was indexed under it is kept for this pass, and nothing
+    /// is reported.
+    /// </param>
+    public sealed record UnreadFolder(string RelativePath, string? Reason, bool Gone = false);
 
     /// <param name="Unread">The folders the walk could not read, in the order it reached them.</param>
     /// <param name="Warnings">
@@ -784,7 +788,9 @@ public sealed class WorkspaceWalker
             }
             catch (DirectoryNotFoundException) when (prefix.Length > 0 && Directory.Exists(root))
             {
-                // Deleted since its parent was listed, so it is gone like any other deleted folder.
+                // Most often deleted since its parent was listed. An unmounted drive looks the same, so what was
+                // indexed under it stays until a pass finds it gone from its parent's listing.
+                unread.Add(new UnreadFolder(prefix, null, Gone: true));
                 continue;
             }
             catch (Exception ex)

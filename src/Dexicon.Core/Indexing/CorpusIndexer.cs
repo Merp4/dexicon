@@ -1280,7 +1280,8 @@ public sealed class CorpusIndexer(
         LogWalkWarnings(source, walk.Warnings, walk.WarningsOmitted);
 
         // A folder that could not be read is handled like an unreachable source, for what is under it.
-        if (walk.Unread.Count > 0) Unreachable(corpus, job, UnreadReason(source, walk.Unread));
+        var refused = walk.Unread.Where(folder => !folder.Gone).ToList();
+        if (refused.Count > 0) Unreachable(corpus, job, UnreadReason(source, refused));
 
         if (walk.ShadowedCount > 0)
             log.LogInformation(
@@ -1295,7 +1296,7 @@ public sealed class CorpusIndexer(
     /// <summary>The most folders that a job's error names for one source.</summary>
     private const int MaxFoldersNamed = 5;
 
-    private static string UnreadReason(Source source, IReadOnlyList<WorkspaceWalker.UnreadFolder> unread)
+    private static string UnreadReason(Source source, List<WorkspaceWalker.UnreadFolder> unread)
     {
         static string Why(WorkspaceWalker.UnreadFolder folder) => folder.Reason is null ? "" : $" ({folder.Reason})";
         static string Named(string path) => IgnorePatternException.Clean(path);
@@ -1309,11 +1310,21 @@ public sealed class CorpusIndexer(
             .Select(folder => $"'{Named(folder.RelativePath)}'{Why(folder)}"));
         if (unread.Count > MaxFoldersNamed) named += $" and {unread.Count - MaxFoldersNamed:N0} more";
 
-        // The trailing slash is what stops the walk entering it: `private/**` excludes the files and not the folder.
+        var them = unread.Count == 1 ? "it" : "them";
+        var example = ExcludePatternFor(unread[0].RelativePath) is { } pattern ? $" with a pattern such as '{pattern}'" : "";
         return $"Source '{label}' could not read {named}, so what was indexed from there is kept. " +
-               $"Check that the server can open and list {(unread.Count == 1 ? "it" : "them")}, or exclude " +
-               $"{(unread.Count == 1 ? "it" : "each")} with a pattern such as '{Named(unread[0].RelativePath)}/'.";
+               $"Check that the server can open and list {them}, or exclude {them}{example}.";
     }
+
+    /// <summary>
+    /// An exclude pattern for one folder, or null where its name has characters that a pattern, or a comma-separated
+    /// list of them, would read as something else. The leading slash keeps it from matching a folder of the same name
+    /// further down, and the trailing slash stops the walk entering the folder, which `private/**` does not.
+    /// </summary>
+    private static string? ExcludePatternFor(string folder) =>
+        folder.IndexOfAny(['*', '?', '[', '\\', ',']) >= 0 || IgnorePatternException.Clean(folder) != folder
+            ? null
+            : $"/{folder}/";
 
     /// <summary>
     /// What the walk skipped of the .gitignore and .git/info/exclude files. The walk has no logger, so it is written

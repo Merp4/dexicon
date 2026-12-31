@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Dexicon.Core.Catalog;
 using Dexicon.Core.Indexing;
 using Microsoft.EntityFrameworkCore;
@@ -31,7 +32,7 @@ public sealed class UnreadableFolderIndexingTests : IDisposable
         job.State.ShouldBe(JobState.Degraded);
         job.Error.ShouldNotBeNull();
         job.Error.ShouldContain("Source 'notes' could not read 'locked' (permission denied)");
-        job.Error.ShouldContain("with a pattern such as 'locked/'");
+        job.Error.ShouldContain("with a pattern such as '/locked/'");
         job.Error.ShouldNotContain(harness.SourceDirectories[0]);
         harness.Vectors.CountFor("locked/one.md").ShouldBe(one);
         harness.Vectors.CountFor("locked/deeper/two.md").ShouldBe(two);
@@ -129,6 +130,30 @@ public sealed class UnreadableFolderIndexingTests : IDisposable
         await harness.RunIndexAsync(cancel: Ct);
 
         harness.Vectors.CountFor("session.jsonl").ShouldBe(held);
+    }
+
+    [UnprivilegedLinuxFact]
+    public async Task TheSuggestedPatternExcludesThatFolderAndNoOtherOfTheSameName()
+    {
+        await using var harness = await IndexedAsync();
+        Directory.CreateDirectory(Path.Combine(harness.SourceDirectories[0], "other", "locked"));
+        await harness.WriteFileAsync("other/locked/three.md", IndexingHarness.Prose("three"));
+        await harness.RunIndexAsync(cancel: Ct);
+        var three = harness.Vectors.CountFor("other/locked/three.md");
+        three.ShouldBeGreaterThan(0);
+        Deny(harness, "locked");
+        var pattern = Regex.Match((await harness.RunIndexAsync(cancel: Ct)).Error!, "such as '([^']+)'").Groups[1].Value;
+        await using (var db = harness.NewContext())
+        {
+            (await db.Sources.SingleAsync(Ct)).ExcludeGlobs = SourceFilters.Store([pattern]);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var job = await harness.RunIndexAsync(cancel: Ct);
+
+        job.State.ShouldBe(JobState.Succeeded, job.Error);
+        harness.Vectors.CountFor("locked/one.md").ShouldBe(0);
+        harness.Vectors.CountFor("other/locked/three.md").ShouldBe(three);
     }
 
     public void Dispose() => Restore();

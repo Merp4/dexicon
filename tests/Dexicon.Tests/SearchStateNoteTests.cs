@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Dexicon.Tests;
 
 /// <summary>
-/// A search over a corpus whose last pass could not read all of its source answers from the index it had before.
+/// A search over a corpus whose last pass could not read all of its source still answers, and says so.
 /// Said in the result's note, with the date of the last pass that completed, because the results themselves
 /// look the same as current ones.
 /// </summary>

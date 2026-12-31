@@ -2106,7 +2106,7 @@ describe('the corpus default filters', () => {
  */
 describe('a corpus that needs someone to act', () => {
   it.each([
-    ['Unavailable', /could not index every source/],
+    ['Unavailable', /could not read everything in its sources/],
     ['Degraded', /did not index everything/],
   ])('says what %s means and where the reason is', async (state, text) => {
     getCorpus.mockResolvedValue(corpus({ state }));

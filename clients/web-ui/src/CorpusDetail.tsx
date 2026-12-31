@@ -43,7 +43,7 @@ function isDocumentName(path: string): boolean {
 
 /** What a corpus state means, for the two that need someone to act. */
 const STATE_REASON: Record<string, string> = {
-  unavailable: 'The last run could not index every source.',
+  unavailable: 'The last run could not read everything in its sources.',
   degraded: 'The last run did not index everything.',
 };
 
