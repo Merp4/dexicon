@@ -174,8 +174,8 @@ already have or from OpenAI. Compose remains the recommended setup: it pins vers
 the model, restarts services, confines the process and mounts your files read-only. Natively,
 nothing makes them read-only: Dexicon runs with your account's access.
 
-The build, and a run with Ollama through both its own API and its OpenAI-compatible one, have been
-tried on Windows. Linux, macOS and OpenAI itself have not.
+These steps have been tried on Windows, with embeddings from OpenAI, Ollama, a llama.cpp server and
+Text Embeddings Inference. Linux and macOS have not been tried.
 
 You need the .NET 11 SDK, Node 26, `git`, and Qdrant v1.21.0 from
 [its releases](https://github.com/qdrant/qdrant/releases/tag/v1.21.0).
@@ -192,7 +192,8 @@ Copy-Item clients/web-ui/dist/* publish/wwwroot -Recurse -Force
 ```
 
 Start Qdrant in its own terminal. It keeps its data in `storage` under the folder it is started
-from. Bind it to loopback and give it a key:
+from. On Windows, make that a short path such as `C:\qdrant`: Qdrant creates deeply nested folders,
+and creating a corpus fails when the full path is too long. Bind it to loopback and give it a key:
 
 ```powershell
 $env:QDRANT__SERVICE__HOST = '127.0.0.1'
