@@ -13,8 +13,8 @@ this application's stack (React, Tailwind v4, shadcn) or its domain (corpora, jo
 
 | Layer | Where it is defined | Status |
 |---|---|---|
-| Colour, radius and font tokens | `index.css` | They are CSS custom properties. |
-| Theme, mode, accent and density | `index.css`, `lib/appearance.ts`, `Appearance.tsx` | The choices are stored in the browser and applied as attributes. |
+| Colour, radius and font tokens | `design-system/tokens.css` | They are CSS custom properties, in a copy of the shared design system (see [Shared design system](#shared-design-system-portable)). |
+| Theme, mode, accent and density | `design-system/tokens.css`, `lib/appearance.ts`, `Appearance.tsx` | The choices are stored in the browser and applied as attributes. |
 | Spacing and type scale | Tailwind v4 defaults | The project has not chosen or written down its own. |
 | Library components | `components/ui/*` | They are shadcn's code, kept as its CLI writes it. |
 | Application components | `ui.tsx` | Most have a doc comment giving the reason for their design; `Spinner`, `Input`, `Empty` and `CopyButton` have none. |
@@ -49,7 +49,7 @@ shadcn files in `components/ui` are not covered by that search; they use `bg-bla
 
 Each status colour has two tokens. The fill tokens are tuned for a 12% tint and a 40% border; as text they measured
 between 2.95:1 and 4.24:1 against the 4.5:1 that 12px text needs, so text uses the `-text` tokens. The measurement is
-recorded in a comment in `index.css`. Two components still use `--accent` as text: the current `Chip` and the selected
+recorded in a comment in `design-system/tokens.css`. Two components still use `--accent` as text: the current `Chip` and the selected
 `Segmented` option (`ui.tsx`).
 
 Search matches use amber (`--mark-*`) because the accent already marks defaults and the item in use.
@@ -81,7 +81,7 @@ The four appearance settings are stored in `localStorage` and applied as attribu
 ### shadcn token mapping (Dexicon)
 
 shadcn components use names such as `bg-card`, `text-muted-foreground` and `border-input`. An `@theme inline` block in
-`index.css` maps those names onto the tokens above, so a component added with `npx shadcn add` uses Dexicon's colours in
+`design-system/tokens.css` maps those names onto the tokens above, so a component added with `npx shadcn add` uses Dexicon's colours in
 both modes. shadcn's `accent` is its hover surface and maps to `--surface-2`; Dexicon's `--accent` maps to shadcn's
 `primary`.
 
@@ -140,19 +140,21 @@ Icons come from `lucide-react`. Icons given a size in the views are 12px, 14px o
 - Components from `components/ui` carry `data-slot`, so the outline below does not apply to them. The button, input,
   checkbox and select trigger draw a 3px ring and the dialog's close button a 2px ring. A select item shows focus with
   a background, and the dialog itself draws no focus indicator.
-- Other elements get a 2px accent outline with a 2px offset from `:focus-visible:not([data-slot])` in `index.css`.
+- Other elements get a 2px accent outline with a 2px offset from `:focus-visible:not([data-slot])` in `design-system/base.css`.
   The rule is in the base layer, so an element's `outline-none` or `outline-hidden` and its `rounded-*` class override
   it. Elements without `data-slot` that draw their own ring show only the ring: the `Segmented` options, `Tabs`,
   `CardButton`, the `MultiSelect` trigger and options in `ui.tsx`, and controls in `ChunkSets.tsx`, `CorpusDetail.tsx`
   and `SearchFilters.tsx`. Links in text keep the outline.
 - In forced colours (Windows contrast themes) the browser removes `box-shadow`, so rings are not drawn. An unlayered
-  `@media (forced-colors: active)` rule in `index.css` draws a 2px `Highlight` outline on every focused element,
+  `@media (forced-colors: active)` rule in `design-system/base.css` draws a 2px `Highlight` outline on every focused element,
   including `data-slot` ones.
-- Buttons, labels for a control, checkbox labels and file inputs use the pointer cursor, set once in `index.css`. The
+- Buttons, labels for a control, checkbox labels and file inputs use the pointer cursor, set once in `design-system/base.css`. Native selects, `summary`, and checkbox, radio and date inputs
+  use it too. The
   disabled checkbox and select trigger from `components/ui` show `cursor-not-allowed`. The `Button` and `Input` from
   `components/ui` ignore the pointer when disabled (`pointer-events-none`), so the input's `cursor-not-allowed` class
-  never shows. Plain disabled buttons and inputs, such as those in `WorkspacePicker.tsx` and the file input in
-  `ConfigUpload.tsx`, show the default arrow.
+  never shows. Plain disabled buttons, such as those in `WorkspacePicker.tsx`, show `not-allowed`
+  from `design-system/base.css`; a plain disabled input, such as the file input in `ConfigUpload.tsx`, shows the
+  default arrow.
 
 ## Components (Dexicon)
 
@@ -241,7 +243,7 @@ progress does not look like one that is working.
 | `SearchShortcut.test.tsx` | `/` focuses the query box, except in text fields, selects, editable content and while a dialog or list is open. |
 | `Appearance.test.tsx` | The four settings are restored, applied and remembered, an unknown stored value is ignored, and a default sets no attribute. |
 | `ChunkSets.test.tsx` | Deleting a chunk set asks in a dialog, and `window.confirm` is not called. |
-| Contrast | No test exists. The default theme with the blue accent was measured in both modes by walking every view; the result is a comment in `index.css`. Other themes and accents were calculated from their values. |
+| Contrast | No test exists. The default theme with the blue accent was measured in both modes by walking every view; the result is a comment in `design-system/tokens.css`. Other themes and accents were calculated from their values. |
 
 The following have no check: raw colours or palette classes in components, imports that bypass `ui.tsx`, heading
 classes, arbitrary sizes, and what screens look like (there are no screenshot tests).
@@ -273,9 +275,11 @@ outside `components/ui` and `test/`, excluding test files. There are 42 non-test
 - Flows that cross screens, such as creating a corpus and then searching it, are not described anywhere.
 - Only two rules for on-screen text are written down.
 
-## What could move to a shared design system (portable)
+## Shared design system (portable)
 
-Other applications are planned to adopt these choices, and the portable parts can be kept in a repository of their own:
-the token roles and the split between fill and text tokens, the five tones and the rule that no accent uses a status
-hue, the appearance settings, the motion, focus and pointer rules, the patterns above, and the rules for on-screen text.
-The components, the shadcn mapping and the state-to-tone table stay with Dexicon.
+The tokens, themes, accents, density, dark mode, the shadcn colour mapping and the base rules (color-scheme, reduced
+motion, pointer cursors, focus outlines and print colours) are shared with other applications. `design-system/tokens.css`
+and `design-system/base.css` are copies, each with a first line naming the commit it was copied from; they are changed
+at their source and copied in again, not edited here. `index.css` imports them and keeps Dexicon's own `.card`, `.dim`
+and `.mono`. The components, `lib/appearance.ts`, the state-to-tone table, the patterns and the rules for on-screen text
+stay in this repository.

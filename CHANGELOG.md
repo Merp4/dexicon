@@ -16,6 +16,17 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## Unreleased
+
+### Changed
+
+- **Pointer cursor on more controls, and colours for printing.** Native selects, `summary` elements, and checkbox,
+  radio and date inputs now show the pointer cursor, and a disabled plain button shows the not-allowed cursor. A printed
+  page is black on white whatever theme is on screen. The web UI's colour tokens and base styles now come from a design
+  system shared with other applications; nothing else on screen changes.
+
+---
+
 ## 0.16.0 — 2026-12-31
 
 Jupyter notebook indexing, OpenAI-compatible embedding servers, a **More like this** search and file previews on the

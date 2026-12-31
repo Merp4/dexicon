@@ -1,0 +1,101 @@
+/* Copied from the shared design system, css/base.css at 398ed775b4. Edit it there and run scripts/copies.py sync; do not edit this copy. */
+/* Base rules every app shares. Import after tokens.css. */
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The mode the browser paints its own parts in.
+ *
+ * Scrollbars, the text caret, autofill and native controls are drawn by the browser, which picks their colours from
+ * `color-scheme`. Set only once as `light dark`, it follows the operating system, so choosing dark in Settings on an OS
+ * set to light gives a dark page with light scrollbars. Each explicit mode therefore sets its own value; `light dark`
+ * keeps auto following the OS. */
+:root {
+  color-scheme: light dark;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* Reduced motion.
+ *
+ * Durations are shortened to near zero, not removed: an exit animation that never runs (`data-[state=closed]`) leaves
+ * a dismissed dialog on screen. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Pointer cursors.
+ *
+ * Tailwind v4's preflight leaves buttons and other controls with the arrow cursor, and the component library does not
+ * set one. Set here once so a control added later gets it too. Disabled controls keep `not-allowed`, which the
+ * component library also sets on its own inputs. */
+@layer base {
+  button:not(:disabled),
+  select:not(:disabled),
+  summary,
+  label[for],
+  label:has([role='checkbox']:not(:disabled)),
+  label:has(> input:is([type='checkbox'], [type='radio']):not(:disabled)),
+  input:is([type='checkbox'], [type='radio'], [type='date'], [type='file']):not(:disabled),
+  input[type='file']:not(:disabled)::file-selector-button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/* Visible focus for elements that do not draw their own.
+ *
+ * Every shadcn component carries `data-slot` and its own ring, so it is excluded. Links and hand-written controls get
+ * this outline. It is in the base layer so that an element's `outline-none` or `outline-hidden` and its `rounded-*`
+ * class override it: an element that draws its own ring then shows only the ring. */
+@layer base {
+  :focus-visible:not([data-slot]) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+/* Focus in forced colours (Windows contrast themes). The browser removes `box-shadow` there, which is how shadcn
+ * components and hand-written controls draw their focus ring. Outside every layer, so it overrides their
+ * `outline-none`, and it applies to `data-slot` elements too. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
+/* A printed page is black on white whatever theme is on screen. */
+@media print {
+  :root {
+    --bg: white !important;
+    --surface: white !important;
+    --surface-2: #eee !important;
+    --text: black !important;
+    --text-dim: #444 !important;
+    --border: #999 !important;
+    color-scheme: light;
+  }
+}
