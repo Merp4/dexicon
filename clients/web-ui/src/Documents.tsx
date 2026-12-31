@@ -328,7 +328,18 @@ export function DocumentsView({
         <Empty
           title="The documents could not be loaded"
           hint="Check that Dexicon is running, then try again."
-          action={<Button onClick={() => { onError(null); setLoading(true); void load(); }}>Try again</Button>}
+          action={(
+            <Button
+              onClick={() => {
+                onError(null);
+                setLoading(true);
+                void load();
+                if (!corporaListed) void onRefresh();
+              }}
+            >
+              Try again
+            </Button>
+          )}
         />
       ) : docs.length === 0 ? (
         <Empty

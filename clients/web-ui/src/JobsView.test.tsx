@@ -368,6 +368,17 @@ describe('when the first list cannot be read', () => {
 });
 
 describe('a job list that cannot be read', () => {
+  it('does not show one list\'s empty answer as the other\'s when that one cannot be read', async () => {
+    listJobs.mockResolvedValueOnce([]).mockRejectedValue(new Error('the server is busy'));
+    renderWithQuery(<JobsView {...props} />);
+    expect(await screen.findByText('Nothing has happened yet')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /scheduled refreshes that found nothing/i }));
+
+    expect(await screen.findByText('The jobs could not be loaded')).toBeInTheDocument();
+    expect(screen.queryByText('No jobs yet')).not.toBeInTheDocument();
+  });
+
   it('says so and offers another try, rather than that nothing has happened', async () => {
     listJobs.mockRejectedValueOnce(new Error('the server is busy')).mockResolvedValue([]);
     renderWithQuery(<JobsView {...props} />);

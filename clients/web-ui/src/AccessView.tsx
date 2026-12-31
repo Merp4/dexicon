@@ -77,7 +77,16 @@ export function AccessView({ onError }: { onError: (e: unknown) => void }) {
             title="The keys could not be loaded"
             hint="Check that Dexicon is running, then try again."
             action={(
-              <Button disabled={tokensQuery.isFetching} onClick={() => { onError(null); void tokensQuery.refetch(); }}>Try again</Button>
+              <Button
+                disabled={tokensQuery.isFetching}
+                onClick={() => {
+                  onError(null);
+                  void tokensQuery.refetch();
+                  if (corporaQuery.data === undefined) void corporaQuery.refetch();
+                }}
+              >
+                Try again
+              </Button>
             )}
           />
         ) : !loaded ? (

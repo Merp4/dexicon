@@ -480,6 +480,17 @@ describe('when the first load fails', () => {
     expect(await screen.findByText('laptop-agent')).toBeInTheDocument();
   });
 
+  it('reads the corpus list again too, where that failed with the keys', async () => {
+    listTokens.mockRejectedValueOnce(new Error('refused'));
+    listCorpora.mockRejectedValueOnce(new Error('refused'));
+    renderWithQuery(<AccessView onError={vi.fn()} />);
+    await screen.findByText('The keys could not be loaded');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(listCorpora).toHaveBeenCalledTimes(2));
+  });
+
   it('does not tell someone creating a key that there are no corpora', async () => {
     listCorpora.mockRejectedValue(new Error('refused'));
     renderWithQuery(<AccessView onError={vi.fn()} />);

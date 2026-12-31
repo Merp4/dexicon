@@ -701,10 +701,16 @@ export function ModelsView() {
   }, []);
   useEffect(() => { loadProviders(); }, [loadProviders]);
 
+  // The provider whose models are on screen, and whether the last list asked for could not be read at all.
+  const listedFor = useRef<string | null>(null);
+  const [noList, setNoList] = useState(false);
+
   const refresh = async (name = provider) => {
     if (!name) return;
     try {
       const r = await api.listEmbeddingModels(name);
+      listedFor.current = name;
+      setNoList(false);
       setModels(r.models);
       setManaged(r.managed);
       setConfigured(r.configured);
@@ -712,7 +718,11 @@ export function ModelsView() {
       setError(null);
     } catch (e) {
       setError(e);
-      setModels([]);
+      // A list already read for this provider stays on screen, under the error.
+      if (listedFor.current !== name) {
+        setModels([]);
+        setNoList(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -951,6 +961,12 @@ export function ModelsView() {
         />
       ) : loading ? (
         <Empty title="Loading…" />
+      ) : noList ? (
+        <Empty
+          title="The models could not be loaded"
+          hint="Check that the embedding provider is running, then try again."
+          action={<Button onClick={() => { setNoList(false); setLoading(true); void refresh(); }}>Try again</Button>}
+        />
       ) : (
         <div className="card p-0 overflow-hidden">
           {/* `i &&`, because a border above the first row draws a line immediately under

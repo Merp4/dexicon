@@ -845,6 +845,17 @@ describe('a document list that cannot be read', () => {
     expect(await screen.findByText('Moby-Dick')).toBeInTheDocument();
   });
 
+  it('reads the corpus list again too, where that has not loaded', async () => {
+    listDocuments.mockRejectedValueOnce(new Error('connection closed'));
+    const onRefresh = vi.fn(async () => {});
+    render(<DocumentsView corpora={[]} corporaListed={false} onError={vi.fn()} onRefresh={onRefresh} />);
+    await screen.findByText('The documents could not be loaded');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(onRefresh).toHaveBeenCalledOnce();
+  });
+
   it('does not say there is no corpus when the corpus list has not loaded', async () => {
     const { container } = render(<DocumentsView corpora={[]} corporaListed={false} {...noop} />);
     // The corpus choice appears once a file is waiting to be uploaded.
