@@ -20,6 +20,8 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Added
 
+- **Jupyter notebooks are indexed by their cells.** `.ipynb` files are read as cell sources, without outputs, and cited
+  by cell number.
 - **More like this.** A search result in the web UI has a **More like this** button that lists up to five passages of other
   files closest in meaning to it, from the corpora the search looked in. Agents get the same with a new `find_similar`
   MCP tool, listed for keys with the `search` scope. The web UI uses `POST /api/similar`, which is not part of the
@@ -32,6 +34,10 @@ with no section here fails its release rather than publishing an undescribed one
 - **New installs refresh every ten minutes.** `.env.example` sets `DEXICON_INDEXING_REFRESHMINUTES=10`. An existing
   `.env` keeps its value, and an install without the setting stays manual. No file watcher was added. A file whose
   extraction times out is tried again on every refresh, once for each chunk set.
+- A workspace notebook that was indexed as raw JSON is embedded again at the next refresh. An uploaded one is also
+  embedded again, from the text it was stored with. A notebook in format 3 or earlier now fails with a message to save
+  it as format 4.
+- `.ipynb_checkpoints` folders are excluded by default, so a refresh removes any that were indexed.
 - **Search returns identical text once.** When a file has been copied into other folders, search returns one result for
   its text and names the other files: `sameTextAt` in the API, a `Same text also in:` line in `search_index`, and a list
   on the result in the web UI. The same applies to a passage that different files share, such as a licence header. The
