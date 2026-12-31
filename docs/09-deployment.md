@@ -167,6 +167,82 @@ The setting reaches the in-stack Ollama only: with `docker-compose.external.yml`
 `OLLAMA_KEEP_ALIVE` on your own instance. Compose takes a value exported in the shell over
 the one in `.env`, which applies if you have one set for a native Ollama.
 
+## Running without Docker
+
+Dexicon can run from source, with Qdrant as a native program and embeddings from a server you
+already have or from OpenAI. Compose remains the recommended setup: it pins versions, provisions
+the model, restarts services, confines the process and mounts your files read-only. Natively,
+nothing makes them read-only: Dexicon runs with your account's access.
+
+These steps have been tried on Windows, with embeddings from OpenAI and from Ollama, a llama.cpp
+server and Text Embeddings Inference, the last two running in containers. Linux and macOS have not
+been tried.
+
+You need the .NET 11 SDK, Node 26, `git`, and Qdrant v1.21.0 from
+[its releases](https://github.com/qdrant/qdrant/releases/tag/v1.21.0).
+
+Check out the newest release (`git checkout v<version>`), then build from the repository root:
+
+```powershell
+cd clients/web-ui
+npm ci
+npm run build
+cd ../..
+dotnet publish src/Dexicon -c Release -o publish /p:OpenApiGenerateDocumentsOnBuild=false
+Copy-Item clients/web-ui/dist/* publish/wwwroot -Recurse -Force
+```
+
+Start Qdrant in its own terminal. It keeps its data in `storage` under the folder it is started
+from. On Windows, keep that path short, for example `$env:USERPROFILE\qdrant`: Qdrant creates
+deeply nested folders, and creating a corpus fails when the full path is too long. Bind it to
+loopback and give it a key:
+
+```powershell
+$env:QDRANT__SERVICE__HOST = '127.0.0.1'
+$env:QDRANT__SERVICE__API_KEY = '<a long random value>'
+./qdrant.exe
+```
+
+These settings last only as long as the terminal. Set them again before starting Qdrant in a new
+one: without them it listens on every network interface and asks for no key.
+
+Start Dexicon in a second terminal, from the `publish` folder. Keep both addresses on `127.0.0.1`
+unless you have read [Exposure](#exposure):
+
+```powershell
+$env:ASPNETCORE_URLS = 'http://127.0.0.1:8477'
+$env:DEXICON__QDRANT__ENDPOINT = 'http://127.0.0.1:6334'
+$env:DEXICON__QDRANT__APIKEY = '<the same value>'
+$env:DEXICON__STORAGE__DATAPATH = "$env:LOCALAPPDATA/dexicon/data"
+$env:DEXICON__INDEXING__WORKSPACEROOT = '<the folder that holds what you want indexed>'
+$env:DEXICON__EMBEDDING__PROVIDER = 'external'
+$env:DEXICON__EMBEDDING__MODEL = '<model name>'
+$env:DEXICON__EMBEDDING__PROVIDERS__external__KIND = 'OpenAI'
+$env:DEXICON__EMBEDDING__PROVIDERS__external__ENDPOINT = 'http://127.0.0.1:8080/v1'
+$env:DEXICON__EMBEDDING__PROVIDERS__external__MODELS__0 = '<model name>'
+./Dexicon.exe
+```
+
+- Only folders under `WORKSPACEROOT` can be indexed, and links and junctions inside it are not
+  followed. Where the app says `WORKSPACE_ROOT`, change this variable.
+- Keep the data folder inside your user profile. A new folder directly under `C:\` can be changed by
+  other accounts on the machine.
+- For OpenAI, leave `ENDPOINT` unset and set
+  `DEXICON__EMBEDDING__PROVIDERS__external__APIKEY`.
+- For an Ollama you run yourself, leave out the five `EMBEDDING` lines, set
+  `DEXICON__OLLAMA__ENDPOINT` to it, and pull `embeddinggemma`.
+- The admin password is printed once on first run. Set `DEXICON__ADMIN__PASSWORD` to choose it. The
+  advice in the log and on the sign-in page about Docker and `.env` applies to Compose.
+- Folders are not re-read on a timer unless `DEXICON__INDEXING__REFRESHMINUTES` is set.
+- Compose reads `.env`; a native run does not. Set each setting as an environment variable, using
+  the names in the second column under [Configuration](#configuration). Set the port with
+  `ASPNETCORE_URLS`.
+
+To upgrade, read the first step of [Upgrading](#upgrading). Stop Dexicon and then Qdrant, and copy
+both the data folder and Qdrant's `storage`; restoring means putting both copies back together, with the
+release and Qdrant version they were made with. Migrations run at startup and do not reverse. Check out the new release, delete `publish` and build
+again. If the release uses a newer Qdrant, replace `qdrant.exe` too, one minor version at a time.
+
 ## Exposure
 
 **`dexicon` is the only service that publishes a port, and it binds to `127.0.0.1` by
@@ -416,7 +492,7 @@ wanted:
   timeout so neither gives up first.
 
 `DEXICON__STORAGE__DATAPATH` (`/data`) and `DEXICON__INDEXING__WORKSPACEROOT` (`/workspaces`)
-are set by the image to match the volumes and are not meant to change. The catalogue is
+are set by the image to match the volumes and are not meant to change in a container. The catalogue is
 `catalog.db` under the data path (`DEXICON__STORAGE__CATALOGFILENAME`), and
 [backup](#backup-and-recovery) copies the whole volume.
 

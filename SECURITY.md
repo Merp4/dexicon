@@ -37,8 +37,8 @@ Dexicon defends against:
   failures ([how it works and what it costs](docs/07-auth.md#the-admin-password)).
 - Secrets reaching the repository, the logs or an error response. The exception is a generated admin
   password, which is logged once on first start.
-- Dexicon writing to your source tree. Workspace mounts (the folders that Dexicon reads) are
-  read-only.
+- Dexicon writing to your source tree. With Docker Compose, workspace mounts (the folders
+  that Dexicon reads) are read-only. A native run has your account's access to them.
 - A malformed document taking the service down.
 
 Dexicon does not defend against:

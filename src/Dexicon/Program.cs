@@ -36,7 +36,10 @@ var builder = WebApplication.CreateBuilder(args);
 // ── Configuration ────────────────────────────────────────────────────────────
 // DEXICON__SECTION__KEY from the environment, plus /run/secrets/* for orchestrated
 // deployments. A secret never comes from appsettings.json; see docs/10.
-builder.Configuration.AddKeyPerFile("/run/secrets", optional: true, reloadOnChange: false);
+// Not on Windows, where the path is \run\secrets on the current drive: another account can create that
+// folder, and a file in it overrides an environment variable.
+if (!OperatingSystem.IsWindows())
+    builder.Configuration.AddKeyPerFile("/run/secrets", optional: true, reloadOnChange: false);
 builder.Services.Configure<DexiconOptions>(builder.Configuration.GetSection(DexiconOptions.SectionName));
 
 var options = builder.Configuration.GetSection(DexiconOptions.SectionName).Get<DexiconOptions>() ?? new DexiconOptions();
