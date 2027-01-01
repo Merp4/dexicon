@@ -16,6 +16,21 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- **Selection and progress in Windows contrast themes.** Contrast themes remove background colours and shadows and
+  draw every border in the text colour, so some controls showed nothing in them:
+  - In the Source and File type search filters, and the Key contains and Corpus contains filters on the Search history
+    tab, the suggestion that Enter will choose now has an outline.
+  - In option buttons, such as Mode and Density in Settings and Search mode on the Search screen, the chosen option now
+    has a border in the theme's selection colour.
+  - In the tabs of the Activity and Settings screens, only the selected tab is underlined, in the theme's selection
+    colour.
+  - In the file viewer, the lines of a search hit have a bar in the selection colour down their left edge.
+  - Progress bars draw their fill in the selection colour inside an outline.
+
 ## 0.16.1 — 2026-12-31
 
 Fixes for embedding servers that refuse empty input and for native Windows runs, instructions for running without Docker,

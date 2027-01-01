@@ -164,7 +164,7 @@ export function SuggestInput({
               id={`${listId}-${i}`}
               role="option"
               aria-selected={selected ? selected.includes(o.value) : o.value === text}
-              className={cn('flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm wrap-anywhere hover:bg-accent', i === current && 'bg-accent text-accent-foreground')}
+              className={cn('flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm wrap-anywhere hover:bg-accent', i === current && 'bg-accent text-accent-foreground forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]')}
               onClick={() => pick(o.value)}
             >
               {selected && <Check aria-hidden className={cn('size-4 shrink-0', !selected.includes(o.value) && 'invisible')} />}

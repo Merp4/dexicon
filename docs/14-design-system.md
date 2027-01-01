@@ -147,7 +147,15 @@ Icons come from `lucide-react`. Icons given a size in the views are 12px, 14px o
   and `SearchFilters.tsx`. Links in text keep the outline.
 - In forced colours (Windows contrast themes) the browser removes `box-shadow`, so rings are not drawn. An unlayered
   `@media (forced-colors: active)` rule in `design-system/base.css` draws a 2px `Highlight` outline on every focused element,
-  including `data-slot` ones.
+  including `data-slot` ones. Focus stays in the text box of a `SuggestInput`, so its active suggestion, which is marked
+  by background, also gets a 2px `Highlight` outline in forced colours (`forced-colors:` classes in `SuggestInput.tsx`).
+- Forced colours also remove the background and shadow that mark the chosen option of `Segmented`, and draw every tab's
+  border, so both controls in `ui.tsx` have `forced-colors:` classes. In forced colours every option has a 2px border,
+  `Highlight` on the chosen one and `Canvas` on the others, inside the focus outline. Only the selected tab's border is
+  drawn, in `Highlight`, and tabs drop `-mb-px` so that they do not cover the tab list's own border. Every line in
+  `FileViewer.tsx` has a 4px left border in forced colours, `Highlight` on hit lines and `Canvas` on the others, so hits
+  form a continuous bar without moving the line numbers. The fill of `ProgressBar.tsx` is `Highlight`, and its track has
+  a `CanvasText` outline so the bar's length shows.
 - Buttons, labels for a control, checkbox labels and file inputs use the pointer cursor, set once in `design-system/base.css`. Native selects, `summary`, and checkbox, radio and date inputs
   use it too. The
   disabled checkbox and select trigger from `components/ui` show `cursor-not-allowed`. The `Button` and `Input` from
@@ -269,8 +277,6 @@ outside `components/ui` and `test/`, excluding test files. There are 42 non-test
 - Contrast is not measured by any script, and no other theme or accent has been checked across the views.
 - No check stops a raw colour, a palette class or an import from `components/ui` being added to a screen.
 - No check fails on a class name for which Tailwind generates no CSS, such as a misspelt utility.
-- The active suggestion in `SuggestInput` is marked by background only, which forced colours remove, so a keyboard user
-  in a contrast theme cannot see which suggestion Enter will choose.
 - There are no screenshot or visual regression tests.
 - Flows that cross screens, such as creating a corpus and then searching it, are not described anywhere.
 - Only two rules for on-screen text are written down.

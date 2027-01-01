@@ -52,10 +52,10 @@ export function ProgressBar({ job, sources }: {
         aria-valuemax={100}
         aria-valuenow={listing ? undefined : Math.round(pct)}
         aria-valuetext={caption}
-        className="h-[5px] overflow-hidden rounded-full bg-muted"
+        className="h-[5px] overflow-hidden rounded-full bg-muted forced-colors:outline forced-colors:outline-1 forced-colors:outline-[CanvasText]"
       >
         <div
-          className={`h-full bg-[var(--accent)] ${listing ? 'w-1/3 animate-pulse' : 'transition-[width] duration-300'}`}
+          className={`h-full bg-[var(--accent)] forced-colors:bg-[Highlight] forced-colors:forced-color-adjust-none ${listing ? 'w-1/3 animate-pulse' : 'transition-[width] duration-300'}`}
           // Live percentage: the one thing that cannot be a class without generating a
           // class per percent.
           style={listing ? undefined : { width: `${pct}%` }}

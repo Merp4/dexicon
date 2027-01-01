@@ -137,7 +137,7 @@ export function FileViewer({
                   key={i}
                   // The first line of the hit, which is where the reader lands.
                   ref={n === aroundLine ? highlight : undefined}
-                  className={cn('block', isHit && 'rounded-sm bg-[var(--accent-soft)]')}
+                  className={cn('block forced-colors:border-l-4 forced-colors:border-[Canvas]', isHit && 'rounded-sm bg-[var(--accent-soft)] forced-colors:rounded-none forced-colors:border-[Highlight]')}
                 >
                   <span className="mr-3 inline-block w-10 shrink-0 text-right text-muted-foreground select-none">
                     {n}
