@@ -16,7 +16,14 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
-## Unreleased
+## 0.16.2 — 2027-01-01
+
+Fixes for selection, search hits and progress bars in Windows contrast themes.
+
+### ⚠️ Upgrading
+
+- There are no database migrations, and nothing is re-chunked or embedded again.
+- The skill stays at `dexicon-skill-version: 16` and `dexicon-corpora.py` at `dexicon-hook-version: 3`.
 
 ### Fixed
 
