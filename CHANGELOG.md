@@ -20,9 +20,14 @@ with no section here fails its release rather than publishing an undescribed one
 
 ### Fixed
 
-- **Suggestions in Windows contrast themes.** In the Source and Path prefix search filters, and the Interface and Key
-  name filters on the Searches screen, the suggestion that Enter will choose now has an outline in a contrast theme. Before, it was marked only by a background
-  colour, which contrast themes remove.
+- **Selected options in Windows contrast themes.** Contrast themes remove background colours and shadows and draw
+  every border in the text colour, so three controls showed no selection in them:
+  - In the Source and File type search filters, and the Key name and Corpus name filters on the Searches screen, the
+    suggestion that Enter will choose now has an outline.
+  - In option buttons, such as Mode and Density in Settings and Search mode on the Search screen, the chosen option now
+    uses the theme's selection colours.
+  - In the tabs of the Activity and Settings screens, only the selected tab is underlined, in the theme's selection
+    colour.
 
 ## 0.16.1 — 2026-12-31
 

@@ -149,7 +149,7 @@ export function Segmented<T extends string>({
             'transition-colors outline-none',
             'focus-visible:ring-[3px] focus-visible:ring-ring/50',
             option.value === value
-              ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-xs'
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-xs forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none'
               : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -215,8 +215,8 @@ export function Tabs<T extends string>({
               '-mb-px border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap outline-none',
               'focus-visible:ring-[3px] focus-visible:ring-ring/50',
               selected
-                ? 'border-[var(--accent)] text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
+                ? 'border-[var(--accent)] text-foreground forced-colors:border-[Highlight]'
+                : 'border-transparent text-muted-foreground hover:text-foreground forced-colors:border-[Canvas]',
             )}
           >
             {tab.label}

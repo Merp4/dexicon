@@ -149,6 +149,9 @@ Icons come from `lucide-react`. Icons given a size in the views are 12px, 14px o
   `@media (forced-colors: active)` rule in `design-system/base.css` draws a 2px `Highlight` outline on every focused element,
   including `data-slot` ones. Focus stays in the text box of a `SuggestInput`, so its active suggestion, which is marked
   by background, also gets a 2px `Highlight` outline in forced colours (`forced-colors:` classes in `SuggestInput.tsx`).
+- Forced colours also remove the background and shadow that mark the chosen option of `Segmented`, and draw every tab's
+  border, so both controls in `ui.tsx` have `forced-colors:` classes. The chosen option uses `Highlight` and
+  `HighlightText` (with `forced-color-adjust-none`), and only the selected tab's border is drawn, in `Highlight`.
 - Buttons, labels for a control, checkbox labels and file inputs use the pointer cursor, set once in `design-system/base.css`. Native selects, `summary`, and checkbox, radio and date inputs
   use it too. The
   disabled checkbox and select trigger from `components/ui` show `cursor-not-allowed`. The `Button` and `Input` from
