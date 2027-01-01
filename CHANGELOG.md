@@ -29,7 +29,7 @@ with no section here fails its release rather than publishing an undescribed one
   - In the tabs of the Activity and Settings screens, only the selected tab is underlined, in the theme's selection
     colour.
   - In the file viewer, the lines of a search hit have a bar in the selection colour down their left edge.
-  - Progress bars draw their fill in the selection colour.
+  - Progress bars draw their fill in the selection colour inside an outline.
 
 ## 0.16.1 — 2026-12-31
 
