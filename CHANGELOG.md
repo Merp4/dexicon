@@ -16,6 +16,14 @@ with no section here fails its release rather than publishing an undescribed one
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- **Suggestions in Windows contrast themes.** In the Source and Path prefix search filters, and the Interface and Key
+  name filters on the Searches screen, the suggestion that Enter will choose now has an outline in a contrast theme. Before, it was marked only by a background
+  colour, which contrast themes remove.
+
 ## 0.16.1 — 2026-12-31
 
 Fixes for embedding servers that refuse empty input and for native Windows runs, instructions for running without Docker,
