@@ -146,11 +146,11 @@ export function Segmented<T extends string>({
           title={option.title}
           className={cn(
             'flex h-full min-h-[24px] items-center rounded-[0.3rem] px-2.5 text-xs font-medium whitespace-nowrap',
-            'transition-colors outline-none',
+            'transition-colors outline-none forced-colors:border-2',
             'focus-visible:ring-[3px] focus-visible:ring-ring/50',
             option.value === value
-              ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-xs forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none'
-              : 'text-muted-foreground hover:text-foreground',
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-xs forced-colors:border-[Highlight]'
+              : 'text-muted-foreground hover:text-foreground forced-colors:border-[Canvas]',
           )}
         >
           {option.label}
@@ -215,8 +215,8 @@ export function Tabs<T extends string>({
               '-mb-px border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap outline-none',
               'focus-visible:ring-[3px] focus-visible:ring-ring/50',
               selected
-                ? 'border-[var(--accent)] text-foreground forced-colors:border-[Highlight]'
-                : 'border-transparent text-muted-foreground hover:text-foreground forced-colors:border-[Canvas]',
+                ? 'border-[var(--accent)] text-foreground forced-colors:mb-0 forced-colors:border-[Highlight]'
+                : 'border-transparent text-muted-foreground hover:text-foreground forced-colors:mb-0 forced-colors:border-[Canvas]',
             )}
           >
             {tab.label}
